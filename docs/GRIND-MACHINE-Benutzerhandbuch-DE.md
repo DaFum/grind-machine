@@ -495,7 +495,8 @@ Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming O
 | Symptom oder Meldung | Wahrscheinliche Ursache | Prüfung | Abhilfe |
 | --- | --- | --- | --- |
 | Kein Ton | Transport gestoppt, Lautstärke niedrig oder Spuren stumm. | Prüfe Lauflicht, **MASTER**, Spurpegel und Solo/Mute. | Starte **PLAY**, prüfe den Audioausgang und hebe die betreffenden Stummschaltungen auf. |
-| `LOAD FAILED: SLOT …` beim Einschalten | Der zuletzt gespeicherte Slot ist leer oder unlesbar. | Prüfe beim Einschalten mit gehaltenem **SEQ**, ob `SAFE START` erscheint. | Folge dem beschriebenen Wiederherstellungsweg. Lade eine vorhandene Projektsicherung erst nach regulärem Start. |
+| `LOAD FAILED: SLOT …` beim Einschalten | Der zuletzt gespeicherte Slot lässt sich nicht laden. | Prüfe, ob `START NEW PROJECT?` erscheint. | Drücke **OCT+**, um die Startauswahl zu vergessen, oder **OCT-**, um sie beim nächsten Start erneut zu versuchen. In beiden Fällen startet das Werkskit. |
+| `SAVED (RAM)` am FM-1 | Der Firmware steht kein unterstützter Flash-Speicher zur Verfügung. | Prüfe den Flash-Typ und die Kompatibilität mit der installierten Firmware. | Sichere zugängliche Daten vor dem Ausschalten. Änderungen im RAM gehen dabei verloren. |
 | MIDI-Zeitüberschreitung beim Update | Der Updater erhielt keine erwartete MIDI-Antwort. | Prüfe Phase, Gerätemeldung und USB-Datenverbindung. | Folge dem Wiederherstellungsabschnitt und sichere das Protokoll. |
 | `KEEP DOES NOT FIT` | Geschützte Schritte passen nicht ins Zielraster. | Vergleiche die geschützten Positionen mit den neuen Spurlängen. | Löse nur die betroffenen Markierungen oder wähle einen passenden Stil. |
 | `NOT APPLIED` | Schritte, Timing oder `KEEP` haben sich nach dem Vorbereiten geändert. | Prüfe die letzten Änderungen am Panel oder im Browser. | Löse die Erzeugung erneut aus. |
@@ -518,7 +519,7 @@ Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming O
 | Symptom oder Meldung | Wahrscheinliche Ursache | Prüfung | Abhilfe |
 | --- | --- | --- | --- |
 | **ARP** zeigt nur `GRIDS` | GRIND wurde beim Build nicht aktiviert. | Prüfe den Build-Schalter und ob du die Seitenfolge vollständig durchlaufen hast. | Baue den Simulator mit `GRIND_NATIVE=1` und lade die neu gebaute Seite. |
-| `SAVED (RAM)` | Dauerhafte Speicherung ist für diese Sitzung oder Gerätekonfiguration nicht verfügbar. | Prüfe im Browser die Speicherfreigabe. Lass beim FM-1 die Flash-Kompatibilität klären. | Sichere vorhandene Daten vor Neustart, soweit dein Setup das ermöglicht. Setze kein dauerhaftes Speichern voraus. |
+| Der Simulator meldet `This browser blocks storage here` oder `Saving to this browser failed`. | Der Browser konnte den IndexedDB-Speicher nicht öffnen oder beschreiben. | Prüfe, ob die Website im aktuellen Browserprofil Daten speichern darf. | Lass die Seite offen. Sobald der Speicher wieder verfügbar ist, speichere erneut, bevor du die Seite schließt. |
 
 ## Prüfstand
 
