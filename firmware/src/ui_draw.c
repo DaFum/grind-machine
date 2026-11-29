@@ -793,8 +793,8 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
         b[0] = 0;
         str_cpy(b, "TEMPO ", sizeof b);
         fmt_int(b + str_len(b), gm_pv.bpm);
-        if (live) {                                        /* (the knobs' picture: NOT SET until APPLY / a style turn on page 1 commits) */
-            str_cpy(b + str_len(b), " BPM  PREVIEW, NOT SET", sizeof b - str_len(b));
+        if (live) {                                        /* (the knobs' picture: a turn sends it, live at the WHEN boundary) */
+            str_cpy(b + str_len(b), gm_v[GU_WHEN] ? " BPM  LIVE AT END" : " BPM  LIVE AT STEP", sizeof b - str_len(b));
             if (gm_pv.len > 16u) {
                 str_cpy(b + str_len(b), "  16/", sizeof b - str_len(b));
                 fmt_int(b + str_len(b), gm_pv.len);
