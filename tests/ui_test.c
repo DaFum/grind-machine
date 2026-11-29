@@ -10641,6 +10641,66 @@ static void test_pads_toggle(void)
     tap(B_HOME);
     check("PADS: the HOME screen resets the view", ui.pads == 0u);
 }
+static void pads_open(void)
+{
+    tracks_open();
+    tap(B_SCL);                                      /* PADS on */
+    ui_frame();
+}
+static uint32_t pad_bar_ink(uint32_t k)              /* the ink in a pad's bottom bar area (the level meter) */
+{
+    return fb_count(PD_X(k) + 2, PD_Y(k) + PD_H - 10, PD_W - 4, 8, C_INK);
+}
+static void test_pads_draw(void)
+{
+    uint32_t mix_px, pad_px, bar0, bar1, bar_mute;
+    tracks_open();
+    mix_px = fb_count(0, Y_GRAPH, 240, H_GRAPH, C_INK);
+    tap(B_SCL);
+    ui_frame();
+    pad_px = fb_count(0, Y_GRAPH, 240, H_GRAPH, C_INK);
+    check("PADS: the graph area changes with the view", pad_px != mix_px);
+    check("PADS: the selected pad is inverted, the others not",
+          fb[(PD_Y(song.sel) + PD_H / 2) * 240u + PD_X(song.sel) + PD_W - 4u] == C_INK &&
+          fb[(PD_Y(1) + PD_H / 2) * 240u + PD_X(1) + PD_W - 4u] == C_BG);
+    bar0 = pad_bar_ink(1);
+    trk[1].peak = 20000;                             /* a hit on track 2 */
+    ui_frame();
+    bar1 = pad_bar_ink(1);
+    check("PADS: a hit lights the pad's level bar", bar1 > bar0);
+    trk[1].p[P_LEVEL] = 0;                           /* muted: no bar, whatever the peak */
+    trk[1].peak = 20000;
+    ui_frame();
+    bar_mute = pad_bar_ink(1);
+    check("PADS: a muted pad shows no level bar", bar_mute < bar1);
+    shot("build/ui_shots/pads.ppm");
+}
+static void test_pads_step_counter(void)
+{
+    uint32_t mix, pads, one;
+    tracks_open();
+    mix = fb_count(2, PD_CNT_Y, 236, 12, C_INK);
+    tap(B_SCL);
+    ui_frame();
+    pads = fb_count(2, PD_CNT_Y, 236, 12, C_INK);
+    check("PADS: the STEP counter replaces the mixer rows' pixels there", pads != mix);
+    trk[song.sel].p[P_SLEN] = 1;                     /* a one-step track: no divide by zero, the text 00/01 */
+    ui.force = 1;
+    ui_frame();
+    one = fb_count(2, PD_CNT_Y, 236, 12, C_INK);
+    check("PADS: a one-step track redraws its counter (00/01)", one != pads && ui.pads == 1u);
+}
+static void test_pads_round_trip(void)
+{
+    uint32_t mix_px;
+    tracks_open();
+    mix_px = fb_count(0, Y_GRAPH, 240, H_GRAPH, C_INK);
+    tap(B_SCL);
+    ui_frame();
+    tap(B_SCL);
+    ui_frame();
+    check("PADS: back on the mixer rows no pad pixel is left", fb_count(0, Y_GRAPH, 240, H_GRAPH, C_INK) == mix_px);
+}
 #endif
 
 int main(void)
@@ -10905,6 +10965,9 @@ int main(void)
     test_lock_line_whole_every_page();
 #if GRIND_NATIVE
     test_pads_toggle();
+    test_pads_draw();
+    test_pads_step_counter();
+    test_pads_round_trip();
 #endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);
     return fails ? 1 : 0;

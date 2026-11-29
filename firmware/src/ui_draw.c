@@ -1435,6 +1435,93 @@ static void draw_mix(void)
     }
 }
 
+#if GRIND_NATIVE
+/* TRACKS' PADS view (SCL on TRACKS, ui.pads): the eight tracks as a 4 x 2 grid of pads in the graph area (y 61..180):
+ * "T<n>", the model's name, and the level meter along the pad's foot (a muted pad: MUTE); the selected track's pad
+ * inverted; under the grid the selected track's STEP n/len (00 while stopped). The meter is the mixer's (mx.meter:
+ * the peak's fall); a pad redraws only when what it shows changes (pd.sig). */
+#define PD_W 56
+#define PD_H 44
+#define PD_GAP 4
+#define PD_X(k) (2u + ((k) % 4u) * (PD_W + PD_GAP))
+#define PD_Y(k) (Y_GRAPH + 4u + ((k) / 4u) * (PD_H + PD_GAP))
+#define PD_CNT_Y (Y_GRAPH + 4 + 2 * PD_H + PD_GAP + 4)
+#define PD_BAR_W (PD_W - 6)                            /* the meter's frame: x 3.., y PD_H - 9, 6 high */
+static struct {
+    uint32_t sig[NTRK];
+    uint32_t cnt;
+} pd;
+
+static void pad_draw(uint32_t k, uint32_t sel, uint32_t mute, uint32_t meter)
+{
+    const track_t *t = &trk[k];
+    uint16_t pen = sel ? C_BG : C_INK;
+    char nm[8], tn[3] = {'T', (char)('1' + k), 0};
+    cv_begin(PD_W, PD_H, C_BG);
+    cv_frame(0, 0, PD_W, PD_H, C_INK);
+    if (sel)
+        cv_rect(0, 0, PD_W, PD_H, C_INK);
+    md_text(4, 4, &MD_F3, 2, tn, pen);
+    md_fit(nm, N_MODEL[(uint32_t)t->p[P_MODEL] % NMODELS], sizeof nm, PD_W - 8);
+    md_text(4, 17, &MD_F3, 2, nm, pen);
+    if (mute) {
+        md_text(4, PD_H - 13, &MD_F3, 2, "MUTE", pen);
+    } else {
+        cv_frame(3, PD_H - 9, PD_BAR_W, 6, pen);
+        cv_rect(4, PD_H - 8, (int32_t)meter * (PD_BAR_W - 2) / MX_LW, 4, pen);
+    }
+    cv_blit(PD_X(k), PD_Y(k));
+}
+
+static void draw_pads(void)
+{
+    uint32_t k, sig, len, idx;
+    const track_t *st = &trk[song.sel];
+    if (ui.force) {
+        for (k = 0; k < NTRK; k++) {
+            mx.meter[k] = 0;
+            pd.sig[k] = 0;
+        }
+        pd.cnt = 0;
+        lcd_fill(1, Y_GRAPH, 238, H_GRAPH, C_BG);        /* the graph's ground and its two edges (the mixer's bands) */
+        lcd_fill(0, Y_GRAPH, 1, H_GRAPH, C_INK);
+        lcd_fill(239, Y_GRAPH, 1, H_GRAPH, C_INK);
+    }
+    for (k = 0; k < NTRK; k++) {
+        track_t *t = &trk[k];
+        uint32_t lvl = (uint32_t)t->p[P_LEVEL] & 127u, mute = !lvl || trk_silent(t);
+        int32_t m = mute ? 0 : meter_px(t->peak);
+        t->peak = 0;
+        if (m < mx.meter[k] - 1)                         /* the mixer's fall: a px a frame */
+            m = mx.meter[k] - 1;
+        mx.meter[k] = (uint8_t)(m < 0 ? 0 : m);
+        sig = 1u + (k == song.sel) + mute * 2u + (uint32_t)t->p[P_MODEL] * 4u + (uint32_t)mx.meter[k] * 1024u;
+        if (sig != pd.sig[k]) {
+            pd.sig[k] = sig;
+            pad_draw(k, k == song.sel, mute, mx.meter[k]);
+        }
+    }
+    len = view_len(st);
+    len = len ? len : 1u;
+    idx = song.playing ? view_idx(st) % len + 1u : 0u;
+    sig = 1u + idx * 256u + len * 65536u + song.sel * 16777216u;
+    if (sig != pd.cnt) {
+        char b[16];
+        pd.cnt = sig;
+        str_cpy(b, "STEP ", sizeof b);
+        b[5] = (char)('0' + idx / 10u % 10u);
+        b[6] = (char)('0' + idx % 10u);
+        b[7] = '/';
+        b[8] = (char)('0' + len / 10u % 10u);
+        b[9] = (char)('0' + len % 10u);
+        b[10] = 0;
+        cv_begin(236, 12, C_BG);
+        md_text(4, 1, &MD_F3, 2, b, C_INK);
+        cv_blit(2, PD_CNT_Y);
+    }
+}
+#endif
+
 /* the COMP source in the mix: HEARD, GHOST (keys the compressor, not heard: muted with GHOST KEEP, or HIDE),
  * MUTED (GHOST MUTE: keys nothing); "" with SRC OFF */
 static const char *comp_src_state(void)
@@ -2438,6 +2525,13 @@ static void draw_graph(void)
         ui.graph_top = 1;
         return;
     }
+#if GRIND_NATIVE
+    if (!ui.home && pg->graph == GR_MIX && ui.pads) {
+        draw_pads();
+        ui.graph_top = 1;
+        return;
+    }
+#endif
     if (!ui.home && pg->graph == GR_MIX) {
         draw_mix();
         ui.graph_top = 1;
