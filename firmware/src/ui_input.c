@@ -1257,7 +1257,7 @@ static void ui_input(void)
     glo_input(now, notes);                              /* GLO: tap / hold, the MUTE screen */
     cue_poll();                                         /* project.c: a cue's switch finished (spec 2026-10-26) */
 #if GRIND_NATIVE
-    gm_ui_frame(!ui.home && !ui.menu && cur_page()->scope == SC_GRIND && cur_page()->id[0] == GU_BROWSE);   /* grind/ui.c: the
+    gm_ui_frame(!ui.home && !ui.menu && cur_page()->scope == SC_GRIND ? (cur_page()->id[0] == GU_BROWSE ? 1 : cur_page()->graph == GR_GLIVE ? 2 : 0) : 0);   /* grind/ui.c: the
                                                          * engine's main-loop work (+ the style browser's preview) */
 #endif
     cue_input(now, notes);                              /* SAVE: tap / hold, the cue map */

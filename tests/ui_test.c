@@ -10979,6 +10979,246 @@ static void test_pads_round_trip(void)
 }
 #endif
 
+#if GRIND_NATIVE
+/* ---- the empty-band pages' graphs (FX labels, LAYER, GLOBAL 1/7): the band under the knobs, y 61..180 */
+#define GB_Y 61u
+#define GB_H 120u
+static void open_page_of(uint32_t fam, uint32_t n)   /* a parameter page, the band drawn */
+{
+    ui.home = 0;
+    ui.hmode = 0;
+    ui.page = (uint8_t)(page_first(fam) + n);
+    page_entered();
+    ui_frame();
+    ui_frame();
+}
+static uint32_t band_sum(void) { return fb_sum(1, GB_Y, 238, GB_H); }
+static uint32_t band_lit(void) { return fb_lit(GB_Y, GB_Y + GB_H); }
+static void test_graph_fx_labels(void)
+{
+    track_t *t = &trk[song.sel];
+    uint32_t k, c0, c1;
+    for (k = 0; k < 4u; k++)
+        t->p[P_DIST + k] = 0;
+    for (k = page_first(FAM_FX); k < page_first(FAM_FX) + 16u && PAGES[k].graph != GR_FX; k++)   /* the FX page: not the family's first */
+        ;
+    check("FX graph: the FX page is found", PAGES[k].graph == GR_FX);
+    open_page_of(FAM_FX, k - page_first(FAM_FX));
+    check("FX graph: the labels are drawn with every send at 0", fb_lit(173, 181) > 0u);
+    c0 = fb_sum(1, 173, 59, 8);                      /* DST's label cell and CHO's, the label row */
+    c1 = fb_sum(61, 173, 59, 8);
+    t->p[P_DIST] = 100;
+    ui_frame();
+    ui_frame();
+    check("FX graph: DST's label changes with DST", fb_sum(1, 173, 59, 8) != c0);
+    check("FX graph: CHO's label does not change with DST", fb_sum(61, 173, 59, 8) == c1);
+    t->p[P_DIST] = 0;
+    check("FX graph: the widest label ('DLY 127') fits its 60 px column", md_text_w(&MD_F3, 1, "DLY 127") <= 57);
+}
+static void test_graph_layer(void)
+{
+    track_t *t = &trk[song.sel];
+    uint32_t off, on, tune0, tune1, dec0, dec1;
+    t->p[P_LLEVEL] = 0;
+    t->p[P_LTUNE] = 0;
+    open_page_of(FAM_LAY, 0);
+    off = band_sum();
+    check("LAYER graph: a layer at level 0 still draws (LAYER OFF)", band_lit() > 0u);
+    t->p[P_LLEVEL] = 100;
+    ui_frame();
+    ui_frame();
+    on = band_sum();
+    check("LAYER graph: LEVEL changes the band", on != off);
+    t->p[P_LTUNE] = 12;
+    ui_frame();
+    ui_frame();
+    tune1 = band_sum();
+    tune0 = on;
+    check("LAYER graph: TUNE changes the band", tune1 != tune0);
+    t->p[P_LTUNE] = 24;                              /* the ruler's ends: the marker stays inside it (it ends at x 231) */
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/layer_tune_max.ppm");
+    check("LAYER graph: TUNE +24 keeps the marker inside the ruler", fb_count(232, 108, 7, 9, C_INK) == 0u);
+    t->p[P_LTUNE] = -24;
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/layer_tune_min.ppm");
+    check("LAYER graph: a negative TUNE puts the marker left of the centre", fb_count(53, 108, 8, 3, C_INK) > 0u &&
+          fb_count(143, 108, 30, 3, C_INK) == 0u);
+    t->p[P_LTUNE] = 12;
+    open_page_of(FAM_LAY, 1);
+    t->p[P_LDEC] = 127;
+    ui_frame();
+    ui_frame();
+    dec0 = band_sum();
+    t->p[P_LDEC] = 30;
+    ui_frame();
+    ui_frame();
+    dec1 = band_sum();
+    check("LAYER graph: DECAY (page 2) changes the band", dec1 != dec0 && band_lit() > 0u);
+    t->p[P_LLEVEL] = 0;
+    t->p[P_LTUNE] = 0;
+    t->p[P_LDEC] = 127;
+}
+static void test_graph_global(void)
+{
+    uint32_t a, b, c, d, seen[8], n = 0, k, j;
+    song.g[G_BPM] = 120;
+    song.g[G_SWING] = 0;
+    open_page_of(FAM_GLO, 0);
+    a = band_sum();
+    check("GLOBAL graph: the band is drawn at BPM 120", band_lit() > 0u);
+    check("GLOBAL graph: stopped, no playhead (the song is not running)", !song.playing);
+    shot("build/ui_shots/fixes/global_stopped.ppm");
+    song.g[G_BPM] = 180;
+    ui_frame();
+    ui_frame();
+    b = band_sum();
+    check("GLOBAL graph: BPM changes the band", b != a);
+    song.g[G_BPM] = 120;
+    song.g[G_SWING] = 60;
+    ui_frame();
+    ui_frame();
+    c = band_sum();
+    check("GLOBAL graph: SWING moves the off-beats (the band changes)", c != a);
+    song.g[G_SWING] = 0;
+    ui_frame();
+    ui_frame();
+    d = band_sum();
+    check("GLOBAL graph: back at SWING 0 the band is as before", d == a);
+    tap(B_PLAY);
+    for (k = 0; k < 6000u && n < 4u; k++) {         /* the playhead moves: the band takes several shapes */
+        uint32_t v;
+        ui_frame();
+        v = band_sum();
+        for (j = 0; j < n && seen[j] != v; j++)
+            ;
+        if (j == n)
+            seen[n++] = v;
+    }
+    check("GLOBAL graph: the playhead moves while the song plays", n >= 3u);
+    shot("build/ui_shots/fixes/global_playing.ppm");
+    tap(B_PLAY);
+    ui_frame();
+}
+static void open_grind_page(uint8_t first_id)       /* the GRIND page whose first knob is first_id */
+{
+    uint32_t k;
+    for (k = page_first(FAM_GRIDS); k < page_first(FAM_GRIDS) + 32u && (PAGES[k].id[0] != first_id || PAGES[k].scope != SC_GRIND); k++)
+        ;
+    check("GRIND graph: the page is found", PAGES[k].id[0] == first_id && PAGES[k].scope == SC_GRIND);
+    open_page_of(FAM_GRIDS, k - page_first(FAM_GRIDS));
+}
+static uint32_t fb_prev_keep;
+static void test_graph_grind_keep(void)              /* GRIND 3/5: the KEEP mask of all tracks, VARY */
+{
+    uint32_t base, kept, k;
+    for (k = 0; k < NSTEP; k++)
+        gm_keep_set(0, k, 0);
+    gm_v[GU_VARY] = 0;
+    open_grind_page(GU_KEEP);
+    base = band_sum();
+    check("GRIND KEEP graph: the mask grid is drawn with nothing kept", band_lit() > 0u);
+    gm_keep_set(0, 2, 1);
+    ui_frame();
+    ui_frame();
+    kept = band_sum();
+    check("GRIND KEEP graph: a kept step redraws the grid", kept != base);
+    gm_v[GU_VARY] = 60;
+    ui_frame();
+    ui_frame();
+    check("GRIND KEEP graph: VARY changes the band", band_sum() != kept);
+    fb_prev_keep = band_sum();
+    gm_keep_set(song.sel, 20, 1);                    /* a step of a later bank: the grid shows 0-15, the count all of them */
+    ui_frame();
+    ui_frame();
+    check("GRIND KEEP graph: a kept step past 16 redraws (the KEEP count in the footer)", band_sum() != fb_prev_keep);
+    gm_keep_set(song.sel, 20, 0);
+    gm_keep_set(1, 4, 1);
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/grind_keep.ppm");
+    gm_keep_set(1, 4, 0);
+    gm_keep_set(0, 2, 0);
+    gm_v[GU_VARY] = 0;
+}
+static void test_graph_grind_macros(void)            /* GRIND 4/5: SINK and SWELL */
+{
+    uint32_t base, sunk;
+    gm_v[GU_SINK] = 0;
+    gm_v[GU_SWELL] = 0;
+    open_grind_page(GU_SINK);
+    base = band_sum();
+    check("GRIND MACRO graph: the bars are drawn at 0", band_lit() > 0u);
+    gm_v[GU_SINK] = 60;
+    ui_frame();
+    ui_frame();
+    sunk = band_sum();
+    check("GRIND MACRO graph: SINK changes the band", sunk != base);
+    gm_v[GU_SWELL] = 40;
+    ui_frame();
+    ui_frame();
+    check("GRIND MACRO graph: SWELL changes the band", band_sum() != sunk);
+    shot("build/ui_shots/fixes/grind_macros.ppm");
+    gm_v[GU_SINK] = 0;
+    gm_v[GU_SWELL] = 0;
+}
+static uint32_t trk_steps_sig(void)                  /* the live pattern: every track's steps and timing */
+{
+    uint32_t k, i, h = 2166136261u;
+    for (k = 0; k < NTRK; k++) {
+        const uint8_t *b = (const uint8_t *)trk[k].step;
+        for (i = 0; i < sizeof trk[k].step; i++)
+            h = (h ^ b[i]) * 16777619u;
+        h = (h ^ (uint32_t)trk[k].p[P_SLEN]) * 16777619u;
+    }
+    return h;
+}
+static void test_graph_grind_live(void)              /* GRIND 1/5 and 2/5: the preview follows the knobs, nothing goes live */
+{
+    uint32_t base, dens, live0, live1;
+    gm_v[GU_DENS] = 65;
+    gm_v[GU_MUT] = 0;
+    open_grind_page(GU_STYLE);
+    ui_frame();
+    ui_frame();
+    base = band_sum();
+    live0 = trk_steps_sig();
+    check("GRIND live preview: page 1 shows the pattern the knobs would make", band_lit() > 0u && gm_pv.state == PV_READY);
+    gm_v[GU_DENS] = 10;
+    ui_frame();
+    ui_frame();
+    dens = band_sum();
+    check("GRIND live preview: DENS redraws it", dens != base);
+    shot("build/ui_shots/fixes/grind_live_dens10.ppm");
+    gm_v[GU_DENS] = 65;
+    ui_frame();
+    ui_frame();
+    check("GRIND live preview: DENS back, the picture is back", band_sum() == base);
+    live1 = trk_steps_sig();
+    check("GRIND live preview: turning the knobs leaves the live pattern alone", live0 == live1);
+    open_grind_page(GU_HUMAN);
+    ui_frame();
+    ui_frame();
+    base = band_sum();
+    check("GRIND live preview: page 2 shows it too", band_lit() > 0u && gm_pv.state == PV_READY);
+    gm_v[GU_MUT] = 7;
+    ui_frame();
+    ui_frame();
+    check("GRIND live preview: MUT mutates the picture", band_sum() != base);
+    check("GRIND live preview: and still nothing is live", trk_steps_sig() == live0);
+    {                                                /* a KEEP edit moves the preview's base: it is made again */
+        uint32_t rev0 = gm_pv.rev;
+        gm_keep_set(song.sel, 3, 1);
+        ui_frame();
+        ui_frame();
+        check("GRIND live preview: a KEEP edit regenerates it", gm_pv.rev != rev0 && gm_pv.state == PV_READY);
+        gm_keep_set(song.sel, 3, 0);
+    }
+    gm_v[GU_MUT] = 0;
+}
+#endif
 int main(void)
 {
     test_safe_start();
@@ -11259,6 +11499,12 @@ int main(void)
     test_pads_draw();
     test_pads_step_counter();
     test_pads_round_trip();
+    test_graph_fx_labels();
+    test_graph_layer();
+    test_graph_global();
+    test_graph_grind_keep();
+    test_graph_grind_macros();
+    test_graph_grind_live();
 #endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);
     return fails ? 1 : 0;

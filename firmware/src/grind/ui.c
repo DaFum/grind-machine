@@ -193,16 +193,40 @@ static struct {
     uint8_t len, div, num, den, state, idx, res;
     uint16_t bpm;                                      /* the style's own (a label) */
     uint32_t rev;                                      /* the live pattern's revision it was made from */
+    uint32_t sig;                                      /* LIVE: the knobs it was made from (a hash) */
+    uint8_t live;                                      /* 1: made from the knobs (GRIND 1/5, 2/5), 0: a browsed style's own controls */
 } gm_pv;
 
-static void gm_pv_update(void)
+/* the compact bitmaps of gmrt.out into gm_pv (made by gm_runtime_make just before) */
+static void gm_pv_store(void)
+{
+    uint32_t k, s;
+    memset(gm_pv.on, 0, sizeof gm_pv.on);
+    memset(gm_pv.acc, 0, sizeof gm_pv.acc);
+    memset(gm_pv.rat, 0, sizeof gm_pv.rat);
+    gm_pv.len = gmrt.out.timing[0].length;
+    gm_pv.div = gmrt.out.timing[0].division;
+    for (k = 0; k < GM_TRACKS; k++)
+        for (s = 0; s < gmrt.out.timing[k].length && s < GM_STEPS; s++) {
+            gm_cell a = gmrt.out.cell[k][s];
+            if (a.flags & GM_ON)
+                gm_pv.on[k][s >> 3] |= (uint8_t)(1u << (s & 7u));
+            if (a.flags & GM_ACC)
+                gm_pv.acc[k][s >> 3] |= (uint8_t)(1u << (s & 7u));
+            if (a.flags >> GM_RAT_SHIFT)
+                gm_pv.rat[k][s >> 3] |= (uint8_t)(1u << (s & 7u));
+        }
+}
+
+static void gm_pv_update(void)                         /* the browser: the browsed style on its own factory controls */
 {
     gm_config c;
-    uint32_t idx = (uint32_t)gm_v[GU_BROWSE], k, s, rev = gmrt.ctl.native_revision;
+    uint32_t idx = (uint32_t)gm_v[GU_BROWSE], rev = gmrt.ctl.native_revision;
     gm_result r;
-    if ((gm_pv.state == PV_READY || gm_pv.state == PV_FAIL) && gm_pv.idx == idx && gm_pv.rev == rev)
+    if ((gm_pv.state == PV_READY || gm_pv.state == PV_FAIL) && !gm_pv.live && gm_pv.idx == idx && gm_pv.rev == rev)
         return;
     gm_pv.idx = (uint8_t)idx;
+    gm_pv.live = 0;
     if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending) {   /* a request is staged: wait, never share its bytes */
         gm_pv.state = PV_BUSY;
         return;
@@ -221,21 +245,42 @@ static void gm_pv_update(void)
         gm_pv.state = PV_FAIL;
         return;
     }
-    memset(gm_pv.on, 0, sizeof gm_pv.on);
-    memset(gm_pv.acc, 0, sizeof gm_pv.acc);
-    memset(gm_pv.rat, 0, sizeof gm_pv.rat);
-    gm_pv.len = gmrt.out.timing[0].length;
-    gm_pv.div = gmrt.out.timing[0].division;
-    for (k = 0; k < GM_TRACKS; k++)
-        for (s = 0; s < gmrt.out.timing[k].length && s < GM_STEPS; s++) {
-            gm_cell a = gmrt.out.cell[k][s];
-            if (a.flags & GM_ON)
-                gm_pv.on[k][s >> 3] |= (uint8_t)(1u << (s & 7u));
-            if (a.flags & GM_ACC)
-                gm_pv.acc[k][s >> 3] |= (uint8_t)(1u << (s & 7u));
-            if (a.flags >> GM_RAT_SHIFT)
-                gm_pv.rat[k][s >> 3] |= (uint8_t)(1u << (s & 7u));
-        }
+    gm_pv_store();
+    gm_pv.state = PV_READY;
+}
+
+/* GRIND 1/5 and 2/5: the picture of what the knobs would make (STYLE AGGR DENS CHAOS HUMAN MUT as a submitted request
+ * would carry them). Made at most once a frame and only when a knob or the live pattern moved (gm_runtime_make is
+ * microseconds on the host; the main loop, never the audio ISR). A staged request in use: the last picture stays. */
+static void gm_pv_live(void)
+{
+    gm_config c;
+    uint32_t sig = 2166136261u, k, rev = gmrt.ctl.native_revision;
+    gm_result r;
+    for (k = GU_STYLE; k <= GU_MUT; k++)
+        sig = (sig ^ (uint32_t)gm_v[k]) * 16777619u;
+    sig = (sig ^ (uint32_t)clamp(song.g[G_BPM], 40, 350)) * 16777619u;
+    if ((gm_pv.state == PV_READY || gm_pv.state == PV_FAIL) && gm_pv.live && gm_pv.sig == sig && gm_pv.rev == rev)
+        return;
+    if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending)
+        return;
+    r = gm_ui_config(&c);
+    if (r == GM_OK) {
+        gm_pv.bpm = c.bpm;
+        gm_pv.num = c.grid.num;
+        gm_pv.den = c.grid.den;
+        r = gm_runtime_make(&c);
+    }
+    gm_pv.live = 1;
+    gm_pv.sig = sig;
+    gm_pv.rev = rev;
+    gm_pv.idx = (uint8_t)gm_v[GU_STYLE];
+    gm_pv.res = (uint8_t)r;
+    if (r != GM_OK) {
+        gm_pv.state = PV_FAIL;
+        return;
+    }
+    gm_pv_store();
     gm_pv.state = PV_READY;
 }
 
@@ -315,7 +360,7 @@ static void gm_ui_changed(uint32_t id)
             ui_message("STOP THE SONG");
             return;
         }
-        if (gm_pv.state != PV_READY || gm_pv.idx != (uint32_t)gm_v[GU_BROWSE] || gm_pv.rev != gmrt.ctl.native_revision) {                 /* nothing was shown that APPLY could publish: no control changes */
+        if (gm_pv.state != PV_READY || gm_pv.live || gm_pv.idx != (uint32_t)gm_v[GU_BROWSE] || gm_pv.rev != gmrt.ctl.native_revision) {                 /* nothing was shown that APPLY could publish: no control changes */
             ui_message(gm_pv.state == PV_FAIL ? "KEEP DOES NOT FIT" : "WAIT");
             return;
         }
@@ -399,7 +444,7 @@ static void gm_ui_changed(uint32_t id)
 }
 
 /* every UI frame: the runtime's main-loop work, and what became of the requests (said once each) */
-static void gm_ui_frame(int browsing)                  /* browsing: the STYLE BROWSER page is the one shown */
+static void gm_ui_frame(int browsing)                  /* browsing: 1 the STYLE BROWSER page is the one shown, 2 a live-preview page (GRIND 1/5, 2/5) */
 {
     static uint32_t seen;
     uint32_t n;
@@ -413,7 +458,9 @@ static void gm_ui_frame(int browsing)                  /* browsing: the STYLE BR
     gm_v[GU_LTIME] = (be_act[song.sel % NTRK].locks & BE_TIME) != 0;
     gm_v[GU_LTMBR] = (be_act[song.sel % NTRK].locks & BE_TMBR) != 0;
     gm_runtime_poll();
-    if (browsing) {
+    if (browsing == 2)
+        gm_pv_live();
+    if (browsing == 1) {
         gm_pv_update();
         if (gm_pv.state == PV_READY && gm_v[GU_PVBANK] > (int16_t)((gm_pv.len + 15u) / 16u))
             gm_v[GU_PVBANK] = (int16_t)((gm_pv.len + 15u) / 16u);   /* (a 16-step style has one bank) */
