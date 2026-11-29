@@ -10655,6 +10655,42 @@ static void test_pads_toggle(void)
     tap(B_HOME);
     check("PADS: the HOME screen resets the view", ui.pads == 0u);
 }
+static uint32_t key_held_step_on(int with_scl)       /* the first white key held 0.5 s on TRACKS: its step's on-flag after */
+{
+    uint32_t k, r;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+    }
+    keys(1u);
+    for (k = 0; k < 500u; k++)
+        ui_input();
+    keys(0u);
+    release_all();
+    ui_frame();
+    r = view_step(&trk[song.sel], 0).on;
+    return r;
+}
+static void test_pads_scl_with_key(void)             /* on TRACKS the white keys are step keys, KEYS armed or not */
+{
+    uint32_t without = key_held_step_on(0), with = key_held_step_on(1), idle;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    check("PADS: a key held 0.5 s on TRACKS edits its step (the baseline)", without != idle);
+    check("PADS: a key held with SCL down edits it the same (KEYS has no keys on TRACKS)", with == without);
+}
+static void test_pads_hold_keeps_keys_and_steps(void)   /* the hold hands KEYS and STEPS back as they were */
+{
+    tracks_open();
+    ui.env = 1u;                                     /* STEPS on */
+    hold(B_SCL);
+    check("PADS: a hold leaves KEYS off and STEPS on, the view on", ui.pads == 1u && ui.keys == 0u && ui.env == 1u);
+    ui.keys = 1u;
+    ui.env = 0u;
+    hold(B_SCL);
+    check("PADS: a hold with KEYS on leaves KEYS on", ui.pads == 0u && ui.keys == 1u && ui.env == 0u);
+}
 static void test_pads_scl_elsewhere(void)
 {
     uint32_t keys0;
@@ -11039,6 +11075,8 @@ int main(void)
     test_lock_line_whole_every_page();
 #if GRIND_NATIVE
     test_pads_toggle();
+    test_pads_scl_with_key();
+    test_pads_hold_keeps_keys_and_steps();
     test_pads_scl_elsewhere();
     test_pads_project_load();
     test_pads_popup_gone();
