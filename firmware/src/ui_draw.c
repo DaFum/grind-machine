@@ -2174,7 +2174,7 @@ static uint32_t graph_signature(void)
 #if GRIND_NATIVE
     if (pg->graph == GR_GRINDPV)                       /* the browser: the style, the bank and what the preview holds */
         h = (h ^ (uint32_t)gm_v[GU_BROWSE] * 31u ^ (uint32_t)gm_v[GU_PVBANK] * 977u ^ (uint32_t)gm_pv.state * 7919u ^
-             gm_pv.rev * 104729u ^ (uint32_t)gm_pv.idx * 15485863u) * 16777619u;
+             gm_pv.rev * 104729u ^ (uint32_t)gm_pv.live * 977u ^ (uint32_t)gm_pv.idx * 15485863u) * 16777619u;
 #endif
 #if GRIND_NATIVE
     if (pg->graph == GR_GLOBAL)                        /* GLOBAL 1/7: the tempo, swing, clock and the playhead */
@@ -2185,9 +2185,11 @@ static uint32_t graph_signature(void)
              (uint32_t)gm_pv.res * 15485863u) * 16777619u;
     if (pg->graph == GR_GKEEP) {                       /* the KEEP mask (a held step key edits it), the selected track, VARY */
         uint32_t r;
-        for (r = 0; r < GM_TRACKS; r++)
+        for (r = 0; r < GM_TRACKS; r++) {
+            h = (h ^ (uint32_t)trk[r].p[P_SLEN] * 2654435761u) * 16777619u;   /* (a length change on any row moves its marker) */
             for (i = 0; i < 16u; i++)
                 h = (h ^ ((uint32_t)gm_keep_get(r, i) + (r * 16u + i) * 3u)) * 16777619u;
+        }
         h = (h ^ (uint32_t)gm_v[GU_VARY] * 977u ^ (uint32_t)song.sel * 7919u ^ gm_keep_count(song.sel) * 104729u) * 16777619u;   /* (the footer's KEEP n counts all
                                                        * 64 steps, the grid shows 16: a later bank's edit changes it) */
     }

@@ -765,6 +765,31 @@ static void browser_redraws_on_change(void)
     check("ui: the browser's graph is redrawn when the style or the bank changes (zoom off)", ok);
 }
 
+static void graph_signature_follows_live_and_row_length(void)
+{
+    uint32_t ok = 1, a, b, i;
+    fresh();
+    settings.zoom = 0;
+    for (i = 0; i < 12u && cur_page()->graph != GR_GRINDPV; i++)
+        tap(B_ARP);
+    frames(4);
+    ok &= cur_page()->graph == GR_GRINDPV && gm_pv.state == PV_READY;
+    a = graph_signature();
+    gm_pv.live = 1;                                  /* the same preview, now the knobs' one */
+    b = graph_signature();
+    gm_pv.live = 0;
+    ok &= a != b;
+    for (i = 0; i < 12u && cur_page()->graph != GR_GKEEP; i++)
+        tap(B_ARP);
+    frames(4);
+    ok &= cur_page()->graph == GR_GKEEP;
+    a = graph_signature();
+    trk[5].p[P_SLEN] = (int16_t)(trk[5].p[P_SLEN] == 8 ? 12 : 8);   /* another row's length: its marker moves */
+    b = graph_signature();
+    ok &= a != b;
+    check("ui: the browser's and the KEEP page's graph signatures follow live state and any row's length", ok);
+}
+
 static void browser_follows_undo(void)
 {
     uint32_t ok = 1, rev;
@@ -863,6 +888,28 @@ static void apply_refused_during_a_song(void)
     check("ui: APPLY during a song changes no control", ok);
 }
 
+static void apply_refused_for_a_live_preview(void)
+{
+    uint32_t ok = 1;
+    int16_t style;
+    fresh();
+    open_grind(3);
+    frames(4);
+    style = gm_v[GU_STYLE];
+    turn(EN_K1, 4);
+    frames(4);
+    ok &= gm_pv.state == PV_READY && !gm_pv.live;
+    gm_pv.live = 1;                                   /* (the picture on screen is the knobs' preview, not this style's factory one) */
+    gm_v[GU_OK] = 1;
+    gm_ui_changed(GU_OK);
+    ok &= gm_v[GU_STYLE] == style && str_eq(ui.msg, "WAIT");
+    gm_pv.live = 0;
+    gm_v[GU_OK] = 1;
+    gm_ui_changed(GU_OK);
+    ok &= gm_v[GU_STYLE] != style;                    /* (a browser preview is accepted, as before) */
+    check("ui: APPLY refuses a live knob preview and still accepts a browser one", ok);
+}
+
 static void not_stored(void)
 {
     uint32_t ok = 1, i;
@@ -912,6 +959,8 @@ int main(void)
     cut_drops_a_pending_change();
     browser_bank_follows_length();
     apply_refused_during_a_song();
+    apply_refused_for_a_live_preview();
+    graph_signature_follows_live_and_row_length();
     browser_redraws_on_change();
     browser_follows_undo();
     browser_apply_refused_keeps_controls();
