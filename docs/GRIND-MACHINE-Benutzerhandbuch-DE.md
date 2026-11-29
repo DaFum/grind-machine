@@ -68,11 +68,11 @@ Verwende ein Testprojekt oder speichere dein aktuelles Projekt vorab. Eine neue 
 
 1. Stoppe den Transport mit **PLAY**, falls er läuft.
 2. Tippe **ARP**, bis die GRIND-Seite mit `STYLE` erscheint.
-3. Drehe **KNOB 1** bei `STYLE` auf `DBET`.
+3. Drehe **KNOB 1** bei `STYLE` auf `DBET`. Zeigt `STYLE` schon `DBET`, erzeugt dieser Schritt kein neues Pattern: Wende `DBET` über die Stilvorschau an oder wähle zuerst einen anderen Stil und kehre dann zu `DBET` zurück.
 4. Tippe **ARP**, um die Seite mit `KIT` zu öffnen.
 5. Drehe **KNOB 4** bei `KIT` einen Rastschritt nach rechts.
 
-   Das Display zeigt `AGAIN: ROLE KIT`. Die Aktion ersetzt die Modelle und Klangparameter der acht Spuren.
+   Das Display zeigt `AGAIN: ROLE KIT`. Die Aktion ersetzt die Modelle, die Klangparameter und die MIDI-Notenzuordnung der acht Spuren.
 
 6. Drehe **KNOB 4** innerhalb von rund 1,5 Sekunden erneut nach rechts.
 
@@ -235,7 +235,7 @@ Im USB-Webeditor kannst du auch Klangparameter, Presets, Projekte, Schritte und 
 
 ### Zwei gespeicherte Projekte als Song spielen
 
-Stoppe die Wiedergabe. Verwende zwei belegte Slots, beispielsweise A und B. Drücke **SEQ** bis **SONG 4/4**. Wähle mit **KNOB 1** die Position `+`, mit **KNOB 2** Slot A und mit **KNOB 3** zwei Wiederholungen. Wähle erneut `+` und füge B mit einer Wiederholung hinzu. Stelle **LOOP** mit **KNOB 4** auf **OFF**. Drücke auf der SONG-Seite **PLAY**. Du hörst A zweimal und danach B einmal, jeweils mit Variation 1. Hat eine vorhandene Kette bereits Zeilen, werden die neuen Zeilen angehängt.
+Stoppe die Wiedergabe. Verwende einen leeren Song, denn neue Zeilen werden an eine vorhandene Kette angehängt und diese spielt dann zuerst. Verwende zwei belegte Slots, beispielsweise A und B. Drücke **SEQ** bis **SONG 4/4**. Wähle mit **KNOB 1** die Position `+`, mit **KNOB 2** Slot A und mit **KNOB 3** zwei Wiederholungen. Wähle erneut `+` und füge B mit einer Wiederholung hinzu. Stelle **LOOP** mit **KNOB 4** auf **OFF**. Drücke auf der SONG-Seite **PLAY**. Du hörst A zweimal und danach B einmal, jeweils mit Variation 1.
 
 ### Spieltiming und Reglerbewegungen aufnehmen
 
@@ -420,7 +420,7 @@ Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--
 
 1. Ermittle die genaue Gerätevariante und die bisherige Firmware. Sichere Projekte, Presets, Samples und Einstellungen, soweit dein Ausgangssystem das unterstützt.
 2. Lade den FM-1 auf. Verwende ein bekannt funktionierendes USB-Datenkabel.
-3. Halte den offiziellen Updater, die passende Originalfirmware und die Wiederherstellungsanleitung bereit.
+3. Halte den offiziellen Updater, die passende Originalfirmware und die Wiederherstellungsanleitung bereit. Führe vor Schritt 4 die Originalfirmware-Neuinstallation (Abschnitt 1) und den Rundlauf mit bekannt funktionierender Firmware (Abschnitt 2) aus der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/DEVICE_INSTALL.md) vollständig durch.
 4. Vergleiche das Paket mit **Preview .7**, Quellstand `c9857e4`, und den veröffentlichten Prüfsummen. GRIND-Pakete tragen die Identität `FM-1_984`. Ein USB-Portname allein identifiziert das Firmwarepaket nicht.
 5. Öffne den [GRIND-Webinstaller](https://dafum.github.io/grind-machine/webapp/installer/) in Chrome oder Edge. Die veröffentlichte Installer-Datei weist `GRIND MACHINE drum-1.0.1+c9857e4` aus. Folge der Anzeige und lass das Gerät während des Schreibens verbunden. Halte bei unerwarteten Meldungen an.
 
