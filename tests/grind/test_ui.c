@@ -910,6 +910,50 @@ static void apply_refused_for_a_live_preview(void)
     check("ui: APPLY refuses a live knob preview and still accepts a browser one", ok);
 }
 
+static uint32_t lum565(uint16_t c)
+{
+    return (((uint32_t)(c >> 11) << 3) * 3u + (((uint32_t)(c >> 5) & 63u) << 2) * 6u + ((uint32_t)(c & 31u) << 3)) / 10u;
+}
+
+static void role_colours_stand_out_in_every_theme(void)
+{
+    uint32_t ok = 1, t, a, b;
+    fresh();
+    for (t = 0; t < NTHEMES; t++) {
+        theme_set(THEME_TAG | t);
+        for (a = 0; a < 8u; a++) {
+            uint32_t la = lum565(C_ROLE[a]), lb = lum565(C_BG);
+            ok &= (la > lb ? la - lb : lb - la) >= 40u;              /* readable on the ground */
+            for (b = a + 1; b < 8u; b++)
+                ok &= C_ROLE[a] != C_ROLE[b];                         /* eight different colours */
+        }
+    }
+    theme_set(settings.palette);
+    check("ui: the eight role colours differ and stand out from the ground in all themes", ok);
+}
+
+static void preview_rows_use_their_role_colours(void)
+{
+    uint32_t ok = 1, r, i;
+    fresh();
+    settings.zoom = 0;
+    for (i = 0; i < 12u && cur_page()->graph != GR_GLIVE; i++)
+        tap(B_ARP);
+    frames(4);
+    ok &= cur_page()->graph == GR_GLIVE && gm_pv.state == PV_READY;
+    for (r = 0; r < GM_TRACKS; r++) {
+        uint32_t hits = 0, px = 0, x, y;
+        for (i = 0; i < 8u; i++)
+            hits += __builtin_popcount(gm_pv.on[r][i]);
+        for (y = Y_GRAPH; y < Y_GRAPH + H_GRAPH; y++)
+            for (x = 0; x < 240u; x++)
+                px += fb[y * 240u + x] == C_ROLE[r];
+        ok &= px > 0u;                                        /* the row's label, at least */
+        ok &= !hits || px > 40u;                              /* a row with hits: its bars in the same colour */
+    }
+    check("ui: the GRIND preview draws each role's label and bars in its role colour", ok);
+}
+
 static void not_stored(void)
 {
     uint32_t ok = 1, i;
@@ -960,6 +1004,8 @@ int main(void)
     browser_bank_follows_length();
     apply_refused_during_a_song();
     apply_refused_for_a_live_preview();
+    role_colours_stand_out_in_every_theme();
+    preview_rows_use_their_role_colours();
     graph_signature_follows_live_and_row_length();
     browser_redraws_on_change();
     browser_follows_undo();
