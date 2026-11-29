@@ -26,3 +26,23 @@ A separate C99 harness with ASan/UBSan was executed in the implementation enviro
 At fixed 15 ms sampling, excluding the initial full frame and final native UI cleanup: 308424 -> 82848 pixels, 22 -> 29 LCD windows, 616848 -> 165696 bytes, 73.138% payload reduction. At nominal 12 MHz SPI, the ideal serialized pixel transfer time is 411.232 -> 110.464 ms (excludes command, CPU, DMA synchronization and scheduling overhead). The baseline cannot necessarily sustain this fixed sampling on physical hardware. More windows can add overhead; no measured end-to-end latency, FPS, audio stability, native linker size or hardware compatibility result is claimed.
 
 The original 400 ms animation schedule and first/last full-screen transfers remain unchanged. The host framebuffer oracle with the actual font and the FM-1 hardware tests remain required for release validation.
+
+## Independent validation and PLAY regression follow-up (2026-11-29)
+
+The original PR head `fe2e555a41abc66a51c09c39d68cee9cae0f34e3` passed all six CI jobs and the Foundation gate in [GRIND Foundation #191](https://github.com/DaFum/grind-machine/actions/runs/46282667592). The [Host Core log](https://github.com/DaFum/grind-machine/actions/runs/46282667592/job/141408154477) confirms the actual renderer and MD_F3 font: all 35 scenes / 1,225 directed transitions, exact transfer budgets, 308424 → 82848 pixels, 22 → 29 windows and both boot UI build modes passed. The native firmware/package build and the WASM/web job also passed. These results apply to that commit.
+
+[Independent CodeRabbit Verify](https://app.coderabbit.ai/change-stack/DaFum/grind-machine/pull/42/verify?qaRunId=f9639909-e70c-4d6a-aa56-62c5dd3013a4&qaView=history) compared independently built base and PR WASM scenes at 0, 60, 199, 200, 280 and 399 ms plus a repeated 399 ms request: zero mismatches across 403200 compared RGB565 pixels. Its overall scenario remained inconclusive because physical FM-1 power-on, LCD and PLAY controls were unavailable; no renderer defect was reported.
+
+The subsequent test-only commit `116b09b3ef7c2bc04dae35412294aa0a2afce34f` addresses the software coverage gap in `tests/grind/test_boot_ui.c`. It uses the real UI input handler, native draw path and audio block consumer with modeled inputs/LCD, not simulated assignment of the playing flag.
+
+| Test | Modeled starting point | Required result |
+|---|---|---|
+| BI2-T01 | PENDING before first active draw | PLAY cancels, normal UI draws, start request consumed by audio block |
+| BI2-T02 | IGNITION at 60 ms | Same action starts transport and clears boot state |
+| BI2-T03 | ATTACK at 160 ms | Same action starts transport and clears boot state |
+| BI2-T04 | READY at 340 ms | Same action starts transport and clears boot state |
+| BI2-T05 | ATTACK, PLAY held for 32 subsequent 15 ms UI passes | No repeated request or restart/stop, tick progresses; release does not toggle; next distinct PLAY edge stops |
+
+For T01–T04 the request is asserted before the audio block, then `song.playing` and request consumption are checked afterward; T05 also checks each held iteration and the separate STOP request. The tests remain within `GRIND_NATIVE=1`; the existing off-build fixture remains intact. Run `sh tests/run_grind_tests.sh boot_ui` for both builds. The new commit needs its own CI result; previous green checks are not claimed as its test result. See [PR #42 checks](https://github.com/DaFum/grind-machine/pull/42/checks).
+
+Physical FM-1 startup, actual input/audio/LCD timing and PLAY-to-transport behavior still require a device. No production firmware behavior was changed by this follow-up.
