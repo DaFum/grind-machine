@@ -1407,10 +1407,13 @@ static void ui_input(void)
     if (home == BT_TAP)
         home_tap();                                     /* HOME: TRACKS <-> HOME; elsewhere HOME as last shown */
 #if GRIND_NATIVE
-    if (scl_hold && tracks_scl()) {                     /* TRACKS, SCL held (and HOME's tap above did not leave): the
-                                                         * press's KEYS change undone (KEYS and STEPS as they were),
-                                                         * the mixer rows <-> the PADS view */
-        keys_toggle();
+    if (scl_hold && tracks_scl() && (uint8_t)(ui.keys << 1 | ui.env) == ui.scl_post) {
+                                                        /* TRACKS, SCL held (HOME's tap above did not leave, and ENV did not
+                                                         * change KEYS / STEPS since the press: else the gesture is void):
+                                                         * the press's KEYS change undone (KEYS and STEPS as they were),
+                                                         * the mixer rows <-> the PADS view. KEYS is flipped directly, not
+                                                         * by keys_toggle(): that would drop the step presses pending */
+        ui.keys ^= 1u;
         ui.env = ui.scl_env;
         ui.pads ^= 1u;
         ui.force = 1;
@@ -1456,6 +1459,9 @@ static void ui_input(void)
             }
 #endif
             keys_toggle();
+#if GRIND_NATIVE
+            ui.scl_post = (uint8_t)(ui.keys << 1 | ui.env);   /* (KEYS / STEPS as this press left them) */
+#endif
             break;
         case B_OCTDN:
         case B_OCTUP:                                   /* the STEP grid's bank; EDIT: into / out of the layer */

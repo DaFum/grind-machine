@@ -126,6 +126,7 @@ static struct {
                                   * stored; a project load (project.c proj_load) and the HOME screen reset it */
     uint32_t scl_t0;             /* TRACKS: the press of SCL handled there: its time | 1; bit 1: the hold fired; 0 none */
     uint8_t scl_env;             /* .. STEPS (ui.env) as it was at that press: a hold gives it back */
+    uint8_t scl_post;            /* .. KEYS << 1 | STEPS as that press left them: a hold acts only while they still are so */
 #endif
     uint8_t keys;                /* KEYS (spec §5): an SCL tap; off at power-on, never stored */
     uint8_t env;                 /* ENV (spec 2026-10-24 parameter locks): 1 STEPS (the white keys the selected track's

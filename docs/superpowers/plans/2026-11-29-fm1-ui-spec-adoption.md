@@ -4,7 +4,7 @@
 
 **Goal:** Adopt the part of the "Grind Machine FM-1 Firmware UI Design Spec" that the real firmware lacks: a 4x2 PERFORMANCE pad grid with per-pad level meters and a STEP counter, shown on the 240x240 LCD in the existing two-colour MD style.
 
-**Architecture:** One new graph view, `PADS`, drawn in the TRACKS page's graph area (y 61..180) as an alternate view of TRACKS (FAM_MIX). It reads state the mixer already keeps (`trk[].peak` via `mx.meter`, `view_idx`, `view_len`, `song.sel`) and adds about 75 B of static state (`pd` 68 B, `ui.scl_t0` 4 B, `ui.pads` and `ui.scl_env` 1 B each). It exists only under `GRIND_NATIVE`; with it off the build stays bit-identical.
+**Architecture:** One new graph view, `PADS`, drawn in the TRACKS page's graph area (y 61..180) as an alternate view of TRACKS (FAM_MIX). It reads state the mixer already keeps (`trk[].peak` via `mx.meter`, `view_idx`, `view_len`, `song.sel`) and adds about 76 B of static state (`pd` 68 B, `ui.scl_t0` 4 B, `ui.pads`, `ui.scl_env` and `ui.scl_post` 1 B each). It exists only under `GRIND_NATIVE`; with it off the build stays bit-identical.
 
 **Tech Stack:** C99/gnu11, the firmware's textual-include unit (`felucca.c`), host tests `tests/ui_test.c` (built with `-DGRIND_NATIVE=0` and `=1`), `tests/sim_test.c`.
 
@@ -22,7 +22,7 @@
 
 ## Global Constraints
 
-- App RAM is 95,160 of 98,304 B on the native build. New static state must stay under 3 KB (this plan: about 75 B; CI measured 95,696 B of 98,304 B). If CI's `RAM .data+.bss` line goes above 98,304 B, stop and report the measured total.
+- App RAM is 95,160 of 98,304 B on the native build. New static state must stay under 3 KB (this plan: about 76 B; CI measured 95,696 B of 98,304 B). If CI's `RAM .data+.bss` line goes above 98,304 B, stop and report the measured total.
 - Everything new is under `#if GRIND_NATIVE`; `GRIND_NATIVE=0` output stays bit-identical.
 - Draw only with the existing primitives: `cv_begin`, `cv_rect`, `cv_frame`, `cv_dither`, `cv_blit`, `md_text`, `md_fit`, `C_BG`, `C_INK`. No third colour.
 - Frozen files stay untouched (`tools/check_untouched.py`): `main.c`, `storage.c`, `hal/`, etc.
@@ -50,7 +50,7 @@
 
 ## Open decision (confirm before Task 1)
 
-The toggle key. Recommended: **SCL held 0.7 s on the TRACKS page** (ruling, 2026-11-29, revised after the review: OCT+ and OCT- are the bank keys on TRACKS and HOME and SELECT are taken. A plain SCL press was first used, but SCL on TRACKS also arms KEYS (the quick start documents it). A KEYS change deferred to the release was tried and rejected: it lost a tap buffered between two polls, cancelled a step edit begun with SCL down, and let a gesture carry across HOME. Final design: the press is KEYS on the press edge exactly as everywhere; a press handled on TRACKS starts a 0.7 s timer; the hold, if the page is still TRACKS, undoes that KEYS change (and gives STEPS back) and toggles the view).
+The toggle key. Recommended: **SCL held 0.7 s on the TRACKS page** (ruling, 2026-11-29, revised after the review: OCT+ and OCT- are the bank keys on TRACKS and HOME and SELECT are taken. A plain SCL press was first used, but SCL on TRACKS also arms KEYS (the quick start documents it). A KEYS change deferred to the release was tried and rejected: it lost a tap buffered between two polls, cancelled a step edit begun with SCL down, and let a gesture carry across HOME. Final design: the press is KEYS on the press edge exactly as everywhere; a press handled on TRACKS starts a 0.7 s timer; the hold, if the page is still TRACKS and KEYS / STEPS are still as the press left them (`ui.scl_post`; an ENV tap under the held SCL voids the gesture), undoes that KEYS change by flipping `ui.keys` directly (`keys_toggle()` would drop pending step presses) and gives STEPS back, and toggles the view).
 
 ---
 

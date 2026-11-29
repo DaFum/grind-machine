@@ -10781,6 +10781,82 @@ static void test_pads_hold_seq_mode(void)            /* the hold gives STEPS bac
           ui.pads == 1u && ui.env == 1u && song.seq_mode == seq_mode_now());
     song.rec = 0;
 }
+static uint32_t step_tap_scene(int with_scl)          /* a step key tapped 0.2 s, 0.6 s after an SCL press (or alone): its step */
+{
+    uint32_t k;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+        for (k = 0; k < 600u; k++)
+            ui_input();
+    }
+    keys(1u);
+    for (k = 0; k < 200u; k++)                       /* the SCL hold fires (0.7 s) while the key is down */
+        ui_input();
+    keys(0u);
+    ui_frame();
+    return view_step(&trk[song.sel], 0).on;
+}
+static void test_pads_hold_keeps_step_tap(void)
+{
+    uint32_t idle, without, with;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    without = step_tap_scene(0);
+    with = step_tap_scene(1);
+    check("PADS: a short step tap toggles its step (the baseline)", without != idle);
+    check("PADS: the SCL hold firing under a short step tap leaves that tap alone", with == without);
+}
+static void env_tap_during_scl(uint32_t env0, uint32_t wait)   /* SCL down, ENV tapped, SCL held on for `wait` input polls */
+{
+    uint32_t k;
+    tracks_open();
+    ui.env = (uint8_t)env0;
+    song.seq_mode = seq_mode_now();
+    press(B_SCL);
+    ui_frame();
+    press(B_ENV);
+    ui_frame();
+    fm1_in.buttons &= ~(1u << panel.btn[B_ENV]);     /* ENV let go: STEPS <-> TRACKS on the release */
+    ui_frame();
+    ui_frame();
+    for (k = 0; k < wait; k++)
+        ui_input();
+}
+static void test_pads_hold_after_env_tap(void)
+{
+    uint32_t env0;
+    for (env0 = 0; env0 < 2u; env0++) {
+        env_tap_during_scl(env0, 800u);
+        check(env0 ? "PADS: an ENV tap under a held SCL (STEPS was on) stays, the view is not toggled"
+                   : "PADS: an ENV tap under a held SCL (STEPS was off) stays, the view is not toggled",
+              ui.env == 1u && ui.keys == 0u && ui.pads == 0u);   /* (the SCL press cleared STEPS; the ENV tap turns it on) */
+        check("PADS: KEYS and STEPS are never both on after that hold", !(ui.keys && ui.env));
+        release_all();
+        ui_frame();
+    }
+}
+static void test_pads_hold_env_release_sweep(void)   /* ENV let go around the poll the SCL hold fires in */
+{
+    uint32_t rel, k, bad = 0;
+    for (rel = 690; rel < 710u; rel++) {
+        tracks_open();
+        press(B_SCL);
+        ui_frame();
+        press(B_ENV);
+        ui_frame();
+        for (k = 0; k < rel; k++)
+            ui_input();
+        fm1_in.buttons &= ~(1u << panel.btn[B_ENV]);
+        for (k = 0; k < 60u; k++)
+            ui_input();
+        bad += (uint32_t)(!(ui.env == 1u && ui.keys == 0u));
+        release_all();
+        ui_frame();
+    }
+    check("PADS: an ENV release around the hold's poll leaves STEPS on and KEYS off, whichever came first", bad == 0u);
+}
 static void test_pads_scl_elsewhere(void)
 {
     uint32_t keys0;
@@ -11172,6 +11248,9 @@ int main(void)
     test_pads_hold_vs_home_release();
     test_pads_buffered_scl_tap();
     test_pads_hold_seq_mode();
+    test_pads_hold_keeps_step_tap();
+    test_pads_hold_after_env_tap();
+    test_pads_hold_env_release_sweep();
     test_pads_scl_elsewhere();
     test_pads_project_load();
     test_pads_popup_gone();
