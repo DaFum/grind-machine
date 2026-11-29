@@ -7,7 +7,14 @@ enum { FAM_HOME, FAM_SND, FAM_LAY, FAM_FX, FAM_SEQ, FAM_GLO, FAM_SAVE, FAM_GRIDS
 enum { SC_TRACK, SC_GLOBAL, SC_GRID, SC_MIX, SC_GRIND };   /* knobs edit: the selected track, song.g, the STEP grid, the
                                                             * mixer, the GRIND screen state (grind/ui.c) */
 enum { GR_NONE, GR_MODEL, GR_FX, GR_SLCR, GR_GRID, GR_STEPS, GR_SLOTS, GR_MIX, GR_GRIDS, GR_COMP, GR_LFO, GR_RESON, GR_MOTION, GR_SONG, GR_FILTER,
-       GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV };
+       GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV, GR_LAYER, GR_GLOBAL };
+#if GRIND_NATIVE
+#define GR_LAYG GR_LAYER                          /* (GRIND: the LAYER and GLOBAL 1/7 bands draw; stock: empty) */
+#define GR_GLOG GR_GLOBAL
+#else
+#define GR_LAYG GR_NONE
+#define GR_GLOG GR_NONE
+#endif
 
 #define SND_SLOT 0xC0u                            /* EDIT page ids: SND_SLOT + n = the track's n-th sound knob */
 #define SND_N 20u                                 /* .. at most: 5 SOUND pages (the fifth the SAMPLE model's only) */
@@ -26,8 +33,8 @@ static const page_t PAGES[] = {
     {"SOUND", FAM_SND, SC_TRACK, GR_MODEL, {SND_SLOT + 12, SND_SLOT + 13, SND_SLOT + 14, SND_SLOT + 15}},
     {"SOUND", FAM_SND, SC_TRACK, GR_MODEL, {SND_SLOT + 16, SND_SLOT + 17, SND_SLOT + 18, SND_SLOT + 19}},   /* SAMPLE:
                                                                                 * ATK SUS REL LOOP */
-    {"LAYER", FAM_LAY, SC_TRACK, GR_NONE, {P_LSET, P_LKEY, P_LLEVEL, P_LTUNE}},
-    {"LAYER", FAM_LAY, SC_TRACK, GR_NONE, {P_LDEC, 0xFF, 0xFF, 0xFF}},
+    {"LAYER", FAM_LAY, SC_TRACK, GR_LAYG, {P_LSET, P_LKEY, P_LLEVEL, P_LTUNE}},
+    {"LAYER", FAM_LAY, SC_TRACK, GR_LAYG, {P_LDEC, 0xFF, 0xFF, 0xFF}},
     {"FILTER", FAM_FX, SC_TRACK, GR_FILTER, {P_FTYPE, P_FCUT, P_FRESO, P_FENV}},   /* filter.c */
     {"FILTER", FAM_FX, SC_TRACK, GR_FILTER, {P_FDEC, 0xFF, 0xFF, 0xFF}},
     {"FX", FAM_FX, SC_TRACK, GR_FX, {P_DIST, P_CHOR, P_DLY, P_REV}},
@@ -42,7 +49,7 @@ static const page_t PAGES[] = {
     {"PATTERN", FAM_SEQ, SC_TRACK, GR_STEPS, {P_SLEN, P_SDIV, P_SSWING, P_SRC}},
     {"MOTION", FAM_SEQ, SC_TRACK, GR_MOTION, {0xFF, 0xFF, 0xFF, 0xFF}},   /* PLAY EVENT - CLEAR (motion.c) */
     {"SONG", FAM_SEQ, SC_GLOBAL, GR_SONG, {0xFF, 0xFF, 0xFF, 0xFF}},   /* ROW SLOT REPS LOOP (song.c) */
-    {"GLOBAL", FAM_GLO, SC_GLOBAL, GR_NONE, {G_BPM, G_SWING, G_CLOCK, G_DRCH}},
+    {"GLOBAL", FAM_GLO, SC_GLOBAL, GR_GLOG, {G_BPM, G_SWING, G_CLOCK, G_DRCH}},
     {"SYSTEM", FAM_GLO, SC_GLOBAL, GR_NONE, {G_MIDI, G_SYNC, G_ROUTE, G_INFO}},
     {"GLOBAL", FAM_GLO, SC_GLOBAL, GR_NONE, {G_MUTEBAR, G_METRO, G_THRU, G_QUANT}},   /* device settings
                                                                        * (settings.mutebar, fx_metro, midi_thru, seq.c

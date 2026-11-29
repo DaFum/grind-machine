@@ -804,6 +804,75 @@ static void graph_grind_preview(void)
 }
 #endif
 
+#if GRIND_NATIVE
+/* LAYER (both pages): the layer's LEVEL and DECAY as bars, TUNE on a centred ruler, the set and slot below; level 0 reads
+ * LAYER OFF. No sample waveform: the samples sit ADPCM in flash, the UI keeps no copy. */
+static void layer_bar(int32_t y, const char *name, int32_t v)
+{
+    int32_t w = v * 176 / 127;
+    md_text(4, y + 2, &MD_F3, 1, name, C_INK);
+    cv_rect(52, y, 180, 1, C_INK);
+    cv_rect(52, y + 10, 180, 1, C_INK);
+    cv_rect(52, y, 1, 11, C_INK);
+    cv_rect(231, y, 1, 11, C_INK);
+    if (w > 0)
+        cv_rect(54, y + 2, w, 7, C_INK);
+}
+static void graph_layer(const track_t *t)
+{
+    char b[24], v[12];
+    const char *u;
+    int32_t tx = 142 + t->p[P_LTUNE] * 88 / 24;
+    layer_bar(4, "LEVEL", t->p[P_LLEVEL]);
+    md_text(4, 26, &MD_F3, 1, "TUNE", C_INK);
+    cv_hdot(52, 231, 31, C_INK);
+    cv_rect(142, 25, 1, 13, C_INK);
+    cv_rect(tx - 2, 27, 5, 9, C_INK);
+    layer_bar(44, "DECAY", t->p[P_LDEC]);
+    if (!t->p[P_LLEVEL])
+        md_text(4, 66, &MD_F3, 2, "LAYER OFF", C_INK);
+    else {
+        param_format(&TP[P_LSET], t->p[P_LSET], b, &u);
+        str_cpy(b + str_len(b), " ", sizeof b - str_len(b));
+        param_format(&TP[P_LKEY], t->p[P_LKEY], v, &u);
+        str_cpy(b + str_len(b), v, sizeof b - str_len(b));
+        md_text(4, 66, &MD_F3, 2, b, C_INK);
+    }
+    param_format(&TP[P_LTUNE], t->p[P_LTUNE], v, &u);
+    str_cpy(b, "TUNE ", sizeof b);
+    str_cpy(b + str_len(b), v, sizeof b - str_len(b));
+    md_text(4, 84, &MD_F3, 1, b, C_INK);
+}
+
+/* GLOBAL 1/7: the tempo large, the clock source, SWING and a 16-step ruler (the off-beats shifted by SWING, the
+ * playhead a block under its step while the song plays) */
+static void graph_global(void)
+{
+    char b[16], v[12];
+    const char *u;
+    uint32_t i, ph = song.playing ? view_idx(TSEL) % 16u : 16u;
+    int32_t sh = song.g[G_SWING] * 6 / 100, x;
+    fmt_int(b, song.g[G_BPM]);
+    x = md_text(4, 4, &MD_F3, 4, b, C_INK);
+    md_text(x + 4, 24, &MD_F3, 1, "BPM", C_INK);
+    param_format(&GP[G_CLOCK], song.g[G_CLOCK], v, &u);
+    md_text(150, 6, &MD_F3, 2, v, C_INK);
+    param_format(&GP[G_SWING], song.g[G_SWING], v, &u);
+    str_cpy(b, "SWG ", sizeof b);
+    str_cpy(b + str_len(b), v, sizeof b - str_len(b));
+    md_text(150, 24, &MD_F3, 1, b, C_INK);
+    for (i = 0; i < 16u; i++) {
+        int32_t tx = 8 + (int32_t)i * 14 + ((i & 1u) ? sh : 0);
+        if (i % 4u == 0u)
+            cv_rect(tx, 46, 3, 30, C_INK);
+        else
+            cv_rect(tx, 62, 2, 14, C_INK);
+        if (i == ph)
+            cv_rect(tx - 2, 82, 7, 5, C_INK);
+    }
+}
+#endif
+
 /* PATTERN page: 4 rows of 16 steps over LEN; accent tall, playhead white */
 static void graph_steps(const track_t *t, uint16_t c)
 {
@@ -1193,6 +1262,17 @@ static void graph_fx(const track_t *t, uint16_t c)
             cv_rect(x - 7, y, 2, 1, C_INK);
             cv_rect(x + 6, y, 2, 1, C_INK);
         }
+#if GRIND_NATIVE
+        {                                            /* the label and value under each bar: legible with every send at 0 */
+            char b[20], v[12];
+            const char *u;
+            param_format(&TP[P_DIST + i], t->p[P_DIST + i], v, &u);
+            str_cpy(b, TP[P_DIST + i].label, sizeof b);
+            str_cpy(b + str_len(b), " ", sizeof b - str_len(b));
+            str_cpy(b + str_len(b), v, sizeof b - str_len(b));
+            md_text((int32_t)i * 60 + 3, 92, &MD_F3, 1, b, C_INK);
+        }
+#endif
     }
 }
 
@@ -2043,6 +2123,9 @@ static uint32_t graph_signature(void)
         h = (h ^ (uint32_t)gm_v[GU_BROWSE] * 31u ^ (uint32_t)gm_v[GU_PVBANK] * 977u ^ (uint32_t)gm_pv.state * 7919u ^
              gm_pv.rev * 104729u ^ (uint32_t)gm_pv.idx * 15485863u) * 16777619u;
 #endif
+    if (pg->graph == GR_GLOBAL)                        /* GLOBAL 1/7: the tempo, swing, clock and the playhead */
+        h = (h ^ ((uint32_t)song.g[G_BPM] * 31u + (uint32_t)song.g[G_SWING] * 977u + (uint32_t)song.g[G_CLOCK] * 7919u +
+                  (song.playing ? view_idx(t) % 16u + 1u : 0u) * 104729u)) * 16777619u;
     if (pg->graph == GR_CHO)                           /* the chorus' globals */
         h = (h ^ (uint32_t)song.g[G_CRATE] * 23u ^ (uint32_t)song.g[G_CDEPTH] * 7919u) * 16777619u;
     if (pg->graph == GR_DLY || pg->graph == GR_REV)    /* the buses' globals (and the tempo: TIME in ms) */
@@ -2489,6 +2572,12 @@ static uint32_t graph_paint(int whole)
 #if GRIND_NATIVE
     case GR_GRINDPV:
         graph_grind_preview();
+        break;
+    case GR_LAYER:
+        graph_layer(t);
+        break;
+    case GR_GLOBAL:
+        graph_global();
         break;
 #endif
     default:

@@ -10979,6 +10979,116 @@ static void test_pads_round_trip(void)
 }
 #endif
 
+#if GRIND_NATIVE
+/* ---- the empty-band pages' graphs (FX labels, LAYER, GLOBAL 1/7): the band under the knobs, y 61..180 */
+#define GB_Y 61u
+#define GB_H 120u
+static void open_page_of(uint32_t fam, uint32_t n)   /* a parameter page, the band drawn */
+{
+    ui.home = 0;
+    ui.hmode = 0;
+    ui.page = (uint8_t)(page_first(fam) + n);
+    page_entered();
+    ui_frame();
+    ui_frame();
+}
+static uint32_t band_sum(void) { return fb_sum(1, GB_Y, 238, GB_H); }
+static uint32_t band_lit(void) { return fb_lit(GB_Y, GB_Y + GB_H); }
+static void test_graph_fx_labels(void)
+{
+    track_t *t = &trk[song.sel];
+    uint32_t k, c0, c1;
+    for (k = 0; k < 4u; k++)
+        t->p[P_DIST + k] = 0;
+    for (k = page_first(FAM_FX); PAGES[k].graph != GR_FX; k++)   /* the FX page: not the family's first */
+        ;
+    open_page_of(FAM_FX, k - page_first(FAM_FX));
+    check("FX graph: the labels are drawn with every send at 0", fb_lit(173, 181) > 0u);
+    c0 = fb_sum(1, 173, 59, 8);                      /* DST's label cell and CHO's, the label row */
+    c1 = fb_sum(61, 173, 59, 8);
+    t->p[P_DIST] = 100;
+    ui_frame();
+    ui_frame();
+    check("FX graph: DST's label changes with DST", fb_sum(1, 173, 59, 8) != c0);
+    check("FX graph: CHO's label does not change with DST", fb_sum(61, 173, 59, 8) == c1);
+    t->p[P_DIST] = 0;
+}
+static void test_graph_layer(void)
+{
+    track_t *t = &trk[song.sel];
+    uint32_t off, on, tune0, tune1, dec0, dec1;
+    t->p[P_LLEVEL] = 0;
+    t->p[P_LTUNE] = 0;
+    open_page_of(FAM_LAY, 0);
+    off = band_sum();
+    check("LAYER graph: a layer at level 0 still draws (LAYER OFF)", band_lit() > 0u);
+    t->p[P_LLEVEL] = 100;
+    ui_frame();
+    ui_frame();
+    on = band_sum();
+    check("LAYER graph: LEVEL changes the band", on != off);
+    t->p[P_LTUNE] = 12;
+    ui_frame();
+    ui_frame();
+    tune1 = band_sum();
+    tune0 = on;
+    check("LAYER graph: TUNE changes the band", tune1 != tune0);
+    open_page_of(FAM_LAY, 1);
+    t->p[P_LDEC] = 127;
+    ui_frame();
+    ui_frame();
+    dec0 = band_sum();
+    t->p[P_LDEC] = 30;
+    ui_frame();
+    ui_frame();
+    dec1 = band_sum();
+    check("LAYER graph: DECAY (page 2) changes the band", dec1 != dec0 && band_lit() > 0u);
+    t->p[P_LLEVEL] = 0;
+    t->p[P_LTUNE] = 0;
+    t->p[P_LDEC] = 127;
+}
+static void test_graph_global(void)
+{
+    uint32_t a, b, c, d, seen[8], n = 0, k, j;
+    song.g[G_BPM] = 120;
+    song.g[G_SWING] = 0;
+    open_page_of(FAM_GLO, 0);
+    a = band_sum();
+    check("GLOBAL graph: the band is drawn at BPM 120", band_lit() > 0u);
+    check("GLOBAL graph: stopped, no playhead (the song is not running)", !song.playing);
+    shot("build/ui_shots/fixes/global_stopped.ppm");
+    song.g[G_BPM] = 180;
+    ui_frame();
+    ui_frame();
+    b = band_sum();
+    check("GLOBAL graph: BPM changes the band", b != a);
+    song.g[G_BPM] = 120;
+    song.g[G_SWING] = 60;
+    ui_frame();
+    ui_frame();
+    c = band_sum();
+    check("GLOBAL graph: SWING moves the off-beats (the band changes)", c != a);
+    song.g[G_SWING] = 0;
+    ui_frame();
+    ui_frame();
+    d = band_sum();
+    check("GLOBAL graph: back at SWING 0 the band is as before", d == a);
+    tap(B_PLAY);
+    for (k = 0; k < 6000u && n < 4u; k++) {         /* the playhead moves: the band takes several shapes */
+        uint32_t v;
+        ui_frame();
+        v = band_sum();
+        for (j = 0; j < n && seen[j] != v; j++)
+            ;
+        if (j == n)
+            seen[n++] = v;
+    }
+    check("GLOBAL graph: the playhead moves while the song plays", n >= 3u);
+    shot("build/ui_shots/fixes/global_playing.ppm");
+    tap(B_PLAY);
+    ui_frame();
+}
+#endif
 int main(void)
 {
     test_safe_start();
@@ -11259,6 +11369,9 @@ int main(void)
     test_pads_draw();
     test_pads_step_counter();
     test_pads_round_trip();
+    test_graph_fx_labels();
+    test_graph_layer();
+    test_graph_global();
 #endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);
     return fails ? 1 : 0;
