@@ -3,18 +3,18 @@
 // The FM-1 simulator page: draws the panel (two layouts: the device's landscape, a stacked portrait for phones),
 // turns pointer and keyboard input into messages for the worklet (worklet.js runs the firmware), paints the
 // frames it sends back, and keeps the flash it writes in IndexedDB (store.js).
-import { BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js?v=53d9dfaf7c';
-import { FlashStore, openFlashDb } from './store.js?v=53d9dfaf7c';
-import { needsResume, playbackSession } from './audio.js?v=53d9dfaf7c';
-import { parseReel } from './reel.js?v=53d9dfaf7c';
-import { Fm1Sim } from './engine.js?v=53d9dfaf7c';
-import { createBootPreview } from './boot-preview.js?v=53d9dfaf7c';
-import { initFeatures } from './features.js?v=53d9dfaf7c';
-import { initManual } from './manual.js?v=53d9dfaf7c';
-import { buildMini } from './mini.js?v=53d9dfaf7c';
-import { installCount, loadPageCounter } from './counter.js?v=53d9dfaf7c';
-import { ditherBackground, initGlitch } from './dither.js?v=53d9dfaf7c';
-import { LAYOUTS, DECO_CLASS, blend, heroPose, outline } from './layout.js?v=53d9dfaf7c';
+import { BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js?v=238f346140';
+import { FlashStore, openFlashDb } from './store.js?v=238f346140';
+import { needsResume, playbackSession } from './audio.js?v=238f346140';
+import { parseReel } from './reel.js?v=238f346140';
+import { Fm1Sim } from './engine.js?v=238f346140';
+import { createBootPreview } from './boot-preview.js?v=238f346140';
+import { initFeatures } from './features.js?v=238f346140';
+import { initManual } from './manual.js?v=238f346140';
+import { buildMini } from './mini.js?v=238f346140';
+import { installCount, loadPageCounter } from './counter.js?v=238f346140';
+import { ditherBackground, initGlitch } from './dither.js?v=238f346140';
+import { LAYOUTS, DECO_CLASS, blend, heroPose, outline } from './layout.js?v=238f346140';
 
 // ---- the panel's elements (built once, placed per layout)
 const device = document.getElementById('device');
@@ -323,7 +323,7 @@ function wake() {                                 // a tap or a key brings a sto
 }
 
 // ---- power on
-const wasmBytes = fetch('fm1sim.wasm?v=53d9dfaf7c').then(r => {
+const wasmBytes = fetch('fm1sim.wasm?v=238f346140').then(r => {
   if (!r.ok) throw new Error(`fm1sim.wasm: HTTP ${r.status}`);
   return r.arrayBuffer();
 });
@@ -359,7 +359,7 @@ async function powerOn() {
     playbackSession(navigator);
     ctx = new AudioContext({ sampleRate: 44100, latencyHint: 'interactive' });
     const resumed = ctx.resume();                         // inside the tap: browsers allow sound from here on
-    await ctx.audioWorklet.addModule('worklet.js?v=53d9dfaf7c');
+    await ctx.audioWorklet.addModule('worklet.js?v=238f346140');
     const [wasm, sectors] = await Promise.all([wasmBytes, store.load()]);
     node = new AudioWorkletNode(ctx, 'fm1', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, sectors } });
     node.port.onmessage = e => {
@@ -435,7 +435,7 @@ function bindPage() {
 let reel = null, reelPos = -1, reelT0 = 0, reelMeta = null, reelRefresh = false;
 const reelFb = new Uint16Array(240 * 240);
 if (window.DecompressionStream)
-  fetch('reel.bin.gz?v=53d9dfaf7c')
+  fetch('reel.bin.gz?v=238f346140')
     .then(r => r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : Promise.reject())
     .then(b => { reel = parseReel(b); reelT0 = performance.now(); })
     .catch(() => { /* no reel: the screen stays dark until Switch on */ });
@@ -534,7 +534,7 @@ installCount().then(n => {
   el.replaceChildren('Installed ', b, n === 1 ? ' time' : ' times');
   el.hidden = false;
 });
-fetch('version.json?v=53d9dfaf7c').then(r => r.ok ? r.json() : Promise.reject()).then(v => {
+fetch('version.json?v=238f346140').then(r => r.ok ? r.json() : Promise.reject()).then(v => {
   const grind = v.grind_native === true;
   document.getElementById('sim-build').textContent = grind ? 'GRIND build' : 'Base drum-machine build';
   if (grind) for (const el of document.querySelectorAll('[data-grind-only]')) el.hidden = false;
