@@ -114,6 +114,129 @@ static void incremental_equals_full(void)
     }
 }
 
+/* Frozen 1.x scene as an independent pixel oracle. Do not share the new
+ * column helper: a regression in that helper must fail this comparison. */
+static void legacy_scene(gm_boot_frame f)
+{
+    uint32_t r, c;
+    int wake = f.phase == GM_BOOT_WAKE;
+    uint16_t title = f.phase >= GM_BOOT_ATTACK ? GM_BOOT_PAPER : GM_BOOT_RED;
+    uint16_t sub = wake ? GM_BOOT_DIM : f.phase >= GM_BOOT_READY ? GM_BOOT_PAPER : GM_BOOT_HOT;
+    cv_frame(8, 8, 224, 224, GM_BOOT_DIM);
+    md_text((240 - md_text_w(&MD_F3, 8, "GRIND")) / 2, 44, &MD_F3, 8, "GRIND", title);
+    md_text((240 - md_text_w(&MD_F3, 4, "MACHINE")) / 2, 96, &MD_F3, 4, "MACHINE", sub);
+    md_text((240 - md_text_w(&MD_F3, 2, "FM-1 EDITION")) / 2, 210, &MD_F3, 2,
+            "FM-1 EDITION", wake ? GM_BOOT_DIM : GM_BOOT_PAPER);
+    cv_rect(24, 124, 192, 2, f.phase >= GM_BOOT_READY ? GM_BOOT_RED : GM_BOOT_DIM);
+    for (r = 0; r < 8u; r++) {
+        for (c = 0; c < 16u; c++) {
+            uint16_t color = GM_BOOT_DIM;
+            if (!wake && c < f.revealed && ((GM_BOOT_PATTERN[r] >> c) & 1u))
+                color = f.phase == GM_BOOT_ATTACK && c == f.cursor ? GM_BOOT_HOT : GM_BOOT_RED;
+            cv_rect(25 + 12 * (int32_t)c, 138 + 7 * (int32_t)r, 10, 4, color);
+        }
+    }
+    if (f.cursor < GM_BOOT_NO_COLUMN)
+        cv_rect(25 + 12 * (int32_t)f.cursor, 131, 10, 2, GM_BOOT_HOT);
+    if (f.impact) {
+        uint16_t color = f.impact == 1u ? GM_BOOT_HOT : GM_BOOT_DIM;
+        cv_line(22, 46, 36, 52, color); cv_line(20, 68, 34, 68, color);
+        cv_line(22, 90, 36, 84, color); cv_line(204, 52, 218, 46, color);
+        cv_line(206, 68, 220, 68, color); cv_line(204, 84, 218, 90, color);
+        if (f.impact == 1u)
+            cv_rect(44, 64, 152, 2, GM_BOOT_RED);
+    }
+}
+
+static void legacy_full(gm_boot_frame f)
+{
+    uint32_t y;
+    for (y = 0; y < 240u; y += 120u) {
+        cv_oy = 0;
+        cv_begin_win(0, y, 240, 120, 0, GM_BOOT_BG);
+        legacy_scene(f);
+        cv_blit(0, 0);
+    }
+    cv_oy = 0;
+}
+
+static void exhaustive_transitions(void)
+{
+    gm_boot_frame frames[35];
+    static uint16_t expected[240 * 240];
+    uint32_t n = 0, i, j, ok = 1;
+    frames[n++] = (gm_boot_frame){GM_BOOT_WAKE, 0, GM_BOOT_NO_COLUMN, 0};
+    for (i = 0; i < 16u; i++)
+        frames[n++] = gm_boot_sample((120u * i + 15u) / 16u);
+    for (i = 0; i < 16u; i++)
+        frames[n++] = gm_boot_sample(120u + 10u * i);
+    frames[n++] = gm_boot_sample(280u);
+    frames[n++] = gm_boot_sample(400u);
+    for (i = 0; i < n; i++) {
+        legacy_full(frames[i]);
+        memcpy(expected, fb, sizeof fb);
+        gm_boot_draw_full(frames[i]);
+        ok &= memcmp(expected, fb, sizeof fb) == 0;
+        for (j = 0; j < n; j++) {
+            uint32_t px, wins;
+            legacy_full(frames[j]);
+            px = host_blit_px;
+            wins = host_wins;
+            gm_boot_draw_changed(frames[j], frames[i]);
+            ok &= memcmp(expected, fb, sizeof fb) == 0;
+            ok &= host_blit_px - px <= 240u * 240u;
+            if (i == j)
+                ok &= host_blit_px == px && host_wins == wins;
+        }
+    }
+    check("all 35 full scenes and 1225 directed transitions match the 1.x pixel oracle", ok);
+}
+
+static void transfer_cost(void)
+{
+    static const struct { uint32_t from, to, pixels, windows; } cases[] = {
+        {0, 8, 1320, 1},        /* adjacent reveal and cursor */
+        {0, 30, 3480, 1},       /* skipped reveals, one contiguous run */
+        {120, 130, 1320, 1},    /* adjacent attack cursor */
+        {120, 160, 1200, 2},    /* distant cursor: two disjoint columns */
+        {199, 200, 19008, 2},   /* logo impact + adjacent columns */
+        {279, 280, 18672, 3},   /* logo + divider + last cursor column */
+        {280, 399, 0, 0},       /* identical READY */
+        {0, 280, 29472, 3}      /* skipped whole attack */
+    };
+    uint32_t i, ok = 1, old_px = 0, new_px = 0, old_wins = 0, new_wins = 0;
+    gm_boot_frame old = gm_boot_sample(0);
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        uint32_t px, wins;
+        gm_boot_frame a = gm_boot_sample(cases[i].from), b = gm_boot_sample(cases[i].to);
+        gm_boot_draw_full(a);
+        px = host_blit_px; wins = host_wins;
+        gm_boot_draw_changed(a, b);
+        ok &= host_blit_px - px == cases[i].pixels && host_wins - wins == cases[i].windows;
+    }
+    check("exact dirty-column pixel and window budgets", ok);
+    /* Fixed 15 ms sampling, not a device timing simulation. Initial full
+     * frame and final native cleanup are unchanged and excluded. */
+    gm_boot_draw_full(old);
+    for (i = 15; i < 400u; i += 15u) {
+        gm_boot_frame f = gm_boot_sample(i);
+        uint32_t px = host_blit_px, wins = host_wins;
+        if (old.phase != f.phase || old.impact != f.impact) {
+            old_px += 201u * 88u; old_wins++;
+        }
+        if (old.phase != f.phase || old.revealed != f.revealed || old.cursor != f.cursor) {
+            old_px += 192u * 70u; old_wins++;
+        }
+        gm_boot_draw_changed(old, f);
+        new_px += host_blit_px - px;
+        new_wins += host_wins - wins;
+        old = f;
+    }
+    printf("boot transfers (15 ms samples): old=%u pixels/%u windows, new=%u pixels/%u windows\n",
+           (unsigned)old_px, (unsigned)old_wins, (unsigned)new_px, (unsigned)new_wins);
+    check("fixed sampling reduces pixel payload by at least 60 percent", new_px * 5u <= old_px * 2u);
+}
+
 static void theme_untouched(void)
 {
     uint32_t th, ok = 1;
@@ -148,6 +271,8 @@ int main(void)
     probes();
     palette_only();
     incremental_equals_full();
+    exhaustive_transitions();
+    transfer_cost();
     theme_untouched();
 #endif
     printf(fails ? "test_boot_draw: %d FAILED\n" : "test_boot_draw: all passed\n", fails);
