@@ -910,6 +910,28 @@ static void apply_refused_for_a_live_preview(void)
     check("ui: APPLY refuses a live knob preview and still accepts a browser one", ok);
 }
 
+static uint32_t lum565(uint16_t c)
+{
+    return (((uint32_t)(c >> 11) << 3) * 3u + (((uint32_t)(c >> 5) & 63u) << 2) * 6u + ((uint32_t)(c & 31u) << 3)) / 10u;
+}
+
+static void role_colours_stand_out_in_every_theme(void)
+{
+    uint32_t ok = 1, t, a, b;
+    fresh();
+    for (t = 0; t < NTHEMES; t++) {
+        theme_set(THEME_TAG | t);
+        for (a = 0; a < 8u; a++) {
+            uint32_t la = lum565(C_ROLE[a]), lb = lum565(C_BG);
+            ok &= (la > lb ? la - lb : lb - la) >= 40u;              /* readable on the ground */
+            for (b = a + 1; b < 8u; b++)
+                ok &= C_ROLE[a] != C_ROLE[b];                         /* eight different colours */
+        }
+    }
+    theme_set(settings.palette);
+    check("ui: the eight role colours differ and stand out from the ground in all themes", ok);
+}
+
 static void not_stored(void)
 {
     uint32_t ok = 1, i;
@@ -960,6 +982,7 @@ int main(void)
     browser_bank_follows_length();
     apply_refused_during_a_song();
     apply_refused_for_a_live_preview();
+    role_colours_stand_out_in_every_theme();
     graph_signature_follows_live_and_row_length();
     browser_redraws_on_change();
     browser_follows_undo();

@@ -730,21 +730,27 @@ static void graph_model(const track_t *t, uint16_t c)
         graph_ktrx(t, c);                            /* KTRX: the pitch and the level */
 }
 
+#if GRIND_NATIVE
+static inline uint16_t step_ink(void) { return C_ROLE[song.sel % 8u]; }   /* the selected track's role colour */
+#else
+static inline uint16_t step_ink(void) { return C_INK; }
+#endif
+
 /* a step's bar: hatched (every third row dark) when its PROB is not 100 %; RATCH > 1: that many ticks above */
 static void step_bar(int32_t x, int32_t y, int32_t w, int32_t h, const step_t *st, int acc, int32_t tick)
 {
     int32_t r;
     if (st->cond) {                                  /* PROB < 100 %: hatched */
         for (r = 0; r < h; r += 3)
-            cv_rect(x, y + r, w, r + 2 <= h ? 2 : 1, C_INK);
+            cv_rect(x, y + r, w, r + 2 <= h ? 2 : 1, step_ink());
     } else if (acc || w < 4) {                       /* an accent (or a narrow bar): solid */
-        cv_rect(x, y, w, h, C_INK);
+        cv_rect(x, y, w, h, step_ink());
     } else {                                          /* a plain trig: outline + dither */
-        cv_frame(x, y, w, h, C_INK);
-        cv_dither(x + 1, y + 1, w - 2, h - 2, C_INK);
+        cv_frame(x, y, w, h, step_ink());
+        cv_dither(x + 1, y + 1, w - 2, h - 2, step_ink());
     }
     for (r = 0; st->rat && r <= st->rat; r++)
-        cv_rect(x + r * tick, y - 4, tick > 2 ? tick - 1 : 1, 2, C_INK);
+        cv_rect(x + r * tick, y - 4, tick > 2 ? tick - 1 : 1, 2, step_ink());
 }
 
 #if GRIND_NATIVE
@@ -758,7 +764,7 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
     if (gm_pv.state == PV_READY)
         for (r = 0; r < GM_TRACKS; r++) {
             int32_t y = 2 + (int32_t)r * 9;
-            md_text(2, y, &MD_F3, 1, ROLE[r], C_INK);
+            md_text(2, y, &MD_F3, 1, ROLE[r], C_ROLE[r]);
             for (i = 0; i < 16u; i++) {
                 uint32_t s = bank * 16u + i;
                 int32_t x = 16 + (int32_t)i * 13 + (int32_t)(i / 4u) * 3;
@@ -766,9 +772,9 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                     break;
                 if (gm_pv.on[r][s >> 3] >> (s & 7u) & 1u) {
                     int acc = (gm_pv.acc[r][s >> 3] >> (s & 7u)) & 1u;
-                    cv_rect(x, acc ? y : y + 2, 10, acc ? 7 : 5, C_INK);
+                    cv_rect(x, acc ? y : y + 2, 10, acc ? 7 : 5, C_ROLE[r]);
                     if ((gm_pv.rat[r][s >> 3] >> (s & 7u)) & 1u)
-                        cv_rect(x, y - 1, 10, 1, C_INK);
+                        cv_rect(x, y - 1, 10, 1, C_ROLE[r]);
                 } else {
                     cv_rect(x + 4, y + 3, 2, 1, C_INK);
                 }
@@ -1592,12 +1598,12 @@ static struct {
 /* the pad's body in its region's window (rg_win; 0, 0 the pad's corner); the meter bar is its own region */
 static void pad_body(uint32_t k, uint32_t sel, uint32_t mute)
 {
-    uint16_t pen = sel ? C_BG : C_INK;
+    uint16_t pen = sel ? C_BG : C_INK, col = C_ROLE[k];   /* (the pad's role colour: its frame and label, or its fill) */
     char nm[8], tn[3] = {'T', (char)('1' + k), 0};
-    cv_frame(0, 0, PD_W, PD_H, C_INK);
+    cv_frame(0, 0, PD_W, PD_H, col);
     if (sel)
-        cv_rect(0, 0, PD_W, PD_H, C_INK);
-    md_text(4, 4, &MD_F3, 2, tn, pen);
+        cv_rect(0, 0, PD_W, PD_H, col);
+    md_text(4, 4, &MD_F3, 2, tn, sel ? pen : col);
     md_fit(nm, N_MODEL[(uint32_t)trk[k].p[P_MODEL] % NMODELS], sizeof nm, PD_W - 8);
     md_text(4, 17, &MD_F3, 2, nm, pen);
     if (mute)
@@ -1640,8 +1646,8 @@ static void draw_pads(void)
             continue;
         rg_plan(&pd.bar[k], 1u + mx.meter[k], (int32_t)PD_X(k) + 3, (int32_t)PD_Y(k) + PD_BAR_Y, PD_BAR_W, 6);
         for (i = 0; i < rg.n; i++) {                     /* the bar alone: a falling meter sends 50 x 6 px, not a pad */
-            uint16_t pen = sel ? C_BG : C_INK;
-            rg_win(i, PD_Y(k) + PD_BAR_Y, sel ? C_INK : C_BG);
+            uint16_t pen = sel ? C_BG : C_ROLE[k];
+            rg_win(i, PD_Y(k) + PD_BAR_Y, sel ? C_ROLE[k] : C_BG);
             cv_frame(0, 0, PD_BAR_W, 6, pen);
             cv_rect(1, 1, (int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 4, pen);
             cv_blit(PD_X(k) + 3, PD_Y(k) + PD_BAR_Y);

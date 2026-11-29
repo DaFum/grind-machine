@@ -42,6 +42,37 @@ _Static_assert(NTHEMES <= 16u, "the theme index is 4 bits (THEME_TAG | index)");
 static const uint8_t THEME_ORDER[NTHEMES] = {0, 1, 2, 4, 3, 5};   /* RED RED INV BLUE BLUE INV GREEN GREEN INV */
 static uint16_t C_BG, C_INK;
 
+#if GRIND_NATIVE
+/* The eight roles' colours (K S H R C X TH TL, gm_role order): one hue each round the wheel (45 degrees apart), at a
+ * lightness against the theme's ground: light on a dark ground (BG luminance < 100), very dark on a mid one (< 140, the
+ * red), dark on a light one. They tint
+ * the step bars, the pads and the GRIND preview rows; every other part of the UI stays BG and INK. Derived, not
+ * stored: 16 bytes of state, no table per theme. */
+static uint16_t C_ROLE[8];
+static uint16_t hsl565(uint32_t hue, uint32_t l)       /* hue 0..359, l 0..255, saturation 0.9 */
+{
+    int32_t c = (int32_t)((l < 128u ? l : 255u - l) * 2u * 230u / 256u);   /* chroma */
+    int32_t h6 = (int32_t)(hue * 256u / 60u) % 512, x = c * (256 - (h6 > 256 ? h6 - 256 : 256 - h6)) / 256;
+    int32_t m = (int32_t)l - c / 2, r, g, b;
+    switch (hue / 60u) {
+    case 0: r = c, g = x, b = 0; break;
+    case 1: r = x, g = c, b = 0; break;
+    case 2: r = 0, g = c, b = x; break;
+    case 3: r = 0, g = x, b = c; break;
+    case 4: r = x, g = 0, b = c; break;
+    default: r = c, g = 0, b = x; break;
+    }
+    return RGB((uint32_t)(r + m), (uint32_t)(g + m), (uint32_t)(b + m));
+}
+static void role_colours(uint16_t bg)
+{
+    uint32_t r = (uint32_t)(bg >> 11) << 3, g = (uint32_t)((bg >> 5) & 63u) << 2, b = (uint32_t)(bg & 31u) << 3, k;
+    uint32_t lum = (r * 3u + g * 6u + b) / 10u, l = lum < 100u ? 175u : lum < 140u ? 40u : 70u;
+    for (k = 0; k < 8u; k++)
+        C_ROLE[k] = hsl565(k * 45u, l);
+}
+#endif
+
 static uint32_t theme_index(uint32_t stored)
 {
     static const uint8_t OLD[5] = {3, 0, 2, 0, 1};   /* GREEN AMBER CYAN RED MONO */
@@ -68,6 +99,9 @@ static void theme_set(uint32_t stored)
     const theme_t *t = &THEMES[theme_index(stored)];
     C_BG = t->bg;
     C_INK = t->ink;
+#if GRIND_NATIVE
+    role_colours(t->bg);
+#endif
 }
 
 static inline uint16_t swap16(uint32_t c) { return (uint16_t)(((c >> 8) & 0xFFu) | ((c & 0xFFu) << 8)); }

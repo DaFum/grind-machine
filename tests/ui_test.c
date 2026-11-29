@@ -3909,8 +3909,8 @@ static void test_graph_step_bars(void)
     open_step_page();
     ui.force = 1;
     ui_frame();
-    a = fb_count(4, Y_GRAPH + G_OY + 30u, 11, 40, C_INK);
-    n = fb_count(62, Y_GRAPH + G_OY + 40u, 11, 30, C_INK);
+    a = fb_count(4, Y_GRAPH + G_OY + 30u, 11, 40, step_ink());   /* (the selected track's role colour under GRIND_NATIVE) */
+    n = fb_count(62, Y_GRAPH + G_OY + 40u, 11, 30, step_ink());
     check("STEP: an accent a solid bar", a == 11u * 40u);
     check("STEP: a plain trig an outline + dither (40..75 % ink)", n > 330u * 40u / 100u && n < 330u * 75u / 100u);
 }
@@ -4199,6 +4199,20 @@ static const char *const THEME_DIR[6] = {"md-red", "red-on-black", "white-on-blu
                                          "green-on-black"};   /* by stored index */
 static uint32_t sheet_t;
 static uint32_t sheet_stray;
+static int sheet_tone(uint16_t c)                     /* BG, INK, and (GRIND_NATIVE) the eight role colours */
+{
+    uint32_t k;
+    if (c == C_BG || c == C_INK)
+        return 1;
+#if GRIND_NATIVE
+    for (k = 0; k < 8u; k++)
+        if (c == C_ROLE[k])
+            return 1;
+#else
+    (void)k;
+#endif
+    return 0;
+}
 static void sheet_snap(const char *page)
 {
     char path[128];
@@ -4208,7 +4222,7 @@ static void sheet_snap(const char *page)
     snprintf(path, sizeof path, "build/ui_shots/themes/%s/%s.ppm", THEME_DIR[sheet_t], page);
     shot(path);
     for (i = 0; i < 240u * 240u; i++)
-        if (fb[i] != C_BG && fb[i] != C_INK) {
+        if (!sheet_tone(fb[i])) {
             if (!sheet_stray)
                 printf("     two tones: %s/%s has 0x%04x at %u,%u\n", THEME_DIR[sheet_t], page, fb[i], i % 240u, i / 240u);
             sheet_stray++;
@@ -4302,7 +4316,7 @@ static void test_theme_sheet(void)
     }
     sheet_t = 0;
     theme_set(THEME_TAG | 0u);
-    check("theme sheet: 16 screens in each of the 6 themes, every pixel the theme's BG or INK", sheet_stray == 0u);
+    check("theme sheet: 16 screens in each of the 6 themes, every pixel the theme's BG or INK (or a role colour)", sheet_stray == 0u);
 }
 
 /* final review fixes (2026-10-19-md-ui): a 4-glyph value whole; ZOOM on HOME; a shorter message repaints; popups do
@@ -10880,7 +10894,11 @@ static void pads_open(void)
 }
 static uint32_t pad_bar_ink(uint32_t k)              /* the ink in a pad's bottom bar area (the level meter) */
 {
+#if GRIND_NATIVE
+    return fb_count(PD_X(k) + 2, PD_Y(k) + PD_H - 10, PD_W - 4, 8, C_ROLE[k]);   /* (the bar in the pad's role colour) */
+#else
     return fb_count(PD_X(k) + 2, PD_Y(k) + PD_H - 10, PD_W - 4, 8, C_INK);
+#endif
 }
 static void test_pads_project_load(void)             /* LOAD starts the view on the mixer rows */
 {
@@ -10900,7 +10918,7 @@ static void test_pads_draw(void)
     pad_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
     check("PADS: the graph area changes with the view", pad_px != mix_px);
     check("PADS: the selected pad is inverted, the others not",
-          fb[(PD_Y(song.sel) + PD_H / 2) * 240u + PD_X(song.sel) + PD_W - 4u] == C_INK &&
+          fb[(PD_Y(song.sel) + PD_H / 2) * 240u + PD_X(song.sel) + PD_W - 4u] == C_ROLE[song.sel] &&
           fb[(PD_Y(1) + PD_H / 2) * 240u + PD_X(1) + PD_W - 4u] == C_BG);
     bar0 = pad_bar_ink(1);
     trk[1].peak = 20000;                             /* a hit on track 2 */
