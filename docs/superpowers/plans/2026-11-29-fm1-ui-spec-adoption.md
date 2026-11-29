@@ -41,14 +41,14 @@
 ## File Structure
 
 - Modify `firmware/src/ui.c`: field `uint8_t pads` in the `ui` struct (under `GRIND_NATIVE`).
-- Modify `firmware/src/ui_input.c`: toggle on OCT+ in TRACKS.
+- Modify `firmware/src/ui_input.c`: toggle on SCL in TRACKS.
 - Modify `firmware/src/ui_draw.c`: `draw_pads()` and a dispatch in `draw_graph()` next to `GR_MIX` (line ~2441).
 - Modify `tests/ui_test.c`: the new test block. Harness files change only if a new hook needs it.
 - Create `docs/manual/` entry only if the manual already lists TRACKS (Task 3).
 
 ## Open decision (confirm before Task 1)
 
-The toggle key. Recommended: **OCT+ pressed on the TRACKS page**, because HOME taps and SELECT are taken (HOME tap = TRACKS <-> HOME screen; SELECT on TRACKS = BPM). Task 1 step 1 checks that OCT+/OCT- have no meaning on FAM_MIX; if they do, stop and ask.
+The toggle key. Recommended: **SCL pressed on the TRACKS page** (ruling, 2026-11-29: OCT+ and OCT- are the bank keys on TRACKS, HOME and SELECT are taken, and SCL's KEYS flag does nothing on TRACKS because `keys_mode()` leaves `SC_MIX` out).
 
 ---
 
@@ -56,17 +56,14 @@ The toggle key. Recommended: **OCT+ pressed on the TRACKS page**, because HOME t
 
 **Files:**
 - Modify: `firmware/src/ui.c` (the `ui` struct near line 121)
-- Modify: `firmware/src/ui_input.c` (near line 153, where OCT+ is handled per family)
+- Modify: `firmware/src/ui_input.c` (the `B_SCL` case of the button switch)
 - Test: `tests/ui_test.c`
 
 **Interfaces:**
 - Produces: `ui.pads` (`uint8_t`, 0 = MIX rows, 1 = PADS), valid only on the TRACKS page; reset to 0 by `ui_init` and by `home_screen()`.
-- Produces: `static int pads_view(void)`: returns `GRIND_NATIVE && !ui.home && !ui.menu && cur_page()->graph == GR_MIX && ui.pads`.
+- (A `pads_view()` helper was dropped as YAGNI: `draw_graph` tests `ui.pads` on the GR_MIX page directly.)
 
-- [ ] **Step 1: Check OCT+ is free on TRACKS**
-
-Run: `grep -n "B_OCTUP" firmware/src/ui_input.c`
-Expected: no branch applies to `FAM_MIX`. If one does, stop and ask the user.
+- [x] **Step 1: Check the toggle key is free on TRACKS** (done: OCT+ was not free, see the ruling; SCL is)
 
 - [ ] **Step 2: Write the failing test** in `tests/ui_test.c`, inside `#if GRIND_NATIVE`:
 
@@ -78,9 +75,9 @@ static void test_pads_toggle(void)
     ui.home = 0; ui.hmode = 0; ui.page = (uint8_t)page_first(FAM_MIX); page_entered();
     ui_frame();
     before = ui.pads;
-    press(B_OCTUP); ui_frame(); release_all(); ui_frame();
+    press(B_SCL); ui_frame(); release_all(); ui_frame();
     assert(before == 0u && ui.pads == 1u);          /* the value changed */
-    press(B_OCTUP); ui_frame(); release_all(); ui_frame();
+    press(B_SCL); ui_frame(); release_all(); ui_frame();
     assert(ui.pads == 0u);                          /* and back */
     press(B_HOME); ui_frame(); release_all(); ui_frame();   /* HOME screen resets the view */
     assert(ui.pads == 0u);
@@ -92,7 +89,7 @@ static void test_pads_toggle(void)
 Run: `python tools/build.py --gen-only && $CC -std=gnu11 -O1 -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -fno-sanitize=shift-base -UNDEBUG -DGRIND_NATIVE=1 -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind tests/ui_test.c -o build/ui_test_n1 -lm && build/ui_test_n1`
 Expected: compile error, `ui.pads` undeclared.
 
-- [ ] **Step 4: Implement** the field, `pads_view()`, the OCT+ toggle on TRACKS (a tap, no keys held, `!ui.menu`), and the reset in `home_screen()`; set `ui.force = 1` on toggle.
+- [ ] **Step 4: Implement** the field, `pads_view()`, the SCL toggle on TRACKS (a tap, no keys held, `!ui.menu`), and the reset in `home_screen()`; set `ui.force = 1` on toggle.
 
 - [ ] **Step 5: Run the test to see it pass**
 
@@ -132,7 +129,7 @@ static void test_pads_draw(void)
     ui.home = 0; ui.page = (uint8_t)page_first(FAM_MIX); page_entered();
     ui_frame();
     mix_px = fb_ink(0, Y_GRAPH, 240, 120);
-    press(B_OCTUP); ui_frame(); release_all(); ui_frame();
+    press(B_SCL); ui_frame(); release_all(); ui_frame();
     pad_px = fb_ink(0, Y_GRAPH, 240, 120);
     assert(pad_px != mix_px);                                    /* the view changed */
     assert(fb[(PD_Y(song.sel)) * 240 + PD_X(song.sel) + 5] == C_INK);   /* selected pad inverted */
@@ -188,7 +185,7 @@ Expected: identical.
 
 - [ ] **Step 3: Simulator host test.** `tests/sim_test.c` builds with `-DSIGALRM=14 '-Dalarm(x)=0'`; expected exit 0. The WASM build and the RAM line run in CI; push and read CI's `RAM .data+.bss` line, expected at most 98,304 B.
 
-- [ ] **Step 4: Docs.** One line in the manual: "OCT+ on TRACKS switches between the mixer rows and the pad view."
+- [ ] **Step 4: Docs.** One line in the manual: "SCL on TRACKS switches between the mixer rows and the pad view."
 
 - [ ] **Step 5: Commit** `docs: PADS view` and push to `claude/practical-darwin-wrrsn5`.
 
