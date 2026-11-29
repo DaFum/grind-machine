@@ -750,11 +750,11 @@ static void step_bar(int32_t x, int32_t y, int32_t w, int32_t h, const step_t *s
 #if GRIND_NATIVE
 /* GRIND STYLE BROWSER: the eight roles over one bank of 16 steps (x on, a taller bar an accent, a bar above it a ratchet,
  * a line under it a KEEP), and under them the style, its meter, grid, length and its own tempo (a label). */
-static void graph_grind_preview(void)
+static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 (the knobs' pattern, first 16 steps) */
 {
     static const char *const ROLE[GM_TRACKS] = {"K", "S", "H", "R", "C", "X", "TH", "TL"};
     char b[40];
-    uint32_t r, i, bank = (uint32_t)(gm_v[GU_PVBANK] < 1 ? 0 : gm_v[GU_PVBANK] - 1);
+    uint32_t r, i, bank = live ? 0u : (uint32_t)(gm_v[GU_PVBANK] < 1 ? 0 : gm_v[GU_PVBANK] - 1);
     if (gm_pv.state == PV_READY)
         for (r = 0; r < GM_TRACKS; r++) {
             int32_t y = 2 + (int32_t)r * 9;
@@ -793,10 +793,18 @@ static void graph_grind_preview(void)
         b[0] = 0;
         str_cpy(b, "TEMPO ", sizeof b);
         fmt_int(b + str_len(b), gm_pv.bpm);
-        str_cpy(b + str_len(b), " BPM, NOT SET  BANK ", sizeof b - str_len(b));
-        fmt_int(b + str_len(b), (int32_t)bank + 1);
-        str_cpy(b + str_len(b), "/", sizeof b - str_len(b));
-        fmt_int(b + str_len(b), (gm_pv.len + 15u) / 16u);
+        if (live) {                                        /* (the knobs' picture: NOT SET until APPLY / a style turn on page 1 commits) */
+            str_cpy(b + str_len(b), " BPM  PREVIEW, NOT SET", sizeof b - str_len(b));
+            if (gm_pv.len > 16u) {
+                str_cpy(b + str_len(b), "  16/", sizeof b - str_len(b));
+                fmt_int(b + str_len(b), gm_pv.len);
+            }
+        } else {
+            str_cpy(b + str_len(b), " BPM, NOT SET  BANK ", sizeof b - str_len(b));
+            fmt_int(b + str_len(b), (int32_t)bank + 1);
+            str_cpy(b + str_len(b), "/", sizeof b - str_len(b));
+            fmt_int(b + str_len(b), (gm_pv.len + 15u) / 16u);
+        }
         md_text(2, 90, &MD_F3, 1, b, C_INK);
     } else {
         md_text(2, 40, &MD_F3, 2, gm_pv.state == PV_BUSY ? "PREVIEW WAITS" : gm_pv.res == GM_LOCK_CONFLICT ? "KEEP DOES NOT FIT" : "NO PREVIEW", C_INK);
@@ -870,6 +878,51 @@ static void graph_global(void)
         if (i == ph)
             cv_rect(tx - 2, 82, 7, 5, C_INK);
     }
+}
+/* GRIND 3/5: the KEEP mask of all eight tracks (a filled cell: the generator leaves that step alone; the selected track's
+ * row framed), the selected track's count and VARY */
+static void graph_grind_keep(void)
+{
+    char b[24];
+    uint32_t r, i;
+    for (r = 0; r < GM_TRACKS; r++) {
+        int32_t y = 3 + (int32_t)r * 10;
+        uint32_t len = (uint32_t)trk[r].p[P_SLEN];
+        for (i = 0; i < 16u; i++) {
+            int32_t x = 18 + (int32_t)i * 13 + (int32_t)(i / 4u) * 3;
+            if (i >= len)
+                cv_rect(x + 4, y + 3, 2, 1, C_INK);        /* past the track's length: a dot */
+            else if (gm_keep_get(r, i))
+                cv_rect(x, y, 10, 8, C_INK);
+            else {
+                cv_rect(x, y, 10, 1, C_INK);
+                cv_rect(x, y + 7, 10, 1, C_INK);
+                cv_rect(x, y, 1, 8, C_INK);
+                cv_rect(x + 9, y, 1, 8, C_INK);
+            }
+        }
+        if (r == song.sel)
+            cv_rect(2, y + 1, 4, 6, C_INK);                 /* the selected track's marker */
+    }
+    str_cpy(b, "KEEP ", sizeof b);
+    fmt_int(b + str_len(b), (int32_t)gm_keep_count(song.sel));
+    str_cpy(b + str_len(b), "  VARY ", sizeof b - str_len(b));
+    fmt_int(b + str_len(b), gm_v[GU_VARY]);
+    md_text(4, 87, &MD_F3, 1, b, C_INK);
+}
+
+/* GRIND 4/5: the performance macros SINK and SWELL as bars */
+static void graph_grind_macros(void)
+{
+    char b[16];
+    layer_bar(10, "SINK", gm_v[GU_SINK] * 127 / 100);
+    layer_bar(40, "SWELL", gm_v[GU_SWELL] * 127 / 100);
+    str_cpy(b, "SINK ", sizeof b);
+    fmt_int(b + str_len(b), gm_v[GU_SINK]);
+    md_text(4, 66, &MD_F3, 2, b, C_INK);
+    str_cpy(b, "SWELL ", sizeof b);
+    fmt_int(b + str_len(b), gm_v[GU_SWELL]);
+    md_text(4, 82, &MD_F3, 2, b, C_INK);
 }
 #endif
 
@@ -2126,6 +2179,20 @@ static uint32_t graph_signature(void)
     if (pg->graph == GR_GLOBAL)                        /* GLOBAL 1/7: the tempo, swing, clock and the playhead */
         h = (h ^ ((uint32_t)song.g[G_BPM] * 31u + (uint32_t)song.g[G_SWING] * 977u + (uint32_t)song.g[G_CLOCK] * 7919u +
                   (song.playing ? view_idx(t) % 16u + 1u : 0u) * 104729u)) * 16777619u;
+#if GRIND_NATIVE
+    if (pg->graph == GR_GLIVE)                         /* the knobs' preview: what it holds and what it was made from */
+        h = (h ^ (uint32_t)gm_pv.state * 7919u ^ gm_pv.sig * 31u ^ gm_pv.rev * 104729u ^ (uint32_t)gm_pv.live * 977u ^
+             (uint32_t)gm_pv.res * 15485863u) * 16777619u;
+    if (pg->graph == GR_GKEEP) {                       /* the KEEP mask (a held step key edits it), the selected track, VARY */
+        uint32_t r;
+        for (r = 0; r < GM_TRACKS; r++)
+            for (i = 0; i < 16u; i++)
+                h = (h ^ ((uint32_t)gm_keep_get(r, i) + (r * 16u + i) * 3u)) * 16777619u;
+        h = (h ^ (uint32_t)gm_v[GU_VARY] * 977u ^ (uint32_t)song.sel * 7919u) * 16777619u;
+    }
+    if (pg->graph == GR_GMACRO)                        /* SINK and SWELL */
+        h = (h ^ (uint32_t)gm_v[GU_SINK] * 977u ^ (uint32_t)gm_v[GU_SWELL] * 7919u) * 16777619u;
+#endif
     if (pg->graph == GR_CHO)                           /* the chorus' globals */
         h = (h ^ (uint32_t)song.g[G_CRATE] * 23u ^ (uint32_t)song.g[G_CDEPTH] * 7919u) * 16777619u;
     if (pg->graph == GR_DLY || pg->graph == GR_REV)    /* the buses' globals (and the tempo: TIME in ms) */
@@ -2571,13 +2638,22 @@ static uint32_t graph_paint(int whole)
         break;
 #if GRIND_NATIVE
     case GR_GRINDPV:
-        graph_grind_preview();
+        graph_grind_preview(0);
+        break;
+    case GR_GLIVE:
+        graph_grind_preview(1);
         break;
     case GR_LAYER:
         graph_layer(t);
         break;
     case GR_GLOBAL:
         graph_global();
+        break;
+    case GR_GKEEP:
+        graph_grind_keep();
+        break;
+    case GR_GMACRO:
+        graph_grind_macros();
         break;
 #endif
     default:

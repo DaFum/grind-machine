@@ -11088,6 +11088,106 @@ static void test_graph_global(void)
     tap(B_PLAY);
     ui_frame();
 }
+static void open_grind_page(uint8_t first_id)       /* the GRIND page whose first knob is first_id */
+{
+    uint32_t k;
+    for (k = page_first(FAM_GRIDS); PAGES[k].id[0] != first_id || PAGES[k].scope != SC_GRIND; k++)
+        ;
+    open_page_of(FAM_GRIDS, k - page_first(FAM_GRIDS));
+}
+static void test_graph_grind_keep(void)              /* GRIND 3/5: the KEEP mask of all tracks, VARY */
+{
+    uint32_t base, kept, k;
+    for (k = 0; k < NSTEP; k++)
+        gm_keep_set(0, k, 0);
+    gm_v[GU_VARY] = 0;
+    open_grind_page(GU_KEEP);
+    base = band_sum();
+    check("GRIND KEEP graph: the mask grid is drawn with nothing kept", band_lit() > 0u);
+    gm_keep_set(0, 2, 1);
+    ui_frame();
+    ui_frame();
+    kept = band_sum();
+    check("GRIND KEEP graph: a kept step redraws the grid", kept != base);
+    gm_v[GU_VARY] = 60;
+    ui_frame();
+    ui_frame();
+    check("GRIND KEEP graph: VARY changes the band", band_sum() != kept);
+    gm_keep_set(1, 4, 1);
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/grind_keep.ppm");
+    gm_keep_set(1, 4, 0);
+    gm_keep_set(0, 2, 0);
+    gm_v[GU_VARY] = 0;
+}
+static void test_graph_grind_macros(void)            /* GRIND 4/5: SINK and SWELL */
+{
+    uint32_t base, sunk;
+    gm_v[GU_SINK] = 0;
+    gm_v[GU_SWELL] = 0;
+    open_grind_page(GU_SINK);
+    base = band_sum();
+    check("GRIND MACRO graph: the bars are drawn at 0", band_lit() > 0u);
+    gm_v[GU_SINK] = 60;
+    ui_frame();
+    ui_frame();
+    sunk = band_sum();
+    check("GRIND MACRO graph: SINK changes the band", sunk != base);
+    gm_v[GU_SWELL] = 40;
+    ui_frame();
+    ui_frame();
+    check("GRIND MACRO graph: SWELL changes the band", band_sum() != sunk);
+    shot("build/ui_shots/fixes/grind_macros.ppm");
+    gm_v[GU_SINK] = 0;
+    gm_v[GU_SWELL] = 0;
+}
+static uint32_t trk_steps_sig(void)                  /* the live pattern: every track's steps and timing */
+{
+    uint32_t k, i, h = 2166136261u;
+    for (k = 0; k < NTRK; k++) {
+        const uint8_t *b = (const uint8_t *)trk[k].step;
+        for (i = 0; i < sizeof trk[k].step; i++)
+            h = (h ^ b[i]) * 16777619u;
+        h = (h ^ (uint32_t)trk[k].p[P_SLEN]) * 16777619u;
+    }
+    return h;
+}
+static void test_graph_grind_live(void)              /* GRIND 1/5 and 2/5: the preview follows the knobs, nothing goes live */
+{
+    uint32_t base, dens, live0, live1;
+    gm_v[GU_DENS] = 65;
+    gm_v[GU_MUT] = 0;
+    open_grind_page(GU_STYLE);
+    ui_frame();
+    ui_frame();
+    base = band_sum();
+    live0 = trk_steps_sig();
+    check("GRIND live preview: page 1 shows the pattern the knobs would make", band_lit() > 0u && gm_pv.state == PV_READY);
+    gm_v[GU_DENS] = 10;
+    ui_frame();
+    ui_frame();
+    dens = band_sum();
+    check("GRIND live preview: DENS redraws it", dens != base);
+    shot("build/ui_shots/fixes/grind_live_dens10.ppm");
+    gm_v[GU_DENS] = 65;
+    ui_frame();
+    ui_frame();
+    check("GRIND live preview: DENS back, the picture is back", band_sum() == base);
+    live1 = trk_steps_sig();
+    check("GRIND live preview: turning the knobs leaves the live pattern alone", live0 == live1);
+    open_grind_page(GU_HUMAN);
+    ui_frame();
+    ui_frame();
+    base = band_sum();
+    check("GRIND live preview: page 2 shows it too", band_lit() > 0u && gm_pv.state == PV_READY);
+    gm_v[GU_MUT] = 7;
+    ui_frame();
+    ui_frame();
+    check("GRIND live preview: MUT mutates the picture", band_sum() != base);
+    check("GRIND live preview: and still nothing is live", trk_steps_sig() == live0);
+    gm_v[GU_MUT] = 0;
+}
 #endif
 int main(void)
 {
@@ -11372,6 +11472,9 @@ int main(void)
     test_graph_fx_labels();
     test_graph_layer();
     test_graph_global();
+    test_graph_grind_keep();
+    test_graph_grind_macros();
+    test_graph_grind_live();
 #endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);
     return fails ? 1 : 0;

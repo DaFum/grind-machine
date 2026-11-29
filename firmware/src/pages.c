@@ -7,13 +7,19 @@ enum { FAM_HOME, FAM_SND, FAM_LAY, FAM_FX, FAM_SEQ, FAM_GLO, FAM_SAVE, FAM_GRIDS
 enum { SC_TRACK, SC_GLOBAL, SC_GRID, SC_MIX, SC_GRIND };   /* knobs edit: the selected track, song.g, the STEP grid, the
                                                             * mixer, the GRIND screen state (grind/ui.c) */
 enum { GR_NONE, GR_MODEL, GR_FX, GR_SLCR, GR_GRID, GR_STEPS, GR_SLOTS, GR_MIX, GR_GRIDS, GR_COMP, GR_LFO, GR_RESON, GR_MOTION, GR_SONG, GR_FILTER,
-       GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV, GR_LAYER, GR_GLOBAL };
+       GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV, GR_LAYER, GR_GLOBAL, GR_GKEEP, GR_GMACRO, GR_GLIVE };
 #if GRIND_NATIVE
 #define GR_LAYG GR_LAYER                          /* (GRIND: the LAYER and GLOBAL 1/7 bands draw; stock: empty) */
 #define GR_GLOG GR_GLOBAL
+#define GR_GKP GR_GKEEP
+#define GR_GLV GR_GLIVE
+#define GR_GMC GR_GMACRO
 #else
 #define GR_LAYG GR_NONE
 #define GR_GLOG GR_NONE
+#define GR_GKP GR_NONE
+#define GR_GLV GR_NONE
+#define GR_GMC GR_NONE
 #endif
 
 #define SND_SLOT 0xC0u                            /* EDIT page ids: SND_SLOT + n = the track's n-th sound knob */
@@ -65,10 +71,10 @@ static const page_t PAGES[] = {
     {"GRIDS", FAM_GRIDS, SC_GLOBAL, GR_GRIDS, {G_GMODE, G_GX, G_GY, G_GCHAOS}},   /* EUCLID: MODE LEN K S H */
     {"GRIDS", FAM_GRIDS, SC_GLOBAL, GR_GRIDS, {G_GFILL1, G_GFILL2, G_GFILL3, 0xFF}},
 #if GRIND_NATIVE                  /* the portable rhythm engine: ARP again, after GRIDS (grind/ui.c) */
-    {"GRIND", FAM_GRIDS, SC_GRIND, GR_NONE, {GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS}},
-    {"GRIND", FAM_GRIDS, SC_GRIND, GR_NONE, {GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT}},
-    {"GRIND", FAM_GRIDS, SC_GRIND, GR_NONE, {GU_KEEP, GU_UNDO, GU_FREE, GU_VARY}},
-    {"GRIND", FAM_GRIDS, SC_GRIND, GR_NONE, {GU_SINK, GU_SWELL, GU_CUT, 0xFF}},
+    {"GRIND", FAM_GRIDS, SC_GRIND, GR_GLV, {GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS}},
+    {"GRIND", FAM_GRIDS, SC_GRIND, GR_GLV, {GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT}},
+    {"GRIND", FAM_GRIDS, SC_GRIND, GR_GKP, {GU_KEEP, GU_UNDO, GU_FREE, GU_VARY}},
+    {"GRIND", FAM_GRIDS, SC_GRIND, GR_GMC, {GU_SINK, GU_SWELL, GU_CUT, 0xFF}},
     {"GRIND", FAM_GRIDS, SC_GRIND, GR_GRINDPV, {GU_BROWSE, GU_PVBANK, GU_OK, 0xFF}},
     {"GRIND", FAM_GRIDS, SC_GRIND, GR_NONE, {GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT}},   /* LOCKS: BRUTAL EVOLUTION layer locks and MUT */
 #endif
