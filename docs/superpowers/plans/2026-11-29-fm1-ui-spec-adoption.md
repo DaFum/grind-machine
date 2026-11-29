@@ -35,7 +35,7 @@
 1. A track whose `P_LEVEL` is 0 or that is silent (`trk_silent`) shows MUTE, not a stale meter.
 2. A track with `view_len` 0 or 1 draws without dividing by zero or showing a step past its length.
 3. Switching view while the song plays does not leave pixels of the other view (a full redraw via `ui.force`).
-4. The HOME screen and power-on reset the view to MIX; a project load does not (the view is not project data, and cue switches load projects while performing).
+4. The HOME screen, a project load (`proj_load`) and power-on reset the view to MIX. (A first ruling kept the view across loads on the claim that cue switches use `proj_load`; they do not, so it was reverted.)
 5. `GRIND_NATIVE=0` build: pressing the toggle key does nothing new.
 
 ## File Structure

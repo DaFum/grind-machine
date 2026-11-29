@@ -123,7 +123,7 @@ static struct {
     uint8_t song_row;            /* SONG: the row selected (count = the + row) */
 #if GRIND_NATIVE
     uint8_t pads;                /* TRACKS: 1 the PADS view (4 x 2 pads) instead of the mixer rows; SCL held toggles; never
-                                  * stored (it outlasts a project load: a view, not project data) */
+                                  * stored; a project load (project.c proj_load) and the HOME screen reset it */
     uint32_t scl_t0;             /* TRACKS: SCL's press time | 1; bit 1: the hold fired (a tap on the release is KEYS) */
 #endif
     uint8_t keys;                /* KEYS (spec §5): an SCL tap; off at power-on, never stored */

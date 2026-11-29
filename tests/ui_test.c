@@ -10680,6 +10680,14 @@ static uint32_t pad_bar_ink(uint32_t k)              /* the ink in a pad's botto
 {
     return fb_count(PD_X(k) + 2, PD_Y(k) + PD_H - 10, PD_W - 4, 8, C_INK);
 }
+static void test_pads_project_load(void)             /* LOAD starts the view on the mixer rows */
+{
+    pads_open();
+    project_save(0);
+    check("PADS: on before the load", ui.pads == 1u);
+    (void)proj_load(0, 1);
+    check("PADS: a project load resets the view to the mixer rows", ui.pads == 0u);
+}
 static void test_pads_draw(void)
 {
     uint32_t mix_px, pad_px, bar0, bar1, bar_mute;
@@ -11032,6 +11040,7 @@ int main(void)
 #if GRIND_NATIVE
     test_pads_toggle();
     test_pads_scl_elsewhere();
+    test_pads_project_load();
     test_pads_popup_gone();
     test_pads_under_popup();
     test_pads_meter_cost();
