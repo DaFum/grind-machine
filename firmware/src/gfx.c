@@ -47,8 +47,7 @@ static uint16_t C_BG, C_INK;
  * lightness against the theme's ground: light on a dark ground (BG luminance < 100), very dark on a mid one (< 140, the
  * red), dark on a light one. They tint
  * the step bars, the pads and the GRIND preview rows; every other part of the UI stays BG and INK. Derived, not
- * stored: 16 bytes of state, no table per theme. */
-static uint16_t C_ROLE[8];
+ * stored: 16 bytes of state (C_ROLE, core.h), no table per theme. */
 static uint16_t hsl565(uint32_t hue, uint32_t l)       /* hue 0..359, l 0..255, saturation 0.9 */
 {
     int32_t c = (int32_t)((l < 128u ? l : 255u - l) * 2u * 230u / 256u);   /* chroma */
