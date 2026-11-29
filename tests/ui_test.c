@@ -10770,6 +10770,17 @@ static void test_pads_buffered_scl_tap(void)         /* a press and its release 
     ui_frame();
     check("PADS: an SCL tap buffered between two polls still arms KEYS", keys0 == 0u && ui.keys == 1u && ui.pads == 0u);
 }
+static void test_pads_hold_seq_mode(void)            /* the hold gives STEPS back: whose the keys are follows it */
+{
+    tracks_open();
+    song.rec = (uint8_t)(1u << song.sel);            /* a track armed: STEPS or not, whose the white keys are differs */
+    ui.env = 1u;
+    song.seq_mode = seq_mode_now();
+    hold(B_SCL);
+    check("PADS: a hold with STEPS on and a track armed leaves seq_mode as STEPS has it",
+          ui.pads == 1u && ui.env == 1u && song.seq_mode == seq_mode_now());
+    song.rec = 0;
+}
 static void test_pads_scl_elsewhere(void)
 {
     uint32_t keys0;
@@ -11160,6 +11171,7 @@ int main(void)
     test_pads_scl_carry_across_home();
     test_pads_hold_vs_home_release();
     test_pads_buffered_scl_tap();
+    test_pads_hold_seq_mode();
     test_pads_scl_elsewhere();
     test_pads_project_load();
     test_pads_popup_gone();

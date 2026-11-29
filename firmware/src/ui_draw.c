@@ -1440,6 +1440,8 @@ static void draw_mix(void)
  * "T<n>", the model's name, and the level meter along the pad's foot (a muted pad: MUTE); the selected track's pad
  * inverted; under the grid the selected track's STEP n/len (00 while stopped). The meter is the mixer's (mx.meter:
  * the peak's fall); a pad redraws only when what it shows changes (pd.sig). */
+_Static_assert(NTRK == 8, "PADS: a 4 x 2 grid, track labels T1..T8");
+_Static_assert(NSTEP <= 99, "PADS: the STEP counter prints two digits each");
 #define PD_W 56
 #define PD_H 44
 #define PD_GAP 4

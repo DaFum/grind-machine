@@ -4,7 +4,7 @@
 
 **Goal:** Adopt the part of the "Grind Machine FM-1 Firmware UI Design Spec" that the real firmware lacks: a 4x2 PERFORMANCE pad grid with per-pad level meters and a STEP counter, shown on the 240x240 LCD in the existing two-colour MD style.
 
-**Architecture:** One new graph view, `PADS`, drawn in the TRACKS page's graph area (y 61..180) as an alternate view of TRACKS (FAM_MIX). It reads state the mixer already keeps (`trk[].peak` via `mx.meter`, `view_idx`, `view_len`, `song.sel`) and adds about 45 B of static state. It exists only under `GRIND_NATIVE`; with it off the build stays bit-identical.
+**Architecture:** One new graph view, `PADS`, drawn in the TRACKS page's graph area (y 61..180) as an alternate view of TRACKS (FAM_MIX). It reads state the mixer already keeps (`trk[].peak` via `mx.meter`, `view_idx`, `view_len`, `song.sel`) and adds about 75 B of static state (`pd` 68 B, `ui.scl_t0` 4 B, `ui.pads` and `ui.scl_env` 1 B each). It exists only under `GRIND_NATIVE`; with it off the build stays bit-identical.
 
 **Tech Stack:** C99/gnu11, the firmware's textual-include unit (`felucca.c`), host tests `tests/ui_test.c` (built with `-DGRIND_NATIVE=0` and `=1`), `tests/sim_test.c`.
 
@@ -22,7 +22,7 @@
 
 ## Global Constraints
 
-- App RAM is 95,160 of 98,304 B on the native build. New static state must stay under 3 KB (this plan: about 45 B). If CI's `RAM .data+.bss` line goes above 98,304 B, stop and report the measured total.
+- App RAM is 95,160 of 98,304 B on the native build. New static state must stay under 3 KB (this plan: about 75 B; CI measured 95,696 B of 98,304 B). If CI's `RAM .data+.bss` line goes above 98,304 B, stop and report the measured total.
 - Everything new is under `#if GRIND_NATIVE`; `GRIND_NATIVE=0` output stays bit-identical.
 - Draw only with the existing primitives: `cv_begin`, `cv_rect`, `cv_frame`, `cv_dither`, `cv_blit`, `md_text`, `md_fit`, `C_BG`, `C_INK`. No third colour.
 - Frozen files stay untouched (`tools/check_untouched.py`): `main.c`, `storage.c`, `hal/`, etc.
@@ -37,6 +37,8 @@
 3. Switching view while the song plays does not leave pixels of the other view (a full redraw via `ui.force`).
 4. The HOME screen, a project load (`proj_load`) and power-on reset the view to MIX. (A first ruling kept the view across loads on the claim that cue switches use `proj_load`; they do not, so it was reverted.)
 5. `GRIND_NATIVE=0` build: pressing the toggle key does nothing new.
+
+> **Note:** the test snippets below are the first sketches. The committed tests are in `tests/ui_test.c` (`test_pads_*`); they follow the final design (SCL held 0.7 s, popup-aware drawing, a separate meter-bar region) and add the gesture cases found in review.
 
 ## File Structure
 
@@ -89,7 +91,7 @@ static void test_pads_toggle(void)
 Run: `python tools/build.py --gen-only && $CC -std=gnu11 -O1 -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -fno-sanitize=shift-base -UNDEBUG -DGRIND_NATIVE=1 -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind tests/ui_test.c -o build/ui_test_n1 -lm && build/ui_test_n1`
 Expected: compile error, `ui.pads` undeclared.
 
-- [ ] **Step 4: Implement** the field, `pads_view()`, the SCL hold on TRACKS (0.7 s, started by a press handled on TRACKS; a tap stays KEYS), and the reset in `home_screen()`; set `ui.force = 1` on toggle.
+- [ ] **Step 4: Implement** the fields (`ui.pads`, `ui.scl_t0`, `ui.scl_env`), `tracks_scl()`, the SCL hold on TRACKS (0.7 s, started by a press handled on TRACKS; a tap stays KEYS), and the reset in `home_screen()`; set `ui.force = 1` on toggle.
 
 - [ ] **Step 5: Run the test to see it pass**
 
@@ -107,11 +109,11 @@ Expected: both exit 0. In the NATIVE=0 build the test block is excluded and noth
 - Test: `tests/ui_test.c`
 
 **Interfaces:**
-- Consumes: `pads_view()` and `ui.pads` (Task 1); `mx.meter[]`, `meter_px()` (`ui_draw.c` ~1299..1321).
+- Consumes: `ui.pads` (Task 1); `mx.meter[]`, `meter_px()` (`ui_draw.c` ~1299..1321).
 - Produces: `static void draw_pads(void)`; geometry macros `PD_W 56`, `PD_H 44`, `PD_GAP 4`, `PD_X(k) (2 + ((k) % 4u) * (PD_W + PD_GAP))`, `PD_Y(k) (Y_GRAPH + 4 + ((k) / 4u) * (PD_H + PD_GAP))`, `PD_CNT_Y (Y_GRAPH + 4 + 2 * PD_H + PD_GAP + 4)`.
 - Produces: `static struct { uint32_t sig[NTRK]; uint32_t cnt; } pd;`, redraw only a pad whose signature changed (selected, mute, model, meter px quantised to 52, playing).
 
-Pad content (K = track index, 0..7): top-left `T<K+1>`, the model name via `md_fit(N_MODEL[model % NMODELS], .., PD_W - 4)`, a bottom bar `PD_W - 4` wide filled to `mx.meter[k] * 52 / MX_LW`. The selected track's pad is inverted (INK fill, BG text), a muted pad shows `MUTE` instead of the bar. Below the grid: `STEP nn/LL` of the selected track (`view_idx(t) % len + 1`, `len = view_len(t)`; stopped: `00`), and the master level as the existing HOME level code does if it can be called without new state (else omit; YAGNI).
+Pad content (K = track index, 0..7): top-left `T<K+1>`, the model name via `md_fit(N_MODEL[model % NMODELS], .., PD_W - 8)`, a bottom bar in its own region, `PD_BAR_W = PD_W - 6` wide (frame) filled to `mx.meter[k] * (PD_BAR_W - 2) / MX_LW`. The selected track's pad is inverted (INK fill, BG text), a muted pad shows `MUTE` instead of the bar. Below the grid: `STEP nn/LL` of the selected track (`view_idx(t) % len + 1`, `len = view_len(t)`; stopped: `00`), and the master level as the existing HOME level code does if it can be called without new state (else omit; YAGNI).
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -156,7 +158,7 @@ static void test_pads_step_len_one(void)                         /* Review Focus
 Run: the Task 1 build command.
 Expected: compile error, `PD_X` undeclared.
 
-- [ ] **Step 3: Implement `draw_pads()`** per the interface above and dispatch it from `draw_graph()` before the `GR_MIX` branch when `pads_view()`; `ui.force` repaints every pad and the counter.
+- [ ] **Step 3: Implement `draw_pads()`** per the interface above and dispatch it from `draw_graph()` before the `GR_MIX` branch when `ui.pads`; `ui.force` repaints every pad and the counter.
 
 - [ ] **Step 4: Run to see them pass**, then write a screenshot with `shot("build/ui_shots/pads.ppm")` in the test (create the folder named in `tests/run_drum_tests.sh` first) and look at it once.
 
@@ -194,5 +196,5 @@ Expected: identical.
 ## Self-review
 
 - **Spec coverage:** pad grid, per-pad level, STEP counter: Tasks 1..2. Master dB readout: reused from HOME or omitted (YAGNI, stated in Task 2). Everything else in the spec is already present or a non-goal, per the gap table.
-- **Type consistency:** `ui.pads`, `pads_view()`, `PD_*`, `draw_pads` are used under the same names in all tasks.
+- **Type consistency:** `ui.pads`, `tracks_scl()`, `PD_*`, `draw_pads` are used under the same names in all tasks.
 - **Not covered:** the real 240x240 pixel layout was sized from the constants I read (`Y_GRAPH` 61, `H_GRAPH` 120, canvas 240x124); Task 2 step 4's screenshot is the check that it fits. The toggle key is the one open decision above.

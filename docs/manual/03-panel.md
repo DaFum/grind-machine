@@ -39,7 +39,7 @@ Pressing a section button opens its first page. Pressing it again (it wraps to t
 
 HOME has two modes. **TRACKS** is the mixer: for each track LEVEL, LEN (length), PAN, and the track's steps on the keys. **HOME** is the performance screen: a strip under the top bar, the selected track's four main knobs, a large scope, and the four boxes above `PROJ` showing the bar of a four-bar cycle (the current bar solid, moving with the playhead and back to the first on every PLAY). [[SELECT]] on HOME goes on to the compressor's pages (see Grids and compressor).
 
-On TRACKS in the GRIND build, **hold [[SCL]] for 0.7 s** to switch the mixer rows to the **PADS** view: the eight tracks as a 4 x 2 grid of pads, each with its track number, its model, a level meter along its foot (`MUTE` when muted) and the selected track's pad inverted, with the selected track's `STEP nn/len` beneath. Hold [[SCL]] again, or tap HOME, to go back. A tap on [[SCL]] is KEYS, as on every page; during the 0.7 s hold KEYS shows briefly and is given back.
+On TRACKS in the GRIND build, **hold [[SCL]] for 0.7 s** to switch the mixer rows to the **PADS** view: the eight tracks as a 4 x 2 grid of pads, each with its track number, its model, a level meter along its foot (`MUTE` when muted) and the selected track's pad inverted, with the selected track's `STEP nn/len` beneath. Hold [[SCL]] again, or tap HOME, to go back. A tap on [[SCL]] is KEYS, as on every page; during the 0.7 s hold KEYS shows briefly and is given back. The view stays chosen while you visit other pages and come back; the HOME screen, loading a project and power-on return to the mixer rows.
 
 ### EDIT, FX, LFO and the selected track
 
