@@ -35,7 +35,7 @@
 1. A track whose `P_LEVEL` is 0 or that is silent (`trk_silent`) shows MUTE, not a stale meter.
 2. A track with `view_len` 0 or 1 draws without dividing by zero or showing a step past its length.
 3. Switching view while the song plays does not leave pixels of the other view (a full redraw via `ui.force`).
-4. Leaving TRACKS (HOME tap) and returning shows the last chosen view, and a project load or power-on starts on MIX.
+4. The HOME screen and power-on reset the view to MIX; a project load does not (the view is not project data, and cue switches load projects while performing).
 5. `GRIND_NATIVE=0` build: pressing the toggle key does nothing new.
 
 ## File Structure
@@ -48,7 +48,7 @@
 
 ## Open decision (confirm before Task 1)
 
-The toggle key. Recommended: **SCL pressed on the TRACKS page** (ruling, 2026-11-29: OCT+ and OCT- are the bank keys on TRACKS, HOME and SELECT are taken, and SCL's KEYS flag does nothing on TRACKS because `keys_mode()` leaves `SC_MIX` out).
+The toggle key. Recommended: **SCL held 0.7 s on the TRACKS page** (ruling, 2026-11-29, revised after the review: OCT+ and OCT- are the bank keys on TRACKS and HOME and SELECT are taken. A plain SCL press was first used, but SCL on TRACKS also arms KEYS (the quick start documents it), so a tap keeps that job on the release and only a hold toggles the view).
 
 ---
 
@@ -185,7 +185,7 @@ Expected: identical.
 
 - [ ] **Step 3: Simulator host test.** `tests/sim_test.c` builds with `-DSIGALRM=14 '-Dalarm(x)=0'`; expected exit 0. The WASM build and the RAM line run in CI; push and read CI's `RAM .data+.bss` line, expected at most 98,304 B.
 
-- [ ] **Step 4: Docs.** One line in the manual: "SCL on TRACKS switches between the mixer rows and the pad view."
+- [ ] **Step 4: Docs.** One line in the manual: "SCL held 0.7 s on TRACKS switches between the mixer rows and the pad view."
 
 - [ ] **Step 5: Commit** `docs: PADS view` and push to `claude/practical-darwin-wrrsn5`.
 

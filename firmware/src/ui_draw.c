@@ -1447,67 +1447,78 @@ static void draw_mix(void)
 #define PD_Y(k) (Y_GRAPH + 4u + ((k) / 4u) * (PD_H + PD_GAP))
 #define PD_CNT_Y (Y_GRAPH + 4 + 2 * PD_H + PD_GAP + 4)
 #define PD_BAR_W (PD_W - 6)                            /* the meter's frame: x 3.., y PD_H - 9, 6 high */
+#define PD_BAR_Y (PD_H - 9)
 static struct {
-    uint32_t sig[NTRK];
-    uint32_t cnt;
+    uint32_t sig[NTRK];          /* the pad's body shown (track, model, muted, selected) */
+    uint32_t bar[NTRK];          /* the meter bar shown: its px + 1, 0 none / to redraw */
+    uint32_t cnt;                /* the counter's text shown */
 } pd;
 
-static void pad_draw(uint32_t k, uint32_t sel, uint32_t mute, uint32_t meter)
+/* the pad's body in its region's window (rg_win; 0, 0 the pad's corner); the meter bar is its own region */
+static void pad_body(uint32_t k, uint32_t sel, uint32_t mute)
 {
-    const track_t *t = &trk[k];
     uint16_t pen = sel ? C_BG : C_INK;
     char nm[8], tn[3] = {'T', (char)('1' + k), 0};
-    cv_begin(PD_W, PD_H, C_BG);
     cv_frame(0, 0, PD_W, PD_H, C_INK);
     if (sel)
         cv_rect(0, 0, PD_W, PD_H, C_INK);
     md_text(4, 4, &MD_F3, 2, tn, pen);
-    md_fit(nm, N_MODEL[(uint32_t)t->p[P_MODEL] % NMODELS], sizeof nm, PD_W - 8);
+    md_fit(nm, N_MODEL[(uint32_t)trk[k].p[P_MODEL] % NMODELS], sizeof nm, PD_W - 8);
     md_text(4, 17, &MD_F3, 2, nm, pen);
-    if (mute) {
+    if (mute)
         md_text(4, PD_H - 13, &MD_F3, 2, "MUTE", pen);
-    } else {
-        cv_frame(3, PD_H - 9, PD_BAR_W, 6, pen);
-        cv_rect(4, PD_H - 8, (int32_t)meter * (PD_BAR_W - 2) / MX_LW, 4, pen);
-    }
-    cv_blit(PD_X(k), PD_Y(k));
 }
 
 static void draw_pads(void)
 {
-    uint32_t k, sig, len, idx;
+    uint32_t k, i, sig, len, idx;
     const track_t *st = &trk[song.sel];
     if (ui.force) {
         for (k = 0; k < NTRK; k++) {
             mx.meter[k] = 0;
-            pd.sig[k] = 0;
+            pd.sig[k] = pd.bar[k] = 0;
         }
         pd.cnt = 0;
-        lcd_fill(1, Y_GRAPH, 238, H_GRAPH, C_BG);        /* the graph's ground and its two edges (the mixer's bands) */
-        lcd_fill(0, Y_GRAPH, 1, H_GRAPH, C_INK);
-        lcd_fill(239, Y_GRAPH, 1, H_GRAPH, C_INK);
     }
+    rg_fill(1, Y_GRAPH, 238, H_GRAPH, C_BG);             /* the graph's ground and its two edges (as the mixer's bands:
+                                                          * on ui.force whole, else where a popup was) */
+    rg_fill(0, Y_GRAPH, 1, H_GRAPH, C_INK);
+    rg_fill(239, Y_GRAPH, 1, H_GRAPH, C_INK);
     for (k = 0; k < NTRK; k++) {
         track_t *t = &trk[k];
-        uint32_t lvl = (uint32_t)t->p[P_LEVEL] & 127u, mute = !lvl || trk_silent(t);
+        uint32_t sel = k == song.sel, lvl = (uint32_t)t->p[P_LEVEL] & 127u, mute = !lvl || trk_silent(t);
         int32_t m = mute ? 0 : meter_px(t->peak);
         t->peak = 0;
         if (m < mx.meter[k] - 1)                         /* the mixer's fall: a px a frame */
             m = mx.meter[k] - 1;
         mx.meter[k] = (uint8_t)(m < 0 ? 0 : m);
-        sig = 1u + (k == song.sel) + mute * 2u + (uint32_t)t->p[P_MODEL] * 4u + (uint32_t)mx.meter[k] * 1024u;
-        if (sig != pd.sig[k]) {
-            pd.sig[k] = sig;
-            pad_draw(k, k == song.sel, mute, mx.meter[k]);
+        sig = 1u + sel + mute * 2u + (uint32_t)t->p[P_MODEL] * 4u;
+        rg_plan(&pd.sig[k], sig, (int32_t)PD_X(k), (int32_t)PD_Y(k), PD_W, PD_H);   /* whole, or where a popup was */
+        if (rg.n)
+            pd.bar[k] = 0;                               /* (the body painted over the bar: it draws again) */
+        for (i = 0; i < rg.n; i++) {
+            rg_win(i, PD_Y(k), C_BG);
+            pad_body(k, sel, mute);
+            cv_blit(PD_X(k), PD_Y(k));
+        }
+        if (mute)
+            continue;
+        rg_plan(&pd.bar[k], 1u + mx.meter[k], (int32_t)PD_X(k) + 3, (int32_t)PD_Y(k) + PD_BAR_Y, PD_BAR_W, 6);
+        for (i = 0; i < rg.n; i++) {                     /* the bar alone: a falling meter sends 50 x 6 px, not a pad */
+            uint16_t pen = sel ? C_BG : C_INK;
+            rg_win(i, PD_Y(k) + PD_BAR_Y, sel ? C_INK : C_BG);
+            cv_frame(0, 0, PD_BAR_W, 6, pen);
+            cv_rect(1, 1, (int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 4, pen);
+            cv_blit(PD_X(k) + 3, PD_Y(k) + PD_BAR_Y);
         }
     }
     len = view_len(st);
     len = len ? len : 1u;
     idx = song.playing ? view_idx(st) % len + 1u : 0u;
     sig = 1u + idx * 256u + len * 65536u + song.sel * 16777216u;
-    if (sig != pd.cnt) {
+    rg_plan(&pd.cnt, sig, 2, PD_CNT_Y, 236, 12);
+    for (i = 0; i < rg.n; i++) {
         char b[16];
-        pd.cnt = sig;
         str_cpy(b, "STEP ", sizeof b);
         b[5] = (char)('0' + idx / 10u % 10u);
         b[6] = (char)('0' + idx % 10u);
@@ -1515,7 +1526,7 @@ static void draw_pads(void)
         b[8] = (char)('0' + len / 10u % 10u);
         b[9] = (char)('0' + len % 10u);
         b[10] = 0;
-        cv_begin(236, 12, C_BG);
+        rg_win(i, PD_CNT_Y, C_BG);
         md_text(4, 1, &MD_F3, 2, b, C_INK);
         cv_blit(2, PD_CNT_Y);
     }

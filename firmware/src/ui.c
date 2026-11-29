@@ -122,7 +122,9 @@ static struct {
     uint8_t tools;               /* the TOOLS screen shows (SEQ held, spec 2026-10-31 §3: the step copy tools) */
     uint8_t song_row;            /* SONG: the row selected (count = the + row) */
 #if GRIND_NATIVE
-    uint8_t pads;                /* TRACKS: 1 the PADS view (4 x 2 pads) instead of the mixer rows; OCT+ toggles; never stored */
+    uint8_t pads;                /* TRACKS: 1 the PADS view (4 x 2 pads) instead of the mixer rows; SCL held toggles; never
+                                  * stored (it outlasts a project load: a view, not project data) */
+    uint32_t scl_t0;             /* TRACKS: SCL's press time | 1; bit 1: the hold fired (a tap on the release is KEYS) */
 #endif
     uint8_t keys;                /* KEYS (spec §5): an SCL tap; off at power-on, never stored */
     uint8_t env;                 /* ENV (spec 2026-10-24 parameter locks): 1 STEPS (the white keys the selected track's
@@ -278,6 +280,10 @@ static void keys_toggle(void)
     song.seq_mode = seq_mode_now();
     ui.force = 1;
 }
+#if GRIND_NATIVE
+/* TRACKS: SCL tapped is KEYS (on the release), SCL held 0.7 s the PADS view; elsewhere SCL acts on the press */
+static int tracks_scl(void) { return !ui.home && !ui.menu && cur_page()->graph == GR_MIX; }
+#endif
 /* ENV (its release): STEPS <-> TRACKS (KEYS off for STEPS: one key role at a time); a held key lets go of its step */
 static void env_toggle(void)
 {

@@ -10628,23 +10628,52 @@ static void tracks_open(void)
     page_entered();
     ui_frame();
 }
+static uint32_t fb_sum(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h)   /* a checksum of a region's pixels */
+{
+    uint32_t x, y, h32 = 2166136261u;
+    for (y = y0; y < y0 + h; y++)
+        for (x = x0; x < x0 + w; x++)
+            h32 = (h32 ^ fb[y * 240u + x]) * 16777619u;
+    return h32;
+}
 static void test_pads_toggle(void)
 {
-    uint32_t before;
+    uint32_t keys0, pads0;
     tracks_open();
-    before = ui.pads;
+    keys0 = ui.keys;
+    pads0 = ui.pads;
     tap(B_SCL);
-    check("PADS: SCL on TRACKS switches the view on", before == 0u && ui.pads == 1u);
+    check("PADS: a SCL tap on TRACKS still arms KEYS and leaves the view", pads0 == 0u && ui.pads == 0u &&
+          keys0 == 0u && ui.keys == 1u);
     tap(B_SCL);
-    check("PADS: SCL again switches it off", ui.pads == 0u);
-    tap(B_SCL);
+    check("PADS: a second SCL tap turns KEYS off again", ui.keys == 0u && ui.pads == 0u);
+    hold(B_SCL);
+    check("PADS: SCL held on TRACKS switches the view on, KEYS untouched", ui.pads == 1u && ui.keys == 0u);
+    hold(B_SCL);
+    check("PADS: SCL held again switches it off", ui.pads == 0u && ui.keys == 0u);
+    hold(B_SCL);
     tap(B_HOME);
     check("PADS: the HOME screen resets the view", ui.pads == 0u);
+}
+static void test_pads_scl_elsewhere(void)
+{
+    uint32_t keys0;
+    ui_host_init();
+    ui.home = 0;
+    ui.page = (uint8_t)page_first(FAM_SEQ);              /* a page that is not TRACKS: SCL acts on the press, as before */
+    page_entered();
+    ui_frame();
+    keys0 = ui.keys;
+    press(B_SCL);
+    ui_frame();
+    check("PADS: off TRACKS SCL arms KEYS on the press and never the view", keys0 == 0u && ui.keys == 1u && ui.pads == 0u);
+    release_all();
+    ui_frame();
 }
 static void pads_open(void)
 {
     tracks_open();
-    tap(B_SCL);                                      /* PADS on */
+    hold(B_SCL);                                     /* PADS on */
     ui_frame();
 }
 static uint32_t pad_bar_ink(uint32_t k)              /* the ink in a pad's bottom bar area (the level meter) */
@@ -10655,10 +10684,10 @@ static void test_pads_draw(void)
 {
     uint32_t mix_px, pad_px, bar0, bar1, bar_mute;
     tracks_open();
-    mix_px = fb_count(0, Y_GRAPH, 240, H_GRAPH, C_INK);
-    tap(B_SCL);
+    mix_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    hold(B_SCL);
     ui_frame();
-    pad_px = fb_count(0, Y_GRAPH, 240, H_GRAPH, C_INK);
+    pad_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
     check("PADS: the graph area changes with the view", pad_px != mix_px);
     check("PADS: the selected pad is inverted, the others not",
           fb[(PD_Y(song.sel) + PD_H / 2) * 240u + PD_X(song.sel) + PD_W - 4u] == C_INK &&
@@ -10675,20 +10704,12 @@ static void test_pads_draw(void)
     check("PADS: a muted pad shows no level bar", bar_mute < bar1);
     shot("build/ui_shots/pads.ppm");
 }
-static uint32_t fb_sum(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h)   /* a checksum of a region's pixels */
-{
-    uint32_t x, y, h32 = 2166136261u;
-    for (y = y0; y < y0 + h; y++)
-        for (x = x0; x < x0 + w; x++)
-            h32 = (h32 ^ fb[y * 240u + x]) * 16777619u;
-    return h32;
-}
 static void test_pads_step_counter(void)
 {
     uint32_t mix, pads, one;
     tracks_open();
     mix = fb_sum(2, PD_CNT_Y, 236, 12);
-    tap(B_SCL);
+    hold(B_SCL);
     ui_frame();
     pads = fb_sum(2, PD_CNT_Y, 236, 12);
     check("PADS: the STEP counter replaces the mixer rows' pixels there", pads != mix);
@@ -10698,16 +10719,53 @@ static void test_pads_step_counter(void)
     one = fb_sum(2, PD_CNT_Y, 236, 12);
     check("PADS: a one-step track redraws its counter (00/01)", one != pads && ui.pads == 1u);
 }
+static void test_pads_popup_gone(void)               /* a TEMPO popup over the pads: its place is redrawn when it goes */
+{
+    uint32_t before, k;
+    pads_open();
+    ui.force = 1;
+    ui_frame();
+    before = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    sel(1);
+    ui_frame();
+    check("PADS: TEMPO opens over the pads", ui.bpm_t != 0u && fb_sum(0, Y_GRAPH, 240, H_GRAPH) != before);
+    for (k = 0; k < 45u; k++)
+        ui_frame();
+    check("PADS: the pads and the counter are back whole when TEMPO is gone", !ui.bpm_t &&
+          fb_sum(0, Y_GRAPH, 240, H_GRAPH) == before);
+}
+static void test_pads_under_popup(void)              /* a meter moving under a popup that is up leaves it alone */
+{
+    uint32_t box;
+    pads_open();
+    sel(1);
+    ui_frame();
+    box = fb_sum(30, 70, 180, 97);
+    trk[1].peak = 20000;
+    ui_frame();
+    check("PADS: a hit under the TEMPO box leaves the box as it was", ui.bpm_t != 0u && fb_sum(30, 70, 180, 97) == box);
+}
+static void test_pads_meter_cost(void)               /* a falling meter redraws its bar, not the whole pad */
+{
+    uint32_t k, px0;
+    pads_open();
+    trk[1].peak = 20000;
+    ui_frame();
+    px0 = host_blit_px;
+    for (k = 0; k < 5u; k++)
+        ui_frame();                                  /* the meter falls a px a frame */
+    check("PADS: 5 frames of a falling meter send less than one pad's pixels", host_blit_px - px0 < PD_W * PD_H);
+}
 static void test_pads_round_trip(void)
 {
     uint32_t mix_px;
     tracks_open();
-    mix_px = fb_count(0, Y_GRAPH, 240, H_GRAPH, C_INK);
-    tap(B_SCL);
+    mix_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    hold(B_SCL);
     ui_frame();
-    tap(B_SCL);
+    hold(B_SCL);
     ui_frame();
-    check("PADS: back on the mixer rows no pad pixel is left", fb_count(0, Y_GRAPH, 240, H_GRAPH, C_INK) == mix_px);
+    check("PADS: back on the mixer rows no pad pixel is left", fb_sum(0, Y_GRAPH, 240, H_GRAPH) == mix_px);
 }
 #endif
 
@@ -10973,6 +11031,10 @@ int main(void)
     test_lock_line_whole_every_page();
 #if GRIND_NATIVE
     test_pads_toggle();
+    test_pads_scl_elsewhere();
+    test_pads_popup_gone();
+    test_pads_under_popup();
+    test_pads_meter_cost();
     test_pads_draw();
     test_pads_step_counter();
     test_pads_round_trip();

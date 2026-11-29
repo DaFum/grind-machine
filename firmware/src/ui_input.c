@@ -1232,6 +1232,9 @@ static void ui_input(void)
     fam = cur_fam();
     uint32_t home = btn_hold(&ui.home_t0, B_HOME, now, 1);
     uint32_t rec = btn_hold(&ui.rec_t0, B_REC, now, !ui.menu && fam == FAM_SEQ), acts;
+#if GRIND_NATIVE
+    uint32_t scl = tracks_scl() ? btn_hold(&ui.scl_t0, B_SCL, now, 1) : (ui.scl_t0 = 0u, (uint32_t)BT_NONE);
+#endif
     int32_t s, dt;
     if (safe_start)                                     /* safe start: no pages, no edits */
         return;
@@ -1397,6 +1400,14 @@ static void ui_input(void)
     }
     if (home == BT_TAP)
         home_tap();                                     /* HOME: TRACKS <-> HOME; elsewhere HOME as last shown */
+#if GRIND_NATIVE
+    if (scl == BT_TAP)
+        keys_toggle();                                  /* TRACKS: SCL tapped, KEYS as everywhere */
+    else if (scl == BT_HOLD) {                          /* SCL held: the mixer rows <-> the PADS view */
+        ui.pads ^= 1u;
+        ui.force = 1;
+    }
+#endif
     settings_poll();
     persist_note_show();                                /* USR3 SHORTENED TO 48K, LOCKS LOST (persist_boot) */
     song.act[2] = (int16_t)settings.mutebar;
@@ -1430,12 +1441,8 @@ static void ui_input(void)
             break;
         case B_SCL:                                     /* KEYS on / off */
 #if GRIND_NATIVE
-            if (!ui.home && cur_page()->graph == GR_MIX) {   /* TRACKS: the mixer rows <-> the PADS view (KEYS has
-                                                              * no keys there: keys_mode() leaves SC_MIX out) */
-                ui.pads ^= 1u;
-                ui.force = 1;
+            if (tracks_scl())                           /* TRACKS: a tap (KEYS) or a hold (PADS), on the release */
                 break;
-            }
 #endif
             keys_toggle();
             break;
