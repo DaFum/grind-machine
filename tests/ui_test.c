@@ -10617,6 +10617,368 @@ static void test_lock_line_whole_every_page(void)
           ok && n > 15u);
 }
 
+#if GRIND_NATIVE
+/* PADS view (docs/superpowers/plans/2026-11-29-fm1-ui-spec-adoption.md): SCL on TRACKS toggles it */
+static void tracks_open(void)
+{
+    ui_host_init();
+    ui.home = 0;
+    ui.hmode = 0;
+    ui.page = (uint8_t)page_first(FAM_MIX);
+    page_entered();
+    ui_frame();
+}
+static uint32_t fb_sum(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h)   /* a checksum of a region's pixels */
+{
+    uint32_t x, y, h32 = 2166136261u;
+    for (y = y0; y < y0 + h; y++)
+        for (x = x0; x < x0 + w; x++)
+            h32 = (h32 ^ fb[y * 240u + x]) * 16777619u;
+    return h32;
+}
+static void test_pads_toggle(void)
+{
+    uint32_t keys0, pads0;
+    tracks_open();
+    keys0 = ui.keys;
+    pads0 = ui.pads;
+    tap(B_SCL);
+    check("PADS: a SCL tap on TRACKS still arms KEYS and leaves the view", pads0 == 0u && ui.pads == 0u &&
+          keys0 == 0u && ui.keys == 1u);
+    tap(B_SCL);
+    check("PADS: a second SCL tap turns KEYS off again", ui.keys == 0u && ui.pads == 0u);
+    hold(B_SCL);
+    check("PADS: SCL held on TRACKS switches the view on, KEYS untouched", ui.pads == 1u && ui.keys == 0u);
+    hold(B_SCL);
+    check("PADS: SCL held again switches it off", ui.pads == 0u && ui.keys == 0u);
+    hold(B_SCL);
+    tap(B_HOME);
+    check("PADS: the HOME screen resets the view", ui.pads == 0u);
+}
+static uint32_t key_held_step_on(int with_scl)       /* the first white key held 0.5 s on TRACKS: its step's on-flag after */
+{
+    uint32_t k, r;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+    }
+    keys(1u);
+    for (k = 0; k < 500u; k++)
+        ui_input();
+    keys(0u);
+    release_all();
+    ui_frame();
+    r = view_step(&trk[song.sel], 0).on;
+    return r;
+}
+static void test_pads_scl_with_key(void)             /* on TRACKS the white keys are step keys, KEYS armed or not */
+{
+    uint32_t without = key_held_step_on(0), with = key_held_step_on(1), idle;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    check("PADS: a key held 0.5 s on TRACKS edits its step (the baseline)", without != idle);
+    check("PADS: a key held with SCL down edits it the same (KEYS has no keys on TRACKS)", with == without);
+}
+static void test_pads_hold_keeps_keys_and_steps(void)   /* the hold hands KEYS and STEPS back as they were */
+{
+    tracks_open();
+    ui.env = 1u;                                     /* STEPS on */
+    hold(B_SCL);
+    check("PADS: a hold leaves KEYS off and STEPS on, the view on", ui.pads == 1u && ui.keys == 0u && ui.env == 1u);
+    ui.keys = 1u;
+    ui.env = 0u;
+    hold(B_SCL);
+    check("PADS: a hold with KEYS on leaves KEYS on", ui.pads == 0u && ui.keys == 1u && ui.env == 0u);
+}
+static uint32_t scl_step_scene(int with_scl)         /* SCL (or not), a step key pressed, SCL let go, the key held on: its step */
+{
+    uint32_t k;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+    }
+    keys(1u);
+    ui_frame();
+    release_all();                                   /* SCL up, the step key still down */
+    for (k = 0; k < 400u; k++)
+        ui_input();
+    keys(0u);
+    ui_frame();
+    return view_step(&trk[song.sel], 0).on;
+}
+static void test_pads_scl_release_keeps_step_edit(void)
+{
+    uint32_t idle, without, with;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    without = scl_step_scene(0);
+    with = scl_step_scene(1);
+    check("PADS: the step key held 0.4 s edits its step (the baseline)", without != idle);
+    check("PADS: letting SCL go first leaves that step edit as it was before the PADS view", with == without);
+}
+static void test_pads_scl_carry_across_home(void)    /* an SCL press made on HOME is not a TRACKS gesture */
+{
+    uint32_t k;
+    ui_host_init();                                  /* the HOME screen */
+    ui_frame();
+    press(B_SCL);
+    ui_frame();
+    check("PADS: SCL pressed on HOME arms KEYS on the press", ui.keys == 1u);
+    press(B_HOME);
+    ui_frame();
+    fm1_in.buttons &= ~(1u << panel.btn[B_HOME]);    /* HOME let go, SCL still down */
+    ui_frame();
+    ui_frame();
+    check("PADS: HOME's tap opened TRACKS", !ui.home && cur_page()->graph == GR_MIX);
+    for (k = 0; k < 800u; k++)
+        ui_input();                                  /* SCL held past the hold threshold */
+    check("PADS: that SCL press opens no PADS view on TRACKS", ui.pads == 0u);
+    release_all();
+    ui_frame();
+    ui_frame();
+    check("PADS: and its release toggles KEYS no second time", ui.keys == 1u);
+}
+static void test_pads_hold_vs_home_release(void)     /* HOME let go in the poll the SCL hold ends: HOME's reset stands */
+{
+    uint32_t rel, k, left = 0, bad = 0;
+    for (rel = 680; rel < 700u; rel++) {
+        tracks_open();
+        press(B_SCL);
+        ui_frame();
+        press(B_HOME);
+        ui_frame();
+        for (k = 0; k < rel; k++)
+            ui_input();
+        fm1_in.buttons &= ~(1u << panel.btn[B_HOME]);
+        for (k = 0; k < 60u; k++)
+            ui_input();
+        left += (uint32_t)ui.home;
+        bad += (uint32_t)(ui.home && ui.pads);
+        release_all();
+        ui_frame();
+    }
+    check("PADS: a HOME release in the SCL hold's poll leaves no PADS view under HOME", left > 0u && bad == 0u);
+}
+static void test_pads_buffered_scl_tap(void)         /* a press and its release between two polls: still a tap */
+{
+    uint32_t keys0;
+    tracks_open();
+    keys0 = ui.keys;
+    host_btn_edges |= 1u << panel.btn[B_SCL];        /* the edge queued, the button already up again */
+    ui_frame();
+    check("PADS: an SCL tap buffered between two polls still arms KEYS", keys0 == 0u && ui.keys == 1u && ui.pads == 0u);
+}
+static void test_pads_hold_seq_mode(void)            /* the hold gives STEPS back: whose the keys are follows it */
+{
+    tracks_open();
+    song.rec = (uint8_t)(1u << song.sel);            /* a track armed: STEPS or not, whose the white keys are differs */
+    ui.env = 1u;
+    song.seq_mode = seq_mode_now();
+    hold(B_SCL);
+    check("PADS: a hold with STEPS on and a track armed leaves seq_mode as STEPS has it",
+          ui.pads == 1u && ui.env == 1u && song.seq_mode == seq_mode_now());
+    song.rec = 0;
+}
+static uint32_t step_tap_scene(int with_scl)          /* a step key tapped 0.2 s, 0.6 s after an SCL press (or alone): its step */
+{
+    uint32_t k;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+        for (k = 0; k < 600u; k++)
+            ui_input();
+    }
+    keys(1u);
+    for (k = 0; k < 200u; k++)                       /* the SCL hold fires (0.7 s) while the key is down */
+        ui_input();
+    keys(0u);
+    ui_frame();
+    return view_step(&trk[song.sel], 0).on;
+}
+static void test_pads_hold_keeps_step_tap(void)
+{
+    uint32_t idle, without, with;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    without = step_tap_scene(0);
+    with = step_tap_scene(1);
+    check("PADS: a short step tap toggles its step (the baseline)", without != idle);
+    check("PADS: the SCL hold firing under a short step tap leaves that tap alone", with == without);
+}
+static void env_tap_during_scl(uint32_t env0, uint32_t wait)   /* SCL down, ENV tapped, SCL held on for `wait` input polls */
+{
+    uint32_t k;
+    tracks_open();
+    ui.env = (uint8_t)env0;
+    song.seq_mode = seq_mode_now();
+    press(B_SCL);
+    ui_frame();
+    press(B_ENV);
+    ui_frame();
+    fm1_in.buttons &= ~(1u << panel.btn[B_ENV]);     /* ENV let go: STEPS <-> TRACKS on the release */
+    ui_frame();
+    ui_frame();
+    for (k = 0; k < wait; k++)
+        ui_input();
+}
+static void test_pads_hold_after_env_tap(void)
+{
+    uint32_t env0;
+    for (env0 = 0; env0 < 2u; env0++) {
+        env_tap_during_scl(env0, 800u);
+        check(env0 ? "PADS: an ENV tap under a held SCL (STEPS was on) stays, the view is not toggled"
+                   : "PADS: an ENV tap under a held SCL (STEPS was off) stays, the view is not toggled",
+              ui.env == 1u && ui.keys == 0u && ui.pads == 0u);   /* (the SCL press cleared STEPS; the ENV tap turns it on) */
+        check("PADS: KEYS and STEPS are never both on after that hold", !(ui.keys && ui.env));
+        release_all();
+        ui_frame();
+    }
+}
+static void test_pads_hold_env_release_sweep(void)   /* ENV let go around the poll the SCL hold fires in */
+{
+    uint32_t rel, k, bad = 0;
+    for (rel = 690; rel < 710u; rel++) {
+        tracks_open();
+        press(B_SCL);
+        ui_frame();
+        press(B_ENV);
+        ui_frame();
+        for (k = 0; k < rel; k++)
+            ui_input();
+        fm1_in.buttons &= ~(1u << panel.btn[B_ENV]);
+        for (k = 0; k < 60u; k++)
+            ui_input();
+        bad += (uint32_t)(!(ui.env == 1u && ui.keys == 0u));
+        release_all();
+        ui_frame();
+    }
+    check("PADS: an ENV release around the hold's poll leaves STEPS on and KEYS off, whichever came first", bad == 0u);
+}
+static void test_pads_scl_elsewhere(void)
+{
+    uint32_t keys0;
+    ui_host_init();
+    ui.home = 0;
+    ui.page = (uint8_t)page_first(FAM_SEQ);              /* a page that is not TRACKS: SCL acts on the press, as before */
+    page_entered();
+    ui_frame();
+    keys0 = ui.keys;
+    press(B_SCL);
+    ui_frame();
+    check("PADS: off TRACKS SCL arms KEYS on the press and never the view", keys0 == 0u && ui.keys == 1u && ui.pads == 0u);
+    release_all();
+    ui_frame();
+}
+static void pads_open(void)
+{
+    tracks_open();
+    hold(B_SCL);                                     /* PADS on */
+    ui_frame();
+}
+static uint32_t pad_bar_ink(uint32_t k)              /* the ink in a pad's bottom bar area (the level meter) */
+{
+    return fb_count(PD_X(k) + 2, PD_Y(k) + PD_H - 10, PD_W - 4, 8, C_INK);
+}
+static void test_pads_project_load(void)             /* LOAD starts the view on the mixer rows */
+{
+    pads_open();
+    project_save(0);
+    check("PADS: on before the load", ui.pads == 1u);
+    (void)proj_load(0, 1);
+    check("PADS: a project load resets the view to the mixer rows", ui.pads == 0u);
+}
+static void test_pads_draw(void)
+{
+    uint32_t mix_px, pad_px, bar0, bar1, bar_mute;
+    tracks_open();
+    mix_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    hold(B_SCL);
+    ui_frame();
+    pad_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    check("PADS: the graph area changes with the view", pad_px != mix_px);
+    check("PADS: the selected pad is inverted, the others not",
+          fb[(PD_Y(song.sel) + PD_H / 2) * 240u + PD_X(song.sel) + PD_W - 4u] == C_INK &&
+          fb[(PD_Y(1) + PD_H / 2) * 240u + PD_X(1) + PD_W - 4u] == C_BG);
+    bar0 = pad_bar_ink(1);
+    trk[1].peak = 20000;                             /* a hit on track 2 */
+    ui_frame();
+    bar1 = pad_bar_ink(1);
+    check("PADS: a hit lights the pad's level bar", bar1 > bar0);
+    trk[1].p[P_LEVEL] = 0;                           /* muted: no bar, whatever the peak */
+    trk[1].peak = 20000;
+    ui_frame();
+    bar_mute = pad_bar_ink(1);
+    check("PADS: a muted pad shows no level bar", bar_mute < bar1);
+    shot("build/ui_shots/pads.ppm");
+}
+static void test_pads_step_counter(void)
+{
+    uint32_t mix, pads, one;
+    tracks_open();
+    mix = fb_sum(2, PD_CNT_Y, 236, 12);
+    hold(B_SCL);
+    ui_frame();
+    pads = fb_sum(2, PD_CNT_Y, 236, 12);
+    check("PADS: the STEP counter replaces the mixer rows' pixels there", pads != mix);
+    trk[song.sel].p[P_SLEN] = 1;                     /* a one-step track: no divide by zero, the text 00/01 */
+    ui.force = 1;
+    ui_frame();
+    one = fb_sum(2, PD_CNT_Y, 236, 12);
+    check("PADS: a one-step track redraws its counter (00/01)", one != pads && ui.pads == 1u);
+}
+static void test_pads_popup_gone(void)               /* a TEMPO popup over the pads: its place is redrawn when it goes */
+{
+    uint32_t before, k;
+    pads_open();
+    ui.force = 1;
+    ui_frame();
+    before = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    sel(1);
+    ui_frame();
+    check("PADS: TEMPO opens over the pads", ui.bpm_t != 0u && fb_sum(0, Y_GRAPH, 240, H_GRAPH) != before);
+    for (k = 0; k < 45u; k++)
+        ui_frame();
+    check("PADS: the pads and the counter are back whole when TEMPO is gone", !ui.bpm_t &&
+          fb_sum(0, Y_GRAPH, 240, H_GRAPH) == before);
+}
+static void test_pads_under_popup(void)              /* a meter moving under a popup that is up leaves it alone */
+{
+    uint32_t box;
+    pads_open();
+    sel(1);
+    ui_frame();
+    box = fb_sum(30, 70, 180, 97);
+    trk[1].peak = 20000;
+    ui_frame();
+    check("PADS: a hit under the TEMPO box leaves the box as it was", ui.bpm_t != 0u && fb_sum(30, 70, 180, 97) == box);
+}
+static void test_pads_meter_cost(void)               /* a falling meter redraws its bar, not the whole pad */
+{
+    uint32_t k, px0;
+    pads_open();
+    trk[1].peak = 20000;
+    ui_frame();
+    px0 = host_blit_px;
+    for (k = 0; k < 5u; k++)
+        ui_frame();                                  /* the meter falls a px a frame */
+    check("PADS: 5 frames of a falling meter send less than one pad's pixels", host_blit_px - px0 < PD_W * PD_H);
+}
+static void test_pads_round_trip(void)
+{
+    uint32_t mix_px;
+    tracks_open();
+    mix_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    hold(B_SCL);
+    ui_frame();
+    hold(B_SCL);
+    ui_frame();
+    check("PADS: back on the mixer rows no pad pixel is left", fb_sum(0, Y_GRAPH, 240, H_GRAPH) == mix_px);
+}
+#endif
+
 int main(void)
 {
     test_safe_start();
@@ -10877,6 +11239,27 @@ int main(void)
     test_env_one_press_after_states();
     test_head_lock_icon();
     test_lock_line_whole_every_page();
+#if GRIND_NATIVE
+    test_pads_toggle();
+    test_pads_scl_with_key();
+    test_pads_hold_keeps_keys_and_steps();
+    test_pads_scl_release_keeps_step_edit();
+    test_pads_scl_carry_across_home();
+    test_pads_hold_vs_home_release();
+    test_pads_buffered_scl_tap();
+    test_pads_hold_seq_mode();
+    test_pads_hold_keeps_step_tap();
+    test_pads_hold_after_env_tap();
+    test_pads_hold_env_release_sweep();
+    test_pads_scl_elsewhere();
+    test_pads_project_load();
+    test_pads_popup_gone();
+    test_pads_under_popup();
+    test_pads_meter_cost();
+    test_pads_draw();
+    test_pads_step_counter();
+    test_pads_round_trip();
+#endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

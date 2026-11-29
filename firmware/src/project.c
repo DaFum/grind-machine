@@ -1053,6 +1053,9 @@ static int proj_load(uint32_t slot, int irq)
     var_cur = 0;                                        /* (LOAD plays variation 1) */
     live_sum0 = live_sum();
     ui.force = 1;
+#if GRIND_NATIVE
+    ui.pads = 0;                                        /* TRACKS' PADS view: a load starts on the mixer rows */
+#endif
     ui_message(irq && ((lk_lost >> (slot & 3u)) & 1u)    ? "LOCKS LOST"
                : irq && ((var_lost >> (slot & 3u)) & 1u) ? "VARIATIONS LOST"
                                                          : "LOADED");   /* (power-on: the boot's note) */
