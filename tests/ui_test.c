@@ -10675,19 +10675,27 @@ static void test_pads_draw(void)
     check("PADS: a muted pad shows no level bar", bar_mute < bar1);
     shot("build/ui_shots/pads.ppm");
 }
+static uint32_t fb_sum(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h)   /* a checksum of a region's pixels */
+{
+    uint32_t x, y, h32 = 2166136261u;
+    for (y = y0; y < y0 + h; y++)
+        for (x = x0; x < x0 + w; x++)
+            h32 = (h32 ^ fb[y * 240u + x]) * 16777619u;
+    return h32;
+}
 static void test_pads_step_counter(void)
 {
     uint32_t mix, pads, one;
     tracks_open();
-    mix = fb_count(2, PD_CNT_Y, 236, 12, C_INK);
+    mix = fb_sum(2, PD_CNT_Y, 236, 12);
     tap(B_SCL);
     ui_frame();
-    pads = fb_count(2, PD_CNT_Y, 236, 12, C_INK);
+    pads = fb_sum(2, PD_CNT_Y, 236, 12);
     check("PADS: the STEP counter replaces the mixer rows' pixels there", pads != mix);
     trk[song.sel].p[P_SLEN] = 1;                     /* a one-step track: no divide by zero, the text 00/01 */
     ui.force = 1;
     ui_frame();
-    one = fb_count(2, PD_CNT_Y, 236, 12, C_INK);
+    one = fb_sum(2, PD_CNT_Y, 236, 12);
     check("PADS: a one-step track redraws its counter (00/01)", one != pads && ui.pads == 1u);
 }
 static void test_pads_round_trip(void)
