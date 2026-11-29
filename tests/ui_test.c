@@ -10617,6 +10617,32 @@ static void test_lock_line_whole_every_page(void)
           ok && n > 15u);
 }
 
+#if GRIND_NATIVE
+/* PADS view (docs/superpowers/plans/2026-11-29-fm1-ui-spec-adoption.md): SCL on TRACKS toggles it */
+static void tracks_open(void)
+{
+    ui_host_init();
+    ui.home = 0;
+    ui.hmode = 0;
+    ui.page = (uint8_t)page_first(FAM_MIX);
+    page_entered();
+    ui_frame();
+}
+static void test_pads_toggle(void)
+{
+    uint32_t before;
+    tracks_open();
+    before = ui.pads;
+    tap(B_SCL);
+    check("PADS: SCL on TRACKS switches the view on", before == 0u && ui.pads == 1u);
+    tap(B_SCL);
+    check("PADS: SCL again switches it off", ui.pads == 0u);
+    tap(B_SCL);
+    tap(B_HOME);
+    check("PADS: the HOME screen resets the view", ui.pads == 0u);
+}
+#endif
+
 int main(void)
 {
     test_safe_start();
@@ -10877,6 +10903,9 @@ int main(void)
     test_env_one_press_after_states();
     test_head_lock_icon();
     test_lock_line_whole_every_page();
+#if GRIND_NATIVE
+    test_pads_toggle();
+#endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

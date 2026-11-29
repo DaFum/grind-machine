@@ -1429,6 +1429,14 @@ static void ui_input(void)
         case B_HOME:                                    /* tap / hold: above */
             break;
         case B_SCL:                                     /* KEYS on / off */
+#if GRIND_NATIVE
+            if (!ui.home && cur_page()->graph == GR_MIX) {   /* TRACKS: the mixer rows <-> the PADS view (KEYS has
+                                                              * no keys there: keys_mode() leaves SC_MIX out) */
+                ui.pads ^= 1u;
+                ui.force = 1;
+                break;
+            }
+#endif
             keys_toggle();
             break;
         case B_OCTDN:
