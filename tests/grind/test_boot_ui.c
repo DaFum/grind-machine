@@ -111,6 +111,106 @@ static void input_cancels_and_counts_once(void)
     check("an encoder step cancels it and is applied once, as without it", ok);
 }
 
+/* BI2-T01..T05: use the real button-edge handler and the real audio block
+ * consumer separately so an overwritten/missing request cannot hide behind
+ * the eventual playing flag. Host input and LCD are models, not hardware. */
+static void play_boot_fixture(void)
+{
+    release_all();
+    host_btn_edges = 0;
+    host_note_edges = 0;
+    model_boot(1);
+}
+static int play_boot_press(uint32_t ms)
+{
+    uint32_t frame0 = ui.frame;
+    int ok = !song.playing && transport_req == 0;
+    fm1_ms = ms;
+    press(B_PLAY);
+    ui_input();
+    ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && transport_req == 1u && !song.playing;
+    ui_leds();
+    ui_draw();
+    ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && !gm_boot_ui.has_pixels &&
+          !gm_boot_ui.previous_valid && ui.frame > frame0;
+    render_mix(0, 0, CTL);                            /* actual events_block consumes PLAY */
+    ok &= song.playing && transport_req == 0;
+    return ok;
+}
+static void play_in_boot_phases(void)
+{
+    static const struct {
+        uint32_t elapsed;
+        uint8_t phase;
+        const char *label;
+    } cases[] = {
+        {60u, GM_BOOT_IGNITION, "BI2-T02 PLAY during IGNITION cancels and starts transport"},
+        {160u, GM_BOOT_ATTACK, "BI2-T03 PLAY during ATTACK cancels and starts transport"},
+        {340u, GM_BOOT_READY, "BI2-T04 PLAY during READY cancels and starts transport"}
+    };
+    uint32_t i;
+    int ok;
+    play_boot_fixture();
+    ok = gm_boot_ui.clock.state == GM_BOOT_PENDING && !gm_boot_ui.has_pixels;
+    ok &= play_boot_press(1000u);
+    release_all();
+    at(1001u);
+    ok &= song.playing && transport_req == 0 && gm_boot_ui.clock.state == GM_BOOT_DONE;
+    check("BI2-T01 PLAY during PENDING prevents animation and starts transport", ok);
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        play_boot_fixture();
+        at(1000u);
+        at(1000u + cases[i].elapsed);
+        ok = gm_boot_ui.clock.state == GM_BOOT_ACTIVE && gm_boot_ui.has_pixels &&
+             gm_boot_ui.previous_valid && gm_boot_ui.previous.phase == cases[i].phase;
+        ok &= play_boot_press(1001u + cases[i].elapsed);
+        release_all();
+        at(1002u + cases[i].elapsed);
+        ok &= song.playing && transport_req == 0 && gm_boot_ui.clock.state == GM_BOOT_DONE;
+        check(cases[i].label, ok);
+    }
+}
+static void held_play_is_one_action(void)
+{
+    uint32_t i, tick;
+    int ok;
+    play_boot_fixture();
+    at(1000u);
+    at(1160u);
+    ok = gm_boot_ui.clock.state == GM_BOOT_ACTIVE && gm_boot_ui.previous.phase == GM_BOOT_ATTACK;
+    ok &= play_boot_press(1161u);
+    tick = song.tick;
+    /* Keep the physical level high, but inject no more edges. Test across
+     * the original 400 ms deadline and well beyond it. */
+    for (i = 0; i < 32u; i++) {
+        fm1_ms = 1176u + 15u * i;
+        ui_input();
+        ok &= ((fm1_in.buttons >> panel.btn[B_PLAY]) & 1u) != 0 &&
+              transport_req == 0 && gm_boot_ui.clock.state == GM_BOOT_DONE;
+        ui_leds();
+        ui_draw();
+        render_mix(0, 0, CTL);
+        ok &= song.playing && transport_req == 0 && song.tick == tick + 1u &&
+              !gm_boot_ui.has_pixels && !gm_boot_ui.previous_valid;
+        tick = song.tick;
+    }
+    release_all();
+    at(1660u);
+    ok &= song.playing && transport_req == 0 && song.tick == tick + 1u;
+    /* A genuinely new edge must still reach native PLAY as STOP. */
+    fm1_ms = 1675u;
+    press(B_PLAY);
+    ui_input();
+    ok &= transport_req == 2u && song.playing && gm_boot_ui.clock.state == GM_BOOT_DONE;
+    ui_leds();
+    ui_draw();
+    render_mix(0, 0, CTL);
+    ok &= !song.playing && transport_req == 0 && !gm_boot_ui.has_pixels;
+    release_all();
+    at(1690u);
+    check("BI2-T05 held PLAY starts once, release does not toggle, next press stops", ok);
+}
+
 static void learned_midi_cancels(void)
 {
     uint32_t ok = 1, w;
@@ -205,6 +305,8 @@ int main(void)
 #if GRIND_NATIVE
     natural_run();
     input_cancels_and_counts_once();
+    play_in_boot_phases();
+    held_play_is_one_action();
     learned_midi_cancels();
     boot_loaded_note_keeps_it();
     pending_cancel_adds_no_pixels();

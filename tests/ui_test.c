@@ -3909,9 +3909,13 @@ static void test_graph_step_bars(void)
     open_step_page();
     ui.force = 1;
     ui_frame();
-    a = fb_count(4, Y_GRAPH + G_OY + 30u, 11, 40, C_INK);
-    n = fb_count(62, Y_GRAPH + G_OY + 40u, 11, 30, C_INK);
+    a = fb_count(4, Y_GRAPH + G_OY + 30u, 11, 40, step_ink());   /* (the selected track's role colour under GRIND_NATIVE) */
+    n = fb_count(62, Y_GRAPH + G_OY + 40u, 11, 30, step_ink());
     check("STEP: an accent a solid bar", a == 11u * 40u);
+#if GRIND_NATIVE
+    check("STEP: the solid bar is the selected track's role colour (C_ROLE, not C_INK)",
+          fb[(Y_GRAPH + G_OY + 50u) * 240u + 9u] == C_ROLE[song.sel % 8u] && C_ROLE[song.sel % 8u] != C_INK);
+#endif
     check("STEP: a plain trig an outline + dither (40..75 % ink)", n > 330u * 40u / 100u && n < 330u * 75u / 100u);
 }
 
@@ -4199,6 +4203,20 @@ static const char *const THEME_DIR[6] = {"md-red", "red-on-black", "white-on-blu
                                          "green-on-black"};   /* by stored index */
 static uint32_t sheet_t;
 static uint32_t sheet_stray;
+static int sheet_tone(uint16_t c)                     /* BG, INK, and (GRIND_NATIVE) the eight role colours */
+{
+    uint32_t k;
+    if (c == C_BG || c == C_INK)
+        return 1;
+#if GRIND_NATIVE
+    for (k = 0; k < 8u; k++)
+        if (c == C_ROLE[k])
+            return 1;
+#else
+    (void)k;
+#endif
+    return 0;
+}
 static void sheet_snap(const char *page)
 {
     char path[128];
@@ -4208,7 +4226,7 @@ static void sheet_snap(const char *page)
     snprintf(path, sizeof path, "build/ui_shots/themes/%s/%s.ppm", THEME_DIR[sheet_t], page);
     shot(path);
     for (i = 0; i < 240u * 240u; i++)
-        if (fb[i] != C_BG && fb[i] != C_INK) {
+        if (!sheet_tone(fb[i])) {
             if (!sheet_stray)
                 printf("     two tones: %s/%s has 0x%04x at %u,%u\n", THEME_DIR[sheet_t], page, fb[i], i % 240u, i / 240u);
             sheet_stray++;
@@ -4302,7 +4320,7 @@ static void test_theme_sheet(void)
     }
     sheet_t = 0;
     theme_set(THEME_TAG | 0u);
-    check("theme sheet: 16 screens in each of the 6 themes, every pixel the theme's BG or INK", sheet_stray == 0u);
+    check("theme sheet: 16 screens in each of the 6 themes, every pixel the theme's BG or INK (or a role colour)", sheet_stray == 0u);
 }
 
 /* final review fixes (2026-10-19-md-ui): a 4-glyph value whole; ZOOM on HOME; a shorter message repaints; popups do
@@ -10617,6 +10635,612 @@ static void test_lock_line_whole_every_page(void)
           ok && n > 15u);
 }
 
+#if GRIND_NATIVE
+/* PADS view (docs/superpowers/plans/2026-11-29-fm1-ui-spec-adoption.md): SCL on TRACKS toggles it */
+static void tracks_open(void)
+{
+    ui_host_init();
+    ui.home = 0;
+    ui.hmode = 0;
+    ui.page = (uint8_t)page_first(FAM_MIX);
+    page_entered();
+    ui_frame();
+}
+static uint32_t fb_sum(uint32_t x0, uint32_t y0, uint32_t w, uint32_t h)   /* a checksum of a region's pixels */
+{
+    uint32_t x, y, h32 = 2166136261u;
+    for (y = y0; y < y0 + h; y++)
+        for (x = x0; x < x0 + w; x++)
+            h32 = (h32 ^ fb[y * 240u + x]) * 16777619u;
+    return h32;
+}
+static void test_pads_toggle(void)
+{
+    uint32_t keys0, pads0;
+    tracks_open();
+    keys0 = ui.keys;
+    pads0 = ui.pads;
+    tap(B_SCL);
+    check("PADS: a SCL tap on TRACKS still arms KEYS and leaves the view", pads0 == 0u && ui.pads == 0u &&
+          keys0 == 0u && ui.keys == 1u);
+    tap(B_SCL);
+    check("PADS: a second SCL tap turns KEYS off again", ui.keys == 0u && ui.pads == 0u);
+    hold(B_SCL);
+    check("PADS: SCL held on TRACKS switches the view on, KEYS untouched", ui.pads == 1u && ui.keys == 0u);
+    hold(B_SCL);
+    check("PADS: SCL held again switches it off", ui.pads == 0u && ui.keys == 0u);
+    hold(B_SCL);
+    tap(B_HOME);
+    check("PADS: the HOME screen resets the view", ui.pads == 0u);
+}
+static uint32_t key_held_step_on(int with_scl)       /* the first white key held 0.5 s on TRACKS: its step's on-flag after */
+{
+    uint32_t k, r;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+    }
+    keys(1u);
+    for (k = 0; k < 500u; k++)
+        ui_input();
+    keys(0u);
+    release_all();
+    ui_frame();
+    r = view_step(&trk[song.sel], 0).on;
+    return r;
+}
+static void test_pads_scl_with_key(void)             /* on TRACKS the white keys are step keys, KEYS armed or not */
+{
+    uint32_t without = key_held_step_on(0), with = key_held_step_on(1), idle;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    check("PADS: a key held 0.5 s on TRACKS edits its step (the baseline)", without != idle);
+    check("PADS: a key held with SCL down edits it the same (KEYS has no keys on TRACKS)", with == without);
+}
+static void test_pads_hold_keeps_keys_and_steps(void)   /* the hold hands KEYS and STEPS back as they were */
+{
+    tracks_open();
+    ui.env = 1u;                                     /* STEPS on */
+    hold(B_SCL);
+    check("PADS: a hold leaves KEYS off and STEPS on, the view on", ui.pads == 1u && ui.keys == 0u && ui.env == 1u);
+    ui.keys = 1u;
+    ui.env = 0u;
+    hold(B_SCL);
+    check("PADS: a hold with KEYS on leaves KEYS on", ui.pads == 0u && ui.keys == 1u && ui.env == 0u);
+}
+static uint32_t scl_step_scene(int with_scl)         /* SCL (or not), a step key pressed, SCL let go, the key held on: its step */
+{
+    uint32_t k;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+    }
+    keys(1u);
+    ui_frame();
+    release_all();                                   /* SCL up, the step key still down */
+    for (k = 0; k < 400u; k++)
+        ui_input();
+    keys(0u);
+    ui_frame();
+    return view_step(&trk[song.sel], 0).on;
+}
+static void test_pads_scl_release_keeps_step_edit(void)
+{
+    uint32_t idle, without, with;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    without = scl_step_scene(0);
+    with = scl_step_scene(1);
+    check("PADS: the step key held 0.4 s edits its step (the baseline)", without != idle);
+    check("PADS: letting SCL go first leaves that step edit as it was before the PADS view", with == without);
+}
+static void test_pads_scl_carry_across_home(void)    /* an SCL press made on HOME is not a TRACKS gesture */
+{
+    uint32_t k;
+    ui_host_init();                                  /* the HOME screen */
+    ui_frame();
+    press(B_SCL);
+    ui_frame();
+    check("PADS: SCL pressed on HOME arms KEYS on the press", ui.keys == 1u);
+    press(B_HOME);
+    ui_frame();
+    fm1_in.buttons &= ~(1u << panel.btn[B_HOME]);    /* HOME let go, SCL still down */
+    ui_frame();
+    ui_frame();
+    check("PADS: HOME's tap opened TRACKS", !ui.home && cur_page()->graph == GR_MIX);
+    for (k = 0; k < 800u; k++)
+        ui_input();                                  /* SCL held past the hold threshold */
+    check("PADS: that SCL press opens no PADS view on TRACKS", ui.pads == 0u);
+    release_all();
+    ui_frame();
+    ui_frame();
+    check("PADS: and its release toggles KEYS no second time", ui.keys == 1u);
+}
+static void test_pads_hold_vs_home_release(void)     /* HOME let go in the poll the SCL hold ends: HOME's reset stands */
+{
+    uint32_t rel, k, left = 0, bad = 0;
+    for (rel = 680; rel < 700u; rel++) {
+        tracks_open();
+        press(B_SCL);
+        ui_frame();
+        press(B_HOME);
+        ui_frame();
+        for (k = 0; k < rel; k++)
+            ui_input();
+        fm1_in.buttons &= ~(1u << panel.btn[B_HOME]);
+        for (k = 0; k < 60u; k++)
+            ui_input();
+        left += (uint32_t)ui.home;
+        bad += (uint32_t)(ui.home && ui.pads);
+        release_all();
+        ui_frame();
+    }
+    check("PADS: a HOME release in the SCL hold's poll leaves no PADS view under HOME", left > 0u && bad == 0u);
+}
+static void test_pads_buffered_scl_tap(void)         /* a press and its release between two polls: still a tap */
+{
+    uint32_t keys0;
+    tracks_open();
+    keys0 = ui.keys;
+    host_btn_edges |= 1u << panel.btn[B_SCL];        /* the edge queued, the button already up again */
+    ui_frame();
+    check("PADS: an SCL tap buffered between two polls still arms KEYS", keys0 == 0u && ui.keys == 1u && ui.pads == 0u);
+}
+static void test_pads_hold_seq_mode(void)            /* the hold gives STEPS back: whose the keys are follows it */
+{
+    tracks_open();
+    song.rec = (uint8_t)(1u << song.sel);            /* a track armed: STEPS or not, whose the white keys are differs */
+    ui.env = 1u;
+    song.seq_mode = seq_mode_now();
+    hold(B_SCL);
+    check("PADS: a hold with STEPS on and a track armed leaves seq_mode as STEPS has it",
+          ui.pads == 1u && ui.env == 1u && song.seq_mode == seq_mode_now());
+    song.rec = 0;
+}
+static uint32_t step_tap_scene(int with_scl)          /* a step key tapped 0.2 s, 0.6 s after an SCL press (or alone): its step */
+{
+    uint32_t k;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+        for (k = 0; k < 600u; k++)
+            ui_input();
+    }
+    keys(1u);
+    for (k = 0; k < 200u; k++)                       /* the SCL hold fires (0.7 s) while the key is down */
+        ui_input();
+    keys(0u);
+    ui_frame();
+    return view_step(&trk[song.sel], 0).on;
+}
+static void test_pads_hold_keeps_step_tap(void)
+{
+    uint32_t idle, without, with;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    without = step_tap_scene(0);
+    with = step_tap_scene(1);
+    check("PADS: a short step tap toggles its step (the baseline)", without != idle);
+    check("PADS: the SCL hold firing under a short step tap leaves that tap alone", with == without);
+}
+static void env_tap_during_scl(uint32_t env0, uint32_t wait)   /* SCL down, ENV tapped, SCL held on for `wait` input polls */
+{
+    uint32_t k;
+    tracks_open();
+    ui.env = (uint8_t)env0;
+    song.seq_mode = seq_mode_now();
+    press(B_SCL);
+    ui_frame();
+    press(B_ENV);
+    ui_frame();
+    fm1_in.buttons &= ~(1u << panel.btn[B_ENV]);     /* ENV let go: STEPS <-> TRACKS on the release */
+    ui_frame();
+    ui_frame();
+    for (k = 0; k < wait; k++)
+        ui_input();
+}
+static void test_pads_hold_after_env_tap(void)
+{
+    uint32_t env0;
+    for (env0 = 0; env0 < 2u; env0++) {
+        env_tap_during_scl(env0, 800u);
+        check(env0 ? "PADS: an ENV tap under a held SCL (STEPS was on) stays, the view is not toggled"
+                   : "PADS: an ENV tap under a held SCL (STEPS was off) stays, the view is not toggled",
+              ui.env == 1u && ui.keys == 0u && ui.pads == 0u);   /* (the SCL press cleared STEPS; the ENV tap turns it on) */
+        check("PADS: KEYS and STEPS are never both on after that hold", !(ui.keys && ui.env));
+        release_all();
+        ui_frame();
+    }
+}
+static void test_pads_hold_env_release_sweep(void)   /* ENV let go around the poll the SCL hold fires in */
+{
+    uint32_t rel, k, bad = 0;
+    for (rel = 690; rel < 710u; rel++) {
+        tracks_open();
+        press(B_SCL);
+        ui_frame();
+        press(B_ENV);
+        ui_frame();
+        for (k = 0; k < rel; k++)
+            ui_input();
+        fm1_in.buttons &= ~(1u << panel.btn[B_ENV]);
+        for (k = 0; k < 60u; k++)
+            ui_input();
+        bad += (uint32_t)(!(ui.env == 1u && ui.keys == 0u));
+        release_all();
+        ui_frame();
+    }
+    check("PADS: an ENV release around the hold's poll leaves STEPS on and KEYS off, whichever came first", bad == 0u);
+}
+static void test_pads_scl_elsewhere(void)
+{
+    uint32_t keys0;
+    ui_host_init();
+    ui.home = 0;
+    ui.page = (uint8_t)page_first(FAM_SEQ);              /* a page that is not TRACKS: SCL acts on the press, as before */
+    page_entered();
+    ui_frame();
+    keys0 = ui.keys;
+    press(B_SCL);
+    ui_frame();
+    check("PADS: off TRACKS SCL arms KEYS on the press and never the view", keys0 == 0u && ui.keys == 1u && ui.pads == 0u);
+    release_all();
+    ui_frame();
+}
+static void pads_open(void)
+{
+    tracks_open();
+    hold(B_SCL);                                     /* PADS on */
+    ui_frame();
+}
+static uint32_t pad_bar_ink(uint32_t k)              /* the ink in a pad's bottom bar area (the level meter) */
+{
+#if GRIND_NATIVE
+    return fb_count(PD_X(k) + 2, PD_Y(k) + PD_H - 10, PD_W - 4, 8, C_ROLE[k]);   /* (the bar in the pad's role colour) */
+#else
+    return fb_count(PD_X(k) + 2, PD_Y(k) + PD_H - 10, PD_W - 4, 8, C_INK);
+#endif
+}
+static void test_pads_project_load(void)             /* LOAD starts the view on the mixer rows */
+{
+    pads_open();
+    project_save(0);
+    check("PADS: on before the load", ui.pads == 1u);
+    (void)proj_load(0, 1);
+    check("PADS: a project load resets the view to the mixer rows", ui.pads == 0u);
+}
+static void test_pads_draw(void)
+{
+    uint32_t mix_px, pad_px, bar0, bar1, bar_mute;
+    tracks_open();
+    mix_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    hold(B_SCL);
+    ui_frame();
+    pad_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    check("PADS: the graph area changes with the view", pad_px != mix_px);
+    check("PADS: the selected pad is inverted, the others not",
+          fb[(PD_Y(song.sel) + PD_H / 2) * 240u + PD_X(song.sel) + PD_W - 4u] == C_ROLE[song.sel] &&
+          fb[(PD_Y(1) + PD_H / 2) * 240u + PD_X(1) + PD_W - 4u] == C_BG);
+    bar0 = pad_bar_ink(1);
+    trk[1].peak = 20000;                             /* a hit on track 2 */
+    ui_frame();
+    bar1 = pad_bar_ink(1);
+    check("PADS: a hit lights the pad's level bar", bar1 > bar0);
+    trk[1].p[P_LEVEL] = 0;                           /* muted: no bar, whatever the peak */
+    trk[1].peak = 20000;
+    ui_frame();
+    bar_mute = pad_bar_ink(1);
+    check("PADS: a muted pad shows no level bar", bar_mute < bar1);
+    shot("build/ui_shots/pads.ppm");
+}
+static void test_pads_step_counter(void)
+{
+    uint32_t mix, pads, one;
+    tracks_open();
+    mix = fb_sum(2, PD_CNT_Y, 236, 12);
+    hold(B_SCL);
+    ui_frame();
+    pads = fb_sum(2, PD_CNT_Y, 236, 12);
+    check("PADS: the STEP counter replaces the mixer rows' pixels there", pads != mix);
+    trk[song.sel].p[P_SLEN] = 1;                     /* a one-step track: no divide by zero, the text 00/01 */
+    ui.force = 1;
+    ui_frame();
+    one = fb_sum(2, PD_CNT_Y, 236, 12);
+    check("PADS: a one-step track redraws its counter (00/01)", one != pads && ui.pads == 1u);
+}
+static void test_pads_popup_gone(void)               /* a TEMPO popup over the pads: its place is redrawn when it goes */
+{
+    uint32_t before, k;
+    pads_open();
+    ui.force = 1;
+    ui_frame();
+    before = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    sel(1);
+    ui_frame();
+    check("PADS: TEMPO opens over the pads", ui.bpm_t != 0u && fb_sum(0, Y_GRAPH, 240, H_GRAPH) != before);
+    for (k = 0; k < 45u; k++)
+        ui_frame();
+    check("PADS: the pads and the counter are back whole when TEMPO is gone", !ui.bpm_t &&
+          fb_sum(0, Y_GRAPH, 240, H_GRAPH) == before);
+}
+static void test_pads_under_popup(void)              /* a meter moving under a popup that is up leaves it alone */
+{
+    uint32_t box;
+    pads_open();
+    sel(1);
+    ui_frame();
+    box = fb_sum(30, 70, 180, 97);
+    trk[1].peak = 20000;
+    ui_frame();
+    check("PADS: a hit under the TEMPO box leaves the box as it was", ui.bpm_t != 0u && fb_sum(30, 70, 180, 97) == box);
+}
+static void test_pads_meter_cost(void)               /* a falling meter redraws its bar, not the whole pad */
+{
+    uint32_t k, px0;
+    pads_open();
+    trk[1].peak = 20000;
+    ui_frame();
+    px0 = host_blit_px;
+    for (k = 0; k < 5u; k++)
+        ui_frame();                                  /* the meter falls a px a frame */
+    check("PADS: 5 frames of a falling meter send less than one pad's pixels", host_blit_px - px0 < PD_W * PD_H);
+}
+static void test_pads_round_trip(void)
+{
+    uint32_t mix_px;
+    tracks_open();
+    mix_px = fb_sum(0, Y_GRAPH, 240, H_GRAPH);
+    hold(B_SCL);
+    ui_frame();
+    hold(B_SCL);
+    ui_frame();
+    check("PADS: back on the mixer rows no pad pixel is left", fb_sum(0, Y_GRAPH, 240, H_GRAPH) == mix_px);
+}
+#endif
+
+#if GRIND_NATIVE
+/* ---- the empty-band pages' graphs (FX labels, LAYER, GLOBAL 1/7): the band under the knobs, y 61..180 */
+#define GB_Y 61u
+#define GB_H 120u
+static void open_page_of(uint32_t fam, uint32_t n)   /* a parameter page, the band drawn */
+{
+    ui.home = 0;
+    ui.hmode = 0;
+    ui.page = (uint8_t)(page_first(fam) + n);
+    page_entered();
+    ui_frame();
+    ui_frame();
+}
+static uint32_t band_sum(void) { return fb_sum(1, GB_Y, 238, GB_H); }
+static uint32_t band_lit(void) { return fb_lit(GB_Y, GB_Y + GB_H); }
+static void test_graph_fx_labels(void)
+{
+    track_t *t = &trk[song.sel];
+    uint32_t k, c0, c1;
+    for (k = 0; k < 4u; k++)
+        t->p[P_DIST + k] = 0;
+    for (k = page_first(FAM_FX); k < page_first(FAM_FX) + 16u && PAGES[k].graph != GR_FX; k++)   /* the FX page: not the family's first */
+        ;
+    check("FX graph: the FX page is found", PAGES[k].graph == GR_FX);
+    open_page_of(FAM_FX, k - page_first(FAM_FX));
+    check("FX graph: the labels are drawn with every send at 0", fb_lit(173, 181) > 0u);
+    c0 = fb_sum(1, 173, 59, 8);                      /* DST's label cell and CHO's, the label row */
+    c1 = fb_sum(61, 173, 59, 8);
+    t->p[P_DIST] = 100;
+    ui_frame();
+    ui_frame();
+    check("FX graph: DST's label changes with DST", fb_sum(1, 173, 59, 8) != c0);
+    check("FX graph: CHO's label does not change with DST", fb_sum(61, 173, 59, 8) == c1);
+    t->p[P_DIST] = 0;
+    check("FX graph: the widest label ('DLY 127') fits its 60 px column", md_text_w(&MD_F3, 1, "DLY 127") <= 57);
+}
+static void test_graph_layer(void)
+{
+    track_t *t = &trk[song.sel];
+    uint32_t off, on, tune0, tune1, dec0, dec1;
+    t->p[P_LLEVEL] = 0;
+    t->p[P_LTUNE] = 0;
+    open_page_of(FAM_LAY, 0);
+    off = band_sum();
+    check("LAYER graph: a layer at level 0 still draws (LAYER OFF)", band_lit() > 0u);
+    t->p[P_LLEVEL] = 100;
+    ui_frame();
+    ui_frame();
+    on = band_sum();
+    check("LAYER graph: LEVEL changes the band", on != off);
+    t->p[P_LTUNE] = 12;
+    ui_frame();
+    ui_frame();
+    tune1 = band_sum();
+    tune0 = on;
+    check("LAYER graph: TUNE changes the band", tune1 != tune0);
+    t->p[P_LTUNE] = 24;                              /* the ruler's ends: the marker stays inside it (it ends at x 231) */
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/layer_tune_max.ppm");
+    check("LAYER graph: TUNE +24 keeps the marker inside the ruler", fb_count(232, 108, 7, 9, C_INK) == 0u);
+    t->p[P_LTUNE] = -24;
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/layer_tune_min.ppm");
+    check("LAYER graph: a negative TUNE puts the marker left of the centre", fb_count(53, 108, 8, 3, C_INK) > 0u &&
+          fb_count(143, 108, 30, 3, C_INK) == 0u);
+    t->p[P_LTUNE] = 12;
+    open_page_of(FAM_LAY, 1);
+    t->p[P_LDEC] = 127;
+    ui_frame();
+    ui_frame();
+    dec0 = band_sum();
+    t->p[P_LDEC] = 30;
+    ui_frame();
+    ui_frame();
+    dec1 = band_sum();
+    check("LAYER graph: DECAY (page 2) changes the band", dec1 != dec0 && band_lit() > 0u);
+    t->p[P_LLEVEL] = 0;
+    t->p[P_LTUNE] = 0;
+    t->p[P_LDEC] = 127;
+}
+static void test_graph_global(void)
+{
+    uint32_t a, b, c, d, seen[8], n = 0, k, j;
+    song.g[G_BPM] = 120;
+    song.g[G_SWING] = 0;
+    open_page_of(FAM_GLO, 0);
+    a = band_sum();
+    check("GLOBAL graph: the band is drawn at BPM 120", band_lit() > 0u);
+    check("GLOBAL graph: stopped, no playhead (the song is not running)", !song.playing);
+    shot("build/ui_shots/fixes/global_stopped.ppm");
+    song.g[G_BPM] = 180;
+    ui_frame();
+    ui_frame();
+    b = band_sum();
+    check("GLOBAL graph: BPM changes the band", b != a);
+    song.g[G_BPM] = 120;
+    song.g[G_SWING] = 60;
+    ui_frame();
+    ui_frame();
+    c = band_sum();
+    check("GLOBAL graph: SWING moves the off-beats (the band changes)", c != a);
+    song.g[G_SWING] = 0;
+    ui_frame();
+    ui_frame();
+    d = band_sum();
+    check("GLOBAL graph: back at SWING 0 the band is as before", d == a);
+    tap(B_PLAY);
+    for (k = 0; k < 6000u && n < 4u; k++) {         /* the playhead moves: the band takes several shapes */
+        uint32_t v;
+        ui_frame();
+        v = band_sum();
+        for (j = 0; j < n && seen[j] != v; j++)
+            ;
+        if (j == n)
+            seen[n++] = v;
+    }
+    check("GLOBAL graph: the playhead moves while the song plays", n >= 3u);
+    shot("build/ui_shots/fixes/global_playing.ppm");
+    tap(B_PLAY);
+    ui_frame();
+}
+static void open_grind_page(uint8_t first_id)       /* the GRIND page whose first knob is first_id */
+{
+    uint32_t k;
+    for (k = page_first(FAM_GRIDS); k < page_first(FAM_GRIDS) + 32u && (PAGES[k].id[0] != first_id || PAGES[k].scope != SC_GRIND); k++)
+        ;
+    check("GRIND graph: the page is found", PAGES[k].id[0] == first_id && PAGES[k].scope == SC_GRIND);
+    open_page_of(FAM_GRIDS, k - page_first(FAM_GRIDS));
+}
+static uint32_t fb_prev_keep;
+static void test_graph_grind_keep(void)              /* GRIND 3/5: the KEEP mask of all tracks, VARY */
+{
+    uint32_t base, kept, k;
+    for (k = 0; k < NSTEP; k++)
+        gm_keep_set(0, k, 0);
+    gm_v[GU_VARY] = 0;
+    open_grind_page(GU_KEEP);
+    base = band_sum();
+    check("GRIND KEEP graph: the mask grid is drawn with nothing kept", band_lit() > 0u);
+    gm_keep_set(0, 2, 1);
+    ui_frame();
+    ui_frame();
+    kept = band_sum();
+    check("GRIND KEEP graph: a kept step redraws the grid", kept != base);
+    gm_v[GU_VARY] = 60;
+    ui_frame();
+    ui_frame();
+    check("GRIND KEEP graph: VARY changes the band", band_sum() != kept);
+    fb_prev_keep = band_sum();
+    gm_keep_set(song.sel, 20, 1);                    /* a step of a later bank: the grid shows 0-15, the count all of them */
+    ui_frame();
+    ui_frame();
+    check("GRIND KEEP graph: a kept step past 16 redraws (the KEEP count in the footer)", band_sum() != fb_prev_keep);
+    gm_keep_set(song.sel, 20, 0);
+    gm_keep_set(1, 4, 1);
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/grind_keep.ppm");
+    gm_keep_set(1, 4, 0);
+    gm_keep_set(0, 2, 0);
+    gm_v[GU_VARY] = 0;
+}
+static void test_graph_grind_macros(void)            /* GRIND 4/5: SINK and SWELL */
+{
+    uint32_t base, sunk;
+    gm_v[GU_SINK] = 0;
+    gm_v[GU_SWELL] = 0;
+    open_grind_page(GU_SINK);
+    base = band_sum();
+    check("GRIND MACRO graph: the bars are drawn at 0", band_lit() > 0u);
+    gm_v[GU_SINK] = 60;
+    ui_frame();
+    ui_frame();
+    sunk = band_sum();
+    check("GRIND MACRO graph: SINK changes the band", sunk != base);
+    gm_v[GU_SWELL] = 40;
+    ui_frame();
+    ui_frame();
+    check("GRIND MACRO graph: SWELL changes the band", band_sum() != sunk);
+    shot("build/ui_shots/fixes/grind_macros.ppm");
+    gm_v[GU_SINK] = 0;
+    gm_v[GU_SWELL] = 0;
+}
+static uint32_t trk_steps_sig(void)                  /* the live pattern: every track's steps and timing */
+{
+    uint32_t k, i, h = 2166136261u;
+    for (k = 0; k < NTRK; k++) {
+        const uint8_t *b = (const uint8_t *)trk[k].step;
+        for (i = 0; i < sizeof trk[k].step; i++)
+            h = (h ^ b[i]) * 16777619u;
+        h = (h ^ (uint32_t)trk[k].p[P_SLEN]) * 16777619u;
+    }
+    return h;
+}
+static void test_graph_grind_live(void)              /* GRIND 1/5 and 2/5: the preview follows the knobs, nothing goes live */
+{
+    uint32_t base, dens, live0, live1;
+    gm_v[GU_DENS] = 65;
+    gm_v[GU_MUT] = 0;
+    open_grind_page(GU_STYLE);
+    ui_frame();
+    ui_frame();
+    base = band_sum();
+    live0 = trk_steps_sig();
+    check("GRIND live preview: page 1 shows the pattern the knobs would make", band_lit() > 0u && gm_pv.state == PV_READY);
+    gm_v[GU_DENS] = 10;
+    ui_frame();
+    ui_frame();
+    dens = band_sum();
+    check("GRIND live preview: DENS redraws it", dens != base);
+    shot("build/ui_shots/fixes/grind_live_dens10.ppm");
+    gm_v[GU_DENS] = 65;
+    ui_frame();
+    ui_frame();
+    check("GRIND live preview: DENS back, the picture is back", band_sum() == base);
+    live1 = trk_steps_sig();
+    check("GRIND live preview: turning the knobs leaves the live pattern alone", live0 == live1);
+    open_grind_page(GU_HUMAN);
+    ui_frame();
+    ui_frame();
+    base = band_sum();
+    check("GRIND live preview: page 2 shows it too", band_lit() > 0u && gm_pv.state == PV_READY);
+    gm_v[GU_MUT] = 7;
+    ui_frame();
+    ui_frame();
+    check("GRIND live preview: MUT mutates the picture", band_sum() != base);
+    check("GRIND live preview: and still nothing is live", trk_steps_sig() == live0);
+    {                                                /* a KEEP edit moves the preview's base: it is made again */
+        uint32_t rev0 = gm_pv.rev;
+        gm_keep_set(song.sel, 3, 1);
+        ui_frame();
+        ui_frame();
+        check("GRIND live preview: a KEEP edit regenerates it", gm_pv.rev != rev0 && gm_pv.state == PV_READY);
+        gm_keep_set(song.sel, 3, 0);
+    }
+    gm_v[GU_MUT] = 0;
+}
+#endif
 int main(void)
 {
     test_safe_start();
@@ -10877,6 +11501,33 @@ int main(void)
     test_env_one_press_after_states();
     test_head_lock_icon();
     test_lock_line_whole_every_page();
+#if GRIND_NATIVE
+    test_pads_toggle();
+    test_pads_scl_with_key();
+    test_pads_hold_keeps_keys_and_steps();
+    test_pads_scl_release_keeps_step_edit();
+    test_pads_scl_carry_across_home();
+    test_pads_hold_vs_home_release();
+    test_pads_buffered_scl_tap();
+    test_pads_hold_seq_mode();
+    test_pads_hold_keeps_step_tap();
+    test_pads_hold_after_env_tap();
+    test_pads_hold_env_release_sweep();
+    test_pads_scl_elsewhere();
+    test_pads_project_load();
+    test_pads_popup_gone();
+    test_pads_under_popup();
+    test_pads_meter_cost();
+    test_pads_draw();
+    test_pads_step_counter();
+    test_pads_round_trip();
+    test_graph_fx_labels();
+    test_graph_layer();
+    test_graph_global();
+    test_graph_grind_keep();
+    test_graph_grind_macros();
+    test_graph_grind_live();
+#endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);
     return fails ? 1 : 0;
 }

@@ -121,6 +121,13 @@ static struct {
     uint32_t seq_t0;             /* SEQ's press time | TL_DOWN OPEN DEAD PLAIN (ui_tools.c tools_input) */
     uint8_t tools;               /* the TOOLS screen shows (SEQ held, spec 2026-10-31 §3: the step copy tools) */
     uint8_t song_row;            /* SONG: the row selected (count = the + row) */
+#if GRIND_NATIVE
+    uint8_t pads;                /* TRACKS: 1 the PADS view (4 x 2 pads) instead of the mixer rows; SCL held toggles; never
+                                  * stored; a project load (project.c proj_load) and the HOME screen reset it */
+    uint32_t scl_t0;             /* TRACKS: the press of SCL handled there: its time | 1; bit 1: the hold fired; 0 none */
+    uint8_t scl_env;             /* .. STEPS (ui.env) as it was at that press: a hold gives it back */
+    uint8_t scl_post;            /* .. KEYS << 1 | STEPS as that press left them: a hold acts only while they still are so */
+#endif
     uint8_t keys;                /* KEYS (spec §5): an SCL tap; off at power-on, never stored */
     uint8_t env;                 /* ENV (spec 2026-10-24 parameter locks): 1 STEPS (the white keys the selected track's
                                   * steps on every page), 0 TRACKS (as before); off at power-on, never stored */
@@ -275,6 +282,10 @@ static void keys_toggle(void)
     song.seq_mode = seq_mode_now();
     ui.force = 1;
 }
+#if GRIND_NATIVE
+/* TRACKS: SCL pressed is KEYS at once, as everywhere; held 0.7 s it is the PADS view instead (the KEYS change undone) */
+static int tracks_scl(void) { return !ui.home && !ui.menu && cur_page()->graph == GR_MIX; }
+#endif
 /* ENV (its release): STEPS <-> TRACKS (KEYS off for STEPS: one key role at a time); a held key lets go of its step */
 static void env_toggle(void)
 {
@@ -347,6 +358,9 @@ static void home_screen(void)                         /* HOME's second mode */
     ui.srec = 0;                                       /* step record ends (leaving the page, another track) */
     ui.home = 1;
     ui.hmode = 1;
+#if GRIND_NATIVE
+    ui.pads = 0;
+#endif
     ui.hot_t = 0;
     song.seq_mode = seq_mode_now();
     ui.force = 1;
