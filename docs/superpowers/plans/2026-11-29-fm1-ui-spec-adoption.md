@@ -48,7 +48,7 @@
 
 ## Open decision (confirm before Task 1)
 
-The toggle key. Recommended: **SCL held 0.7 s on the TRACKS page** (ruling, 2026-11-29, revised after the review: OCT+ and OCT- are the bank keys on TRACKS and HOME and SELECT are taken. A plain SCL press was first used, but SCL on TRACKS also arms KEYS (the quick start documents it), so a tap keeps that job on the release and only a hold toggles the view).
+The toggle key. Recommended: **SCL held 0.7 s on the TRACKS page** (ruling, 2026-11-29, revised after the review: OCT+ and OCT- are the bank keys on TRACKS and HOME and SELECT are taken. A plain SCL press was first used, but SCL on TRACKS also arms KEYS (the quick start documents it). A KEYS change deferred to the release was tried and rejected: it lost a tap buffered between two polls, cancelled a step edit begun with SCL down, and let a gesture carry across HOME. Final design: the press is KEYS on the press edge exactly as everywhere; a press handled on TRACKS starts a 0.7 s timer; the hold, if the page is still TRACKS, undoes that KEYS change (and gives STEPS back) and toggles the view).
 
 ---
 
@@ -75,9 +75,9 @@ static void test_pads_toggle(void)
     ui.home = 0; ui.hmode = 0; ui.page = (uint8_t)page_first(FAM_MIX); page_entered();
     ui_frame();
     before = ui.pads;
-    press(B_SCL); ui_frame(); release_all(); ui_frame();
+    hold(B_SCL);
     assert(before == 0u && ui.pads == 1u);          /* the value changed */
-    press(B_SCL); ui_frame(); release_all(); ui_frame();
+    hold(B_SCL);
     assert(ui.pads == 0u);                          /* and back */
     press(B_HOME); ui_frame(); release_all(); ui_frame();   /* HOME screen resets the view */
     assert(ui.pads == 0u);
@@ -89,7 +89,7 @@ static void test_pads_toggle(void)
 Run: `python tools/build.py --gen-only && $CC -std=gnu11 -O1 -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -fno-sanitize=shift-base -UNDEBUG -DGRIND_NATIVE=1 -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind tests/ui_test.c -o build/ui_test_n1 -lm && build/ui_test_n1`
 Expected: compile error, `ui.pads` undeclared.
 
-- [ ] **Step 4: Implement** the field, `pads_view()`, the SCL toggle on TRACKS (a tap, no keys held, `!ui.menu`), and the reset in `home_screen()`; set `ui.force = 1` on toggle.
+- [ ] **Step 4: Implement** the field, `pads_view()`, the SCL hold on TRACKS (0.7 s, started by a press handled on TRACKS; a tap stays KEYS), and the reset in `home_screen()`; set `ui.force = 1` on toggle.
 
 - [ ] **Step 5: Run the test to see it pass**
 
@@ -129,7 +129,7 @@ static void test_pads_draw(void)
     ui.home = 0; ui.page = (uint8_t)page_first(FAM_MIX); page_entered();
     ui_frame();
     mix_px = fb_ink(0, Y_GRAPH, 240, 120);
-    press(B_SCL); ui_frame(); release_all(); ui_frame();
+    hold(B_SCL);
     pad_px = fb_ink(0, Y_GRAPH, 240, 120);
     assert(pad_px != mix_px);                                    /* the view changed */
     assert(fb[(PD_Y(song.sel)) * 240 + PD_X(song.sel) + 5] == C_INK);   /* selected pad inverted */

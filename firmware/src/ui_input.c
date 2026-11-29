@@ -1233,7 +1233,13 @@ static void ui_input(void)
     uint32_t home = btn_hold(&ui.home_t0, B_HOME, now, 1);
     uint32_t rec = btn_hold(&ui.rec_t0, B_REC, now, !ui.menu && fam == FAM_SEQ), acts;
 #if GRIND_NATIVE
-    uint32_t scl = tracks_scl() ? btn_hold(&ui.scl_t0, B_SCL, now, 1) : (ui.scl_t0 = 0u, (uint32_t)BT_NONE);
+    uint32_t scl_hold = 0;                              /* TRACKS: SCL held 0.7 s since a press handled on TRACKS (below) */
+    if (!ui.scl_t0 || !tracks_scl() || !((fm1_in.buttons >> panel.btn[B_SCL]) & 1u))
+        ui.scl_t0 = 0;                                  /* (let go, or the page left: the gesture is over) */
+    else if (!(ui.scl_t0 & 2u) && now - (ui.scl_t0 & ~3u) > 700u * 1000u * FM1_TICKS_PER_US) {
+        ui.scl_t0 |= 2u;
+        scl_hold = 1;
+    }
 #endif
     int32_t s, dt;
     if (safe_start)                                     /* safe start: no pages, no edits */
@@ -1401,9 +1407,11 @@ static void ui_input(void)
     if (home == BT_TAP)
         home_tap();                                     /* HOME: TRACKS <-> HOME; elsewhere HOME as last shown */
 #if GRIND_NATIVE
-    if (scl == BT_TAP)
-        keys_toggle();                                  /* TRACKS: SCL tapped, KEYS as everywhere */
-    else if (scl == BT_HOLD) {                          /* SCL held: the mixer rows <-> the PADS view */
+    if (scl_hold && tracks_scl()) {                     /* TRACKS, SCL held (and HOME's tap above did not leave): the
+                                                         * press's KEYS change undone (KEYS and STEPS as they were),
+                                                         * the mixer rows <-> the PADS view */
+        keys_toggle();
+        ui.env = ui.scl_env;
         ui.pads ^= 1u;
         ui.force = 1;
     }
@@ -1441,8 +1449,11 @@ static void ui_input(void)
             break;
         case B_SCL:                                     /* KEYS on / off */
 #if GRIND_NATIVE
-            if (tracks_scl())                           /* TRACKS: a tap (KEYS) or a hold (PADS), on the release */
-                break;
+            if (tracks_scl()) {                         /* TRACKS: the press is KEYS as everywhere; held 0.7 s it is
+                                                         * the PADS view instead (above): the gesture starts here only */
+                ui.scl_t0 = (now | 1u) & ~2u;
+                ui.scl_env = ui.env;
+            }
 #endif
             keys_toggle();
             break;

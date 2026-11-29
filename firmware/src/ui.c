@@ -124,7 +124,8 @@ static struct {
 #if GRIND_NATIVE
     uint8_t pads;                /* TRACKS: 1 the PADS view (4 x 2 pads) instead of the mixer rows; SCL held toggles; never
                                   * stored; a project load (project.c proj_load) and the HOME screen reset it */
-    uint32_t scl_t0;             /* TRACKS: SCL's press time | 1; bit 1: the hold fired (a tap on the release is KEYS) */
+    uint32_t scl_t0;             /* TRACKS: the press of SCL handled there: its time | 1; bit 1: the hold fired; 0 none */
+    uint8_t scl_env;             /* .. STEPS (ui.env) as it was at that press: a hold gives it back */
 #endif
     uint8_t keys;                /* KEYS (spec §5): an SCL tap; off at power-on, never stored */
     uint8_t env;                 /* ENV (spec 2026-10-24 parameter locks): 1 STEPS (the white keys the selected track's
@@ -281,7 +282,7 @@ static void keys_toggle(void)
     ui.force = 1;
 }
 #if GRIND_NATIVE
-/* TRACKS: SCL tapped is KEYS (on the release), SCL held 0.7 s the PADS view; elsewhere SCL acts on the press */
+/* TRACKS: SCL pressed is KEYS at once, as everywhere; held 0.7 s it is the PADS view instead (the KEYS change undone) */
 static int tracks_scl(void) { return !ui.home && !ui.menu && cur_page()->graph == GR_MIX; }
 #endif
 /* ENV (its release): STEPS <-> TRACKS (KEYS off for STEPS: one key role at a time); a held key lets go of its step */

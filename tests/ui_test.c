@@ -10691,6 +10691,85 @@ static void test_pads_hold_keeps_keys_and_steps(void)   /* the hold hands KEYS a
     hold(B_SCL);
     check("PADS: a hold with KEYS on leaves KEYS on", ui.pads == 0u && ui.keys == 1u && ui.env == 0u);
 }
+static uint32_t scl_step_scene(int with_scl)         /* SCL (or not), a step key pressed, SCL let go, the key held on: its step */
+{
+    uint32_t k;
+    tracks_open();
+    if (with_scl) {
+        press(B_SCL);
+        ui_frame();
+    }
+    keys(1u);
+    ui_frame();
+    release_all();                                   /* SCL up, the step key still down */
+    for (k = 0; k < 400u; k++)
+        ui_input();
+    keys(0u);
+    ui_frame();
+    return view_step(&trk[song.sel], 0).on;
+}
+static void test_pads_scl_release_keeps_step_edit(void)
+{
+    uint32_t idle, without, with;
+    tracks_open();
+    idle = view_step(&trk[song.sel], 0).on;
+    without = scl_step_scene(0);
+    with = scl_step_scene(1);
+    check("PADS: the step key held 0.4 s edits its step (the baseline)", without != idle);
+    check("PADS: letting SCL go first leaves that step edit as it was before the PADS view", with == without);
+}
+static void test_pads_scl_carry_across_home(void)    /* an SCL press made on HOME is not a TRACKS gesture */
+{
+    uint32_t k;
+    ui_host_init();                                  /* the HOME screen */
+    ui_frame();
+    press(B_SCL);
+    ui_frame();
+    check("PADS: SCL pressed on HOME arms KEYS on the press", ui.keys == 1u);
+    press(B_HOME);
+    ui_frame();
+    fm1_in.buttons &= ~(1u << panel.btn[B_HOME]);    /* HOME let go, SCL still down */
+    ui_frame();
+    ui_frame();
+    check("PADS: HOME's tap opened TRACKS", !ui.home && cur_page()->graph == GR_MIX);
+    for (k = 0; k < 800u; k++)
+        ui_input();                                  /* SCL held past the hold threshold */
+    check("PADS: that SCL press opens no PADS view on TRACKS", ui.pads == 0u);
+    release_all();
+    ui_frame();
+    ui_frame();
+    check("PADS: and its release toggles KEYS no second time", ui.keys == 1u);
+}
+static void test_pads_hold_vs_home_release(void)     /* HOME let go in the poll the SCL hold ends: HOME's reset stands */
+{
+    uint32_t rel, k, left = 0, bad = 0;
+    for (rel = 680; rel < 700u; rel++) {
+        tracks_open();
+        press(B_SCL);
+        ui_frame();
+        press(B_HOME);
+        ui_frame();
+        for (k = 0; k < rel; k++)
+            ui_input();
+        fm1_in.buttons &= ~(1u << panel.btn[B_HOME]);
+        for (k = 0; k < 60u; k++)
+            ui_input();
+        left += (uint32_t)ui.home;
+        bad += (uint32_t)(ui.home && ui.pads);
+        release_all();
+        ui_frame();
+    }
+    check("PADS: a HOME release in the SCL hold's poll leaves no PADS view under HOME", left > 0u && bad == 0u);
+}
+static void test_pads_buffered_scl_tap(void)         /* a press and its release between two polls: still a tap */
+{
+    uint32_t keys0;
+    tracks_open();
+    keys0 = ui.keys;
+    host_btn_edges |= 1u << panel.btn[B_SCL];        /* the edge queued, the button already up again */
+    ui_frame();
+    check("PADS: an SCL tap buffered between two polls still arms KEYS", keys0 == 0u && ui.keys == 1u && ui.pads == 0u);
+}
 static void test_pads_scl_elsewhere(void)
 {
     uint32_t keys0;
@@ -11077,6 +11156,10 @@ int main(void)
     test_pads_toggle();
     test_pads_scl_with_key();
     test_pads_hold_keeps_keys_and_steps();
+    test_pads_scl_release_keeps_step_edit();
+    test_pads_scl_carry_across_home();
+    test_pads_hold_vs_home_release();
+    test_pads_buffered_scl_tap();
     test_pads_scl_elsewhere();
     test_pads_project_load();
     test_pads_popup_gone();
