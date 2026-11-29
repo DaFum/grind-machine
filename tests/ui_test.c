@@ -3912,6 +3912,10 @@ static void test_graph_step_bars(void)
     a = fb_count(4, Y_GRAPH + G_OY + 30u, 11, 40, step_ink());   /* (the selected track's role colour under GRIND_NATIVE) */
     n = fb_count(62, Y_GRAPH + G_OY + 40u, 11, 30, step_ink());
     check("STEP: an accent a solid bar", a == 11u * 40u);
+#if GRIND_NATIVE
+    check("STEP: the solid bar is the selected track's role colour (C_ROLE, not C_INK)",
+          fb[(Y_GRAPH + G_OY + 50u) * 240u + 9u] == C_ROLE[song.sel % 8u] && C_ROLE[song.sel % 8u] != C_INK);
+#endif
     check("STEP: a plain trig an outline + dither (40..75 % ink)", n > 330u * 40u / 100u && n < 330u * 75u / 100u);
 }
 
