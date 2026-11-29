@@ -830,7 +830,7 @@ static void graph_layer(const track_t *t)
 {
     char b[24], v[12];
     const char *u;
-    int32_t tx = 142 + t->p[P_LTUNE] * 88 / 24;
+    int32_t tx = 142 + t->p[P_LTUNE] * 86 / 24;               /* (+-24 ends 2 px inside the ruler: the marker is 5 wide) */
     layer_bar(4, "LEVEL", t->p[P_LLEVEL]);
     md_text(4, 26, &MD_F3, 1, "TUNE", C_INK);
     cv_hdot(52, 231, 31, C_INK);
@@ -2176,10 +2176,10 @@ static uint32_t graph_signature(void)
         h = (h ^ (uint32_t)gm_v[GU_BROWSE] * 31u ^ (uint32_t)gm_v[GU_PVBANK] * 977u ^ (uint32_t)gm_pv.state * 7919u ^
              gm_pv.rev * 104729u ^ (uint32_t)gm_pv.idx * 15485863u) * 16777619u;
 #endif
+#if GRIND_NATIVE
     if (pg->graph == GR_GLOBAL)                        /* GLOBAL 1/7: the tempo, swing, clock and the playhead */
         h = (h ^ ((uint32_t)song.g[G_BPM] * 31u + (uint32_t)song.g[G_SWING] * 977u + (uint32_t)song.g[G_CLOCK] * 7919u +
                   (song.playing ? view_idx(t) % 16u + 1u : 0u) * 104729u)) * 16777619u;
-#if GRIND_NATIVE
     if (pg->graph == GR_GLIVE)                         /* the knobs' preview: what it holds and what it was made from */
         h = (h ^ (uint32_t)gm_pv.state * 7919u ^ gm_pv.sig * 31u ^ gm_pv.rev * 104729u ^ (uint32_t)gm_pv.live * 977u ^
              (uint32_t)gm_pv.res * 15485863u) * 16777619u;
@@ -2188,7 +2188,8 @@ static uint32_t graph_signature(void)
         for (r = 0; r < GM_TRACKS; r++)
             for (i = 0; i < 16u; i++)
                 h = (h ^ ((uint32_t)gm_keep_get(r, i) + (r * 16u + i) * 3u)) * 16777619u;
-        h = (h ^ (uint32_t)gm_v[GU_VARY] * 977u ^ (uint32_t)song.sel * 7919u) * 16777619u;
+        h = (h ^ (uint32_t)gm_v[GU_VARY] * 977u ^ (uint32_t)song.sel * 7919u ^ gm_keep_count(song.sel) * 104729u) * 16777619u;   /* (the footer's KEEP n counts all
+                                                       * 64 steps, the grid shows 16: a later bank's edit changes it) */
     }
     if (pg->graph == GR_GMACRO)                        /* SINK and SWELL */
         h = (h ^ (uint32_t)gm_v[GU_SINK] * 977u ^ (uint32_t)gm_v[GU_SWELL] * 7919u) * 16777619u;

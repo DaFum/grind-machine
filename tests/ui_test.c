@@ -11000,8 +11000,9 @@ static void test_graph_fx_labels(void)
     uint32_t k, c0, c1;
     for (k = 0; k < 4u; k++)
         t->p[P_DIST + k] = 0;
-    for (k = page_first(FAM_FX); PAGES[k].graph != GR_FX; k++)   /* the FX page: not the family's first */
+    for (k = page_first(FAM_FX); k < page_first(FAM_FX) + 16u && PAGES[k].graph != GR_FX; k++)   /* the FX page: not the family's first */
         ;
+    check("FX graph: the FX page is found", PAGES[k].graph == GR_FX);
     open_page_of(FAM_FX, k - page_first(FAM_FX));
     check("FX graph: the labels are drawn with every send at 0", fb_lit(173, 181) > 0u);
     c0 = fb_sum(1, 173, 59, 8);                      /* DST's label cell and CHO's, the label row */
@@ -11012,6 +11013,7 @@ static void test_graph_fx_labels(void)
     check("FX graph: DST's label changes with DST", fb_sum(1, 173, 59, 8) != c0);
     check("FX graph: CHO's label does not change with DST", fb_sum(61, 173, 59, 8) == c1);
     t->p[P_DIST] = 0;
+    check("FX graph: the widest label ('DLY 127') fits its 60 px column", md_text_w(&MD_F3, 1, "DLY 127") <= 57);
 }
 static void test_graph_layer(void)
 {
@@ -11033,6 +11035,18 @@ static void test_graph_layer(void)
     tune1 = band_sum();
     tune0 = on;
     check("LAYER graph: TUNE changes the band", tune1 != tune0);
+    t->p[P_LTUNE] = 24;                              /* the ruler's ends: the marker stays inside it (it ends at x 231) */
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/layer_tune_max.ppm");
+    check("LAYER graph: TUNE +24 keeps the marker inside the ruler", fb_count(232, 108, 7, 9, C_INK) == 0u);
+    t->p[P_LTUNE] = -24;
+    ui_frame();
+    ui_frame();
+    shot("build/ui_shots/fixes/layer_tune_min.ppm");
+    check("LAYER graph: a negative TUNE puts the marker left of the centre", fb_count(53, 108, 8, 3, C_INK) > 0u &&
+          fb_count(143, 108, 30, 3, C_INK) == 0u);
+    t->p[P_LTUNE] = 12;
     open_page_of(FAM_LAY, 1);
     t->p[P_LDEC] = 127;
     ui_frame();
@@ -11091,10 +11105,12 @@ static void test_graph_global(void)
 static void open_grind_page(uint8_t first_id)       /* the GRIND page whose first knob is first_id */
 {
     uint32_t k;
-    for (k = page_first(FAM_GRIDS); PAGES[k].id[0] != first_id || PAGES[k].scope != SC_GRIND; k++)
+    for (k = page_first(FAM_GRIDS); k < page_first(FAM_GRIDS) + 32u && (PAGES[k].id[0] != first_id || PAGES[k].scope != SC_GRIND); k++)
         ;
+    check("GRIND graph: the page is found", PAGES[k].id[0] == first_id && PAGES[k].scope == SC_GRIND);
     open_page_of(FAM_GRIDS, k - page_first(FAM_GRIDS));
 }
+static uint32_t fb_prev_keep;
 static void test_graph_grind_keep(void)              /* GRIND 3/5: the KEEP mask of all tracks, VARY */
 {
     uint32_t base, kept, k;
@@ -11113,6 +11129,12 @@ static void test_graph_grind_keep(void)              /* GRIND 3/5: the KEEP mask
     ui_frame();
     ui_frame();
     check("GRIND KEEP graph: VARY changes the band", band_sum() != kept);
+    fb_prev_keep = band_sum();
+    gm_keep_set(song.sel, 20, 1);                    /* a step of a later bank: the grid shows 0-15, the count all of them */
+    ui_frame();
+    ui_frame();
+    check("GRIND KEEP graph: a kept step past 16 redraws (the KEEP count in the footer)", band_sum() != fb_prev_keep);
+    gm_keep_set(song.sel, 20, 0);
     gm_keep_set(1, 4, 1);
     ui_frame();
     ui_frame();
@@ -11186,6 +11208,14 @@ static void test_graph_grind_live(void)              /* GRIND 1/5 and 2/5: the p
     ui_frame();
     check("GRIND live preview: MUT mutates the picture", band_sum() != base);
     check("GRIND live preview: and still nothing is live", trk_steps_sig() == live0);
+    {                                                /* a KEEP edit moves the preview's base: it is made again */
+        uint32_t rev0 = gm_pv.rev;
+        gm_keep_set(song.sel, 3, 1);
+        ui_frame();
+        ui_frame();
+        check("GRIND live preview: a KEEP edit regenerates it", gm_pv.rev != rev0 && gm_pv.state == PV_READY);
+        gm_keep_set(song.sel, 3, 0);
+    }
     gm_v[GU_MUT] = 0;
 }
 #endif
