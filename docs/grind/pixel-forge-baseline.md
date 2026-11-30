@@ -37,3 +37,65 @@ Not available. The CI native lane builds the default configuration only; no `GRI
 ### Historical, not current
 
 `docs/PERFORMANCE.md` (BENCH on the FM-1, 2026-10-08, commit `243c58e`) and the 95,160 B in `AGENTS.md` are historical. They do not describe PF00. No measured resource reserve or timing is claimed for the current firmware on a device.
+
+## T02: ownership, native dependencies and available peak sources
+
+Read from `b61b58d` (firmware tree of B1). Commands: the three `git grep` patterns of plan T02 Step 1 over `firmware/src`, `firmware/src/grind`, `tests`, `tests/grind`. Line numbers are anchors; the symbol is the contract.
+
+### Key / recording route (what decides an audio-only mode)
+
+| Symbol | Where | Role |
+|---|---|---|
+| `seq_mode_now()` | `ui.c:246` | returns 0 drum keys, 1 the UI owns the keys (STEP grid, COMP, TRACKS, NAME), 2 TRACKS armed (keys play and record), 3 KEYS; set into `song.seq_mode` at `ui.c:270/282/296/365`, `ui_input.c:1334/1515`, `ui_name.c:78/206`, `ui_preset.c:163/319` |
+| `keyboard_block()` | `seq.c:601`, called `seq.c:1033` | consumes `fm1_in.notes`: PERFORM and MUTE layers first (no note, no MIDI, nothing recorded), then `song.seq_mode == 3` (`keys_on`), `== 1` (presses dropped, releases kept), else the drum keys |
+| `input_hit()` / `rec_hit()` | `seq.c:467` / `seq.c:420` | `input_hit` hits the drum and, if recording is armed, calls `rec_hit`; also reached from MIDI (`seq.c:757`) and `keys_on` (`seq.c:515`) |
+| `keys_tie()` | `seq.c:533` | KEYS live record's TIEs |
+| consumers outside seq/ui | `perform.c`, `midi_learn.c`, `ui_learn.c`, `ui_tools.c`, `bt_midi.c` (comments name `keyboard_block`) | the layers that take keys before the hit |
+| tests that fix the contract | `drum_test.c:1245-1277`, `sampenv_test.c:639/751`, `ui_test.c:1234/1286/1318/1327/2493/2701`, `micro_test.c`, `acid_test.c`, `editor_backup_test.c:659`, `tests/grind/test_be_runtime.c:263` | any new mode must not change these |
+
+Consequence: a purely visual or audible-only mode must be placed **after** `seq_mode_now()` has decided and must not add a fifth `song.seq_mode` value that existing `== 1` / `== 3` tests would misread; recording happens only inside `input_hit`/`rec_hit`, so there is exactly one place to gate recording.
+
+### Peak sources (`trk[].peak`)
+
+Writers: the audio render per track (`track_t.peak`, `fx.c`). Readers that **also clear**: `draw_mix` (`ui_draw.c:1603`), `draw_pads` (`ui_draw.c:1699`), `draw_home_lev` (`ui_draw.c:3180`). Meter state: `mx.meter[]` (`ui_draw.c:1578-1606, 1686-1702`, `MX_LW 34`). Other peaks (`reson.c` `peak`, `comp.peak` at `comp.c:189/205`) are per-effect, not per-track level. Consequence: three pages clear the same value, so a visualizer must read `peak` **without** clearing it or hold its own copy; two consumers in one frame would otherwise see 0.
+
+### LCD region and damage
+
+| Item | Source value |
+|---|---|
+| Graph strip | `Y_GRAPH 61`, `H_GRAPH 120` (`ui.c:56-57`), canvas `CV_MAX = 240 x 124` (`gfx.c:13`) |
+| Pads | `PD_W 56`, `PD_H 44`, `PD_GAP 4`, 4 x 2 pads from `Y_GRAPH + 4`, counter row `PD_CNT_Y` (`ui_draw.c:1651-1656`) |
+| Damage | `rg_plan(&sig, signature, x, y, w, h)` (`ui_draw.c:147`): the whole rectangle or, after a popup, the parts it left; callers at `ui_draw.c:1704/1714/1727/2412/2557/2606/2851/2858` and `ui_preset.c:397` |
+| Full repaint trigger | `graph_signature()` (`ui_draw.c:2264`), `gx_mask()` (`ui_draw.c:2253`, the dissolve) |
+| Menu | `MI_COUNT` = 12 rows in both variants (`COLOR` .. `BACK`; native has BLUETOOTH where stock has USB AUDIO), `MENU_Y0 40`, `MENU_DY 13`, hints `MENU_HY 196` (`ui_menu.c:10-26`). The twelfth row ends at y 196: a 13th row overlaps the hints. |
+
+### Pages
+
+`PAGES[]` (`pages.c:36-90`) has 44 rows with `GRIND_NATIVE=1` and 38 with `GRIND_NATIVE=0`: the six `GRIND` pages (`SC_GRIND`) sit inside `#if GRIND_NATIVE` (`pages.c:75-82`). Scopes: `SC_TRACK`, `SC_GLOBAL`, `SC_GRID`, `SC_MIX`, `SC_GRIND` (`pages.c:7`); empty columns are `0xFF`; pages `STEP`, `MOTION`, `SONG`, `DEST`, `TRACKS` have no knob columns. Add page-count assertions only after PF01 settles the style list; the stock count 38 is the Native0 invariant.
+
+### Commit / undo fields (native runtime)
+
+`gmrt.ctl.native_revision` (`controller.c:34-97`, bumped on every accepted change of the live pattern), `gmrt.undo_id` (`runtime.c:41/78/131/174`, advanced by every publish, edit and undo), `be_cfg_known` / `be_undo_known` (`be_runtime.c:18-253`: whether the live pattern's config is known or only the panel's), `be_post_commit` (`be_runtime.c:271`), `be_undo_hook` (`be_runtime.c:280`), `gm_runtime_commits()` (`runtime.c:60`). Any visual state derived from the active style must use `active_config` only when `be_cfg_known` is set.
+
+### Include order and test hooks
+
+`felucca.c` includes (order, native part): `seq.c` (l.66), `grind/amalgam.c`, `grind/seq_adapter.c`, `grind/runtime.c`, `grind/ui.c` (l.68-71), `bench.c`, `audio.c`, `enc.c`, `panel.c`, `pages.c`, `ui.c`, `ui_draw.c`, `ui_menu.c`, `ui_input.c` (l.73-81), later `storage.c`, `project.c`, `editor*.c`, and `grind/boot_ui.c` (l.217, after UI, project and editor). Host harnesses: `tests/ui_host.h`, `tests/sim_host.h` (both must define any new `ui*.c` hook or the simulator link fails), `tests/drum_host.h` (includes `seq.c` directly: any `seq.c` change needs it too).
+
+Host timing and counters: `fm1_ticks()` (host: 1 ms per call, `ui_host.h:66`; sim: from `sim_samples`, `sim_host.h:29`), `fm1_ms` (`core.h:293`, `sim_host.h:27`), `song.cpu_q8` and `song.sheds` (`core.h:275/277`, written by `audio.c:57/125-126`), LCD counters `host_fill_px` and `host_wins` (`ui_host.h:18-43`). `felucca_dbg` exists in `audio.c:14-19` (real struct, `.noinit`) and as a different stub in `ui_host.h:92` (`stage, page, home, ui_frames` only): portable or native UI code must not read `felucca_dbg.late` or `last_us`.
+
+### Danger matrix
+
+| Risk | Path / symbol | Consequence for PF |
+|---|---|---|
+| Hidden REC and preset turns | `seq_mode_now()`, `input_hit` -> `rec_hit`, `ui_preset.c:163/319` | an audio-only mode must not arm or disarm recording; presets own the keys (`pl_on`) and force mode 0 |
+| Candidate vs active config | `be_cfg_known`, `gmrt.ctl.active_config` | a visual form chosen from a candidate (not committed) would show a style that does not play |
+| Stale undo after a manual edit | `gmrt.undo_id`, `native_revision` | a cached visual identity must be keyed on the revision, not on the page |
+| Duplicate peak clearing | `ui_draw.c:1603/1699/3180` | visualizer must not clear `peak` (see above) |
+| Full-graph repaint | `graph_signature()` (`ui_draw.c:2264`) | a changing visual feeds the signature: a naive animation repaints the whole 240x120 every frame; use the existing `rg_plan` windows |
+| Popup redraw and quality switch | `rg_plan` partial repair, `ui.graph_sig` | switching quality must reset the signature once, not per frame |
+| 13th menu row | `MENU_DY 13`, `MENU_HY 196` | a PIXEL FORGE option needs an existing row, a sub-page, or a re-layout: a new row overlaps the hints |
+| Boot deadlines | `GM_BOOT_DURATION_MS 400u` (`boot_anim.h:5`), `tests/grind/test_boot_draw.c:64/174/221`, `test_boot_ui.c:43/55/270` | BLAST IGNITION's timing is pinned by those tests; `270` samples near the 32-bit wrap |
+| Web scene sampler | `web/sim/boot-preview.js`, `tools/build_sim.sh`, `tests/grind/browser_smoke.mjs` | the simulator renders the same frames; native and stock builds are both smoke-tested |
+| Native0 identity | `#if GRIND_NATIVE` | every PF symbol stays behind it; 38 pages and unchanged output with the flag off |
+
+No blocker found that stops PF01. Open item carried from T01: no Native0 image hashes.
