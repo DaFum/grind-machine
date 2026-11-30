@@ -97,3 +97,13 @@ int pf_budget_take(pf_budget *b, uint16_t pixels)
     b->pixels_left = (uint16_t)(b->pixels_left - pixels);
     return 1;
 }
+
+void pf_budget_overrun(pf_budget *b, uint32_t now)
+{
+    if (b->effective > PF_OFF) {
+        pf_requality(b, (uint8_t)(b->effective - 1u));
+        b->last_overload_ms = now;
+        b->low_valid = 0;
+        b->due = 0;                                      /* no more optional drawing in this tick */
+    }
+}

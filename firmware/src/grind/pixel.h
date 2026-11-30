@@ -68,4 +68,6 @@ void pf_budget_request(pf_budget *b, uint8_t requested);
 void pf_budget_tick(pf_budget *b, uint32_t now, uint16_t cpu_q8,
                     uint32_t sheds, uint8_t blocked);
 int pf_budget_take(pf_budget *b, uint16_t pixels);
+/* a measured draw overrun (the UI's own timing): one step lower, the quiet time for a recovery starts over */
+void pf_budget_overrun(pf_budget *b, uint32_t now);
 #endif

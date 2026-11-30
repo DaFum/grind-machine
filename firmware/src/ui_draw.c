@@ -995,9 +995,9 @@ static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
  * the label, which stay when the art is OFF) */
 static void graph_pixel(void)
 {
-    md_text(4, 4, &MD_F3, 2, "PIXEL FORGE", C_INK);
-    cv_frame(PF_ROI_X - 1, PF_ROI_Y - 1, PF_ROI_W + 2, PF_ROI_H + 2, C_INK);   /* (the art itself: pixel_ui.c, tile by tile) */
-    md_text(4, 108, &MD_F3, 1, "PADS PLAY  KNOBS AND REC ARE OFF HERE", C_INK);
+    md_text(4, 0, &MD_F3, 2, "PIXEL FORGE", C_INK);
+    cv_frame(PF_ROI_X - 1, PF_ROI_Y - G_OY - 1, PF_ROI_W + 2, PF_ROI_H + 2, C_INK);   /* (the art itself: pixel_ui.c, tile by tile) */
+    md_text(4, PF_ROI_Y - G_OY + PF_ROI_H + 3, &MD_F3, 1, "PADS PLAY  KNOBS AND REC ARE OFF HERE", C_INK);
 }
 static void graph_grind_macros(void)
 {

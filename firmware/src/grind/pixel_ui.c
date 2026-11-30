@@ -171,12 +171,28 @@ static void pf_art_clear(void)
                  (uint32_t)rg.win[i].h, C_BG);
 }
 
+/* optional drawing yields to the user: any encoder detent waiting at the draw (the input of this frame comes first) holds the
+ * tiles, and a tick whose tiles took more than PF_DRAW_TICKS (3 ms of the 24 MHz tick) lowers the quality. The clock is the UI
+ * loop's own (fm1_ticks); a host fixture injects its own (PF_NOW_TICKS), never a wall clock */
+#ifndef PF_NOW_TICKS
+#define PF_NOW_TICKS() fm1_ticks()
+#endif
+#define PF_DRAW_TICKS (3u * 1000u * FM1_TICKS_PER_US)
+static int pf_input_pending(void)
+{
+    uint32_t e;
+    for (e = 0; e < 7u; e++)
+        if (enc_pending(e))
+            return 1;
+    return 0;
+}
+
 /* once per drawn frame, after the page (ui_draw.c). On any other page only the load and the sheds are kept current for the
  * budget, so a return finds no stale count */
 static void pf_ui_frame(void)
 {
     const pf_scene *sc;
-    uint32_t id;
+    uint32_t id, t0;
     int active;
     if (!pf_visualizer_active()) {
         pf_budget_tick(&pfu.bud, fm1_ms, (uint16_t)(song.cpu_q8 > 0xffffu ? 0xffffu : song.cpu_q8), song.sheds, 1u);
@@ -210,9 +226,15 @@ static void pf_ui_frame(void)
         pfr.art = 0;
         pfr.sweep = *sc;                                /* frozen for the whole sweep */
     }
-    while (pfr.sweeping && pfr.tile < PF_TILES && pf_budget_take(&pfu.bud, 256u)) {
+    t0 = PF_NOW_TICKS();
+    while (pfr.sweeping && pfr.tile < PF_TILES && !pf_input_pending() && pf_budget_take(&pfu.bud, 256u)) {
         pf_tile(&pfr.sweep, pfr.tile);
         pfr.tile++;
+        if (PF_NOW_TICKS() - t0 > PF_DRAW_TICKS) {     /* the draw ran over its time: stop for this tick and ask the
+                                                         * controller for a smaller budget (the same one the load uses) */
+            pf_budget_overrun(&pfu.bud, fm1_ms);
+            break;
+        }
     }
     if (pfr.sweeping && pfr.tile >= PF_TILES) {
         pfr.sweeping = 0;

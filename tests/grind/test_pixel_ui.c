@@ -489,6 +489,19 @@ static void art_sweep(void)
     CK(art_until_done(70u, 40u, &maxd));                /* a sweep of 40 tiles at 4 a window */
     CK(roi_lit() > 100u);
     CK(roi_diff(&pfr.sweep) == 0u);                     /* the finished sweep is the complete reference image */
+    {                                                   /* the page's own frame hugs the art on all four sides (the two draw in
+                                                         * different coordinates: G_OY apart in the code) */
+        uint32_t x, ink = 0, edges = 0;
+        for (x = 0; x < PF_ROI_W; x++) {
+            edges += fb[(Y_GRAPH + PF_ROI_Y - 1u) * 240u + PF_ROI_X + x] == C_INK;
+            edges += fb[(Y_GRAPH + PF_ROI_Y + PF_ROI_H) * 240u + PF_ROI_X + x] == C_INK;
+        }
+        for (x = 0; x < PF_ROI_H; x++) {
+            ink += fb[(Y_GRAPH + PF_ROI_Y + x) * 240u + PF_ROI_X - 1u] == C_INK;
+            ink += fb[(Y_GRAPH + PF_ROI_Y + x) * 240u + PF_ROI_X + PF_ROI_W] == C_INK;
+        }
+        CK(edges == 2u * PF_ROI_W && ink == 2u * PF_ROI_H);
+    }
     CK(pfr.sweep.form == PF_FRACTURE && pfr.sweep.palette == PF_BLOOD && pfr.sweep.quality == PF_FULL);
     CK(maxd > 0u && maxd <= PF_FULL_PIXELS);            /* no frame of the sweeps sent more than the budget */
     check("art: a sweep of bounded tiles ends as the complete reference image, within the budget", ok);
@@ -540,6 +553,151 @@ static void art_skips_and_modals(void)
     check("art: a spent budget leaves the sweep where it is; a modal pauses it and the image is complete afterwards", ok);
 }
 
+/* ---- the adaptive profile: the real load and shed fields, the UI's own timing */
+static uint32_t title_lit(void)                         /* the page's own label: static, never given up */
+{
+    uint32_t x, y, n = 0;
+    for (y = Y_GRAPH + G_OY; y < Y_GRAPH + G_OY + 10u; y++)           /* (the page draws G_OY below the strip's top) */
+        for (x = 4; x < 100u; x++)
+            n += fb[y * 240u + x] != C_BG;
+    return n;
+}
+static void policy_settle(void)
+{
+    fresh();
+    commit_style(9);
+    open_pixel();
+    fm1_ms = 5000u;
+    art_settle(70u);
+    song.cpu_q8 = 100u;
+    tick_frames(2, 70u);
+}
+
+static void load_and_sheds(void)
+{
+    uint32_t ok = 1, i, d, maxd = 0, before, t0, title;
+    policy_settle();
+    CK(pfu.bud.effective == PF_FULL);
+    title = title_lit();
+    CK(title > 20u);
+    song.cpu_q8 = 180u;                                 /* 70 %: REDUCED */
+    tick_frames(2, 70u);
+    CK(pfu.bud.effective == PF_REDUCED && pfr.sweep.quality == PF_REDUCED);
+    for (i = 0; i < 10u; i++) {
+        before = lcd_px();
+        tick_frames(1, 160u);
+        d = lcd_px() - before;
+        if (d > maxd)
+            maxd = d;
+    }
+    CK(maxd <= PF_REDUCED_PIXELS);
+    song.sheds++;                                       /* a shed: OFF before the next optional transfer */
+    before = lcd_px();
+    tick_frames(1, 70u);
+    CK(pfu.bud.effective == PF_OFF && roi_lit() == 0u);
+    CK(lcd_px() - before <= (uint32_t)PF_ROI_W * PF_ROI_H + 240u * H_HEAD);   /* the one static clear of the art region, and the top
+                                                         * bar's CPU warning the shed raises: nothing optional */
+    before = lcd_px();
+    tick_frames(6, 70u);
+    CK(lcd_px() == before && title_lit() == title);     /* nothing optional, and the page's own drawing is intact */
+    song.cpu_q8 = 100u;                                 /* calm again: a step up only after 2 s, one step at a time */
+    t0 = fm1_ms;
+    tick_frames(1, 100u);
+    CK(pfu.bud.effective == PF_OFF);
+    while (fm1_ms - t0 < 1800u)
+        tick_frames(1, 100u);
+    CK(pfu.bud.effective == PF_OFF);
+    while (fm1_ms - t0 < 2400u)
+        tick_frames(1, 100u);
+    CK(pfu.bud.effective == PF_REDUCED);
+    while (fm1_ms - t0 < 3900u)
+        tick_frames(1, 100u);
+    CK(pfu.bud.effective == PF_REDUCED);
+    while (fm1_ms - t0 < 4900u)
+        tick_frames(1, 100u);
+    CK(pfu.bud.effective == PF_FULL);
+    check("policy: 70 % load gives REDUCED, a shed gives OFF at once, recovery takes 2 s a step; the page's own drawing stays", ok);
+}
+
+static void requested_is_a_ceiling(void)
+{
+    uint32_t ok = 1, t0;
+    policy_settle();
+    pf_ui_request(PF_REDUCED);
+    tick_frames(2, 70u);
+    song.sheds++;
+    tick_frames(1, 70u);
+    CK(pfu.bud.effective == PF_OFF);
+    t0 = fm1_ms;
+    while (fm1_ms - t0 < 9000u)
+        tick_frames(1, 100u);
+    CK(pfu.bud.effective == PF_REDUCED && pfu.bud.requested == PF_REDUCED);   /* never FULL */
+    pf_ui_request(PF_OFF);
+    tick_frames(2, 70u);
+    CK(pfu.bud.effective == PF_OFF);
+    check("policy: a requested REDUCED is never raised to FULL, an explicit OFF stays OFF", ok);
+}
+
+static void modal_and_input_and_ticks(void)
+{
+    uint32_t ok = 1, t, before, tile0;
+    policy_settle();
+    tile0 = pfr.tile;
+    pfr.stale = 1;                                      /* a modal: no optional budget, no tiles, then a fresh sweep */
+    ui.msg_t = 6;
+    tick_frames(3, 70u);
+    CK(pfu.bud.due == 0u && pfr.tile == tile0);        /* (the restart waits for the modal to go) */
+    ui.msg_t = 0;
+    pfr.stale = 1;                                      /* input waiting at the draw: the tiles wait, the turn is taken */
+    fm1_ms += 70u;
+    host_enc[panel.enc[EN_K1]] += 1;
+    pf_ui_frame();
+    CK(pfr.tile == 0u);
+    host_enc[panel.enc[EN_K1]] = 0;
+    fm1_ms += 70u;
+    pf_ui_frame();
+    CK(pfr.tile > 0u);
+    pfr.stale = 1;                                      /* many draws in one tick: one window's budget, not more */
+    fm1_ms += 70u;
+    for (t = 0; t < 6u; t++)
+        pf_ui_frame();
+    CK(pfr.tile == 4u);
+    pfr.stale = 1;                                      /* the clock wraps inside a sweep */
+    fm1_ms = 0xFFFFFFC0u;
+    CK(art_until_done(70u, 60u, 0) && roi_diff(&pfr.sweep) == 0u);
+    before = fm1_ms;
+    CK(before < 5000u);                                  /* (it did wrap) */
+    check("policy: a modal pauses, a waiting input holds the tiles, one tick is one window, the clock may wrap", ok);
+}
+
+static void draw_overrun(void)
+{
+    uint32_t ok = 1, t0;
+    policy_settle();
+    pf_host_step = 0u;                                  /* a clock that stands still: no overrun, ever */
+    pfr.stale = 1;
+    fm1_ms += 70u;
+    pf_ui_frame();
+    CK(pfr.tile == 4u && pfu.bud.effective == PF_FULL);
+    pf_host_step = 2u * 24000u;                         /* every look at the clock costs 2 ms: the third tile is over 3 ms */
+    pfr.stale = 1;
+    fm1_ms += 70u;
+    pf_ui_frame();
+    CK(pfr.tile < 4u && pfu.bud.effective == PF_REDUCED);   /* it stopped, and the next window is smaller */
+    pf_host_step = 8u * 24000u;
+    fm1_ms += 160u;
+    pf_ui_frame();
+    fm1_ms += 160u;
+    pf_ui_frame();
+    CK(pfu.bud.effective == PF_OFF);
+    pf_host_step = 0u;                                  /* healthy again: back one step after 2 s of quiet */
+    t0 = fm1_ms;
+    while (fm1_ms - t0 < 2400u)
+        tick_frames(1, 100u);
+    CK(pfu.bud.effective == PF_REDUCED);
+    check("policy: a draw that runs over its time lowers the quality through the same controller and recovers like a load", ok);
+}
+
 #endif
 
 int main(void)
@@ -560,6 +718,10 @@ int main(void)
     art_sweep();
     art_profiles();
     art_skips_and_modals();
+    load_and_sheds();
+    requested_is_a_ceiling();
+    modal_and_input_and_ticks();
+    draw_overrun();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

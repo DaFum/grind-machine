@@ -157,6 +157,33 @@ static void counter_and_clock_wrap(void)
     assert(b.effective == PF_REDUCED);
 }
 
+/* a measured draw overrun lowers the quality one step, through the same controller as the load */
+static void overrun(void)
+{
+    pf_budget b;
+    uint32_t t = 100;
+    pf_budget_reset(&b, t, 0u);
+    pf_budget_tick(&b, t, 0u, 0u, 0);
+    assert(pf_budget_take(&b, 256u));
+    pf_budget_overrun(&b, t + 1u);
+    assert(b.effective == PF_REDUCED && b.requested == PF_FULL);
+    assert(!pf_budget_take(&b, 1u));                     /* the stale grant is gone */
+    pf_budget_tick(&b, t + 2u, 0u, 0u, 0);
+    assert(pf_budget_take(&b, 256u) && !pf_budget_take(&b, 1u));   /* a fresh REDUCED window */
+    pf_budget_overrun(&b, t + 3u);
+    assert(b.effective == PF_OFF);
+    pf_budget_overrun(&b, t + 4u);                       /* already OFF: nothing to lower */
+    assert(b.effective == PF_OFF);
+    pf_budget_tick(&b, t + 1000u, 0u, 0u, 0);            /* the quiet time restarts at the overrun, 2 s to the next step */
+    pf_budget_tick(&b, t + 2900u, 0u, 0u, 0);
+    assert(b.effective == PF_OFF);
+    pf_budget_tick(&b, t + 3000u, 0u, 0u, 0);
+    assert(b.effective == PF_REDUCED);
+    pf_budget_request(&b, PF_OFF);                       /* an explicit OFF is never raised by anything */
+    pf_budget_overrun(&b, t + 3001u);
+    assert(b.effective == PF_OFF && b.requested == PF_OFF);
+}
+
 int main(void)
 {
     budget_contract();
@@ -165,6 +192,7 @@ int main(void)
     quality_change_and_blocked();
     recovery();
     counter_and_clock_wrap();
+    overrun();
     puts("test_pixel_budget: all passed");
     return 0;
 }

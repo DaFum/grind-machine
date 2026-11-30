@@ -1,6 +1,6 @@
 # GRIND pages (ARP, then ARP again)
 
-Six pages in the GRIDS family (numbered 1-6 here; on the screen they are 3/8 to 8/8, after the two GRIDS pages), `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
+Six knob pages (numbered 1-6 here; on the screen they are 3/8 to 8/8, after the two GRIDS pages) and a ninth page, PIXEL FORGE, without knobs (below), in the GRIDS family, `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
 all stored: only STYLE and WHEN are (the settings word).
 
 | # | Knobs 1..4 | Notes |
@@ -11,6 +11,18 @@ all stored: only STYLE and WHEN are (the settings word).
 | 4 | SINK, SWELL, CUT | LIVE macros, see below: each macro's name and value large over a full-width bar, with a hint line |
 | 5 | STYLE (browser), BANK, APPLY | looks at a style with a live preview; nothing changes until APPLY; leaving the page cancels |
 | 6 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
+
+| 7 | none | PIXEL FORGE: the visualizer, see below |
+
+## PIXEL FORGE (page 7, after LOCKS)
+
+A read-only page (`GR_PIXEL`, no knob column, `pixel_ui.c`, `pixel_*.c`): a 128 x 80 px picture below the label, drawn from the committed style (the form and palette of the live pattern's origin, NEUTRAL when no style made the pattern), the transport phase and the tracks' peaks. Nothing it does reaches the music.
+
+- **Panel.** K1..K4, PRESETS, REC and ENV do nothing here (KEYS and ENV keep their state for when the page is left). The pads play the tracks but never record, also with REC armed (`song.seq_mode` 4, `PF_SEQ_AUDITION`; a hit through `drum_hit`, not `input_hit`). FX, GLO, SEQ, SAVE, PLAY, the menu and navigation work as everywhere; HOME leaves.
+- **Drawing.** The picture is 16 x 16 cells of 8 x 5 px, drawn in 40 tiles of 16 x 16 px through the existing LCD windows. Each tile takes 256 px of a budget: up to 4 tiles about every 67 ms in FULL (1,024 px), 1 tile about every 150 ms in REDUCED (256 px). A sweep keeps one scene, so the picture changes tile by tile; a spent budget, a popup or message, the page's dissolve, a repaint of the strip or a quality change pauses or restarts it. The label, frame and hint are the page's own drawing and never wait.
+- **Quality.** MENU > MOTION (OFF, REDUCED, FULL; FULL at power-on and after RESET TO DEFAULT; RAM only, not saved). The effective quality can only be lower: 70 % audio load (`song.cpu_q8` 180) gives REDUCED, a shed or 85 % (218) gives OFF at once, one step back up after 2 s below 60 %, never above the chosen one. A draw that takes more than 3 ms of the UI loop also lowers it one step, and an encoder turn waiting at the draw holds the tiles. These are starting values, not measured limits. OFF clears the picture once and sends nothing more.
+- **Menu.** The system menu has 13 rows with GRIND_NATIVE: the list scrolls past 12 (the cursor row is always shown), the stock build keeps its 12.
+- **State.** Static RAM measured from the native build: +84 B at the renderer step (see `pixel-forge-baseline.md`).
 
 Colour and motion (GRIND_NATIVE only): the KEEP matrix, the LOCKS matrix and the macro bars use the roles' colours (the
 selected track's row on the step pages as before). While the song plays, pages 1, 2 and 3 show a playhead per track:

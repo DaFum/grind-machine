@@ -105,6 +105,9 @@ static void ui_draw(void) {}
 #include "../firmware/src/ui_menu.c"
 #include "../firmware/src/ui_input.c"
 #if GRIND_NATIVE
+static uint32_t pf_host_ticks, pf_host_step;          /* PIXEL FORGE's draw timing on the host: a test's clock (step 0: it stands still) */
+static uint32_t pf_host_now(void) { return pf_host_ticks += pf_host_step; }
+#define PF_NOW_TICKS() pf_host_now()
 #include "../firmware/src/grind/pixel_ui.c"        /* PIXEL FORGE: the native adapter (after the UI it reads) */
 #endif
 #if FELUCCA_FLASH
