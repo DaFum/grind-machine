@@ -2,7 +2,7 @@
 
 | Merkmal | Stand |
 | --- | --- |
-| Ausgabe | 1.5 des Handbuchs, 28. November 2026 |
+| Ausgabe | 1.7 des Handbuchs, 29. November 2026 |
 | Gültig für | M-VAVE FM-1, GRIND MACHINE mit `GRIND_NATIVE=1`, Vorschau `grind-v0.1.0-preview.7`, Quellstand `c9857e4` |
 | Zielgruppe | Musikerinnen und Musiker, die Drum-Patterns erzeugen, bearbeiten und live wechseln möchten |
 | Zeitbedarf | Der Einstieg hängt davon ab, ob bereits ein passender Simulator oder Build vorliegt |
@@ -235,7 +235,9 @@ Im USB-Webeditor kannst du auch Klangparameter, Presets, Projekte, Schritte und 
 
 ### Zwei gespeicherte Projekte als Song spielen
 
-Stoppe die Wiedergabe. Verwende einen leeren Song, denn neue Zeilen werden an eine vorhandene Kette angehängt und diese spielt dann zuerst. Verwende zwei belegte Slots, beispielsweise A und B. Drücke **SEQ** bis **SONG 4/4**. Wähle mit **KNOB 1** die Position `+`, mit **KNOB 2** Slot A und mit **KNOB 3** zwei Wiederholungen. Wähle erneut `+` und füge B mit einer Wiederholung hinzu. Stelle **LOOP** mit **KNOB 4** auf **OFF**. Drücke auf der SONG-Seite **PLAY**. Du hörst A zweimal und danach B einmal, jeweils mit Variation 1.
+**Eine leere Kette vorbereiten.** Öffne bei gestoppter Wiedergabe **SONG 4/4**. Gibt es bereits Zeilen, kannst du auf der jeweiligen Zeile **REC** halten und `DELETE ROW n?` mit **OCT+** bestätigen. Um alle Song-Zeilen zu löschen, wähle mit **KNOB 1** die Position `+`. Halte **REC** und bestätige `CLEAR SONG?` mit **OCT+**. Bei einer leeren Kette ist `+` die einzige Position. Neue Zeilen werden an eine vorhandene Kette angehängt und spielen nach den vorhandenen Zeilen.
+
+Verwende zwei belegte Slots, beispielsweise A und B. Drücke **SEQ** bis **SONG 4/4**. Wähle mit **KNOB 1** die Position `+`, mit **KNOB 2** Slot A und mit **KNOB 3** zwei Wiederholungen. Wähle erneut `+` und füge B mit einer Wiederholung hinzu. Stelle **LOOP** mit **KNOB 4** auf **OFF**. Drücke auf der SONG-Seite **PLAY**. Du hörst A zweimal und danach B einmal, jeweils mit Variation 1.
 
 ### Spieltiming und Reglerbewegungen aufnehmen
 
@@ -251,6 +253,34 @@ Für eine Reglerfahrt wähle auf **TRACKS** mit **ALGORITHM** eine hörbare Spur
 | Stereo-Panorama bewegen | Öffne mit **LFO** die Seite **DEST 4/4**. Wähle mit **KNOB 1–4** nacheinander einen freien Slot, **LFO 1**, **PAN** und eine Tiefe über null. | Spiele die Spur in Stereo. Erhöhe **DEPTH** und vergleiche die Bewegung mit **DEPTH 0**. |
 | Eine Spur bei jedem Kick absenken | Spiele ein Pattern mit Kick und einer anhaltenden zweiten Spur. Gehe von **HOME** mit **SELECT** zu **COMP 2/3**. Wähle unter **SRC** die Kickspur. Aktiviere mit der weißen Taste der zweiten Spur deren **DUCK**. | Senke **THRSH**, bis die zweite Spur bei jeder Kick kurz leiser wird. Schalte **DUCK** zum Vergleich wieder aus. |
 
+### Fills, Schrittwerkzeuge und Wiederholungen einsetzen
+
+
+**Fill spielen.** Halte auf **STEP** einen aktiven Schritt und stelle **PROB** auf `FILL`. Wechsle zu **HOME**, starte das Pattern und halte **REC**. Bei `FILL` in der Kopfzeile hörst du den markierten Treffer. `!FILL` spielt nur außerhalb eines Fills.
+
+**Einen Schritt kopieren.** Halte **SEQ**, bis **TOOLS** erscheint. Halte **F#3** und tippe die weiße Taste des Quellschritts. Halte danach **G#3** und tippe die Zieltaste. Prüfe den kopierten Schritt auf **STEP**. Mit **OCT−** und **OCT+** wechselst du die Schrittbank.
+
+**Einen Schritt live wiederholen.** Halte beim Abspielen **FX** und die weiße Spurtaste zwischen **F3** und **F4**. Die Spur wiederholt ihren Schritt. Lass die Spurtaste los, damit das Pattern an der aktuellen Position weiterläuft.
+
+### Eine Spur mit GRIDS spielen
+
+1. Öffne mit **ARP** die Seite **GRIDS 1/2**. Wähle bei **MODE** mit **KNOB 1** `MAP` für eine Rhythmuskarte oder `EUCL` für gleichmäßig verteilte Treffer.
+2. Wähle die Spur mit **ALGORITHM**. Öffne über **SEQ** die Seite **PATTERN 2/4** und stelle **SRC** auf `G-KCK` (Kick), `G-SNR` (Snare) oder `G-HAT` (Hi-Hat).
+3. Starte die Wiedergabe. Ändere auf **GRIDS 2/2** die Dichte des gewählten Kanals. Du hörst mehr oder weniger Treffer. Stelle **SRC** wieder auf `STEP`, um die programmierten Schritte der Spur zu hören.
+
+### Spureffekte ausprobieren
+
+Wähle eine Spur mit **ALGORITHM** und starte ein Pattern. Drücke **FX** wiederholt oder drehe **SELECT**, um zur gewünschten Seite zu wechseln.
+
+| Effekt | Einstellen und abhören |
+| --- | --- |
+| **INSERT 4/8 und 5/8** | Wähle unter **TYPE** `CRUSH`. Ändere **BITS** und vergleiche den Klang auf Seite 5/8 mit **MIX** bei 0 und über 0. |
+| **SRR auf 5/8** | Drehe **KNOB 2** bei **SRR** aus `OFF`. Vergleiche die niedrigere Abtastrate mit `OFF`. |
+| **SLICER 6/8** | Stelle **SLCR** auf `GATE`. Wähle mit **PAT** das Raster und ändere **RATE**. Bei einer Spur mit langem Ausklang hörst du, wie der Effekt den Klang im Takt unterbricht. |
+| **RESON 7/8** | Wähle unter **MODEL** `STRNG` und ändere **TUNE**. Vergleiche das hörbare Nachschwingen mit **MIX** bei 0. |
+
+[Sequencer](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/04-sequencer.md) · [PERFORM](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/05-playing.md#perform) · [GRIDS](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/09-modulation.md#grids) · [FX](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/08-effects.md)
+
 ## GRIND im USB-Webeditor bedienen
 
 ### Den FM-1 verbinden
@@ -264,6 +294,20 @@ Du brauchst einen FM-1 mit GRIND-kompatibler Firmware, ein USB-Datenkabel und ei
 5. Öffne den Reiter **GRIND**.
 
 Der Reiter zeigt sieben Generator-Einstellungen und die acht Spuren im Bereich **Keep steps**. Bei älterer kompatibler Firmware erscheinen nur die unterstützten Reiter. Die Demo dient zum Testen der Bedienung. Nutze den Simulator für hörbare Firmware-Wiedergabe.
+
+### Eine Spur im Reiter Sound bearbeiten
+
+1. Öffne **Sound** und wähle unter **Track** eine Spur. Prüfe, ob der FM-1 dieselbe Spur anzeigt.
+2. Ändere einen Klangwert im Browser und höre die Spur ab. Drehe anschließend den entsprechenden Regler am FM-1. Der Wert im Browser folgt.
+
+### Ein Preset laden und die Benutzerliste schreiben
+
+1. Wähle die Zielspur und öffne **Presets**.
+2. Wähle ein Werks-Preset und klicke auf **Load onto track N**. Spiele einen Treffer auf der Zielspur ab. Das Werks-Preset ändert den Klang der Spur. Bei Benutzer-Presets mit `+FX` werden auch die gespeicherten Effekte geladen.
+3. Für ein eigenes Preset wähle in der Benutzerliste einen Slot und klicke auf dessen **Save Tn** für die ausgewählte Spur. Bestätige gegebenenfalls das Überschreiben.
+4. Stoppe die Wiedergabe und klicke auf **Write to FM-1**. Warte auf den Abschluss und prüfe den gespeicherten Slot mit **Read FM-1**.
+
+[Web editor](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/14-web-editor.md)
 
 ### Einen Rhythmus erzeugen und variieren
 
@@ -325,12 +369,19 @@ Die Reiter **Sound**, **Presets**, **Projects**, **Patterns** und **Samples** er
 4. Klicke auf der Zielkarte auf **Restore…** und wähle die gesicherte Datei. Lass den FM-1 angeschlossen, bis der Editor die Wiederherstellung bestätigt.
 5. Vergleiche Namen und Anzahl auf der Zielkarte. Höre mit **Play** ein bekanntes Sample ab.
 
+### Eine einzelne WAV-Datei importieren
+
+1. Stoppe die Wiedergabe und öffne **Samples**. Wähle **Load a sound file…** und öffne eine WAV-Datei.
+2. Ziehe **Start** und **End** in der Wellenform auf den benötigten Ausschnitt.
+3. Wähle bei **Set** den Zielslot und bei **Into** die Aktion zum Hinzufügen. Prüfe, ob Platz vorhanden ist. Eine niedrigere **Rate** benötigt weniger Speicher.
+4. Klicke auf **Preview** und höre den Ausschnitt ab. Klicke auf **Add to USR1**, wenn USR1 dein Ziel ist. Warte auf den Abschluss und prüfe den neuen Eintrag mit **Play**.
+
 ### Einen Loop schneiden und auf den FM-1 schreiben
 
 1. Sichere ein bereits belegtes Zielset. Stoppe die Wiedergabe und öffne auf dessen Karte **Chop a sound…**. Wähle eine WAV-Datei.
 2. Wähle **Auto**, um Anschläge zu erkennen, **Beats** für ein musikalisches Raster oder **Equal** für gleich lange Teile. Bei **Auto** regelt **Sensitivity** die Zahl der Schnitte. Bei **Beats** gib das Tempo ein oder wähle **Detect**.
 3. Klicke auf eine Schnittmarke und ziehe sie an die gewünschte Stelle. Ein Klick in die Wellenform ergänzt eine Marke, ein Doppelklick entfernt sie. Klicke zum Vorhören auf eine Slice-Nummer.
-4. Prüfe vor dem Schreiben, wie viele Teile in den Zielslot passen. Ein Set fasst maximal 16 Samples. Bestätige die angezeigte Anzahl und prüfe anschließend die neuen Einträge auf der Zielkarte.
+4. Prüfe vor dem Schreiben, wie viele Teile in den Zielslot passen. Ein Set fasst maximal 16 Samples. Klicke zum Schreiben auf **Add 4 slices to USR1**, wenn vier Slices in USR1 passen. Auf der Schaltfläche stehen die tatsächliche Anzahl und der Zielslot. Warte auf den Abschluss und höre einen neuen Eintrag mit **Play** ab.
 
 **Wann wird geschrieben?** Hinzufügen, Ersetzen und Schneiden übertragen das ganze Set sofort beim Bestätigen. Nach Verschieben, Umbenennen oder Löschen eines Samples wähle auf der Karte **Write USR1** (für Slot 1). **Undo changes** lädt den Gerätestand erneut. Bricht ein Upload ab, kann der Zielslot leer sein. Lass den Editor offen und schreibe das dort vorhandene Set erneut oder sichere es mit **Save as file**.
 
@@ -439,23 +490,36 @@ Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming O
 
 ## Fehler beheben
 
+### Gerät und Firmware
+
 | Symptom oder Meldung | Wahrscheinliche Ursache | Prüfung | Abhilfe |
 | --- | --- | --- | --- |
-| **ARP** zeigt nur `GRIDS` | GRIND wurde beim Build nicht aktiviert. | Prüfe den Build-Schalter und ob du die Seitenfolge vollständig durchlaufen hast. | Baue den Simulator mit `GRIND_NATIVE=1` und lade die neu gebaute Seite. |
+| Kein Ton | Transport gestoppt, Lautstärke niedrig oder Spuren stumm. | Prüfe Lauflicht, **MASTER**, Spurpegel und Solo/Mute. | Starte **PLAY**, prüfe den Audioausgang und hebe die betreffenden Stummschaltungen auf. |
+| `LOAD FAILED: SLOT …` beim Einschalten | Der zuletzt gespeicherte Slot lässt sich nicht laden. | Prüfe, ob `START NEW PROJECT?` erscheint. | Drücke **OCT+**, um die Startauswahl zu vergessen, oder **OCT-**, um sie beim nächsten Start erneut zu versuchen. In beiden Fällen startet das Werkskit. |
+| `SAVED (RAM)` am FM-1 | Der Firmware steht kein unterstützter Flash-Speicher zur Verfügung. | Prüfe den Flash-Typ und die Kompatibilität mit der installierten Firmware. | Sichere zugängliche Daten vor dem Ausschalten. Änderungen im RAM gehen dabei verloren. |
+| MIDI-Zeitüberschreitung beim Update | Der Updater erhielt keine erwartete MIDI-Antwort. | Prüfe Phase, Gerätemeldung und USB-Datenverbindung. | Folge dem Wiederherstellungsabschnitt und sichere das Protokoll. |
 | `KEEP DOES NOT FIT` | Geschützte Schritte passen nicht ins Zielraster. | Vergleiche die geschützten Positionen mit den neuen Spurlängen. | Löse nur die betroffenen Markierungen oder wähle einen passenden Stil. |
 | `NOT APPLIED` | Schritte, Timing oder `KEEP` haben sich nach dem Vorbereiten geändert. | Prüfe die letzten Änderungen am Panel oder im Browser. | Löse die Erzeugung erneut aus. |
-| Reiter **GRIND** fehlt | Die Firmware stellt die GRIND-Befehle für den Editor nicht bereit. | Vergleiche den Build des FM-1 mit der Preview im Installer. | Nutze für einen Gerätetest eine passende Firmware. Öffne für einen Test ohne Gerät die Editor-Demo. |
-| Backup enthält das alte Pattern | **Projects** liest den gespeicherten Slot. | Prüfe die Speichermeldung unter **Patterns**. | Stoppe den FM-1, speichere mit **Save on FM-1** und erstelle das Backup erneut. |
 | `STOP THE SONG` | Eine Song-Kette läuft. | Prüfe die Seite `SONG`. | Stoppe die Wiedergabe und wiederhole die Aktion. |
 | `STOP FIRST` bei `KIT` | Der Transport läuft. | Prüfe die Transportanzeige. | Stoppe mit **PLAY** und bestätige `ROLE` erneut mit zwei Drehungen. |
 | `AGAIN: ROLE KIT` erscheint erneut | Das Bestätigungsfenster ist abgelaufen. | Achte auf die Zeit zwischen den beiden Drehungen. | Drehe zweimal zügig nach rechts. |
 | `NOTHING TO UNDO` | Der aktuelle Zustand enthält keine verfügbare GRIND-Änderung. | Prüfe, ob eine Erzeugung übernommen wurde. | Lade bei Bedarf die gespeicherte Projektfassung. Beachte die Rückfrage beim Verwerfen von Änderungen. |
-| `SAVED (RAM)` | Dauerhafte Speicherung ist für diese Sitzung oder Gerätekonfiguration nicht verfügbar. | Prüfe im Browser die Speicherfreigabe. Lass beim FM-1 die Flash-Kompatibilität klären. | Sichere vorhandene Daten vor Neustart, soweit dein Setup das ermöglicht. Setze kein dauerhaftes Speichern voraus. |
 | `PREVIEW WAITS` | Eine GRIND-Änderung wartet auf Übernahme. | Prüfe `WHEN` und den Transport. | Warte auf die Umschaltgrenze oder stoppe, um die wartende Änderung zu verwerfen. |
 | `PENDING END` | Eine Spurmutation wartet auf das Pattern-Ende. | Prüfe, ob das längste Pattern noch läuft. | Warte bis zum Ende. |
-| MIDI-Zeitüberschreitung beim Update | Der Updater erhielt keine erwartete MIDI-Antwort. | Prüfe Phase, Gerätemeldung und USB-Datenverbindung. | Folge dem Wiederherstellungsabschnitt und sichere das Protokoll. |
-| Kein Ton | Transport gestoppt, Lautstärke niedrig oder Spuren stumm. | Prüfe Lauflicht, **MASTER**, Spurpegel und Solo/Mute. | Starte **PLAY**, prüfe den Audioausgang und hebe die betreffenden Stummschaltungen auf. |
-| `LOAD FAILED: SLOT …` beim Einschalten | Der zuletzt gespeicherte Slot ist leer oder unlesbar. | Prüfe beim Einschalten mit gehaltenem **SEQ**, ob `SAFE START` erscheint. | Folge dem beschriebenen Wiederherstellungsweg. Lade eine vorhandene Projektsicherung erst nach regulärem Start. |
+
+### USB-Webeditor
+
+| Symptom oder Meldung | Wahrscheinliche Ursache | Prüfung | Abhilfe |
+| --- | --- | --- | --- |
+| Reiter **GRIND** fehlt | Die Firmware stellt die GRIND-Befehle für den Editor nicht bereit. | Vergleiche den Build des FM-1 mit der Preview im Installer. | Nutze für einen Gerätetest eine passende Firmware. Öffne für einen Test ohne Gerät die Editor-Demo. |
+| Backup enthält das alte Pattern | **Projects** liest den gespeicherten Slot. | Prüfe die Speichermeldung unter **Patterns**. | Stoppe den FM-1, speichere mit **Save on FM-1** und erstelle das Backup erneut. |
+
+### Simulator und Browserspeicher
+
+| Symptom oder Meldung | Wahrscheinliche Ursache | Prüfung | Abhilfe |
+| --- | --- | --- | --- |
+| **ARP** zeigt nur `GRIDS` | GRIND wurde beim Build nicht aktiviert. | Prüfe den Build-Schalter und ob du die Seitenfolge vollständig durchlaufen hast. | Baue den Simulator mit `GRIND_NATIVE=1` und lade die neu gebaute Seite. |
+| Der Simulator meldet `This browser blocks storage here` oder `Saving to this browser failed`. | Der Browser konnte den IndexedDB-Speicher nicht öffnen oder beschreiben. | Prüfe, ob die Website im aktuellen Browserprofil Daten speichern darf. | Lass die Seite offen. Sobald der Speicher wieder verfügbar ist, speichere erneut, bevor du die Seite schließt. |
 
 ## Prüfstand
 
