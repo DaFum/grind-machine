@@ -109,6 +109,7 @@ case "${1:-all}" in
     boot_restore) run_boot_existing boot_restore tests/editor_backup_test.c ;;
     hit_variation) run_test hit_variation ;;
     pixel_core) run_test pixel_core "$CORE/pixel_core.c" "$CORE/pixel_palette.c" ;;
+    pixel_motion) run_test pixel_motion "$CORE/pixel_motion.c" "$CORE/pixel_core.c" "$CORE/pixel_palette.c" ;;
     rng) run_rng ;;
     codec) run_test codec "$CORE/serialize.c" "$CORE/grid.c" ;;
     rules) run_test rules "$CORE/rules.c" "$CORE/grid.c" ;;
@@ -122,6 +123,7 @@ case "${1:-all}" in
         run_test boot_anim "$CORE/boot_anim.c"
         run_test hit_variation
         run_test pixel_core "$CORE/pixel_core.c" "$CORE/pixel_palette.c"
+        run_test pixel_motion "$CORE/pixel_motion.c" "$CORE/pixel_core.c" "$CORE/pixel_palette.c"
         run_rng
         run_test codec "$CORE/serialize.c" "$CORE/grid.c"
         run_test rules "$CORE/rules.c" "$CORE/grid.c"
