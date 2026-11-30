@@ -43,7 +43,7 @@ static void fresh(void)
 }
 static int grind_page(void)                         /* 0 .. 3 on a GRIND page, else -1 */
 {
-    if (cur_page()->scope != SC_GRIND)
+    if (cur_page()->scope != SC_GRIND || cur_page()->graph == GR_PIXEL)   /* (PIXEL FORGE: the ninth page has no knob column) */
         return -1;
     return cur_page()->id[0] == GU_HUMAN ? 1 : cur_page()->id[0] == GU_KEEP ? 2 : cur_page()->id[0] == GU_BROWSE ? 3 : cur_page()->id[0] == GU_SINK ? 4 : cur_page()->id[0] == GU_LRHY ? 5 : 0;
 }
