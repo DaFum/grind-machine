@@ -69,9 +69,9 @@ preview's installer *can* flash an FM-1.
 
 ### Boot animation at power-on
 
-With `GRIND_NATIVE=1`, switching the power on (the simulator's switch, the playbook's switch or first press) plays BLAST IGNITION's
+With `GRIND_NATIVE=1`, the first start of the firmware (the simulator's switch, the playbook's switch or first press) plays BLAST IGNITION's
 400 ms scene, played at half speed (800 ms), on the screen first (`boot-preview.js` on its own instance, a scene preview and not the device's timing), then the
-live firmware takes over. `?boot=1` still shows the read-only scene alone. Builds without it start at once.
+live firmware takes over. Switching off and on again only pauses and resumes it: the scene plays once per page load. `?boot=1` still shows the read-only scene alone. Builds without it start at once.
 
 ### The playbook
 

@@ -335,7 +335,7 @@ const held = new HeldSet();
 const pending = [];
 function send(m, wake = true) {
   if (node && pending.length === 0) node.port.postMessage(m);
-  else if (!failed && (node || wake || powerBusy)) { pending.push(m); if (wake && !node) powerOn(); }   // during start-up everything queues in order
+  else if (node || powerBusy || (!failed && wake)) { pending.push(m); if (wake && !node) powerOn(); }   // during start-up everything queues in order
 }
 const ctlMsg = (ctl, down) => { const [kind, id] = ctl.split(':'); return { t: kind, id: Number(id), down }; };
 function press(ctl, src) {
@@ -429,13 +429,15 @@ function bindControls() {
   device.addEventListener('pointercancel', up);
   device.addEventListener('lostpointercapture', up);
   for (const [id, el] of Object.entries(els.enc)) bindEncoder(id, el);
+  const activeKeys = new Map();                          // key code -> the panel button its key down pressed
   window.addEventListener('keydown', e => {
     if (typing(e.target)) return;
     const own = e.target.closest?.('.device .btn');       // a focused panel button: Space or Enter presses it, Shift holds it
     if (own && (e.code === 'Space' || e.code === 'Enter')) {
       e.preventDefault();
       if (e.repeat) return;
-      if (e.shiftKey) toggleLatch(own.dataset.ctl); else press(own.dataset.ctl, 'focus');
+      if (e.shiftKey) toggleLatch(own.dataset.ctl);
+      else { press(own.dataset.ctl, 'focus'); activeKeys.set(e.code, own.dataset.ctl); }
       return;
     }
     if (!S.kbd) return;
@@ -453,10 +455,11 @@ function bindControls() {
     press(k.ctl, 'kbd');
   });
   window.addEventListener('keyup', e => {
-    const own = e.target.closest?.('.device .btn');
-    if (own && (e.code === 'Space' || e.code === 'Enter') && held.holds(own.dataset.ctl, 'focus')) {
+    const ctl = activeKeys.get(e.code);                    // released wherever the focus is by now
+    if (ctl) {
+      activeKeys.delete(e.code);
       e.preventDefault();
-      release(own.dataset.ctl, 'focus');
+      release(ctl, 'focus');
       return;
     }
     const k = keyEvent(e);

@@ -406,6 +406,10 @@ async function powerOn() {
     pnote.hidden = true;
     btn.disabled = false;
   } catch (err) {
+    endIntro();                                       // a failed start leaves nothing behind: the next click starts fresh
+    if (frameOwner === 'boot') frame = null;
+    if (node) { node.disconnect(); node = null; }
+    if (ctx) { ctx.close().catch(() => {}); ctx = null; }
     btn.disabled = false;
     setSwitch(false);
     pnote.textContent = err.message || String(err);

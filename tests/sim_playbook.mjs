@@ -155,7 +155,7 @@ test('the playbook is the screen\'s monochrome: every colour in playbook.css is 
 });
 
 test('a release during start-up is queued with its press; Escape ends the power-on scene at once', () => {
-  assert.match(JS, /if \(node && pending\.length === 0\) node\.port\.postMessage\(m\);\n\s*else if \(!failed && \(node \|\| wake \|\| powerBusy\)\)/, 'input queues in order behind the start-up queue');
+  assert.match(JS, /if \(node && pending\.length === 0\) node\.port\.postMessage\(m\);\n\s*else if \(node \|\| powerBusy \|\| \(!failed && wake\)\)/, 'input queues in order behind the start-up queue');
   const app = readFileSync('web/sim/app.js', 'utf8');
   assert.match(app, /bootPreview\.cancel\(\);\s*intro = null;/, 'cancelBoot clears the intro, or the live frames stay held');
 });
@@ -173,7 +173,7 @@ test('review fixes: link destinations are opaque, card titles are localised, sta
   assert.equal(rich('[**b** `c`](https://d.e/f)'), '<a href="https://d.e/f" target="_blank" rel="noopener"><b>b</b> <code>c</code></a>');
   for (const card of [...data.LIVE_CARDS, ...data.LOCK_COMPARE, ...data.SLOT_VS_VAR.cards, ...data.GRIND_PARAMS.cards]) {
     if (typeof card.title !== 'string') continue;
-    assert.doesNotMatch(card.title, /(halten|und|der|die|das|Schritt)/, `${card.title}: German in a plain string`);
+    assert.doesNotMatch(card.title, /\b(halten|und|der|die|das|Schritt)\b/, `${card.title}: German in a plain string`);
   }
   assert.doesNotMatch(JS, /esc\(c\.title\)/, 'a title may be a { de, en } pair');
   assert.match(JS, /if \(v && typeof v === 'object'\) saved = v;/, 'a saved null must not stop the page');
@@ -191,6 +191,7 @@ test("the step count in the docs is the content's", () => {
 
 test('keyboard: panel buttons are focusable and hold, Space on a page button stays native, power-off stops the scene', () => {
   assert.match(JS, /el\.tabIndex = 0;\s*\/\/ reachable by keyboard/);
+  assert.match(JS, /activeKeys\.get\(e\.code\)/, 'a key up releases what its key down pressed, wherever the focus is now');
   assert.match(JS, /press\(own\.dataset\.ctl, 'focus'\)/);
   assert.match(JS, /if \(e\.shiftKey\) toggleLatch\(own\.dataset\.ctl\)/);
   assert.match(JS, /if \(k && held\.holds\(k\.ctl, 'kbd'\)\) \{ e\.preventDefault\(\)/, 'keyup only claims a key that owns a control');
