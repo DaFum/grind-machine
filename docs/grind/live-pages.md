@@ -1,6 +1,6 @@
 # GRIND pages (ARP, then ARP again)
 
-Five pages in the GRIDS family, `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
+Six pages in the GRIDS family (numbered 1-6 here; on the screen they are 3/8 to 8/8, after the two GRIDS pages), `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
 all stored: only STYLE and WHEN are (the settings word).
 
 | # | Knobs 1..4 | Notes |
@@ -8,8 +8,17 @@ all stored: only STYLE and WHEN are (the settings word).
 | 1 | STYLE, AGGR, DENS, CHAOS | a style turn loads that style's factory controls |
 | 2 | HUMAN, MUT, WHEN, KIT | |
 | 3 | KEEP, UNDO, FREE, VARY | VARY 0..100: velocity swing per generated hit, up to +-8 at 100 (seq.c `hv_vel`, grind/hit_variation.h). Deterministic per PLAY (track, step count, roll ordinal). 0 = the exact old sound. It is a playback feel: it varies every ordinary drum step and its ratchets, hand-programmed and KEEP steps included (the firmware does not record which steps GRIND wrote). ACID/gated tracks (and their rolls), manual hits and MIDI are not varied. Not stored. |
-| 4 | SINK, SWELL, CUT | LIVE macros, see below |
+| 4 | SINK, SWELL, CUT | LIVE macros, see below: each macro's name and value large over a full-width bar, with a hint line |
 | 5 | STYLE (browser), BANK, APPLY | looks at a style with a live preview; nothing changes until APPLY; leaving the page cancels |
+| 6 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
+
+Colour and motion (GRIND_NATIVE only): the KEEP matrix, the LOCKS matrix and the macro bars use the roles' colours (the
+selected track's row on the step pages as before). While the song plays, pages 1, 2 and 3 show a playhead per track:
+a frame around the step on the knobs' preview, a bar under the step on the KEEP matrix, each with a trail: the step just
+played is drawn dithered, the one before it (preview only) by its corners. Both redraw only when a track steps.
+
+A GRIND page appears in a dissolve: drawn whole, kept only where a 4 x 4 Bayer matrix has reached, over seven redraws of two UI
+frames each (about 200 ms). It follows a page change or HOME to a page; two bytes of state (`gx_page`, `gx_trans`).
 
 ## STYLE browser (page 5)
 STYLE (browse) picks one of the 23 entries, BANK scrolls the 16-step view of longer patterns. The preview is made by the

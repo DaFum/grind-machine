@@ -754,6 +754,32 @@ static void step_bar(int32_t x, int32_t y, int32_t w, int32_t h, const step_t *s
 }
 
 #if GRIND_NATIVE
+/* the playhead's trail: d = how many steps behind the track's playhead a step is. 0 the full frame, 1 a dithered frame, 2 only
+ * the corners: the direction of play reads without anything moving that is not on a step */
+static void trail_frame(int32_t x, int32_t y, uint32_t d)
+{
+    if (d == 0u)
+        cv_frame(x - 1, y - 1, 12, 9, C_INK);
+    else if (d == 1u) {
+        cv_dither(x - 1, y - 1, 12, 1, C_INK);
+        cv_dither(x - 1, y + 7, 12, 1, C_INK);
+        cv_dither(x - 1, y, 1, 7, C_INK);
+        cv_dither(x + 10, y, 1, 7, C_INK);
+    } else if (d == 2u) {
+        cv_rect(x - 1, y - 1, 2, 1, C_INK);
+        cv_rect(x + 9, y - 1, 2, 1, C_INK);
+        cv_rect(x - 1, y + 7, 2, 1, C_INK);
+        cv_rect(x + 9, y + 7, 2, 1, C_INK);
+    }
+}
+static uint32_t trail_d(uint32_t r, uint32_t s)         /* steps behind track r's playhead, 99 when not playing */
+{
+    uint32_t len = (uint32_t)trk[r].p[P_SLEN];
+    if (!song.playing || !len)
+        return 99u;
+    return (view_idx(&trk[r]) % len + len - s % len) % len;
+}
+
 /* GRIND STYLE BROWSER: the eight roles over one bank of 16 steps (x on, a taller bar an accent, a bar above it a ratchet,
  * a line under it a KEEP), and under them the style, its meter, grid, length and its own tempo (a label). */
 static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 (the knobs' pattern, first 16 steps) */
@@ -780,6 +806,8 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                 }
                 if (s < (uint32_t)trk[r].p[P_SLEN] && gm_keep_get(r, s))   /* (past the track's length the generator ignores it) */
                     cv_rect(x, y + 8, 10, 1, C_INK);
+                if (live && s < (uint32_t)trk[r].p[P_SLEN])
+                    trail_frame(x, y, trail_d(r, s));         /* the playhead and its trail: the steps each track has just played */
             }
         }
     b[0] = 0;
@@ -899,13 +927,17 @@ static void graph_grind_keep(void)
             if (i >= len)
                 cv_rect(x + 4, y + 3, 2, 1, C_INK);        /* past the track's length: a dot */
             else if (gm_keep_get(r, i))
-                cv_rect(x, y, 10, 8, C_INK);
+                cv_rect(x, y, 10, 8, C_ROLE[r]);                /* a kept step in its track's role colour */
             else {
                 cv_rect(x, y, 10, 1, C_INK);
                 cv_rect(x, y + 7, 10, 1, C_INK);
                 cv_rect(x, y, 1, 8, C_INK);
                 cv_rect(x + 9, y, 1, 8, C_INK);
             }
+            if (i < len && trail_d(r, i) == 0u)
+                cv_rect(x, y + 8, 10, 2, C_ROLE[r]);            /* the playhead: a bar under the step the track is on */
+            else if (i < len && trail_d(r, i) == 1u)
+                cv_dither(x, y + 8, 10, 2, C_ROLE[r]);          /* and its trail: the step just played, dithered */
         }
         if (r == song.sel)
             cv_rect(2, y + 1, 4, 6, C_INK);                 /* the selected track's marker */
@@ -914,21 +946,56 @@ static void graph_grind_keep(void)
     fmt_int(b + str_len(b), (int32_t)gm_keep_count(song.sel));
     str_cpy(b + str_len(b), "  VARY ", sizeof b - str_len(b));
     fmt_int(b + str_len(b), gm_v[GU_VARY]);
-    md_text(4, 87, &MD_F3, 1, b, C_INK);
+    md_text(4, 85, &MD_F3, 2, b, C_INK);
 }
 
-/* GRIND 4/5: the performance macros SINK and SWELL as bars */
+/* GRIND 8/8 LOCKS: which layers of which track are protected from MUT (a filled cell: locked; the selected track's row marked) */
+static void graph_grind_locks(void)
+{
+    static const char *const ROLE[GM_TRACKS] = {"K", "S", "H", "R", "C", "X", "TH", "TL"};
+    static const char *const LAYER[3] = {"RHY", "TIME", "TMBR"};
+    uint32_t r, l;
+    for (l = 0; l < 3u; l++)
+        md_text(36 + (int32_t)l * 64, 2, &MD_F3, 1, LAYER[l], C_INK);
+    for (r = 0; r < GM_TRACKS; r++) {
+        int32_t y = 11 + (int32_t)r * 10;
+        md_text(4, y + 1, &MD_F3, 1, ROLE[r], C_ROLE[r]);
+        for (l = 0; l < 3u; l++) {
+            int32_t x = 36 + (int32_t)l * 64;
+            if (be_act[r].locks >> l & 1u)
+                cv_rect(x, y, 56, 8, C_ROLE[r]);
+            else {
+                cv_rect(x, y, 56, 1, C_INK);
+                cv_rect(x, y + 7, 56, 1, C_INK);
+                cv_rect(x, y, 1, 8, C_INK);
+                cv_rect(x + 55, y, 1, 8, C_INK);
+            }
+        }
+        if (r == song.sel)
+            cv_rect(2, y + 9, 12, 1, C_INK);                 /* the selected track: an underline of its letter */
+    }
+}
+
+/* GRIND 4/5: the performance macros SINK and SWELL: each a name and its value large over a full-width bar, a hint under */
+static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
+{
+    char b[8];
+    int32_t w = v * 224 / 100;
+    md_text(4, y, &MD_F3, 2, name, C_INK);
+    fmt_int(b, v);
+    md_text(200, y, &MD_F3, 2, b, C_INK);
+    cv_rect(4, y + 16, 232, 1, C_INK);
+    cv_rect(4, y + 27, 232, 1, C_INK);
+    cv_rect(4, y + 16, 1, 12, C_INK);
+    cv_rect(235, y + 16, 1, 12, C_INK);
+    if (w > 0)
+        cv_rect(6, y + 18, w, 8, col);
+}
 static void graph_grind_macros(void)
 {
-    char b[16];
-    layer_bar(10, "SINK", gm_v[GU_SINK] * 127 / 100);
-    layer_bar(40, "SWELL", gm_v[GU_SWELL] * 127 / 100);
-    str_cpy(b, "SINK ", sizeof b);
-    fmt_int(b + str_len(b), gm_v[GU_SINK]);
-    md_text(4, 66, &MD_F3, 2, b, C_INK);
-    str_cpy(b, "SWELL ", sizeof b);
-    fmt_int(b + str_len(b), gm_v[GU_SWELL]);
-    md_text(4, 82, &MD_F3, 2, b, C_INK);
+    macro_bar(4, "SINK", gm_v[GU_SINK], C_ROLE[5]);
+    macro_bar(40, "SWELL", gm_v[GU_SWELL], C_ROLE[1]);
+    md_text(4, 84, &MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  CUT STOPS", C_INK);
 }
 #endif
 
@@ -2164,15 +2231,51 @@ static void graph_insert(void)
     }
 }
 
+#if GRIND_NATIVE
+/* A GRIND page appears in a dissolve: the picture is drawn whole and only the pixels the 4 x 4 Bayer matrix has reached by
+ * now are kept (the rest stay background), over GX_FRAMES redraws (two UI frames each, about 200 ms). It follows a page
+ * change (a different page, or HOME to a page) and costs two bytes of state. */
+#define GX_FRAMES 7u
+static uint8_t gx_page = 0xFFu, gx_trans;
+static void gx_tick(void)
+{
+    if (ui.home || ui.menu || ui.layer) {
+        gx_page = 0xFFu;
+        gx_trans = 0;
+        return;
+    }
+    if (ui.page != gx_page) {
+        gx_page = ui.page;
+        gx_trans = cur_page()->scope == SC_GRIND ? (uint8_t)GX_FRAMES : 0u;
+    } else if (gx_trans && !(ui.frame & 1u))
+        gx_trans--;
+}
+static void gx_mask(void)                              /* the canvas's pixels the dissolve has not reached yet: background */
+{
+    static const uint8_t BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    uint32_t x, y, lim = (GX_FRAMES - gx_trans + 1u) * 2u;
+    uint16_t bg = swap16(C_BG);
+    for (y = 0; y < cv_h; y++)
+        for (x = 0; x < cv_w; x++)
+            if (BAYER[(y & 3u) * 4u + (x & 3u)] >= lim)
+                cv_px[y * cv_w + x] = bg;
+}
+#endif
 static uint32_t graph_signature(void)
 {
     const page_t *pg = cur_page();
     const track_t *t = TSEL;
     uint32_t h = 2166136261u, i;
+#if GRIND_NATIVE
+    gx_tick();                                       /* (before HOME's early return: HOME forgets the page, so reopening it dissolves) */
+#endif
     if (ui.hot_t && settings.zoom)
         h = str_hash(str_hash(str_hash(h ^ 0x5555u, ui.focus_v), ui.focus_l), ui.focus_u);
     if (ui.home)
         return h ^ (ui.frame / 2u);                  /* scope: redraw every other frame */
+#if GRIND_NATIVE
+    h ^= (uint32_t)gx_trans * 40503u;                   /* the dissolve: one picture per step of it */
+#endif
     h ^= (uint32_t)pg->graph * 131u + song.sel * 7777u + ui.bank * 104729u;
     for (i = 0; i < P_COUNT; i++)
         h = (h ^ (uint32_t)t->p[i]) * 16777619u;
@@ -2189,6 +2292,11 @@ static uint32_t graph_signature(void)
     if (pg->graph == GR_GLIVE)                         /* the knobs' preview: what it holds and what it was made from */
         h = (h ^ (uint32_t)gm_pv.state * 7919u ^ gm_pv.sig * 31u ^ gm_pv.rev * 104729u ^ (uint32_t)gm_pv.live * 977u ^
              (uint32_t)gm_pv.res * 15485863u) * 16777619u;
+    if (song.playing && (pg->graph == GR_GLIVE || pg->graph == GR_GKEEP)) {   /* the playheads: redraw when a track steps */
+        uint32_t r;
+        for (r = 0; r < GM_TRACKS; r++)
+            h = (h ^ (view_idx(&trk[r]) + 1u + r * 64u)) * 16777619u;
+    }
     if (pg->graph == GR_GKEEP) {                       /* the KEEP mask (a held step key edits it), the selected track, VARY */
         uint32_t r;
         for (r = 0; r < GM_TRACKS; r++) {
@@ -2198,6 +2306,12 @@ static uint32_t graph_signature(void)
         }
         h = (h ^ (uint32_t)gm_v[GU_VARY] * 977u ^ (uint32_t)song.sel * 7919u ^ gm_keep_count(song.sel) * 104729u) * 16777619u;   /* (the footer's KEEP n counts all
                                                        * 64 steps, the grid shows 16: a later bank's edit changes it) */
+    }
+    if (pg->graph == GR_GLOCK) {                       /* LOCKS: every track's layer locks and the selected track */
+        uint32_t r;
+        for (r = 0; r < GM_TRACKS; r++)
+            h = (h ^ ((uint32_t)be_act[r].locks + (r + 1u) * 5u)) * 16777619u;
+        h = (h ^ (uint32_t)song.sel * 7919u) * 16777619u;
     }
     if (pg->graph == GR_GMACRO)                        /* SINK and SWELL */
         h = (h ^ (uint32_t)gm_v[GU_SINK] * 977u ^ (uint32_t)gm_v[GU_SWELL] * 7919u) * 16777619u;
@@ -2664,6 +2778,9 @@ static uint32_t graph_paint(int whole)
     case GR_GMACRO:
         graph_grind_macros();
         break;
+    case GR_GLOCK:
+        graph_grind_locks();
+        break;
 #endif
     default:
         break;
@@ -2744,6 +2861,10 @@ static void draw_graph(void)
         uint32_t r0;
         cv_begin_at(240, H_GRAPH, Y_GRAPH, C_BG);
         top = graph_paint(1);
+#if GRIND_NATIVE
+        if (gx_trans)
+            gx_mask();
+#endif
         r0 = top || ui.graph_top || ui.force || rg.dmg.w ? 0u : G_OY;
         ui.graph_top = (uint8_t)top;
         rg_region(0, Y_GRAPH, 240, H_GRAPH);
