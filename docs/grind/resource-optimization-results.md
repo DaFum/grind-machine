@@ -56,7 +56,17 @@ The deltas are layout derivations; the CI native lane is the authority. Not coun
 
 ## Regression results (host)
 
-See the command list in the plan section RO05. Results of this branch, filled in from the run at the end of this document's commit.
+Run on this branch at commit `a1b0566` (sandbox, Linux x86-64, GCC), commands of plan section RO05:
+
+| Check | Result |
+|---|---|
+| `sh tests/run_drum_tests.sh` | 2,943 `ok` lines, no test `FAIL`; exit 1 only from the final `check_untouched` step (see below) |
+| `sh tests/run_grind_tests.sh all` | exit 0 |
+| `boot_test`, `ui_test`, `editor_pattern_test`, each with `GRIND_NATIVE=0` and `1` | all six exit 0 |
+| `python tests/grind/test_edit_sites.py` | exit 0 |
+| `python tools/check_untouched.py --available-reference` | **FAIL, environment**: `git merge-base --is-ancestor 44c9ad4... HEAD` is false because this checkout is shallow (`git rev-parse --is-shallow-repository`: true), so the upstream reference is not an ancestor. The change set touches no frozen file (`git diff --name-only 3226cf1 HEAD`: docs, `core.h`, `dm_sample.c`, `drum_core.c`, `project.c`, two tests). The frozen check counts as covered by the CI native lane (full history), not by this run. |
+
+Not run here: WASM build and browser smoke (Docker / Chromium), `run_ci.sh performance` (no host instruction counter), native build (no toolchain). CI run 46508521976 on `a1b0566` is the source for those.
 
 ## Übergang zu PIXEL FORGE (RO06)
 
