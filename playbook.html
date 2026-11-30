@@ -1,0 +1,93 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Drum machine fork: 2026 DEADACTIVE -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GRIND MACHINE | FM-1 Playbook</title>
+<meta name="description" content="Step-by-step workflows for GRIND MACHINE on the M-VAVE FM-1, beside the real firmware panel and screen running in your browser. Deutsch und English.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="preload" href="terminus.woff?v=0f7a7ec02d" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="sim.css?v=0f7a7ec02d">
+<link rel="stylesheet" href="playbook.css?v=0f7a7ec02d">
+</head>
+<body class="pb">
+<header class="pb-nav">
+  <a class="silk pb-brand" href="index.html?v=0f7a7ec02d">GRIND MACHINE</a>
+  <nav class="pb-links" aria-label="Pages">
+    <a href="index.html?v=0f7a7ec02d" data-i18n="nav.sim">Simulator</a>
+    <a href="webapp/editor/" data-i18n="nav.editor">Editor</a>
+    <a href="playbook.html?v=0f7a7ec02d" aria-current="page">Playbook</a>
+    <a href="webapp/installer/" data-i18n="nav.install">Install</a>
+  </nav>
+  <div class="pb-lang" role="group" aria-label="Language">
+    <button type="button" class="pb-btn" data-lang="de" lang="de">DE</button>
+    <button type="button" class="pb-btn" data-lang="en" lang="en">EN</button>
+  </div>
+</header>
+
+<section class="pb-wrap pb-intro" aria-labelledby="pb-title">
+  <h1 id="pb-title" class="pb-h1">FM-1 PLAYBOOK</h1>
+  <p id="pb-intro-text"></p>
+  <details class="pb-practice" id="pb-practice">
+    <summary id="pb-practice-title"></summary>
+    <p id="pb-practice-body"></p>
+  </details>
+</section>
+
+<section class="pb-stage" id="pb-stage" aria-label="FM-1">
+  <div class="pb-wrap pb-stage-grid">
+    <div class="pb-host" id="pb-host">
+      <div id="fit" class="fit">
+        <div id="device" class="device" aria-label="FM-1 panel"></div>
+      </div>
+    </div>
+    <div class="pb-aside">
+      <div class="pb-bar">
+        <button type="button" class="pb-power" id="pb-power" role="switch" aria-checked="false" disabled>
+          <span class="pb-power-knob"></span><span class="pb-power-label" id="pb-power-label">Power</span>
+        </button>
+        <span class="pb-note" id="pb-note" role="status"></span>
+      </div>
+      <div class="pb-legend-bar" role="group" id="pb-legend-bar" aria-label="Key legend"></div>
+      <div class="pb-bar">
+        <button type="button" class="pb-btn sm" id="pb-kbd" aria-pressed="true"></button>
+        <button type="button" class="pb-btn sm" id="pb-pin" aria-pressed="true"></button>
+        <button type="button" class="pb-btn sm" id="pb-release"></button>
+      </div>
+      <p id="pb-inspect" class="pb-inspect"></p>
+      <p id="pb-screen" class="pb-screen"></p>
+    </div>
+  </div>
+</section>
+
+<main class="pb-wrap pb-body">
+  <aside class="pb-side">
+    <h2 class="pb-h3" id="pb-nav-title"></h2>
+    <nav id="pb-chapters" class="pb-chapters" aria-labelledby="pb-nav-title"></nav>
+    <div class="pb-progress" aria-live="polite">
+      <div class="pb-bar-track"><div class="pb-bar-fill" id="pb-progress-fill"></div></div>
+      <span id="pb-progress-text"></span>
+      <button type="button" class="pb-btn" id="pb-reset-progress"></button>
+    </div>
+    <div class="pb-card pb-rules" id="pb-rules"></div>
+  </aside>
+  <article id="pb-content" class="pb-content" aria-live="off"></article>
+</main>
+
+<footer class="pb-wrap pb-foot">
+  <p id="pb-foot-text"></p>
+  <p>
+    <a href="index.html?v=0f7a7ec02d" data-i18n="foot.sim">Simulator</a> ·
+    <a href="webapp/editor/" data-i18n="foot.editor">USB editor</a> ·
+    <a href="https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-Benutzerhandbuch-DE.md" data-i18n="foot.manual">Manual</a> ·
+    <a href="source.tar.gz?v=0f7a7ec02d" data-i18n="foot.source">Source (GPL-3.0)</a>
+  </p>
+</footer>
+<div id="pb-toast" class="pb-toast" role="status" aria-live="polite"></div>
+<script type="module" src="playbook.js?v=0f7a7ec02d"></script>
+</body>
+</html>

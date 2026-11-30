@@ -3,18 +3,18 @@
 // The FM-1 simulator page: draws the panel (two layouts: the device's landscape, a stacked portrait for phones),
 // turns pointer and keyboard input into messages for the worklet (worklet.js runs the firmware), paints the
 // frames it sends back, and keeps the flash it writes in IndexedDB (store.js).
-import { BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js?v=b25b652fe1';
-import { FlashStore, openFlashDb } from './store.js?v=b25b652fe1';
-import { needsResume, playbackSession } from './audio.js?v=b25b652fe1';
-import { parseReel } from './reel.js?v=b25b652fe1';
-import { Fm1Sim } from './engine.js?v=b25b652fe1';
-import { createBootPreview } from './boot-preview.js?v=b25b652fe1';
-import { initFeatures } from './features.js?v=b25b652fe1';
-import { initManual } from './manual.js?v=b25b652fe1';
-import { buildMini } from './mini.js?v=b25b652fe1';
-import { installCount, loadPageCounter } from './counter.js?v=b25b652fe1';
-import { ditherBackground, initGlitch } from './dither.js?v=b25b652fe1';
-import { LAYOUTS, DECO_CLASS, blend, heroPose, outline } from './layout.js?v=b25b652fe1';
+import { BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js?v=0f7a7ec02d';
+import { FlashStore, openFlashDb } from './store.js?v=0f7a7ec02d';
+import { needsResume, playbackSession } from './audio.js?v=0f7a7ec02d';
+import { parseReel } from './reel.js?v=0f7a7ec02d';
+import { Fm1Sim } from './engine.js?v=0f7a7ec02d';
+import { createBootPreview } from './boot-preview.js?v=0f7a7ec02d';
+import { initFeatures } from './features.js?v=0f7a7ec02d';
+import { initManual } from './manual.js?v=0f7a7ec02d';
+import { buildMini } from './mini.js?v=0f7a7ec02d';
+import { installCount, loadPageCounter } from './counter.js?v=0f7a7ec02d';
+import { ditherBackground, initGlitch } from './dither.js?v=0f7a7ec02d';
+import { LAYOUTS, DECO_CLASS, blend, heroPose, outline } from './layout.js?v=0f7a7ec02d';
 
 // ---- the panel's elements (built once, placed per layout)
 const device = document.getElementById('device');
@@ -295,7 +295,9 @@ function blankLcd() {                              // the no-reel / off baseline
   document.documentElement.dataset.lcdOwner = '';
 }
 function paint(now) {
-  if (!(bootPreview && bootPreview.tick(now))) reelTick(now);
+  const owns = !!(bootPreview && bootPreview.tick(now));
+  if (!owns) reelTick(now);
+  introTick(now, owns);
   if (handBack && !frame) {                         // the preview was cancelled while it owned the LCD
     handBack = false;
     if (paintedOwner === 'boot') blankLcd();        // (a queued normal frame or the reel refresh has painted over it)
@@ -314,6 +316,28 @@ function paint(now) {
   requestAnimationFrame(paint);
 }
 
+// ---- BLAST IGNITION at power-on: the 400 ms scene, played at half speed (BOOT_SLOW: 800 ms on screen) (boot-preview.js: a scene preview on its own instance, not the
+// device's timing) owns the screen first; the live frames wait for it. A build without it starts at once.
+let intro = null;
+const BOOT_SLOW = 2;
+function startIntro(load, still) {
+  const bp = createBootPreview(load, fb => { frame = { fb, leds: 0, keyLeds: 0 }; frameOwner = 'boot'; }, BOOT_SLOW);
+  intro = { bp, t0: null, start: performance.now() };
+  bp.begin(still).then(() => { if (intro && intro.bp === bp && !bp.tick(performance.now())) endIntro(); }, endIntro);
+  return bp;
+}
+function introTick(now, owns) {
+  if (!intro) return;
+  if (owns && intro.t0 === null) intro.t0 = now;
+  if ((intro.t0 !== null && now - intro.t0 >= 400 * BOOT_SLOW + 50) || now - intro.start > 3000) endIntro();
+}
+function endIntro() {
+  if (!intro) return;
+  intro.bp.cancel();
+  if (bootPreview === intro.bp) bootPreview = null;
+  intro = null;
+}
+
 // ---- flash in IndexedDB (store.js), the audio clock (audio.js)
 const store = bootOnly ? null : new FlashStore(openFlashDb, msg => { note.textContent = msg; });
 let ctx = null, poweredOff = false;
@@ -323,7 +347,7 @@ function wake() {                                 // a tap or a key brings a sto
 }
 
 // ---- power on
-const wasmBytes = fetch('fm1sim.wasm?v=b25b652fe1').then(r => {
+const wasmBytes = fetch('fm1sim.wasm?v=0f7a7ec02d').then(r => {
   if (!r.ok) throw new Error(`fm1sim.wasm: HTTP ${r.status}`);
   return r.arrayBuffer();
 });
@@ -336,12 +360,13 @@ async function powerSwitch() {                     // the first flip starts the 
   if (!node) return powerOn();
   poweredOff = !poweredOff;
   setSwitch(!poweredOff);
-  if (poweredOff) { releaseAll(); await ctx.suspend(); }
+  if (poweredOff) { releaseAll(); cancelBoot(); await ctx.suspend(); }   // (the power-on scene stops drawing too)
   else await ctx.resume();
 }
 function cancelBoot() {                            // Escape hands the LCD back to the reel
   if (!bootPreview) return;
   bootPreview.cancel();
+  intro = null;                                      // (the power-on scene: the live frames flow at once)
   if (frame && frameOwner === 'boot') frame = null;  // only a queued preview frame is dropped, never a live one
   if (paintedOwner === 'boot') {
     handBack = true;                                  // the next paint: a queued frame, else the reel, else black
@@ -359,16 +384,17 @@ async function powerOn() {
     playbackSession(navigator);
     ctx = new AudioContext({ sampleRate: 44100, latencyHint: 'interactive' });
     const resumed = ctx.resume();                         // inside the tap: browsers allow sound from here on
-    await ctx.audioWorklet.addModule('worklet.js?v=b25b652fe1');
+    await ctx.audioWorklet.addModule('worklet.js?v=0f7a7ec02d');
     const [wasm, sectors] = await Promise.all([wasmBytes, store.load()]);
     node = new AudioWorkletNode(ctx, 'fm1', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, sectors } });
     node.port.onmessage = e => {
       const m = e.data;
-      if (m.t === 'frame') { frame = m; frameOwner = 'live'; }
+      if (m.t === 'frame') { if (!intro) { frame = m; frameOwner = 'live'; } }
       else if (m.t === 'flash') store.put(m.sectors);
       else if (m.t === 'error') note.textContent = `The firmware failed to start: ${m.message}`;
     };
     node.connect(ctx.destination);
+    if (!bootOnly) bootPreview = startIntro(async () => Fm1Sim.create(await wasmBytes), still.matches);
     await resumed;
     send({ t: 'master', value: masterValue });
     for (const m of pending.splice(0)) node.port.postMessage(m);
@@ -380,6 +406,10 @@ async function powerOn() {
     pnote.hidden = true;
     btn.disabled = false;
   } catch (err) {
+    endIntro();                                       // a failed start leaves nothing behind: the next click starts fresh
+    if (frameOwner === 'boot') frame = null;
+    if (node) { node.disconnect(); node = null; }
+    if (ctx) { ctx.close().catch(() => {}); ctx = null; }
     btn.disabled = false;
     setSwitch(false);
     pnote.textContent = err.message || String(err);
@@ -435,7 +465,7 @@ function bindPage() {
 let reel = null, reelPos = -1, reelT0 = 0, reelMeta = null, reelRefresh = false;
 const reelFb = new Uint16Array(240 * 240);
 if (window.DecompressionStream)
-  fetch('reel.bin.gz?v=b25b652fe1')
+  fetch('reel.bin.gz?v=0f7a7ec02d')
     .then(r => r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : Promise.reject())
     .then(b => { reel = parseReel(b); reelT0 = performance.now(); })
     .catch(() => { /* no reel: the screen stays dark until Switch on */ });
@@ -466,7 +496,7 @@ const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 if (bootOnly) {
   bootPreview = createBootPreview(
     async () => Fm1Sim.create(await wasmBytes),                    // a fresh instance: never booted, no audio, no flash
-    fb => { frame = { fb, leds: 0, keyLeds: 0 }; frameOwner = 'boot'; });
+    fb => { frame = { fb, leds: 0, keyLeds: 0 }; frameOwner = 'boot'; }, BOOT_SLOW);
   bootPreview.begin(still.matches).catch(() => { bootPreview = null; })     // a load failure leaves the normal reel
     .finally(() => { document.documentElement.dataset.bootPreview = 'settled'; });   // (the smoke test waits for this)
   still.addEventListener?.('change', () => { if (still.matches) bootPreview?.reduce(); });
@@ -534,7 +564,7 @@ installCount().then(n => {
   el.replaceChildren('Installed ', b, n === 1 ? ' time' : ' times');
   el.hidden = false;
 });
-fetch('version.json?v=b25b652fe1').then(r => r.ok ? r.json() : Promise.reject()).then(v => {
+fetch('version.json?v=0f7a7ec02d').then(r => r.ok ? r.json() : Promise.reject()).then(v => {
   const grind = v.grind_native === true;
   document.getElementById('sim-build').textContent = grind ? 'GRIND build' : 'Base drum-machine build';
   if (grind) for (const el of document.querySelectorAll('[data-grind-only]')) el.hidden = false;
