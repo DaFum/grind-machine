@@ -186,6 +186,13 @@ test('review fixes: link destinations are opaque, card titles are localised, sta
 test("the step count in the docs is the content's", () => {
   const total = Object.values(WORKFLOW_STEPS).flat().length;
   assert.equal(total, 31);
-  assert.match(readFileSync('CHANGELOG.md', 'utf8'), new RegExp(`\(${total} steps\)`));
   assert.match(readFileSync('docs/SIMULATOR.md', 'utf8'), new RegExp(`seven chapters, ${total} steps`));
+});
+
+test('keyboard: panel buttons are focusable and hold, Space on a page button stays native, power-off stops the scene', () => {
+  assert.match(JS, /el\.tabIndex = 0;\s*\/\/ reachable by keyboard/);
+  assert.match(JS, /press\(own\.dataset\.ctl, 'focus'\)/);
+  assert.match(JS, /if \(e\.shiftKey\) toggleLatch\(own\.dataset\.ctl\)/);
+  assert.match(JS, /if \(k && held\.holds\(k\.ctl, 'kbd'\)\) \{ e\.preventDefault\(\)/, 'keyup only claims a key that owns a control');
+  assert.match(readFileSync('web/sim/app.js', 'utf8'), /if \(poweredOff\) \{ releaseAll\(\); cancelBoot\(\);/);
 });

@@ -164,6 +164,7 @@ function build() {
     el.className = 'btn';
     el.dataset.ctl = `btn:${id}`;
     el.dataset.name = b.label;
+    el.tabIndex = 0;                                   // reachable by keyboard: Space or Enter presses, Shift + either holds
     el.setAttribute('role', 'button');
     el.setAttribute('aria-label', b.label);
     el.innerHTML = b.label === 'PLAY' ? '<span class="two">PLAY<br>STOP</span>' : `<span>${b.label}</span>`;
@@ -429,7 +430,15 @@ function bindControls() {
   device.addEventListener('lostpointercapture', up);
   for (const [id, el] of Object.entries(els.enc)) bindEncoder(id, el);
   window.addEventListener('keydown', e => {
-    if (!S.kbd || typing(e.target)) return;
+    if (typing(e.target)) return;
+    const own = e.target.closest?.('.device .btn');       // a focused panel button: Space or Enter presses it, Shift holds it
+    if (own && (e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (e.shiftKey) toggleLatch(own.dataset.ctl); else press(own.dataset.ctl, 'focus');
+      return;
+    }
+    if (!S.kbd) return;
     const focused = document.activeElement?.closest?.('.enc')?.dataset.enc;       // the focused knob, else the one under the pointer
     const knob = focused ?? hovered;
     if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && knob != null) {
@@ -444,8 +453,14 @@ function bindControls() {
     press(k.ctl, 'kbd');
   });
   window.addEventListener('keyup', e => {
+    const own = e.target.closest?.('.device .btn');
+    if (own && (e.code === 'Space' || e.code === 'Enter') && held.holds(own.dataset.ctl, 'focus')) {
+      e.preventDefault();
+      release(own.dataset.ctl, 'focus');
+      return;
+    }
     const k = keyEvent(e);
-    if (k) { e.preventDefault(); release(k.ctl, 'kbd'); }
+    if (k && held.holds(k.ctl, 'kbd')) { e.preventDefault(); release(k.ctl, 'kbd'); }   // only a key that owns a held control
   });
   window.addEventListener('blur', releaseAll);
   document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); else wake(); });

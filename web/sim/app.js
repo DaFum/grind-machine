@@ -360,7 +360,7 @@ async function powerSwitch() {                     // the first flip starts the 
   if (!node) return powerOn();
   poweredOff = !poweredOff;
   setSwitch(!poweredOff);
-  if (poweredOff) { releaseAll(); await ctx.suspend(); }
+  if (poweredOff) { releaseAll(); cancelBoot(); await ctx.suspend(); }   // (the power-on scene stops drawing too)
   else await ctx.resume();
 }
 function cancelBoot() {                            // Escape hands the LCD back to the reel

@@ -86,6 +86,8 @@ the same worklet, beside the step-by-step workflows of the FM-1 playbook (seven 
 - **Practice:** pressing any control, or the switch, starts the firmware. Nothing is stored: the page boots from the
   demos each visit and never touches the simulator's saves (`fm1-sim`). Progress, language, pin and keyboard switches are
   kept in `localStorage` (`grind_machine_playbook_v2`).
+- **Keyboard:** the panel buttons take focus (Tab); Space or Enter presses the focused one, Shift + either holds it (again to let go).
+  The computer-keyboard map is as on the simulator page and can be switched off.
 - **Pinned panel:** on wide screens the panel stays at the top while the steps scroll; phones get the stacked portrait layout.
 - **Widgets:** the style explorer, the step lab (Web Audio, its own context), the 45-model browser, the song-chain planner,
   the memory budgets and the fault assistant of the earlier standalone `docs/` playbook.
