@@ -24,7 +24,9 @@ html { scroll-snap-type: none; }
 
 .pb-btn { font: inherit; line-height: 20px; color: var(--c5); background: var(--k); border: 2px solid var(--c2);
   padding: 2px 12px; cursor: pointer; }
-.pb-btn:hover, .pb-btn:focus-visible { color: var(--k); background: var(--w); border-color: var(--w); outline: none; }
+.pb-btn:hover, .pb-btn:focus-visible { color: var(--k); background: var(--w); border-color: var(--w); }
+.pb-btn:focus-visible, .pb-chap:focus-visible, .pb-check:focus-visible, .pb-chip:focus-visible, .pb-lab-step:focus-visible,
+.pb-symptom:focus-visible { outline: 2px dashed var(--focus); outline-offset: 3px; }   /* (selected controls look the same with and without it) */
 .pb-btn[aria-pressed="true"], .pb-btn[aria-current="true"] { color: var(--k); background: var(--w); border-color: var(--w); }
 .pb-btn:disabled { color: var(--c2); cursor: default; background: var(--k); border-color: var(--c1); }
 .pb-btn.sm { padding: 0 8px; line-height: 16px; }
@@ -88,7 +90,7 @@ html { scroll-snap-type: none; }
 .pb-chapters { display: grid; gap: 4px; }
 .pb-chap { display: flex; justify-content: space-between; gap: 8px; text-align: left; width: 100%; font: inherit;
   line-height: 24px; color: var(--c4); background: var(--k); border: 2px solid var(--c1); padding: 4px 8px; cursor: pointer; }
-.pb-chap:hover, .pb-chap:focus-visible { color: var(--w); border-color: var(--c3); outline: none; }
+.pb-chap:hover, .pb-chap:focus-visible { color: var(--w); border-color: var(--c3); }
 .pb-chap[aria-current="true"] { color: var(--k); background: var(--w); border-color: var(--w); }
 .pb-chap .num { color: var(--c3); margin-right: 8px; }
 .pb-chap[aria-current="true"] .num { color: var(--k); }
@@ -121,7 +123,7 @@ html { scroll-snap-type: none; }
 .pb-step.done h3 { color: var(--c3); text-decoration: line-through; }
 .pb-check { width: 28px; height: 28px; padding: 0; font: inherit; line-height: 24px; color: transparent; background: var(--k);
   border: 2px solid var(--c2); cursor: pointer; }
-.pb-check:hover, .pb-check:focus-visible { border-color: var(--w); outline: none; }
+.pb-check:hover, .pb-check:focus-visible { border-color: var(--w); }
 .pb-check[aria-pressed="true"] { color: var(--k); background: var(--w); border-color: var(--w); }
 .pb-step h3 { margin: 0; font: 16px/24px var(--mono); font-weight: normal; color: var(--w); }
 .pb-step h3 .n { color: var(--c3); margin-right: 8px; }

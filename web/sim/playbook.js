@@ -105,7 +105,7 @@ const T = v => tr(v, S.lang);
 function loadState() {
   const qs = new URLSearchParams(location.search).get('lang');
   let saved = {};
-  try { saved = JSON.parse(store.get(KEY) || '{}'); } catch { /* a damaged save: start fresh */ }
+  try { const v = JSON.parse(store.get(KEY) || '{}'); if (v && typeof v === 'object') saved = v; } catch { /* a damaged save: start fresh */ }
   if (saved.done && typeof saved.done === 'object') S.done = saved.done;
   if (CHAPTERS.some(c => c.id === saved.chapter)) S.chapter = saved.chapter;
   if (typeof saved.pin === 'boolean') S.pin = saved.pin;
@@ -187,6 +187,7 @@ function build() {
     el.className = `enc${id === 'master' ? ' master' : ''}`;
     el.tabIndex = 0;
     el.dataset.name = label;
+    el.dataset.enc = id;
     el.setAttribute('role', 'slider');
     el.setAttribute('aria-label', label);
     el.innerHTML = '<span class="skirt"></span><span class="cap"></span>';
@@ -253,7 +254,7 @@ function setLegend(key) {
   WHITE.forEach((k, i) => paintLeg(k.n, g?.white[i], g?.activeWhite.includes(i)));
   BLACK.forEach((k, i) => paintLeg(k.n, g?.black[i], g?.activeBlack.includes(i)));
   renderLegendBar();
-  if (g) setInspect(() => T(g.desc));
+  setInspect(g ? () => T(g.desc) : null);
 }
 function paintLeg(n, label, on) {
   const el = els.leg[n];
@@ -332,8 +333,8 @@ let node = null, ctx = null, powerBusy = false, poweredOff = false, failed = fal
 const held = new HeldSet();
 const pending = [];
 function send(m, wake = true) {
-  if (node) node.port.postMessage(m);
-  else if (!failed && (wake || powerBusy)) { pending.push(m); if (wake) powerOn(); }   // a release during start-up is kept: its press was
+  if (node && pending.length === 0) node.port.postMessage(m);
+  else if (!failed && (node || wake || powerBusy)) { pending.push(m); if (wake && !node) powerOn(); }   // during start-up everything queues in order
 }
 const ctlMsg = (ctl, down) => { const [kind, id] = ctl.split(':'); return { t: kind, id: Number(id), down }; };
 function press(ctl, src) {
@@ -375,7 +376,6 @@ function bindEncoder(id, el) {
   let acc = 0, lastY = 0;
   el.addEventListener('pointerenter', () => { hovered = id; });
   el.addEventListener('pointerleave', () => { if (hovered === id) hovered = null; });
-  el.addEventListener('focus', () => { hovered = id; });
   el.addEventListener('pointerdown', e => {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
@@ -430,9 +430,11 @@ function bindControls() {
   for (const [id, el] of Object.entries(els.enc)) bindEncoder(id, el);
   window.addEventListener('keydown', e => {
     if (!S.kbd || typing(e.target)) return;
-    if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && hovered) {
+    const focused = document.activeElement?.closest?.('.enc')?.dataset.enc;       // the focused knob, else the one under the pointer
+    const knob = focused ?? hovered;
+    if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && knob != null) {
       e.preventDefault();
-      turn(hovered, e.code === 'ArrowUp' ? 1 : -1);
+      turn(knob, e.code === 'ArrowUp' ? 1 : -1);
       return;
     }
     const k = keyEvent(e);
@@ -541,7 +543,13 @@ async function powerSwitch() {
   if (!node) return powerOn();
   poweredOff = !poweredOff;
   setSwitch(!poweredOff);
-  if (poweredOff) { releaseAll(); setNote('power.off'); await ctx.suspend(); }
+  if (poweredOff) {
+    releaseAll();
+    endIntro();                                       // BLAST IGNITION must not go on painting while the power is off
+    if (frameOwner === 'boot') frame = null;
+    setNote('power.off');
+    await ctx.suspend();
+  }
   else { await ctx.resume(); setNote('power.on'); }
 }
 async function powerOn() {
@@ -569,6 +577,7 @@ async function powerOn() {
     await resumed;
     node.port.postMessage({ t: 'master', value: masterValue });
     for (const m of pending.splice(0)) node.port.postMessage(m);
+    failed = false;
     setNote('power.on');
     if (ctx.sampleRate !== 44100) setNote('power.rate', { n: ctx.sampleRate });
     ctx.addEventListener('statechange', () => {
@@ -578,6 +587,10 @@ async function powerOn() {
   } catch (err) {
     failed = true;
     pending.length = 0;
+    endIntro();
+    if (frameOwner === 'boot') frame = null;
+    if (node) { node.disconnect(); node = null; }     // a failed start leaves no audio behind: the next one starts fresh
+    if (ctx) { ctx.close().catch(() => {}); ctx = null; }
     setSwitch(false);
     setNote('power.fail', { m: err.message || String(err) });
   } finally {
@@ -630,7 +643,7 @@ const WIDGETS = {
       <div class="pb-grid c4" style="margin-bottom:16px">${TRACK_ROLES.map(r =>
         `<div class="pb-cell"><div class="top"><span>${esc(r.id)}</span><span class="dim">${esc(r.key)}</span></div><p>${esc(T(r.role))}</p></div>`).join('')}</div>
       <div class="pb-grid c3" style="margin-bottom:16px">${GRIND_PARAMS.cards.map(c =>
-        `<div class="pb-cell"><div class="top"><span>${esc(c.title)}</span></div><p>${R(c.body)}</p></div>`).join('')}</div>
+        `<div class="pb-cell"><div class="top"><span>${esc(T(c.title))}</span></div><p>${R(c.body)}</p></div>`).join('')}</div>
       ${GRIND_PARAMS.notes.map(n => `<p>${R(n)}</p>`).join('')}`),
     `<div class="pb-card" data-w="styles">${stylesWidget()}</div>`,
   ],
@@ -679,6 +692,13 @@ function renderContent() {
     <div class="pb-steps">${(WORKFLOW_STEPS[ch.id] ?? []).map((st, i) => stepCard(ch.id, st, i)).join('')}</div>
     ${(WIDGETS[ch.id]?.() ?? []).join('')}`;
 }
+function renderBar() {
+  $('pb-kbd').textContent = t('bar.kbd', { s: t(S.kbd ? 'on' : 'off') });
+  $('pb-kbd').setAttribute('aria-pressed', String(S.kbd));
+  $('pb-pin').textContent = t('bar.pin', { s: t(S.pin ? 'on' : 'off') });
+  $('pb-pin').setAttribute('aria-pressed', String(S.pin));
+  $('pb-release').textContent = t('bar.release');
+}
 function renderAll() {
   document.documentElement.lang = S.lang;
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
@@ -689,11 +709,7 @@ function renderAll() {
   $('pb-rules').innerHTML = `<h3>${esc(T(RULES.title))}</h3>${list(RULES.items)}`;
   $('pb-foot-text').textContent = t('foot.text');
   $('pb-power-label').textContent = t('power.label');
-  $('pb-kbd').textContent = t('bar.kbd', { s: t(S.kbd ? 'on' : 'off') });
-  $('pb-kbd').setAttribute('aria-pressed', String(S.kbd));
-  $('pb-pin').textContent = t('bar.pin', { s: t(S.pin ? 'on' : 'off') });
-  $('pb-pin').setAttribute('aria-pressed', String(S.pin));
-  $('pb-release').textContent = t('bar.release');
+  renderBar();
   note.textContent = t(...noteKey);
   renderLegendBar();
   renderNav();
@@ -710,7 +726,11 @@ function selectChapter(id, quiet) {
   setLegend(DEFAULT_LEGEND[id] ?? 'normal');
   highlight([]);
   setCaption(null);
-  if (!quiet) $('pb-content').scrollIntoView({ block: 'start', behavior: 'auto' });
+  if (!quiet) {
+    const content = $('pb-content');
+    content.style.scrollMarginTop = isPinned() ? `${stage.offsetHeight + 8}px` : '0';   // the heading lands below the pinned panel
+    content.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
 }
 function toggleCheck(id) {
   S.done[id] = !S.done[id];
@@ -723,6 +743,21 @@ function toggleCheck(id) {
   }
   const p = progress(S.chapter), st = $('pb-chapter-status');
   if (st) st.textContent = t('chapter.status', { d: p.done, t: p.total });
+}
+
+// a widget's new HTML in place; the keyboard focus goes back to the same logical control (a deleted row: its neighbour)
+const FOCUS_KEYS = ['act', 'i', 'slot', 'd', 'cat', 'bank', 'param'];
+function swap(name, html) {
+  const w = document.querySelector(`[data-w="${name}"]`);
+  if (!w) return;
+  const a = document.activeElement;
+  const had = a && w.contains(a) ? FOCUS_KEYS.map(k => [k, a.dataset[k]]).filter(([, v]) => v !== undefined) : null;
+  w.innerHTML = html;
+  if (!had) return;
+  const all = [...w.querySelectorAll('button, input')];
+  const same = all.find(el => had.every(([k, v]) => el.dataset[k] === v));
+  const kind = had.find(([k]) => k === 'act')?.[1];
+  (same ?? all.filter(el => el.dataset.act === kind).pop() ?? all[0])?.focus();
 }
 
 // ---- widgets: styles explorer (ch1)
@@ -800,8 +835,10 @@ function toggleLab() {
   const stepSec = 60 / S.lab.bpm / 4;
   let next = c.currentTime + stepSec, i = 0;
   const tick = () => {
+    if (c.state !== 'running') return;                // a paused clock waits: the beat resumes where it was
     const st = S.lab.steps[i];
-    next = Math.max(next, c.currentTime + stepSec * 0.5 + 0.005);
+    const now = c.currentTime;                         // hits stay within a step of the audio clock, ahead or behind
+    next = Math.min(Math.max(next, now + stepSec * 0.5 + 0.005), now + stepSec * 1.5);
     if (st.on && Math.random() * 100 < st.prob) {
       const nudge = st.nudge / 100 * stepSec, base = next + nudge, gap = (stepSec - Math.max(0, nudge)) / st.ratch;
       for (let r = 0; r < st.ratch; r++) hit(base + r * gap, st.acc && r === 0, i === 0 || i === 4);
@@ -830,10 +867,7 @@ function labWidget() {
       <label><span>KNOB 4 · NUDGE <output id="pb-lab-nudge">${n(sel.nudge)}</output></span><input type="range" min="-50" max="50" step="5" value="${sel.nudge}" data-param="nudge"></label>
     </div>`;
 }
-function refreshLab() {
-  const w = document.querySelector('[data-w="lab"]');
-  if (w) w.innerHTML = labWidget();
-}
+function refreshLab() { swap('lab', labWidget()); }
 
 // ---- widgets: model explorer (ch2)
 function modelsGrid() {
@@ -870,7 +904,7 @@ function songWidget() {
     <div class="pb-song-sum"><span>${esc(t('song.chain'))} <b>${rows.map(r => `${r.slot}×${r.reps}`).join(' → ')}</b> ${loop ? '↻ LOOP' : '■ STOP'}</span>
       <span class="dim">${esc(t('song.sum', { n: rows.length, t: total }))}</span></div>`;
 }
-const refreshSong = () => { const w = document.querySelector('[data-w="song"]'); if (w) w.innerHTML = songWidget(); };
+const refreshSong = () => swap('song', songWidget());
 
 // ---- widgets: diagnosis (ch7)
 function diagWidget() {
@@ -887,7 +921,7 @@ function refreshDiag() {
   const w = document.querySelector('[data-w="diag"]');
   if (!w) return;
   const top = w.querySelector('.pb-symptoms')?.scrollTop ?? 0;
-  w.innerHTML = diagWidget();
+  swap('diag', diagWidget());
   w.querySelector('.pb-symptoms').scrollTop = top;                   // the list stays where it was
 }
 
@@ -907,7 +941,7 @@ function bindPage() {
       case 'show': showOnPanel(WORKFLOW_STEPS[d.ch].find(s => s.id === d.step)); break;
       case 'chip': highlight([d.name]); setInspect(() => describeControl(elOf(d.name))); if (!isPinned()) stage.scrollIntoView({ block: 'nearest' }); break;
       case 'legend': setLegend(d.key); highlight(LEGENDS[d.key]?.controls ?? []); setCaption(null); if (!isPinned()) stage.scrollIntoView({ block: 'nearest' }); break;
-      case 'style-filter': S.styleFilter = d.cat; document.querySelector('[data-w="styles"]').innerHTML = stylesWidget(); break;
+      case 'style-filter': S.styleFilter = d.cat; swap('styles', stylesWidget()); break;
       case 'style': previewStyle(d.code); break;
       case 'lab-play': toggleLab(); break;
       case 'lab-step': {
@@ -917,7 +951,7 @@ function bindPage() {
         break;
       }
       case 'lab-acc': S.lab.steps[S.lab.sel].acc = !S.lab.steps[S.lab.sel].acc; refreshLab(); break;
-      case 'bank': S.bank = d.bank; document.querySelector('[data-w="models"]').innerHTML = modelsWidget(); break;
+      case 'bank': S.bank = d.bank; swap('models', modelsWidget()); break;
       case 'song-add':
         if (S.song.rows.length >= 16) toast(t('song.max')); else { S.song.rows.push({ slot: 'A', reps: 2 }); refreshSong(); }
         break;
@@ -954,8 +988,8 @@ function bindPage() {
     renderContent();
     toast(t('toast.reset'));
   });
-  $('pb-kbd').addEventListener('click', () => { S.kbd = !S.kbd; if (!S.kbd) releaseAll(); saveState(); renderAll(); });
-  $('pb-pin').addEventListener('click', () => { S.pin = !S.pin; saveState(); renderAll(); relayout(); });
+  $('pb-kbd').addEventListener('click', () => { S.kbd = !S.kbd; if (!S.kbd) releaseAll(); saveState(); renderBar(); });
+  $('pb-pin').addEventListener('click', () => { S.pin = !S.pin; saveState(); renderBar(); relayout(); });
   $('pb-release').addEventListener('click', releaseAll);
   els.power.addEventListener('click', powerSwitch);
   for (const b of document.querySelectorAll('.pb-btn, .pb-power'))   // a mouse click leaves no focus behind: Space plays

@@ -55,9 +55,9 @@ export const WORKFLOW_STEPS = {
     },
     {
       id: 'ch1-s5',
-      title: L('Erstes Projekt dauerhaft speichern', 'Save your first project permanently'),
-      detail: L('Drücke PLAY (Stopp). Tippe SAVE bis „PROJECT“. Wähle mit KNOB 1 einen freien Slot oder den Slot, den du überschreiben willst. Drehe KNOB 4 (SAVE) zweimal zügig nach rechts (1,5 s). Bei „OVERWRITE …?“ bestätigt OCT+ das Überschreiben, OCT− bricht ab. Prüfe „SAVED“. „SAVED (RAM)“ bedeutet, dass die Änderungen nur im Arbeitsspeicher liegen.',
-        'Press PLAY (stop). Tap SAVE until “PROJECT”. Use KNOB 1 to choose a free slot or the slot you want to overwrite. Turn KNOB 4 (SAVE) twice quickly to the right (1.5 s). At “OVERWRITE …?” OCT+ confirms the overwrite, OCT− cancels. Check for “SAVED”. “SAVED (RAM)” means the changes exist only in working memory.'),
+      title: L('Erstes Projekt am Gerät dauerhaft speichern', 'Save your first project permanently on the device'),
+      detail: L('Drücke PLAY (Stopp). Tippe SAVE bis „PROJECT“. Wähle mit KNOB 1 einen freien Slot oder den Slot, den du überschreiben willst. Drehe KNOB 4 (SAVE) zweimal zügig nach rechts (1,5 s). Bei „OVERWRITE …?“ bestätigt OCT+ das Überschreiben, OCT− bricht ab. Prüfe „SAVED“. „SAVED (RAM)“ bedeutet, dass die Änderungen nur im Arbeitsspeicher liegen. Im Playbook übst du das Speichern nur: Das Ergebnis überlebt ein Neuladen nicht.',
+        'Press PLAY (stop). Tap SAVE until “PROJECT”. Use KNOB 1 to choose a free slot or the slot you want to overwrite. Turn KNOB 4 (SAVE) twice quickly to the right (1.5 s). At “OVERWRITE …?” OCT+ confirms the overwrite, OCT− cancels. Check for “SAVED”. “SAVED (RAM)” means the changes exist only in working memory. In the playbook you only rehearse the save: the result does not survive a reload.'),
       controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB4', 'OCT+'], legend: 'normal',
       screen: { title: 'PROJECT', knobs: [{ k: 'SLOT', v: 'A' }, { k: 'NAME', v: '—' }, { k: 'LOAD', v: '—' }, { k: 'SAVE', v: '—' }], msg: 'SAVED · SLOT A', sub: L('Letzter Slot lädt beim Einschalten automatisch', 'The last slot loads automatically at power-on') },
     },
@@ -195,7 +195,7 @@ export const WORKFLOW_STEPS = {
       detail: L('Der kopierte Zielslot trägt „ COPY“ im Namen und liegt zunächst im RAM (B*). Nochmals PASTE auf denselben Slot vor dem Speichern macht es rückgängig (PASTE UNDONE). Zum Behalten: SAVE → PROJECT → KNOB 4 (2× rechts).',
         'The copied target slot carries “ COPY” in its name and initially lives in RAM (B*). Pasting again onto the same slot before saving undoes it (PASTE UNDONE). To keep it: SAVE → PROJECT → KNOB 4 (2× right).'),
       controls: ['SAVE', 'KNOB4'], legend: 'normal',
-      screen: { title: 'PROJECT', knobs: [{ k: 'SLOT', v: 'B' }, { k: 'NAME', v: '—' }, { k: 'LOAD', v: '—' }, { k: 'SAVE', v: '—' }], msg: 'SAVED · SLOT B', sub: L('Slot B dauerhaft im Flash gesichert', 'Slot B saved permanently in flash') },
+      screen: { title: 'PROJECT', knobs: [{ k: 'SLOT', v: 'B' }, { k: 'NAME', v: '—' }, { k: 'LOAD', v: '—' }, { k: 'SAVE', v: '—' }], msg: 'SAVED · SLOT B', sub: L('Slot B am Gerät dauerhaft im Flash gesichert', 'Slot B saved permanently in device flash') },
     },
     {
       id: 'ch5-s3',
@@ -460,8 +460,8 @@ export const SYMPTOMS = [
     msg: L('ARP zeigt nur GRIDS', 'ARP shows only GRIDS'), severity: 'warn',
     cause: L('GRIND wurde beim Build nicht aktiviert (GRIND_NATIVE=1 fehlt) oder die Seitenfolge wurde nicht komplett durchlaufen.', 'GRIND was not enabled in the build (GRIND_NATIVE=1 missing) or the page sequence was not stepped through completely.'),
     check: L('Tippe ARP mehrfach hintereinander durch. Prüfe beim Simulator den Build-Schalter.', 'Tap ARP through several times in a row. In the simulator, check the build switch.'),
-    fix: L('Baue den Simulator mit git checkout --detach a493382 && GRIND_NATIVE=1 bash tools/build_sim.sh --preview neu und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.',
-      'Rebuild the simulator with git checkout --detach a493382 && GRIND_NATIVE=1 bash tools/build_sim.sh --preview and reload the page (clear the browser cache). On the device, check the installed build first. To change firmware, follow the device installation in the manual.'),
+    fix: L('Baue den Simulator mit git checkout main && GRIND_NATIVE=1 bash tools/build_sim.sh --preview neu und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.',
+      'Rebuild the simulator with git checkout main && GRIND_NATIVE=1 bash tools/build_sim.sh --preview and reload the page (clear the browser cache). On the device, check the installed build first. To change firmware, follow the device installation in the manual.'),
   },
   {
     msg: 'KEEP DOES NOT FIT', severity: 'warn',
@@ -594,7 +594,7 @@ export const LOCK_COMPARE = [
 
 export const LIVE_CARDS = [
   {
-    title: '1. PERFORM (FX halten)', legend: 'fxhold',
+    title: L('1. PERFORM (FX halten)', '1. PERFORM (hold FX)'), legend: 'fxhold',
     items: [
       L('**F#3/G#3/A#3:** Repeat 1/8, 1/16, 1/32', '**F#3/G#3/A#3:** repeat 1/8, 1/16, 1/32'),
       L('**C#4/D#4:** Reverse · Tape Stop', '**C#4/D#4:** reverse · tape stop'),
@@ -669,8 +669,8 @@ export const HW_NOTE = {
 
 export const PRACTICE = {
   title: L('Ohne Hardware üben: der Simulator auf dieser Seite', 'Practise without hardware: the simulator on this page'),
-  body: L('Panel und Display auf dieser Seite sind die echte GRIND-MACHINE-Firmware, als WebAssembly kompiliert (dieselbe wie auf der Simulator-Seite). Schalte zuerst den Strom ein. Regler drehst du per Ziehen oder Mausrad. Zum Halten einer Taste (SEQ, FX, GLO, SAVE bei Halte-Schritten) klickst du rechts oder hältst 600 ms gedrückt; erneutes Antippen lässt sie los. Die Computertastatur spielt mit: Z X C … und Q W E …, Leertaste = PLAY, Enter = REC, Esc = HOME, ← → = OCT− OCT+. Hier wird nichts im Browser gespeichert (Neuladen = frische Demos; die Simulator-Seite behält ihre eigenen Speicherstände). Hervorgehobene Bedienelemente zeigen, wo du drücken musst.',
-    'The panel and display on this page are the real GRIND MACHINE firmware compiled to WebAssembly (the same as on the simulator page). Switch the power on first. Turn knobs by dragging or with the mouse wheel. To hold a button (SEQ, FX, GLO, SAVE for the hold steps), right-click it or long-press for 600 ms; tap it again to release. The computer keyboard plays too: Z X C … and Q W E …, Space = PLAY, Enter = REC, Esc = HOME, ← → = OCT− OCT+. Nothing is saved in the browser here (reload = fresh demos; the simulator page keeps its own saves). Highlighted controls show where to press.'),
+  body: L('Panel und Display auf dieser Seite sind die echte GRIND-MACHINE-Firmware, als WebAssembly kompiliert (dieselbe wie auf der Simulator-Seite). Schalte zuerst den Strom ein. Regler drehst du per Ziehen oder Mausrad. Zum Halten einer Taste (SEQ, FX, GLO, SAVE bei Halte-Schritten) klickst du rechts oder hältst 600 ms gedrückt; erneutes Antippen lässt sie los. Die Computertastatur spielt mit: Z X C … und Q W E …, Leertaste = PLAY, Enter = REC, Esc = HOME, ← → = OCT− OCT+. Firmware-Projekte werden hier nicht gespeichert (Neuladen = frische Demos; die Simulator-Seite behält ihre eigenen Speicherstände). Checkliste, Sprache, gewähltes Kapitel und die beiden Schalter merkt sich die Seite im Browser. Hervorgehobene Bedienelemente zeigen, wo du drücken musst.',
+    'The panel and display on this page are the real GRIND MACHINE firmware compiled to WebAssembly (the same as on the simulator page). Switch the power on first. Turn knobs by dragging or with the mouse wheel. To hold a button (SEQ, FX, GLO, SAVE for the hold steps), right-click it or long-press for 600 ms; tap it again to release. The computer keyboard plays too: Z X C … and Q W E …, Space = PLAY, Enter = REC, Esc = HOME, ← → = OCT− OCT+. Firmware projects are not saved here (reload = fresh demos; the simulator page keeps its own saves). The page remembers your checklist, language, chapter and its two switches in the browser. Highlighted controls show where to press.'),
 };
 
 export const INTRO = {

@@ -6,10 +6,11 @@ released yet are listed under Unreleased.
 ## Unreleased
 
 - **Playbook page**: `playbook.html`, a third page next to the simulator and the editor. The real firmware panel and screen
-  beside the seven step-by-step workflows (22 steps) of the FM-1 playbook, in German and English: a step outlines its
+  beside the seven step-by-step workflows (31 steps) of the FM-1 playbook, in German and English: a step outlines its
   controls on the panel, a key legend prints what the 27 keys do while ENV, SEQ, FX, GLO or SAVE is held, and the
-  style explorer, step lab, model browser, song-chain planner, memory budgets and fault assistant come along. Nothing
-  is saved by it. See docs/SIMULATOR.md.
+  style explorer, step lab, model browser, song-chain planner, memory budgets and fault assistant come along. Firmware
+  projects are not saved by it (reload = fresh demos); only the checklist, language, chapter and two switches are kept
+  in `localStorage`. See docs/SIMULATOR.md.
 - **BLAST IGNITION (GRIND startup)**: with `GRIND_NATIVE=1` the start screen is a static SYSTEM WAKE during the
   firmware's initialisation, followed by a 400 ms moving presentation (ignition, attack, ready) on the first normal
   screen. Any button, key or encoder step, a dialog, a message, SAFE START, a persistent-data note, calibration or update

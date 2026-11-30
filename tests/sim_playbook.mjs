@@ -155,7 +155,7 @@ test('the playbook is the screen\'s monochrome: every colour in playbook.css is 
 });
 
 test('a release during start-up is queued with its press; Escape ends the power-on scene at once', () => {
-  assert.match(JS, /else if \(!failed && \(wake \|\| powerBusy\)\) \{ pending\.push\(m\); if \(wake\) powerOn\(\); \}/);
+  assert.match(JS, /if \(node && pending\.length === 0\) node\.port\.postMessage\(m\);\n\s*else if \(!failed && \(node \|\| wake \|\| powerBusy\)\)/, 'input queues in order behind the start-up queue');
   const app = readFileSync('web/sim/app.js', 'utf8');
   assert.match(app, /bootPreview\.cancel\(\);\s*intro = null;/, 'cancelBoot clears the intro, or the live frames stay held');
 });
@@ -166,4 +166,26 @@ test('the fault remedy for a missing GRIND tab keeps the hardware warning and th
     assert.match(fix[lang], /Preview \.10/);
     assert.match(fix[lang], /DEVICE_INSTALL\.md\)/);
   }
+});
+
+test('review fixes: link destinations are opaque, card titles are localised, state and focus are guarded', () => {
+  assert.equal(rich('[x](https://example.com/a**b**)'), '<a href="https://example.com/a**b**" target="_blank" rel="noopener">x</a>');
+  assert.equal(rich('[**b** `c`](https://d.e/f)'), '<a href="https://d.e/f" target="_blank" rel="noopener"><b>b</b> <code>c</code></a>');
+  for (const card of [...data.LIVE_CARDS, ...data.LOCK_COMPARE, ...data.SLOT_VS_VAR.cards, ...data.GRIND_PARAMS.cards]) {
+    if (typeof card.title !== 'string') continue;
+    assert.doesNotMatch(card.title, /(halten|und|der|die|das|Schritt)/, `${card.title}: German in a plain string`);
+  }
+  assert.doesNotMatch(JS, /esc\(c\.title\)/, 'a title may be a { de, en } pair');
+  assert.match(JS, /if \(v && typeof v === 'object'\) saved = v;/, 'a saved null must not stop the page');
+  assert.doesNotMatch(JS, /addEventListener\('focus', \(\) => \{ hovered/, 'keyboard focus is not pointer hover');
+  assert.match(JS, /function swap\(name, html\)/);
+  assert.doesNotMatch(JS, /pb-(kbd|pin)'\)\.addEventListener\('click'.*renderAll/, 'pin and keyboard keep the step lab running');
+  assert.match(JS, /if \(c\.state !== 'running'\) return;/, 'the step lab waits while its clock is paused');
+});
+
+test("the step count in the docs is the content's", () => {
+  const total = Object.values(WORKFLOW_STEPS).flat().length;
+  assert.equal(total, 31);
+  assert.match(readFileSync('CHANGELOG.md', 'utf8'), new RegExp(`\(${total} steps\)`));
+  assert.match(readFileSync('docs/SIMULATOR.md', 'utf8'), new RegExp(`seven chapters, ${total} steps`));
 });
