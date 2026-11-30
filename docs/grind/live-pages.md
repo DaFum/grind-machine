@@ -13,6 +13,11 @@ all stored: only STYLE and WHEN are (the settings word).
 | 6 | (SINK, SWELL, CUT) | see LIVE macros: each macro's name and value large over a full-width bar, with a hint line |
 | 8 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
 
+Colour and motion (GRIND_NATIVE only): the KEEP matrix, the LOCKS matrix and the macro bars use the roles' colours (the
+selected track's row on the step pages as before). While the song plays, pages 1, 2 and 3 show a playhead per track:
+a frame around the step on the knobs' preview, a bar under the step on the KEEP matrix. Both redraw only when a track
+steps.
+
 ## STYLE browser (page 5)
 STYLE (browse) picks one of the 23 entries, BANK scrolls the 16-step view of longer patterns. The preview is made by the
 same path as a real request (`gm_runtime_make`: live pattern as base, KEEP respected) and shown as eight roles with

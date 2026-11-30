@@ -11208,6 +11208,30 @@ static void test_graph_grind_locks(void)             /* GRIND 8/8: the layer loc
     be_act[0].locks = keep0;
     be_act[3].locks = keep3;
 }
+static uint32_t playhead_shapes(void)                /* how many different pictures the band takes while the song plays */
+{
+    uint32_t seen[6], n = 0, k, j;
+    tap(B_PLAY);
+    for (k = 0; k < 6000u && n < 4u; k++) {
+        uint32_t v;
+        ui_frame();
+        v = band_sum();
+        for (j = 0; j < n && seen[j] != v; j++)
+            ;
+        if (j == n)
+            seen[n++] = v;
+    }
+    tap(B_PLAY);
+    ui_frame();
+    return n;
+}
+static void test_graph_grind_playheads(void)         /* GRIND 1/8 and 5/8: a playhead on each track while the song plays */
+{
+    open_grind_page(GU_KEEP);
+    check("GRIND KEEP graph: the playheads move while the song plays", playhead_shapes() >= 3u);
+    open_grind_page(GU_STYLE);
+    check("GRIND live preview: the playheads move while the song plays", gm_pv.state == PV_READY && playhead_shapes() >= 3u);
+}
 static uint32_t trk_steps_sig(void)                  /* the live pattern: every track's steps and timing */
 {
     uint32_t k, i, h = 2166136261u;
@@ -11549,6 +11573,7 @@ int main(void)
     test_graph_grind_keep();
     test_graph_grind_macros();
     test_graph_grind_locks();
+    test_graph_grind_playheads();
     test_graph_grind_live();
 #endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);

@@ -780,6 +780,8 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                 }
                 if (s < (uint32_t)trk[r].p[P_SLEN] && gm_keep_get(r, s))   /* (past the track's length the generator ignores it) */
                     cv_rect(x, y + 8, 10, 1, C_INK);
+                if (live && song.playing && trk[r].p[P_SLEN] && s == view_idx(&trk[r]) % (uint32_t)trk[r].p[P_SLEN])
+                    cv_frame(x - 1, y - 1, 12, 9, C_INK);   /* the playhead: the step each track is on */
             }
         }
     b[0] = 0;
@@ -899,13 +901,15 @@ static void graph_grind_keep(void)
             if (i >= len)
                 cv_rect(x + 4, y + 3, 2, 1, C_INK);        /* past the track's length: a dot */
             else if (gm_keep_get(r, i))
-                cv_rect(x, y, 10, 8, C_INK);
+                cv_rect(x, y, 10, 8, C_ROLE[r]);                /* a kept step in its track's role colour */
             else {
                 cv_rect(x, y, 10, 1, C_INK);
                 cv_rect(x, y + 7, 10, 1, C_INK);
                 cv_rect(x, y, 1, 8, C_INK);
                 cv_rect(x + 9, y, 1, 8, C_INK);
             }
+            if (song.playing && len && i < len && i == view_idx(&trk[r]) % len)
+                cv_rect(x, y + 8, 10, 2, C_ROLE[r]);            /* the playhead: a bar under the step the track is on */
         }
         if (r == song.sel)
             cv_rect(2, y + 1, 4, 6, C_INK);                 /* the selected track's marker */
@@ -931,7 +935,7 @@ static void graph_grind_locks(void)
         for (l = 0; l < 3u; l++) {
             int32_t x = 36 + (int32_t)l * 64;
             if (be_act[r].locks >> l & 1u)
-                cv_rect(x, y, 56, 8, C_INK);
+                cv_rect(x, y, 56, 8, C_ROLE[r]);
             else {
                 cv_rect(x, y, 56, 1, C_INK);
                 cv_rect(x, y + 7, 56, 1, C_INK);
@@ -945,7 +949,7 @@ static void graph_grind_locks(void)
 }
 
 /* GRIND 4/5: the performance macros SINK and SWELL: each a name and its value large over a full-width bar, a hint under */
-static void macro_bar(int32_t y, const char *name, int32_t v)
+static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
 {
     char b[8];
     int32_t w = v * 224 / 100;
@@ -957,12 +961,12 @@ static void macro_bar(int32_t y, const char *name, int32_t v)
     cv_rect(4, y + 16, 1, 12, C_INK);
     cv_rect(235, y + 16, 1, 12, C_INK);
     if (w > 0)
-        cv_rect(6, y + 18, w, 8, C_INK);
+        cv_rect(6, y + 18, w, 8, col);
 }
 static void graph_grind_macros(void)
 {
-    macro_bar(4, "SINK", gm_v[GU_SINK]);
-    macro_bar(40, "SWELL", gm_v[GU_SWELL]);
+    macro_bar(4, "SINK", gm_v[GU_SINK], C_ROLE[5]);
+    macro_bar(40, "SWELL", gm_v[GU_SWELL], C_ROLE[1]);
     md_text(4, 84, &MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  CUT STOPS", C_INK);
 }
 #endif
@@ -2224,6 +2228,11 @@ static uint32_t graph_signature(void)
     if (pg->graph == GR_GLIVE)                         /* the knobs' preview: what it holds and what it was made from */
         h = (h ^ (uint32_t)gm_pv.state * 7919u ^ gm_pv.sig * 31u ^ gm_pv.rev * 104729u ^ (uint32_t)gm_pv.live * 977u ^
              (uint32_t)gm_pv.res * 15485863u) * 16777619u;
+    if (song.playing && (pg->graph == GR_GLIVE || pg->graph == GR_GKEEP)) {   /* the playheads: redraw when a track steps */
+        uint32_t r;
+        for (r = 0; r < GM_TRACKS; r++)
+            h = (h ^ (view_idx(&trk[r]) + 1u + r * 64u)) * 16777619u;
+    }
     if (pg->graph == GR_GKEEP) {                       /* the KEEP mask (a held step key edits it), the selected track, VARY */
         uint32_t r;
         for (r = 0; r < GM_TRACKS; r++) {
