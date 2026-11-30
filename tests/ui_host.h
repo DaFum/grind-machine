@@ -104,6 +104,9 @@ static void ui_draw(void) {}
 #endif
 #include "../firmware/src/ui_menu.c"
 #include "../firmware/src/ui_input.c"
+#if GRIND_NATIVE
+#include "../firmware/src/grind/pixel_ui.c"        /* PIXEL FORGE: the native adapter (after the UI it reads) */
+#endif
 #if FELUCCA_FLASH
 #include "flash_host.h"                               /* tests/boot_test.c: the boot path with flash */
 #endif

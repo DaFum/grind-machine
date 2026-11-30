@@ -12,4 +12,8 @@
 #include "be_math.c"
 #include "be_layers.c"
 #include "controller.c"
+#include "pixel_core.c"
+#include "pixel_palette.c"
+#include "pixel_motion.c"
+#include "pixel_budget.c"
 #endif

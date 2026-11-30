@@ -77,6 +77,11 @@ static void seed_isolation(void)
     pf_scene_sample(&b, &s, 1, PF_FULL, &z);
     assert(z.visual_seed != x.visual_seed);
     s.origin_seed = 42;
+    s.algorithm = 2;                                    /* the style itself: a factory seed alone may be 0 for every style */
+    pf_motion_reset(&b);
+    pf_scene_sample(&b, &s, 1, PF_FULL, &z);
+    assert(z.visual_seed != x.visual_seed);
+    s.algorithm = 1;
     s.mutation = 1;
     pf_motion_reset(&b);
     pf_scene_sample(&b, &s, 1, PF_FULL, &z);

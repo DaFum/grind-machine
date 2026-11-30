@@ -2,7 +2,6 @@
 /* PIXEL FORGE motion: turns one snapshot of the musical state into the scene to draw, once per UI tick. Reads the
  * snapshot, keeps a tiny envelope of its own, draws no random from the rhythm engine and never takes a peak (the UI
  * reads trk[].peak once a frame and hands the value in). Unsigned time differences only: no loop depends on time. */
-#include <string.h>
 #include "pixel.h"
 
 #define PF_SEED_SALT UINT32_C(0x50464f52)               /* "PFOR": the visual namespace */
@@ -13,7 +12,11 @@
 
 static unsigned pf_min_u(unsigned a, unsigned b) { return a < b ? a : b; }
 
-void pf_motion_reset(pf_motion *m) { memset(m, 0, sizeof *m); }
+void pf_motion_reset(pf_motion *m)
+{
+    const pf_motion zero = {0, 0, 0, 0, 0};
+    *m = zero;
+}
 
 void pf_scene_sample(pf_motion *m, const pf_snapshot *s, uint32_t session_seed, uint8_t effective, pf_scene *out)
 {
@@ -60,7 +63,7 @@ void pf_scene_sample(pf_motion *m, const pf_snapshot *s, uint32_t session_seed, 
         energy = pf_min_u(s->aggression, PF_LEVEL_MAX) / 4u;   /* a restrained floor from AGGR, only while playing */
     seed = session_seed ^ PF_SEED_SALT;
     if (s->origin_known)
-        seed ^= s->origin_seed ^ (s->mutation * UINT32_C(0x9e3779b9));
+        seed ^= s->origin_seed ^ (s->mutation * UINT32_C(0x9e3779b9)) ^ ((uint32_t)s->algorithm * UINT32_C(0x85ebca6b));
     m->envelope = (uint8_t)env;
     m->phase = (uint8_t)phase;
     m->last_ms = s->now_ms;
