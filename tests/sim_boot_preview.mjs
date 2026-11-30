@@ -37,6 +37,25 @@ const harness = (sim) => {
   assert.equal(sim.calls.length, n);
   assert.ok(emitted.length >= 3);
 }
+// slow 2 (the pages' power-on): the same scene over 800 ms, READY held only after that
+{
+  const sim = fakeSim();
+  const d = deferred();
+  const c = createBootPreview(() => d.promise, () => {}, 2);
+  const p = c.begin(false);
+  d.resolve(sim);
+  await p;
+  assert.equal(c.tick(1000), true);
+  assert.equal(c.tick(1120), true);
+  assert.equal(sim.calls.at(-1), 60);               // 120 ms in: where 1x is at 60 after 60
+  assert.equal(c.tick(1400), true);
+  assert.equal(sim.calls.at(-1), 200);              // 400 ms in: half way, not READY yet
+  assert.equal(c.tick(1799), true);
+  assert.equal(sim.calls.at(-1), 399);
+  const n = sim.calls.length;
+  assert.equal(c.tick(3000), true);
+  assert.equal(sim.calls.length, n, 'held after 800 ms');
+}
 // reduced motion: READY once
 {
   const sim = fakeSim();

@@ -4,6 +4,8 @@
 # Drum machine fork: 2026 DEADACTIVE
 """Make the site (GitHub Pages):
 
+  playbook.html               the playbook (web/sim/playbook.*): the panel and screen beside the workflows, DE / EN;
+                              next to index.html, from the same build/sim
   index.html                  the Hortator landing page with the simulator, when tools/build_sim.sh has built
                               build/sim (docs/SIMULATOR.md; + its scripts, fm1sim.wasm, the reel, version.json,
                               source.tar.gz); a redirect to the installer otherwise
@@ -196,11 +198,12 @@ def sim_page(out, sim_dir=None):
     files = [f for f in sim.iterdir() if f.is_file() and f.suffix in SIM_PUBLISHED]
     for f in files:
         shutil.copy(f, out / f.name)
-    front = out / "index.html"
-    html = front.read_text(encoding="utf-8")
-    front.write_text(html.replace(
-        'href="https://dafum.github.io/grind-machine/webapp/editor/"', 'href="webapp/editor/"'
-    ), encoding="utf-8")
+    for name in ("index.html", "playbook.html"):     # the published editor link becomes the bundled one
+        page = out / name
+        if page.exists():
+            page.write_text(page.read_text(encoding="utf-8").replace(
+                'href="https://dafum.github.io/grind-machine/webapp/editor/"', 'href="webapp/editor/"'
+            ), encoding="utf-8")
     try:                                           # the page shows the version it was built from: say if it is not this tree's
         built = json.loads((sim / "version.json").read_text(encoding="utf-8"))["commit"]
         here = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=HERE, capture_output=True, text=True).stdout.strip()
