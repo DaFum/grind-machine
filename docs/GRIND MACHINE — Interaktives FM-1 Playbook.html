@@ -1,0 +1,2077 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GRIND MACHINE — Interaktives Playbook für den M-VAVE FM-1</title>
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            chassis: {
+              950: '#0b0c0e',
+              900: '#13151a',
+              800: '#1c1f26',
+              700: '#272b35',
+              600: '#373d4b',
+            },
+            oled: {
+              bg: '#060a0d',
+              cyan: '#00e5c3',
+              amber: '#f59e0b',
+              red: '#ef4444',
+              violet: '#a78bfa',
+              emerald: '#10b981',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom subtle scrollbar and hardware glow effects */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #13151a; }
+    ::-webkit-scrollbar-thumb { background: #373d4b; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+
+    .oled-scanlines {
+      background: linear-gradient(
+        rgba(18, 16, 16, 0) 50%,
+        rgba(0, 0, 0, 0.25) 50%
+      );
+      background-size: 100% 4px;
+    }
+
+    @keyframes pulseGlowCyan {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(0, 229, 195, 0.9), 0 0 14px rgba(0, 229, 195, 0.55); }
+      50% { box-shadow: 0 0 0 3px rgba(0, 229, 195, 1), 0 0 22px rgba(0, 229, 195, 0.85); }
+    }
+    @keyframes pulseGlowAmber {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.9), 0 0 14px rgba(245, 158, 11, 0.55); }
+      50% { box-shadow: 0 0 0 3px rgba(245, 158, 11, 1), 0 0 22px rgba(245, 158, 11, 0.85); }
+    }
+    @keyframes pulseGlowRed {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.95), 0 0 14px rgba(239, 68, 68, 0.6); }
+      50% { box-shadow: 0 0 0 3px rgba(239, 68, 68, 1), 0 0 22px rgba(239, 68, 68, 0.9); }
+    }
+
+    .hw-highlight-cyan {
+      animation: pulseGlowCyan 1.4s infinite ease-in-out;
+      border-color: #00e5c3 !important;
+      color: #00e5c3 !important;
+      background-color: rgba(0, 229, 195, 0.16) !important;
+    }
+    .hw-highlight-amber {
+      animation: pulseGlowAmber 1.4s infinite ease-in-out;
+      border-color: #f59e0b !important;
+      color: #fbbf24 !important;
+      background-color: rgba(245, 158, 11, 0.18) !important;
+    }
+    .hw-highlight-red {
+      animation: pulseGlowRed 1.4s infinite ease-in-out;
+      border-color: #ef4444 !important;
+      color: #f87171 !important;
+      background-color: rgba(239, 68, 68, 0.2) !important;
+    }
+
+    .knob-dial {
+      background: radial-gradient(circle at 35% 30%, #4b5263, #1c1f26 65%, #0f1115 100%);
+    }
+  </style>
+</head>
+<body class="bg-chassis-950 text-slate-100 font-sans antialiased selection:bg-oled-cyan/30 selection:text-oled-cyan min-h-screen flex flex-col">
+
+  <!-- Toast Notification Container (replaces alert()) -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+  <!-- Top Header Bar -->
+  <header class="sticky top-0 z-40 bg-chassis-900/95 backdrop-blur-md border-b border-chassis-700/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-oled-cyan/20 to-oled-red/20 border border-oled-cyan/40 flex items-center justify-center shadow-lg">
+          <span class="font-mono font-bold text-oled-cyan text-sm tracking-tighter">GM</span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">GRIND MACHINE <span class="text-oled-cyan font-mono text-xs sm:text-sm font-semibold">FM-1 PLAYBOOK</span></h1>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-chassis-800 text-slate-300 border border-chassis-600">Preview .4 / v1.0.1</span>
+          </div>
+          <p class="text-xs text-slate-400">Interaktive Schritt-für-Schritt-Workflows für den M-VAVE FM-1</p>
+        </div>
+      </div>
+
+      <!-- Progress & Hardware Panel Toggle -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="hidden sm:flex items-center gap-2 bg-chassis-800 px-3 py-1.5 rounded-xl border border-chassis-700">
+          <span class="text-xs text-slate-400">Fortschritt:</span>
+          <div class="w-24 h-2 bg-chassis-950 rounded-full overflow-hidden">
+            <div id="global-progress-bar" class="h-full bg-gradient-to-r from-oled-cyan to-oled-emerald transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <span id="global-progress-text" class="text-xs font-mono font-semibold text-oled-cyan">0%</span>
+        </div>
+
+        <button id="toggle-panel-btn" onclick="toggleHardwarePanel()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-chassis-800 hover:bg-chassis-700 text-xs sm:text-sm font-medium text-slate-200 border border-chassis-600 transition">
+          <svg class="w-4 h-4 text-oled-cyan" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
+          <span id="toggle-panel-label">FM-1 Panel ausblenden</span>
+        </button>
+
+        <button onclick="resetProgress()" title="Alle Checklisten zurücksetzen" class="p-2 rounded-xl bg-chassis-800 hover:bg-chassis-700 text-slate-400 hover:text-oled-red border border-chassis-700 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 flex flex-col gap-6">
+
+    <!-- INTERACTIVE M-VAVE FM-1 HARDWARE PANEL -->
+    <section id="hardware-panel-wrapper" class="transition-all duration-300">
+      <div class="bg-gradient-to-b from-chassis-800 to-chassis-900 rounded-2xl border border-chassis-600/80 shadow-2xl p-3 sm:p-5">
+        <!-- Layer Mode Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-chassis-700/80">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-oled-cyan animate-pulse"></span>
+            <span class="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold">Interaktives FM-1 Panel</span>
+            <span class="hidden md:inline text-xs text-slate-500">— Klicke Tasten, Regler oder Layer-Modi an, um Belegungen live zu prüfen</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="layer-switcher">
+            <button data-layer="normal" onclick="setPanelLayer('normal')" class="layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition">NORMAL / SEQ</button>
+            <button data-layer="grind" onclick="setPanelLayer('grind')" class="layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition">ARP (GRIND)</button>
+            <button data-layer="steps" onclick="setPanelLayer('steps')" class="layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition">ENV (STEPS)</button>
+            <button data-layer="seqhold" onclick="setPanelLayer('seqhold')" class="layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition">SEQ HALTEN</button>
+            <button data-layer="fxhold" onclick="setPanelLayer('fxhold')" class="layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition">FX HALTEN</button>
+            <button data-layer="glohold" onclick="setPanelLayer('glohold')" class="layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition">GLO HALTEN</button>
+            <button data-layer="savehold" onclick="setPanelLayer('savehold')" class="layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition">SAVE HALTEN</button>
+          </div>
+        </div>
+
+        <!-- Hardware Faceplate Top Section: Left Encoders | OLED | Right Encoders & Matrix -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+          <!-- Left Controls (MASTER, SELECT, PRESETS, ALGORITHM, OCT-/+) -->
+          <div class="lg:col-span-3 bg-chassis-950/60 rounded-xl p-3 border border-chassis-700/60 flex flex-col gap-3">
+            <div class="grid grid-cols-2 gap-2.5">
+              <button id="hw-MASTER" onclick="inspectControl('MASTER')" class="hw-ctrl flex flex-col items-center p-2 rounded-xl border border-chassis-700 hover:border-slate-500 transition bg-chassis-900/70">
+                <div class="w-9 h-9 rounded-full knob-dial border-2 border-chassis-600 relative flex items-center justify-center shadow-inner">
+                  <span class="w-1 h-3 bg-slate-200 rounded-full -translate-y-2"></span>
+                </div>
+                <span class="mt-1.5 text-[10px] font-mono font-bold text-slate-300">MASTER</span>
+                <span class="text-[9px] text-slate-500">Volume</span>
+              </button>
+
+              <button id="hw-SELECT" onclick="inspectControl('SELECT')" class="hw-ctrl flex flex-col items-center p-2 rounded-xl border border-chassis-700 hover:border-slate-500 transition bg-chassis-900/70">
+                <div class="w-9 h-9 rounded-full knob-dial border-2 border-chassis-600 relative flex items-center justify-center shadow-inner">
+                  <span class="w-1 h-3 bg-oled-cyan rounded-full -translate-y-2"></span>
+                </div>
+                <span class="mt-1.5 text-[10px] font-mono font-bold text-slate-300">SELECT</span>
+                <span class="text-[9px] text-slate-500">Seite / BPM</span>
+              </button>
+
+              <button id="hw-PRESETS" onclick="inspectControl('PRESETS')" class="hw-ctrl flex flex-col items-center p-2 rounded-xl border border-chassis-700 hover:border-slate-500 transition bg-chassis-900/70">
+                <div class="w-9 h-9 rounded-full knob-dial border-2 border-chassis-600 relative flex items-center justify-center shadow-inner">
+                  <span class="w-1 h-3 bg-oled-amber rounded-full -translate-y-2"></span>
+                </div>
+                <span class="mt-1.5 text-[10px] font-mono font-bold text-slate-300">PRESETS</span>
+                <span class="text-[9px] text-slate-500">Sound Bank</span>
+              </button>
+
+              <button id="hw-ALGORITHM" onclick="inspectControl('ALGORITHM')" class="hw-ctrl flex flex-col items-center p-2 rounded-xl border border-chassis-700 hover:border-slate-500 transition bg-chassis-900/70">
+                <div class="w-9 h-9 rounded-full knob-dial border-2 border-oled-cyan/50 relative flex items-center justify-center shadow-inner">
+                  <span class="w-1 h-3 bg-oled-cyan rounded-full -translate-y-2"></span>
+                </div>
+                <span class="mt-1.5 text-[10px] font-mono font-bold text-oled-cyan">ALGORITHM</span>
+                <span class="text-[9px] text-slate-400">Spur T1–T8</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button id="hw-OCT-" onclick="inspectControl('OCT-')" class="hw-ctrl py-2 px-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[11px] font-mono font-bold text-slate-200 transition">
+                OCT− <span class="block text-[9px] font-normal text-slate-400">Bank / NO</span>
+              </button>
+              <button id="hw-OCT+" onclick="inspectControl('OCT+')" class="hw-ctrl py-2 px-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[11px] font-mono font-bold text-slate-200 transition">
+                OCT+ <span class="block text-[9px] font-normal text-slate-400">Accent / YES</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Center OLED TFT Screen -->
+          <div class="lg:col-span-4 flex flex-col">
+            <div class="bg-black p-2 rounded-2xl border-2 border-chassis-600 shadow-inner">
+              <div id="oled-screen" class="relative bg-oled-bg rounded-xl p-3 font-mono min-h-[178px] flex flex-col justify-between overflow-hidden oled-scanlines border border-slate-800">
+                <!-- OLED Top Bar -->
+                <div class="flex items-center justify-between text-[11px] border-b border-slate-800/90 pb-1.5">
+                  <div class="flex items-center gap-1.5">
+                    <span id="oled-transport" class="text-oled-emerald font-bold">▶ 160</span>
+                    <span id="oled-fx-badge" class="hidden px-1 rounded bg-oled-amber/20 text-oled-amber text-[10px] font-bold">FX</span>
+                    <span id="oled-lock-badge" class="hidden text-oled-cyan" title="STEPS Modus aktiv">🔒</span>
+                  </div>
+                  <span id="oled-title" class="text-oled-cyan font-bold tracking-wider">GRIND 1/4</span>
+                  <span id="oled-track" class="text-slate-300">T1 KICK</span>
+                </div>
+
+                <!-- OLED 4 Knob Cells -->
+                <div id="oled-knobs" class="grid grid-cols-4 gap-1.5 my-2">
+                  <!-- Populated dynamically -->
+                </div>
+
+                <!-- OLED Status / Message Area -->
+                <div id="oled-body" class="bg-slate-900/70 border border-slate-800 rounded-lg px-2.5 py-2 text-center">
+                  <div id="oled-msg" class="text-xs font-bold text-white tracking-wide">DBET · D-BEAT</div>
+                  <div id="oled-sub" class="text-[10px] text-slate-400 mt-0.5">Klicke einen Workflow-Schritt für Live-Hilfe</div>
+                </div>
+
+                <!-- OLED Step Strip Footer -->
+                <div class="flex items-center justify-between gap-1 mt-2 pt-1 border-t border-slate-800/80 text-[9px] text-slate-500">
+                  <span id="oled-footer-left">BANK 1 (1–16)</span>
+                  <div id="oled-step-dots" class="flex gap-0.5">
+                    <!-- 16 tiny step indicators -->
+                  </div>
+                </div>
+              </div>
+            </div>
+            <!-- Inspector info line -->
+            <div id="control-inspector" class="mt-2 px-3 py-2 rounded-xl bg-chassis-950/80 border border-chassis-700/70 text-xs text-slate-300 flex items-center gap-2">
+              <span class="px-1.5 py-0.5 rounded bg-oled-cyan/15 text-oled-cyan font-mono text-[10px] font-bold shrink-0">INFO</span>
+              <span id="inspector-text" class="truncate sm:whitespace-normal">Wähle oben einen Layer oder klicke ein Bedienelement an.</span>
+            </div>
+          </div>
+
+          <!-- Right Controls: KNOB 1-4 + 12 Function Buttons -->
+          <div class="lg:col-span-5 bg-chassis-950/60 rounded-xl p-3 border border-chassis-700/60 flex flex-col gap-3">
+            <!-- KNOB 1 to 4 -->
+            <div class="grid grid-cols-4 gap-2">
+              <button id="hw-KNOB1" onclick="inspectControl('KNOB1')" class="hw-ctrl flex flex-col items-center p-1.5 rounded-xl border border-chassis-700 hover:border-slate-500 transition bg-chassis-900/70">
+                <div class="w-8 h-8 rounded-full knob-dial border-2 border-chassis-600 relative flex items-center justify-center">
+                  <span class="w-1 h-2.5 bg-oled-cyan rounded-full -translate-y-1.5"></span>
+                </div>
+                <span class="mt-1 text-[10px] font-mono font-bold text-slate-200">KNOB 1</span>
+                <span id="lbl-KNOB1" class="text-[9px] font-mono text-oled-cyan truncate max-w-full">STYLE</span>
+              </button>
+              <button id="hw-KNOB2" onclick="inspectControl('KNOB2')" class="hw-ctrl flex flex-col items-center p-1.5 rounded-xl border border-chassis-700 hover:border-slate-500 transition bg-chassis-900/70">
+                <div class="w-8 h-8 rounded-full knob-dial border-2 border-chassis-600 relative flex items-center justify-center">
+                  <span class="w-1 h-2.5 bg-oled-cyan rounded-full -translate-y-1.5"></span>
+                </div>
+                <span class="mt-1 text-[10px] font-mono font-bold text-slate-200">KNOB 2</span>
+                <span id="lbl-KNOB2" class="text-[9px] font-mono text-oled-cyan truncate max-w-full">AGGR</span>
+              </button>
+              <button id="hw-KNOB3" onclick="inspectControl('KNOB3')" class="hw-ctrl flex flex-col items-center p-1.5 rounded-xl border border-chassis-700 hover:border-slate-500 transition bg-chassis-900/70">
+                <div class="w-8 h-8 rounded-full knob-dial border-2 border-chassis-600 relative flex items-center justify-center">
+                  <span class="w-1 h-2.5 bg-oled-cyan rounded-full -translate-y-1.5"></span>
+                </div>
+                <span class="mt-1 text-[10px] font-mono font-bold text-slate-200">KNOB 3</span>
+                <span id="lbl-KNOB3" class="text-[9px] font-mono text-oled-cyan truncate max-w-full">DENS</span>
+              </button>
+              <button id="hw-KNOB4" onclick="inspectControl('KNOB4')" class="hw-ctrl flex flex-col items-center p-1.5 rounded-xl border border-chassis-700 hover:border-slate-500 transition bg-chassis-900/70">
+                <div class="w-8 h-8 rounded-full knob-dial border-2 border-chassis-600 relative flex items-center justify-center">
+                  <span class="w-1 h-2.5 bg-oled-cyan rounded-full -translate-y-1.5"></span>
+                </div>
+                <span class="mt-1 text-[10px] font-mono font-bold text-slate-200">KNOB 4</span>
+                <span id="lbl-KNOB4" class="text-[9px] font-mono text-oled-cyan truncate max-w-full">CHAOS</span>
+              </button>
+            </div>
+
+            <!-- 2x6 Function Buttons -->
+            <div class="grid grid-cols-6 gap-1.5">
+              <!-- Top Row -->
+              <button id="hw-FX" onclick="inspectControl('FX'); setPanelLayer('fxhold')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">FX</button>
+              <button id="hw-SCL" onclick="inspectControl('SCL')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">SCL</button>
+              <button id="hw-ENV" onclick="inspectControl('ENV'); setPanelLayer('steps')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">ENV</button>
+              <button id="hw-LFO" onclick="inspectControl('LFO')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">LFO</button>
+              <button id="hw-EDIT" onclick="inspectControl('EDIT')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">EDIT</button>
+              <button id="hw-GLO" onclick="inspectControl('GLO'); setPanelLayer('glohold')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">GLO</button>
+
+              <!-- Bottom Row -->
+              <button id="hw-HOME" onclick="inspectControl('HOME'); setPanelLayer('normal')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-amber-300 transition">HOME</button>
+              <button id="hw-SAVE" onclick="inspectControl('SAVE'); setPanelLayer('savehold')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">SAVE</button>
+              <button id="hw-ARP" onclick="inspectControl('ARP'); setPanelLayer('grind')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-oled-cyan transition">ARP</button>
+              <button id="hw-SEQ" onclick="inspectControl('SEQ'); setPanelLayer('seqhold')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">SEQ</button>
+              <button id="hw-PLAY" onclick="inspectControl('PLAY')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-oled-emerald/50 text-[10px] font-mono font-bold text-oled-emerald transition">PLAY</button>
+              <button id="hw-REC" onclick="inspectControl('REC')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-oled-red/50 text-[10px] font-mono font-bold text-oled-red transition">REC</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 27-Key Hardware Keyboard Matrix (Black & White Keys dynamically labeled by active layer) -->
+        <div class="mt-4 pt-3 border-t border-chassis-700/70">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-mono text-slate-400">27-TASTEN-MATRIX · <strong id="kbd-layer-desc" class="text-oled-cyan">Weiße Tasten = Steps 1–16 · Schwarze Tasten 1–8 = Variationen 1–8</strong></span>
+          </div>
+          <!-- Black Keys Row (11 keys aligned visually in 16-column grid) -->
+          <div class="grid grid-cols-8 sm:grid-cols-16 gap-1 mb-1.5" id="black-keys-container">
+            <!-- Rendered by JS -->
+          </div>
+          <!-- White Keys Row (16 keys) -->
+          <div class="grid grid-cols-8 sm:grid-cols-16 gap-1" id="white-keys-container">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN CONTENT GRID: Left Chapter Sidebar + Right Interactive Playbook Content -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Chapter Navigation Sidebar -->
+      <aside class="lg:col-span-3 lg:sticky lg:top-20 flex flex-col gap-2">
+        <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-3 shadow-lg">
+          <h2 class="text-xs font-mono uppercase tracking-wider text-slate-400 font-semibold px-2 pb-2 border-b border-chassis-800 mb-2">Workflows (7 Kapitel)</h2>
+          <nav id="chapter-nav" class="flex flex-col gap-1">
+            <!-- Rendered dynamically by JS -->
+          </nav>
+        </div>
+
+        <!-- Quick Cheat Card -->
+        <div class="bg-chassis-900/90 rounded-2xl border border-chassis-700/70 p-4 text-xs">
+          <div class="flex items-center gap-2 text-oled-amber font-mono font-bold mb-2">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>WICHTIGE MERKREGELN</span>
+          </div>
+          <ul class="space-y-1.5 text-slate-300 leading-relaxed">
+            <li><strong class="text-white">Bestätigen / Abbrechen:</strong> <kbd class="px-1.5 py-0.5 rounded bg-chassis-800 border border-chassis-600 font-mono text-[10px]">OCT+</kbd> = JA, <kbd class="px-1.5 py-0.5 rounded bg-chassis-800 border border-chassis-600 font-mono text-[10px]">OCT−</kbd> = NEIN.</li>
+            <li><strong class="text-white">Doppel-Dreh (1,5s):</strong> Destruktive Aktionen (<code class="text-oled-cyan">ROLE KIT</code>, <code class="text-oled-cyan">SAVE</code>, <code class="text-oled-cyan">LOAD</code>, <code class="text-oled-cyan">PASTE</code>) fordern zweimaliges Rechtsdrehen.</li>
+            <li><strong class="text-white">30s Boot-Guard:</strong> FM-1 nach dem Einschalten mind. 30 s laufen lassen (2× Abbruch &lt;30 s → Bootloader!).</li>
+            <li><strong class="text-white">RAM vs. Flash:</strong> Edits leben im RAM (<code class="text-oled-amber">A*</code>) bis zum expliziten <code class="text-oled-cyan">SAVE</code>.</li>
+          </ul>
+        </div>
+      </aside>
+
+      <!-- Active Chapter Content Area -->
+      <main id="chapter-content" class="lg:col-span-9 flex flex-col gap-6">
+        <!-- Populated dynamically by JS -->
+      </main>
+
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="mt-10 border-t border-chassis-800 bg-chassis-900/60 py-5 text-center text-xs text-slate-500">
+    <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span>GRIND MACHINE Playbook für M-VAVE FM-1 · Stand: Preview .4 (Firmware 1.0.1 / Hortator-Fork)</span>
+      <span class="font-mono text-slate-400">Quellen: Benutzerhandbuch DE, 02-quick-start, 04-sequencer, 05-playing, 06-projects, 07-sounds, 14-web-editor, 16-install, RECOVERY, CHANGELOG</span>
+    </div>
+  </footer>
+
+  <!-- =========================================================================
+       APPLICATION LOGIC & DATA
+       ========================================================================= -->
+  <script>
+    // =========================================================================
+    // 1. STATE & PERSISTENCE
+    // =========================================================================
+    const STORAGE_KEY = 'grind_machine_playbook_v1';
+    let state = {
+      activeChapter: 'ch1',
+      panelVisible: true,
+      panelLayer: 'normal',
+      completedSteps: {},
+      // Interactive Song Chain Planner state
+      songRows: [
+        { slot: 'A', reps: 2 },
+        { slot: 'B', reps: 1 },
+        { slot: 'A', reps: 2 },
+        { slot: 'C', reps: 1 }
+      ],
+      songLoop: true,
+      // Step-Feel Lab Audio state
+      lab: {
+        playing: false,
+        bpm: 135,
+        step: 0,
+        timer: null,
+        steps: [
+          { on: true, acc: true, prob: 100, ratch: 1, nudge: 0 },
+          { on: false, acc: false, prob: 100, ratch: 1, nudge: 0 },
+          { on: true, acc: false, prob: 75, ratch: 1, nudge: 0 },
+          { on: false, acc: false, prob: 100, ratch: 1, nudge: 0 },
+          { on: true, acc: true, prob: 100, ratch: 1, nudge: 0 },
+          { on: false, acc: false, prob: 100, ratch: 1, nudge: 0 },
+          { on: true, acc: false, prob: 100, ratch: 3, nudge: 15 },
+          { on: false, acc: false, prob: 100, ratch: 1, nudge: 0 },
+        ],
+        selectedStep: 6
+      },
+      // Filter states
+      styleFilter: 'ALL',
+      modelBankFilter: 'ALL',
+      modelSearch: '',
+      selectedSymptom: 0
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      if (saved.completedSteps) state.completedSteps = saved.completedSteps;
+      if (saved.activeChapter) state.activeChapter = saved.activeChapter;
+    } catch (e) {
+      console.warn('LocalStorage nicht verfügbar:', e);
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          completedSteps: state.completedSteps,
+          activeChapter: state.activeChapter
+        }));
+      } catch (e) { /* Ignore storage errors in sandboxed iframes */ }
+    }
+
+    // =========================================================================
+    // 2. REFERENCE DATA (EXACTLY MATCHED TO GRIND MACHINE DOCUMENTATION)
+    // =========================================================================
+
+    // 22 Core GRIND Styles + Entry 23 MATH (7/4)
+    const GRIND_STYLES = [
+      { code: 'TRAD', name: 'Traditional', cat: 'BLAST', desc: 'Klassischer alternierender Grindcore-Blastbeat.' },
+      { code: 'HAMR', name: 'Hammer', cat: 'BLAST', desc: 'Gleichzeitige Kick & Snare (Hammer Blast) für maximale Wand.' },
+      { code: 'BOMB', name: 'Bomb', cat: 'BLAST', desc: 'Schnelle Doublebass-Kick unter halbierten Snare-Schlägen.' },
+      { code: 'GRAV', name: 'Gravity', cat: 'BLAST', desc: 'Extrem dichte Snare-Rolls im Gravity-Blast-Stil.' },
+      { code: 'BLST', name: 'Grind Blast', cat: 'BLAST', desc: 'Roher, ungezügelter Grind-Blast mit Cymbal-Akzenten.' },
+      { code: 'DBET', name: 'D-Beat', cat: 'PUNK', desc: 'Legendärer Crust-/Discharge-Groove (Kick-Kick-Snare-Push).' },
+      { code: 'SKNK', name: 'Skank', cat: 'PUNK', desc: 'Schneller Thrash-/Hardcore-Skank-Beat (Kick-Snare-Wechsel).' },
+      { code: '2XBS', name: 'Doublebass', cat: 'BLAST', desc: 'Durchgehende 16tel-Doublebass-Basis mit akzentuierter Snare.' },
+      { code: 'TECH', name: 'Technical', cat: 'ODD', desc: 'Synkopierte Tech-Death-Figuren und versetzte Akzente.' },
+      { code: 'BRUT', name: 'Brutal', cat: 'BLAST', desc: 'Brutal-Death-Pattern mit harten Stopps und Blast-Wechseln.' },
+      { code: 'FSLO', name: 'Fast-Slow', cat: 'GROOVE', desc: 'Werksreferenz nutzt 32 Schritte statt 16: Wechsel zwischen High-Speed & Half-Time.' },
+      { code: 'ABRP', name: 'Abrupt Break', cat: 'GROOVE', desc: 'Unvermittelte Pausen und harte Wiedereinstiege.' },
+      { code: 'STOP', name: 'Stop-and-Go', cat: 'GROOVE', desc: 'Zerhackte Stakkato-Schläge mit markanten Stille-Lücken.' },
+      { code: 'BRKD', name: 'Breakdown', cat: 'GROOVE', desc: 'Schwerer Mosh-/Hardcore-Breakdown mit China & Crash.' },
+      { code: '2STP', name: 'Two-Step', cat: 'PUNK', desc: 'Treibender Hardcore-Two-Step-Groove.' },
+      { code: 'HALF', name: 'Half-Time', cat: 'GROOVE', desc: 'Schleppender Half-Time-Groove mit wuchtiger Snare auf der 3.' },
+      { code: 'CHAO', name: 'Chaos', cat: 'ODD', desc: 'Unberechenbare, stark synkopierte Noise-/Grind-Strukturen.' },
+      { code: 'INDU', name: 'Industrial', cat: 'GROOVE', desc: 'Maschinell-stampfender Industrial-Metal-Rhythmus.' },
+      { code: 'POLY', name: 'Polymetric', cat: 'ODD', desc: 'Werksmuster: Snare (12 Steps) & China (15 Steps) gegen 16 Steps!' },
+      { code: 'SLDG', name: 'Sludge', cat: 'GROOVE', desc: 'Zäher, schwerer Sludge-Groove mit tiefen Toms.' },
+      { code: 'FUNR', name: 'Funeral', cat: 'GROOVE', desc: 'Extrem sparsamer, schwerer Funeral-Doom-Puls.' },
+      { code: 'STNR', name: 'Stoner', cat: 'GROOVE', desc: 'Rollender, erdiger Stoner-Rock-Groove.' },
+      { code: 'MATH', name: 'Mathcore 7/4', cat: 'ODD', desc: 'Entry 23 (Main): Technical-Pattern im 3+2+2 Sieben-Viertel-Takt.' },
+    ];
+
+    // 8 Track Roles in GRIND Role Kit
+    const TRACK_ROLES = [
+      { id: 'T1', role: 'Kick', key: 'F3 (1)' },
+      { id: 'T2', role: 'Snare', key: 'G3 (2)' },
+      { id: 'T3', role: 'Hi-Hat', key: 'A3 (3)' },
+      { id: 'T4', role: 'Ride', key: 'B3 (4)' },
+      { id: 'T5', role: 'Crash', key: 'C4 (5)' },
+      { id: 'T6', role: 'China', key: 'D4 (6)' },
+      { id: 'T7', role: 'Hohes Tom', key: 'E4 (7)' },
+      { id: 'T8', role: 'Tiefes Tom', key: 'F4 (8)' },
+    ];
+
+    // 45 Sound Models across 3 Banks (MD: 21, MODERN: 10, CLASSIC: 14)
+    const SOUND_MODELS = [
+      // MD Bank (21)
+      { name: 'BDTRX', bank: 'MD', type: 'Kick', voices: 1, knobs: 'TUNE DECAY SWEEP SDEC / PUNCH NOISE SUB CLIP', desc: 'Digitaler Sinus-Kick mit Pitch-Drop, Sub-Halbharmonischer & Hard-Clip (Decay 7ms–4s).' },
+      { name: 'SDTRX', bank: 'MD', type: 'Snare', voices: 1, knobs: 'TUNE DECAY SNAP TONE / BUMP BENV CLIP', desc: 'Snare mit 2 Tönen & festem Noise-Burst; SNAP >64 addiert 1,44 kHz Ring.' },
+      { name: 'TMTRX', bank: 'MD', type: 'Tom', voices: 1, knobs: 'TUNE DECAY RAMP RDEC / DAMP DIST DTYP', desc: 'Digitales Tom: Click + fallende Sinus-Ramp mit Distortion-Sag.' },
+      { name: 'CGTRX', bank: 'MD', type: 'Perc', voices: 1, knobs: 'TUNE DECAY RAMP RDEC / DAMP DIST DTYP', desc: 'Conga-Engine basierend auf TMTRX mit Conga-Tuning.' },
+      { name: 'CPTRX', bank: 'MD', type: 'Clap', voices: 1, knobs: 'TUNE DECAY CLPY HARD / RATE ROOM RSIZ RTUN', desc: '4 Noise-Bursts mit Resonanz-LPF und einstellbarer Room-Fahne.' },
+      { name: 'RSTRX', bank: 'MD', type: 'Perc', voices: 1, knobs: 'TUNE DECAY DIST', desc: 'Rimshot aus Sinus und Click; DIST verbiegt den Sinus.' },
+      { name: 'CBTRX', bank: 'MD', type: 'Perc', voices: 1, knobs: 'TUNE DECAY ENH DAMP / TONE BUMP PTCH', desc: 'Cowbell aus 2 Tönen mit Resonator-Grit (ENH) und Bandpass.' },
+      { name: 'CHTRX', bank: 'MD', type: 'Hat', voices: 1, knobs: 'TUNE DECAY GAP HPF / LPF MTAL', desc: 'Closed Hat: MTAL morpht von Rauschen zu Metall, DECAY=Hold, GAP=Decay.' },
+      { name: 'OHTRX', bank: 'MD', type: 'Hat', voices: 1, knobs: 'TUNE DECAY GAP HPF / LPF MTAL', desc: 'Open Hat mit typischem Hold-Dip (Choke-Gruppe 1 mit CHTRX).' },
+      { name: 'CYTRX', bank: 'MD', type: 'Cymbal', voices: 2, knobs: 'TUNE DECAY RICH TOP / TTUN SIZE PEAK', desc: 'Cymbal mit 5,2 kHz Bell-Peak und hellerem Top-Layer.' },
+      { name: 'SHTRX', bank: 'MD', type: 'Perc', voices: 1, knobs: 'TUNE DECAY ATT REV / DAMP RATL TONE HARD', desc: 'Maracas/Shaker mit körnigem Rauschen und Rattle.' },
+      { name: 'CLTRX', bank: 'MD', type: 'Perc', voices: 1, knobs: 'TUNE DECAY DUAL ENH / TUNE2 CLICK', desc: 'Claves aus zwei reinen Tönen mit Dual-Delay.' },
+      { name: 'B2TRX', bank: 'MD', type: 'Kick', voices: 1, knobs: 'TUNE DECAY RAMP HOLD / TICK NOISE DIRT DIST', desc: 'Zweiter Bass-Drum-Typ: 50 Hz Sinus, langer Hold, Quantizer-DIRT & Hard-Clip.' },
+      { name: 'BDEFM', bank: 'MD', type: 'Kick', voices: 1, knobs: 'TUNE DECAY RAMP RDEC / MOD MFRQ MDEC MFB', desc: 'FM Bass Drum mit Pitch-Ramp und Feedback-Grit (MFB >40).' },
+      { name: 'SDEFM', bank: 'MD', type: 'Snare', voices: 1, knobs: 'TUNE DECAY NOIS NDEC / MOD MFRQ MDEC HPF', desc: 'FM Snare: Noise-modulierter Ton + separater Noise-Burst.' },
+      { name: 'TMEFM', bank: 'MD', type: 'Tom', voices: 1, knobs: 'TUNE DECAY RAMP RDEC / MOD MFRQ MDEC CLIC', desc: 'FM Tom mit charakteristischem metallischem Grit.' },
+      { name: 'CPEFM', bank: 'MD', type: 'Clap', voices: 1, knobs: 'TUNE DECAY CLPS CDEC / MOD MFRQ MDEC HPF', desc: 'FM Clap mit re-getriggertem FM-Burst (Default: BUZZCLAP).' },
+      { name: 'RSEFM', bank: 'MD', type: 'Perc', voices: 1, knobs: 'TUNE DECAY MOD HPF / SNAR SPTC SDEC SMOD', desc: 'FM Rimshot + zuschaltbare zweite Snare-Stimme.' },
+      { name: 'CBEFM', bank: 'MD', type: 'Perc', voices: 1, knobs: 'TUNE DECAY SNAP FB / MOD MFRQ MDEC', desc: 'FM Cowbell aus zwei FM-Tönen mit Feedback und 4,5 ms Snap.' },
+      { name: 'HHEFM', bank: 'MD', type: 'Hat', voices: 1, knobs: 'TUNE DECAY TREM TFRQ / MOD MFRQ MDEC FB', desc: 'FM Hi-Hat mit Feedback-Chaos und re-startendem Tremolo.' },
+      { name: 'CYEFM', bank: 'MD', type: 'Cymbal', voices: 2, knobs: 'TUNE DECAY FB HPF / MOD MFRQ MDEC', desc: 'FM Cymbal aus vier FM-Paaren, bis zu 11s Modulation-Decay.' },
+      // MODERN Bank (10)
+      { name: 'BOOM', bank: 'MODERN', type: 'Kick', voices: 1, knobs: 'TUNE DECAY TONE PUNCH', desc: 'Plaits Analog Kick: Impuls in Resonator mit Overdrive (CPU-heavy).' },
+      { name: 'PUNCH', bank: 'MODERN', type: 'Kick', voices: 1, knobs: 'TUNE DECAY TONE FM', desc: 'Plaits Synthetic Kick: verzerrter Sinus mit FM & Pitch-Hüllkurve (heavy).' },
+      { name: 'SNAP', bank: 'MODERN', type: 'Snare', voices: 1, knobs: 'TUNE DECAY TONE SNAP', desc: 'Plaits Analog Snare: 5 Kessel-Moden + Bandpass-Noise (heavy).' },
+      { name: 'CRACK', bank: 'MODERN', type: 'Snare', voices: 1, knobs: 'TUNE DECAY FM SNAP', desc: 'Plaits Synthetic Snare: 2 verzerrte FM-Sinus + Noise (heavy).' },
+      { name: 'METAL', bank: 'MODERN', type: 'Hat', voices: 1, knobs: 'TUNE DECAY TONE NOISE', desc: '808-ähnliche metallische Hat aus 6 Rechteck-Oszillatoren.' },
+      { name: 'HISS', bank: 'MODERN', type: 'Hat', voices: 1, knobs: 'TUNE DECAY TONE NOISE', desc: 'Trashige Hat aus ringmodulierten Square/Saw-Paaren.' },
+      { name: 'SKIN', bank: 'MODERN', type: 'Tom', voices: 1, knobs: 'TUNE DECAY TONE HEAD / POS BEND STICK', desc: 'Physisches Trommelfell-Modell (Toms, Timpani bis Tabla, heavy).' },
+      { name: 'FM', bank: 'MODERN', type: 'Perc', voices: 2, knobs: 'TUNE DECAY INDEX RATIO / MDEC SWEEP FBK VEL', desc: '2-Op FM-Percussion (16 feste Ratios von 0.5 bis 14) für Glocken, Zaps & FM-Kicks.' },
+      { name: 'ACID', bank: 'MODERN', type: 'Synth', voices: 1, knobs: 'TUNE DECAY CUTOF RESO / ENVMD ACCNT WAVE GATE', desc: '303-Mono-Bass (SAW/SQR, 24dB Ladder, Slide/Tie). Maximal 2 ACID-Spuren pro Projekt!' },
+      { name: 'SAMPL', bank: 'MODERN', type: 'Sample', voices: 2, knobs: 'TUNE DECAY TONE DRIVE / SET SLOT START END', desc: 'Sample-Player für Factory- & User-Sets (USR1–3, je bis zu 16 Slices, Loop/Env).' },
+      // CLASSIC Bank (14)
+      { name: 'K808', bank: 'CLASSIC', type: 'Kick', voices: 1, knobs: 'TUNE DECAY TONE DIP / DRIVE', desc: 'Klassische 808-Kick mit Pitch-Dip und Drive.' },
+      { name: 'K909', bank: 'CLASSIC', type: 'Kick', voices: 1, knobs: 'TUNE DECAY SWEEP CLICK / SWPT DRIVE', desc: 'Druckvolle 909-Kick mit regelbarem Attack-Click.' },
+      { name: 'S808', bank: 'CLASSIC', type: 'Snare', voices: 1, knobs: 'TUNE DECAY TONE SNAP / NTONE', desc: '808-Snare mit 2 Tönen und Snappy-Rauschen.' },
+      { name: 'S909', bank: 'CLASSIC', type: 'Snare', voices: 1, knobs: 'TUNE DECAY BODY SNAP / NTONE', desc: '909-Snare mit kräftigem Body und knackigem Teppich.' },
+      { name: 'C808', bank: 'CLASSIC', type: 'Clap', voices: 1, knobs: 'TUNE DECAY TONE TAIL', desc: 'Klassischer 808-Handclap.' },
+      { name: 'C909', bank: 'CLASSIC', type: 'Clap', voices: 1, knobs: 'TUNE DECAY TONE SPRD', desc: '909-Clap mit regelbarem Burst-Spread.' },
+      { name: 'HATC', bank: 'CLASSIC', type: 'Hat', voices: 1, knobs: 'TUNE DECAY TONE BRITE', desc: 'Closed 808 Metal Hat.' },
+      { name: 'HATO', bank: 'CLASSIC', type: 'Hat', voices: 1, knobs: 'TUNE DECAY TONE BRITE', desc: 'Open 808 Metal Hat.' },
+      { name: 'CYMB', bank: 'CLASSIC', type: 'Cymbal', voices: 2, knobs: 'TUNE DECAY TONE BAL', desc: 'Klassisches Analog-Becken.' },
+      { name: 'COWB', bank: 'CLASSIC', type: 'Perc', voices: 1, knobs: 'TUNE DECAY TONE TAIL', desc: '808 Cowbell (mit TUNE stimmbar).' },
+      { name: 'TOM', bank: 'CLASSIC', type: 'Tom', voices: 2, knobs: 'TUNE DECAY NOISE DROP', desc: 'Klassisches Analog-Tom mit Pitch-Drop.' },
+      { name: 'CONGA', bank: 'CLASSIC', type: 'Perc', voices: 2, knobs: 'TUNE DECAY SLAP DROP', desc: 'Analoge Conga mit Slap-Anteil.' },
+      { name: 'RIM', bank: 'CLASSIC', type: 'Perc', voices: 1, knobs: 'TUNE DECAY TONE DRIVE', desc: 'Rimshot (1667 Hz & 455 Hz, High-Pass & Drive).' },
+      { name: 'CLAVE', bank: 'CLASSIC', type: 'Perc', voices: 1, knobs: 'TUNE DECAY CLICK DROP', desc: 'Analoge Claves.' },
+    ];
+
+    // Troubleshooting Symptoms (from Handbuch & Docs)
+    const SYMPTOMS = [
+      {
+        msg: 'ARP zeigt nur GRIDS',
+        severity: 'warn',
+        cause: 'GRIND wurde beim Build nicht aktiviert (GRIND_NATIVE=1 fehlt) oder die Seitenfolge wurde nicht komplett durchlaufen.',
+        check: 'Tippe ARP mehrfach hintereinander durch. Prüfe beim Simulator den Build-Schalter.',
+        fix: 'Baue den Simulator mit GRIND_NATIVE=1 tools/build_sim.sh neu und lade die Seite neu (Browser-Cache leeren). Auf Hardware: GRIND-Preview-Paket flashen.'
+      },
+      {
+        msg: 'KEEP DOES NOT FIT',
+        severity: 'warn',
+        cause: 'Geschützte Schritte (KEEP) liegen außerhalb der Spurlänge des neu gewählten GRIND-Stils (z. B. Wechsel von 32 Steps FSLO auf 16 Steps).',
+        check: 'Vergleiche die Positionen deiner geschützten Steps mit der Ziel-Spurlänge.',
+        fix: 'Öffne ARP → KEEP-Seite und löse betroffene Markierungen (KNOB 1 links = TRACK FREE oder KNOB 3 rechts = ALL FREE) oder wähle einen passenden Stil.'
+      },
+      {
+        msg: 'NOT APPLIED',
+        severity: 'info',
+        cause: 'Schritte, Timing (LEN/DIV/SWG/SRC) oder KEEP-Markierungen wurden verändert, während ein Live-Pattern auf seine Umschaltgrenze wartete.',
+        check: 'Prüfe, ob du nach dem Auslösen von STYLE/MUT noch Steps oder KEEP editiert hast.',
+        fix: 'Erzeuge das Pattern erneut (z. B. MUT drehen), damit die Firmware den aktuellen Schutz berücksichtigt.'
+      },
+      {
+        msg: 'STOP FIRST / STOP TO EDIT / STOP THE SONG',
+        severity: 'info',
+        cause: 'Sicherheits-Sperre: Bestimmte Aktionen (ROLE KIT, SAVE, PASTE, Song-Edits, Cue während SONG, Sample-Upload) sind nur im Stillstand erlaubt.',
+        check: 'Prüfe die Transportanzeige (▶) und ob auf SEQ → SONG eine Kette läuft.',
+        fix: 'Drücke PLAY, um den Transport bzw. die Song-Kette zu stoppen, und wiederhole den Befehl.'
+      },
+      {
+        msg: 'AGAIN: ROLE KIT (erscheint erneut)',
+        severity: 'info',
+        cause: 'Das Bestätigungsfenster von ca. 1,5 Sekunden zwischen erstem und zweitem Dreh ist abgelaufen.',
+        check: 'Achte auf das Timing an KNOB 4 (KIT) oder KNOB 4 (SAVE).',
+        fix: 'Drehe den Regler zweimal zügig hintereinander einen Rastschritt nach rechts.'
+      },
+      {
+        msg: 'Backup enthält das alte Pattern',
+        severity: 'warn',
+        cause: 'Der Projects-Tab im Web-Editor liest ausschließlich den im Flash gespeicherten Slot — keine ungespeicherten RAM-Änderungen!',
+        check: 'Siehst du im Gerät ein Sternchen (z. B. A*) oder fehlte die Meldung „Saved slot X on the FM-1“?',
+        fix: 'Stoppe den FM-1, klicke im Web-Editor unter Patterns auf „Save on FM-1“ (oder speichere am Gerät via SAVE) und erstelle erst danach das Backup unter Projects.'
+      },
+      {
+        msg: 'Reiter GRIND fehlt im Web-Editor',
+        severity: 'warn',
+        cause: 'Die installierte Firmware auf dem FM-1 stellt die GRIND-SysEx-Befehle nicht bereit (z. B. Upstream-Hortator oder ältere Version).',
+        check: 'Vergleiche den Firmware-Build auf dem FM-1 mit der GRIND-Preview (drum-1.0.1+24cf6b7).',
+        fix: 'Nutze für Tests ohne Gerät die GRIND Editor-Demo oder installiere den passenden GRIND-Webinstaller-Build.'
+      },
+      {
+        msg: 'SAVE C FIRST / VARIATIONS FULL',
+        severity: 'warn',
+        cause: 'Ungespeicherte Variationen eines verlassenen Slots liegen im RAM (nur 1 Slot gleichzeitig) oder der Variations-Speicher (~7 typische Variationen) ist voll.',
+        check: 'Prüfe in SAVE → PROJECT, welcher Slot mit * markiert ist.',
+        fix: 'Stoppe, lade bzw. cue den genannten Slot (z. B. C) und speichere ihn mit SAVE ab. Danach sind andere Slots wieder frei.'
+      },
+      {
+        msg: 'LOCKS FULL / MOTION FULL',
+        severity: 'warn',
+        cause: 'Das gemeinsame Projekt-Limit von 1024 Events (alle 8 Spuren: Parameter-Locks + Motion-Events) ist erreicht.',
+        check: 'Öffne SEQ → MOTION und prüfe die Zähler MOTION (KNOB 2) und LOCKS (KNOB 3).',
+        fix: 'Lösche nicht benötigte Motion-Daten (KNOB 4 CLEAR) oder entferne einzelne Step-Locks (in STEPS: Step halten + OCT− 0,6s halten).'
+      },
+      {
+        msg: 'SAVED (RAM)',
+        severity: 'danger',
+        cause: 'Dauerhafte Flash-Speicherung ist in dieser Sitzung nicht verfügbar (Browser blockiert IndexedDB oder Flash-Chip-Inkompatibilität).',
+        check: 'Im Browser: Speicherfreigabe/Inkognito-Modus prüfen. Auf Hardware: Flash-Kompatibilität prüfen.',
+        fix: 'Sichere deine Arbeit vor dem Neustart/Schließen extern über den Web-Editor als Backup-Datei! Verlasse dich nicht auf Flash-Persistenz.'
+      },
+      {
+        msg: 'LOAD FAILED: SLOT ... / Bootloop / Crash',
+        severity: 'danger',
+        cause: 'Der zuletzt gespeicherte Slot ist leer/beschädigt oder ein Firmware-Fehler (FELUCCA CRASH) verhindert den regulären Start.',
+        check: 'Reagiert das Gerät noch auf Tasten beim Einschalten? (Hinweis: 2× Ausschalten <30s triggert Bootloader!)',
+        fix: '1) Bei LOAD FAILED: OCT+ (YES) startet neues Projekt. 2) Bei Crash/Blank Screen: Ausschalten, SEQ gedrückt halten, Einschalten → SAFE START (NO AUDIO - USB UPDATE READY). Danach über USB neu flashen oder zu Stock V15 (M-UPGRADE) zurückkehren.'
+      },
+      {
+        msg: 'Kein Ton am Ausgang',
+        severity: 'info',
+        cause: 'Transport gestoppt, MASTER-Poti unten, Spur stummgeschaltet (MUTE) oder eine andere Spur auf SOLO.',
+        check: 'Halte GLO gedrückt: Umrandete Boxen = Muted, „S“ = Solo, halb gefüllt = durch fremdes Solo stumm.',
+        fix: 'Starte PLAY, drehe MASTER hoch, prüfe Spur-LEVEL und hebe Mutes/Solos im GLO-Screen auf.'
+      }
+    ];
+
+    // =========================================================================
+    // 3. INTERACTIVE FM-1 PANEL LAYER DEFINITIONS
+    // =========================================================================
+    const PANEL_LAYERS = {
+      normal: {
+        title: 'SEQ · STEP',
+        track: 'T1 KICK',
+        msg: 'STEP SEQUENCER',
+        sub: 'Weiße Taste: Step An/Aus · Halten: PROB/RATCH/ACC/NUDGE',
+        footer: 'BANK 1 (1–16)',
+        kbdDesc: 'Weiße Tasten = Steps 1–16 (auf HOME: Tracks T1–T8) · Schwarze Tasten 1–8 = Variationen 1–8',
+        knobs: [
+          { k: 'PROB', v: '100%' },
+          { k: 'RATCH', v: 'x1' },
+          { k: 'ACC', v: 'OFF' },
+          { k: 'NUDGE', v: '+0' }
+        ],
+        whiteLabels: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16'],
+        whiteSub: ['T1','T2','T3','T4','T5','T6','T7','T8','','','','','','','',''],
+        blackLabels: ['VAR 1','VAR 2','VAR 3','VAR 4','VAR 5','VAR 6','VAR 7','VAR 8','—','—','—'],
+        activeWhite: [0, 4, 8, 12],
+        activeBlack: [0],
+        highlightBtns: ['SEQ']
+      },
+      grind: {
+        title: 'GRIND 1/4',
+        track: 'T1 KICK',
+        msg: 'DBET · D-BEAT',
+        sub: 'ARP tippen: 1/4 STYLE · 2/4 MUT/KIT · 3/4 KEEP/UNDO · 4/4 LIVE',
+        footer: '22+1 STILE',
+        kbdDesc: 'ARP öffnet GRIDS & GRIND-Seiten · KNOB 1–4 steuern Parameter · KIT erfordert 2× Rechtsdreh (gestoppt)',
+        knobs: [
+          { k: 'STYLE', v: 'DBET' },
+          { k: 'AGGR', v: '65%' },
+          { k: 'DENS', v: '70%' },
+          { k: 'CHAOS', v: '20%' }
+        ],
+        whiteLabels: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16'],
+        whiteSub: ['KICK','SNR','HAT','RIDE','CRSH','CHIN','HTOM','LTOM','','','','','','','',''],
+        blackLabels: ['VAR 1','VAR 2','VAR 3','VAR 4','VAR 5','VAR 6','VAR 7','VAR 8','—','—','—'],
+        activeWhite: [0, 2, 3, 4, 6, 10, 12],
+        activeBlack: [0],
+        highlightBtns: ['ARP', 'KNOB1', 'KNOB2', 'KNOB3', 'KNOB4']
+      },
+      steps: {
+        title: 'LOCK STEP 5',
+        track: 'T1 KICK',
+        msg: 'STEPS-MODUS (ENV)',
+        sub: 'Step halten + Knob drehen = P-Lock · + OCT− löscht Lock',
+        footer: '🔒 P-LOCKS & KEEP',
+        lockBadge: true,
+        kbdDesc: 'ENV aktiv (Schloss sichtbar): Weiße Tasten bleiben auf JEDER Seite Steps 1–16 (auch auf EDIT/FX/LFO)!',
+        knobs: [
+          { k: 'TUNE', v: '+12', inv: true },
+          { k: 'DECAY', v: '42' },
+          { k: 'SNAP', v: '95', inv: true },
+          { k: 'TONE', v: '64' }
+        ],
+        whiteLabels: ['S1','S2','S3','S4','LOCK','S6','S7','S8','S9','S10','S11','S12','S13','S14','S15','S16'],
+        whiteSub: ['','','','','★','','','','','','','','','','',''],
+        blackLabels: ['VAR 1','VAR 2','VAR 3','VAR 4','VAR 5','VAR 6','VAR 7','VAR 8','—','—','—'],
+        activeWhite: [0, 4, 8, 12],
+        activeBlack: [],
+        highlightBtns: ['ENV', 'KNOB1', 'KNOB3']
+      },
+      seqhold: {
+        title: 'STEP TOOLS',
+        track: 'T1 KICK',
+        msg: 'SEQ GEHALTEN (0,4s)',
+        sub: 'Schwarze Tasten = Copy/Paste/Merge/Fill/Dup/Clear',
+        footer: 'CLIPBOARD AKTIV',
+        kbdDesc: 'SEQ halten: Weiße Tasten = Steps der Bank · Schwarze Tasten = 10 Step-Werkzeuge (kein Ton/Rec)',
+        knobs: [
+          { k: 'START', v: '5' },
+          { k: 'END', v: '12' },
+          { k: 'CLIP', v: '16 ST' },
+          { k: 'BUF', v: 'STEP 5' }
+        ],
+        whiteLabels: ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16'],
+        whiteSub: ['','','','','SEL','SEL','SEL','SEL','SEL','SEL','SEL','SEL','','','',''],
+        blackLabels: ['CPY ST','PST ST','CPY PG','REPL','MERGE','FILL','CPY SL','PST SL','DUP ×2','CLEAR','—'],
+        activeWhite: [4,5,6,7,8,9,10,11],
+        activeBlack: [0,1,2,3,4,5,6,7,8,9],
+        highlightBtns: ['SEQ']
+      },
+      fxhold: {
+        title: 'PERFORM',
+        track: 'MASTER',
+        msg: 'FX GEHALTEN (LIVE GLITCH)',
+        sub: 'Schwarze Tasten: Buffer-FX · Weiße F3–F4: Repeat Step',
+        footer: 'KNOB-FX BLEIBEN AN',
+        fxBadge: true,
+        kbdDesc: 'FX halten: Schwarze = Glitches (momentan) · Weiße 1–8 = Repeat Step T1–T8 · D5–G5 = Rate (1/4..1/32)',
+        knobs: [
+          { k: 'FILTER', v: 'LPF' },
+          { k: 'CRUSH', v: '24%' },
+          { k: 'THROW', v: '40%' },
+          { k: 'DEPTH', v: '0%' }
+        ],
+        whiteLabels: ['RPT T1','RPT T2','RPT T3','RPT T4','RPT T5','RPT T6','RPT T7','RPT T8','—','—','—','—','1/4','1/8','1/16','1/32'],
+        whiteSub: ['F3','G3','A3','B3','C4','D4','E4','F4','','','','','D5','E5','F5','G5'],
+        blackLabels: ['RPT 1/8','RPT 1/16','RPT 1/32','REV','TAPE','LPF SW','HPF SW','FREEZE','OCT UP','OCT DN','—'],
+        activeWhite: [14],
+        activeBlack: [0,1,2,3,4,5,6,7,8,9],
+        highlightBtns: ['FX', 'KNOB1', 'KNOB2', 'KNOB3', 'KNOB4']
+      },
+      glohold: {
+        title: 'MUTE / SOLO',
+        track: 'MIXER',
+        msg: 'GLO GEHALTEN (0,4s)',
+        sub: 'Weiß F3–F4: Mute · Schwarz F#3–A#4: Solo · C#5/D#5: Timing',
+        footer: 'MUTE: NEXT BAR',
+        kbdDesc: 'GLO halten: Weiß 1–8 = Mute T1–T8 · Schwarz 1–8 = Solo · C#5 = NOW · D#5 = NEXT BAR · F#5 = TGL/MOM · G4 = LEARN',
+        knobs: [
+          { k: 'MUTE', v: 'BAR' },
+          { k: 'SOLO', v: 'TGL' },
+          { k: 'HEARD', v: '6 / 8' },
+          { k: 'LEARN', v: 'G4' }
+        ],
+        whiteLabels: ['M T1','M T2','M T3','M T4','M T5','M T6','M T7','M T8','LEARN','—','—','—','—','—','—','—'],
+        whiteSub: ['ON','ON','MUTE','ON','ON','MUTE','ON','ON','G4','','','','','','',''],
+        blackLabels: ['S T1','S T2','S T3','S T4','S T5','S T6','S T7','S T8','M:NOW','M:BAR','TGL/MOM'],
+        activeWhite: [0,1,3,4,6,7],
+        activeBlack: [9,10],
+        highlightBtns: ['GLO']
+      },
+      savehold: {
+        title: 'CUE A1',
+        track: 'CUE>B3',
+        msg: 'SAVE GEHALTEN (CUE MAP)',
+        sub: 'Weiß 1–4: Slots A–D · Schwarz 1–8: Var 1–8 (2× = Next Step)',
+        footer: 'WECHSEL AM ENDE',
+        kbdDesc: 'SAVE halten: Weiß 1–4 = Slots A–D · Schwarz 1–8 = Variationen 1–8 · Kombi Slot+Var (z. B. B3) möglich!',
+        knobs: [
+          { k: 'NOW', v: 'A1' },
+          { k: 'NEXT', v: 'B3' },
+          { k: 'AT', v: 'END' },
+          { k: 'RAM', v: 'A*' }
+        ],
+        whiteLabels: ['SLOT A','SLOT B','SLOT C','SLOT D','—','—','—','—','—','—','—','—','—','—','—','—'],
+        whiteSub: ['PLAY','CUE','USED','FREE','','','','','','','','','','','',''],
+        blackLabels: ['VAR 1','VAR 2','VAR 3','VAR 4','VAR 5','VAR 6','VAR 7','VAR 8','—','—','—'],
+        activeWhite: [0, 1],
+        activeBlack: [0, 2],
+        highlightBtns: ['SAVE']
+      }
+    };
+
+    // Detailed Inspector Tooltips for Panel Controls
+    const CONTROL_INFO = {
+      MASTER: 'MASTER: Analoger Lautstärkeregler (0–1023). Steuert Ausgangspegel und ggf. USB-Audio.',
+      SELECT: 'SELECT: Blättert Seiten innerhalb einer Sektion (z. B. SOUND 1/3..3/3, GLO 1/7..7/7). Auf TRACKS stellt SELECT die BPM ein!',
+      PRESETS: 'PRESETS: Lädt pro Rastschritt das nächste/vorherige Preset auf die gewählte Spur (151 Factory + 96 User Slots).',
+      ALGORITHM: 'ALGORITHM: Wählt auf jeder Seite sofort die aktive Spur T1 bis T8 (Kick, Snare, Hat, Ride, Crash, China, High Tom, Low Tom).',
+      'OCT-': 'OCT−: Vorherige 16-Step-Bank (Bank 1–4 = 64 Steps), Abbrechen/NEIN in Dialogen, oder in STEPS (Step halten + OCT−) zum Löschen von Parameter-Locks.',
+      'OCT+': 'OCT+: Nächste 16-Step-Bank, Bestätigen/JA in Dialogen, oder gedrückt halten + Step tippen für ACCENT.',
+      KNOB1: 'KNOB 1: Ändert Parameter 1 der aktuellen Seite (z. B. STYLE, MODEL, PROB bei gehaltenem Step, SLOT, KEEP).',
+      KNOB2: 'KNOB 2: Ändert Parameter 2 der aktuellen Seite (z. B. AGGR, MUT, UNDO, RATCH bei gehaltenem Step, DECAY).',
+      KNOB3: 'KNOB 3: Ändert Parameter 3 der aktuellen Seite (z. B. DENS, WHEN, FREE, ACC bei gehaltenem Step, LOAD).',
+      KNOB4: 'KNOB 4: Ändert Parameter 4 der aktuellen Seite (z. B. CHAOS, KIT ROLE, NUDGE bei gehaltenem Step, SAVE).',
+      FX: 'FX: Antippen öffnet Spur-FX (DIST, INSERT, SLICER, RESON, FILTER). Halten öffnet PERFORM-Glitch-Screen!',
+      SCL: 'SCL (Simulator: SEL): Aktiviert KEYS-Modus zum tonalen Spielen der gewählten Spur (z. B. für ACID-Basslines).',
+      ENV: 'ENV: Schaltet STEPS-Modus um (Schloss im Display). Weiße Tasten sind dann auf jeder Seite Steps für Parameter-Locks & KEEP!',
+      LFO: 'LFO: Öffnet die 2 LFOs pro Spur (10 Wellenformen mit Morph, SYNC/Hz/TIME, Zielwahl auf Seite 4/4).',
+      EDIT: 'EDIT: Öffnet SOUND-Seiten (MODEL, Klangregler, LVL/PAN/CHOKE) und LAYER (OCT+). EDIT halten öffnet PRESETS-Liste (Save/Delete).',
+      GLO: 'GLO: Antippen öffnet GLOBAL/SYSTEM/MUTE/DLY/REVERB/CHORUS (1/7–7/7). Halten (0,4s) öffnet MUTE/SOLO-Screen!',
+      HOME: 'HOME: Wechselt zwischen HOME-Makros und TRACKS-Übersicht. Halten öffnet das Hauptmenü (z. B. PERFORM PAGE).',
+      SAVE: 'SAVE: Antippen wechselt PROJECT → TOOLS → COPY. Halten (0,4s) öffnet die Live-CUE-MATRIX (Slots A–D & Var 1–8)!',
+      ARP: 'ARP: Öffnet GRIDS (1/2–2/2) und die 4 GRIND-Seiten (STYLE/AGGR/DENS/CHAOS, HUMAN/MUT/WHEN/KIT, KEEP/UNDO/FREE, LIVE).',
+      SEQ: 'SEQ: Antippen wechselt STEP → PATTERN → MOTION → SONG. Halten (0,4s) öffnet STEP TOOLS. Beim Einschalten halten = SAFE START!',
+      PLAY: 'PLAY: Startet/Stoppt den Transport. Stoppen verwirft wartende Live-GRIND-Änderungen oder gequeuete Cues.',
+      REC: 'REC: Auf TRACKS: Spur scharfschalten; sonst REC ALL. Halten (0,4s) außerhalb SEQ = FILL! Auf SEQ halten = CLEAR TRACK / DELETE ROW.'
+    };
+
+    // =========================================================================
+    // 4. CHAPTERS METADATA & WORKFLOW DEFINITIONS
+    // =========================================================================
+    const CHAPTERS = [
+      { id: 'ch1', num: '01', short: 'Quickstart (5 Min)', title: 'Quickstart: Erstes Pattern in 5 Minuten', sources: '02-quick-start.md · Benutzerhandbuch DE', accent: 'cyan' },
+      { id: 'ch2', num: '02', short: 'Beat & Sounddesign', title: 'Beat-Creation & Sounddesign', sources: '04-sequencer.md · 07-sounds.md', accent: 'emerald' },
+      { id: 'ch3', num: '03', short: 'Sequenzer-Tricks', title: 'Erweiterte Sequenzer-Tricks (P-Locks & Tools)', sources: '04-sequencer.md · CHANGELOG.md', accent: 'violet' },
+      { id: 'ch4', num: '04', short: 'Live & Cue-Matrix', title: 'Live-Performance & Cue-Matrix', sources: 'DEVICE_STEPS.md · 05-playing.md', accent: 'amber' },
+      { id: 'ch5', num: '05', short: 'Song & Arrangement', title: 'Arrangement & Song-Modus', sources: '06-projects.md · DEVICE_STEPS.md', accent: 'cyan' },
+      { id: 'ch6', num: '06', short: 'Backup & Web-Editor', title: 'Data-Management, Samples & Backup', sources: '14-web-editor.md · 06-projects.md', accent: 'emerald' },
+      { id: 'ch7', num: '07', short: 'Notfall-Playbook', title: 'Notfall-Playbook: Safe Start, UBOOT & Reset', sources: '16-install.md · RECOVERY.md · 17-troubleshooting.md', accent: 'red' },
+    ];
+
+    // All step checklists across chapters for progress calculation
+    const WORKFLOW_STEPS = {
+      ch1: [
+        {
+          id: 'ch1-s1',
+          title: 'Transport stoppen & Test-Slot wählen',
+          detail: 'Stoppe eine laufende Wiedergabe mit PLAY. Eine neue GRIND-Erzeugung ersetzt Schritte und Raster aller acht Spuren — sichere vorher wichtige Ideen.',
+          panel: { layer: 'normal', controls: ['PLAY'], oled: { title: 'STOPPED', msg: 'BEREIT FÜR GRIND', sub: 'Transport gestoppt · Slot A' } }
+        },
+        {
+          id: 'ch1-s2',
+          title: 'GRIND-Generator öffnen & Stil „DBET“ wählen',
+          detail: 'Tippe wiederholt ARP, bis die GRIND-Seite mit STYLE, AGGR, DENS und CHAOS erscheint. Drehe KNOB 1 (STYLE) auf DBET (D-Beat).',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB1'], oled: { title: 'GRIND 1/4', msg: 'STYLE: DBET', sub: 'D-Beat geladen · AGGR/DENS/CHAOS aktiv' } }
+        },
+        {
+          id: 'ch1-s3',
+          title: 'Rollen-Kit zuweisen (Doppel-Dreh auf KIT)',
+          detail: 'Tippe noch einmal ARP (Seite 2/4 mit HUMAN, MUT, WHEN, KIT). Drehe KNOB 4 (KIT) 1× nach rechts → Display zeigt „AGAIN: ROLE KIT“. Drehe innerhalb von 1,5 Sekunden erneut nach rechts → „ROLE KIT SET“ lädt die 8 passenden Instrumente (T1 Kick bis T8 Low Tom).',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB4'], oled: { title: 'GRIND 2/4', msg: 'ROLE KIT SET', sub: 'T1–T8 Klänge zugewiesen (Level/FX bleiben)' } }
+        },
+        {
+          id: 'ch1-s4',
+          title: 'Beat starten & Spuren inspizieren',
+          detail: 'Drücke PLAY. Dein D-Beat läuft! Tippe SEQ, um die aktiven Steps auf den weißen Tasten zu sehen, und drehe ALGORITHM, um zwischen T1 (Kick) bis T8 (Tiefes Tom) umzuschalten.',
+          panel: { layer: 'normal', controls: ['PLAY', 'SEQ', 'ALGORITHM'], oled: { title: 'SEQ · STEP', msg: '▶ DBET LÄUFT', sub: 'ALGORITHM wechselt T1–T8 · Weiß = Steps' } }
+        },
+        {
+          id: 'ch1-s5',
+          title: 'Erstes Projekt dauerhaft speichern',
+          detail: 'Drücke PLAY (Stopp). Tippe SAVE bis „PROJECT“. Wähle mit KNOB 1 Slot A–D. Drehe KNOB 4 (SAVE) zweimal zügig nach rechts (1,5s). Bestätige ggf. „OVERWRITE?“ mit OCT+ → „SAVED“.',
+          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB4', 'OCT+'], oled: { title: 'PROJECT', msg: 'SAVED · SLOT A', sub: 'Letzter Slot lädt beim Einschalten automatisch' } }
+        }
+      ],
+      ch2: [
+        {
+          id: 'ch2-s1',
+          title: 'Spur & Drum-Modell (45 Engines) auswählen',
+          detail: 'Wähle die Spur mit ALGORITHM. Drücke EDIT (SOUND 1/3) und drehe KNOB 1 (MODEL), um durch alle 45 Modelle (MD TRX/EFM, MODERN Plaits/FM/ACID/SAMPL, CLASSIC 808/909) zu blättern. Mit SELECT blätterst du durch die Sound-Seiten 1/3–3/3.',
+          panel: { layer: 'normal', controls: ['ALGORITHM', 'EDIT', 'KNOB1', 'SELECT'], oled: { title: 'SOUND 1/3', msg: 'MODEL: BDTRX', sub: 'TUNE · DECAY · SWEEP · SDEC' } }
+        },
+        {
+          id: 'ch2-s2',
+          title: 'Factory- & User-Presets nutzen',
+          detail: 'Drehe PRESETS für schnelles Durchschalten (151 Factory Presets ändern nur den Sound; 96 User Presets laden auch Track-FX). Halte EDIT gedrückt, um die Preset-Liste zum Speichern/Löschen eigener User-Presets zu öffnen.',
+          panel: { layer: 'normal', controls: ['PRESETS', 'EDIT'], oled: { title: 'PRESETS', msg: 'SUBTHUMP (MD)', sub: 'Geänderte Knobs zeigen * neben dem Namen' } }
+        },
+        {
+          id: 'ch2-s3',
+          title: '64-Step-Sequencing & Akzente setzen',
+          detail: 'Öffne SEQ (STEP). Weiße Tasten schalten Steps 1–16 ein/aus. Mit OCT− und OCT+ wechselst du zwischen 4 Bänken (bis 64 Steps). Halte OCT+ und tippe eine weiße Taste für einen ACCENT.',
+          panel: { layer: 'normal', controls: ['SEQ', 'OCT+', 'OCT-'], oled: { title: 'SEQ · STEP', msg: 'BANK 1..4 (64 ST)', sub: 'OCT+ halten + Step = ACCENT' } }
+        },
+        {
+          id: 'ch2-s4',
+          title: 'Micro-Editing: PROB, RATCH, ACCENT & NUDGE',
+          detail: 'Halte eine weiße Step-Taste (0,3s) gedrückt. Drehe währenddessen: KNOB 1 = PROB (0–100%, 1-SHOT, 1/2..8/8, FILL, !FILL), KNOB 2 = RATCH (1–4 Rolls), KNOB 3 = ACC, KNOB 4 = NUDGE (−50 bis +50 Hundertstel Step).',
+          panel: { layer: 'normal', controls: ['SEQ', 'KNOB1', 'KNOB2', 'KNOB3', 'KNOB4'], oled: { title: 'STEP 7 EDIT', msg: 'PROB 75% · RATCH 3', sub: 'ACC ON · NUDGE +15 (gestreift = PROB)' } }
+        }
+      ],
+      ch3: [
+        {
+          id: 'ch3-s1',
+          title: 'STEPS-Modus (ENV) für Elektron-artige Parameter-Locks aktivieren',
+          detail: 'Tippe ENV (LED leuchtet, Schloss-Symbol 🔒 erscheint oben rechts). Jetzt bleiben die 16 weißen Tasten auf JEDER Klang- oder Effektseite (HOME, EDIT, FX, LFO, FILTER, RESON) deine Step-Tasten! Bankwechsel in STEPS: ENV halten + OCT+/OCT−.',
+          panel: { layer: 'steps', controls: ['ENV'], oled: { title: 'SOUND 1/3 🔒', msg: 'STEPS-MODUS AKTIV', sub: 'Weiße Tasten = Steps auf jeder Seite' } }
+        },
+        {
+          id: 'ch3-s2',
+          title: 'Parameter-Lock auf einen Step setzen & gezielt löschen',
+          detail: 'Halte im STEPS-Modus eine Step-Taste und drehe einen aufnehmbaren Regler (z. B. TUNE, CUTOF, DECAY, FX-Sends). Die Top-Bar meldet „LOCK STEP n“, die Zelle wird invertiert. Löschen: Step halten + OCT− antippen (nur Seite) oder OCT− 0,6s halten (alle Locks dieses Steps).',
+          panel: { layer: 'steps', controls: ['ENV', 'KNOB1', 'OCT-'], oled: { title: 'LOCK STEP 5', msg: 'TUNE +12 (LOCKED)', sub: 'Step+OCT−: Seite frei · 0,6s: Alles frei' } }
+        },
+        {
+          id: 'ch3-s3',
+          title: 'Schritte oder Pausen vor GRIND schützen (KEEP)',
+          detail: 'Wähle Spur (ALGORITHM), öffne ARP → Seite 3/4 (KEEP), aktiviere ENV (STEPS). Halte die Step-Taste bis „STEP … KEPT“ erscheint (schützt Treffer UND Pausen!). KNOB 1 rechts schützt ganze Spur (TRACK KEPT), KNOB 3 rechts gibt alles frei (ALL FREE).',
+          panel: { layer: 'steps', controls: ['ARP', 'ENV', 'KNOB1', 'KNOB3'], oled: { title: 'GRIND 3/4 🔒', msg: 'STEP 5 KEPT', sub: 'Bleibt bei MUT-Variationen unverändert' } }
+        },
+        {
+          id: 'ch3-s4',
+          title: 'Step-Tools (SEQ 0,4s halten): Copy, Merge, Fill & Duplicate',
+          detail: 'Halte SEQ gedrückt (0,4s): Schwarze Tasten werden zu 10 Profi-Tools! Z. B. F#3 (COPY STEP) halten + Step tippen kopiert inkl. PROB, RATCH, NUDGE & Locks; G#3 (PASTE STEP) fügt beliebig oft ein; C#5 (DUPLICATE) verdoppelt alle Spuren (bis 64 Steps).',
+          panel: { layer: 'seqhold', controls: ['SEQ'], oled: { title: 'STEP TOOLS', msg: 'F#3 CPY · G#3 PST', sub: 'Clipboard bleibt projektübergreifend im RAM' } }
+        },
+        {
+          id: 'ch3-s5',
+          title: 'GRIND-Änderungen rückgängig machen (UNDO / REDO)',
+          detail: 'Öffne ARP → Seite 3/4 (KEEP). Drehe KNOB 2 (UNDO) nach rechts → „UNDONE“ stellt das Pattern vor der letzten GRIND-Erzeugung inkl. Spurlängen wieder her. Nochmal rechts → „REDONE“.',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB2'], oled: { title: 'GRIND 3/4', msg: 'UNDONE / REDONE', sub: 'Achtung: spätere Handarbeit vorher sichern!' } }
+        }
+      ],
+      ch4: [
+        {
+          id: 'ch4-s1',
+          title: 'PERFORM-Glitches & Repeat Step (FX halten)',
+          detail: 'Halte FX gedrückt (oder stelle MENU > PERFORM PAGE für Einrast-Modus). Schwarze Tasten triggern Buffer-Glitches (F#3..A#3 Repeat 1/8..1/32, C#4 Reverse, D#4 Tape Stop, F#4/G#4 LPF/HPF, A#4 Freeze, C#5/D#5 Oct). Weiße Tasten F3–F4 = REPEAT STEP für T1–T8, D5–G5 wählen die Rate.',
+          panel: { layer: 'fxhold', controls: ['FX'], oled: { title: 'PERFORM', msg: 'GLITCH & RPT STEP', sub: 'KNOB 1–4 (FILTER/CRUSH/THROW/DEPTH) bleiben an!' } }
+        },
+        {
+          id: 'ch4-s2',
+          title: 'GRIND LIVE-Makros (Seite 4/4): SINK, SWELL & CUT',
+          detail: 'Tippe ARP bis Seite 4/4 (LIVE). SINK (0–100) senkt den Master-LPF weich ab, SWELL (0–100) flutet Delay/Reverb (THROW), CUT stoppt Transport und schneidet sofort alle Stimmen ab, während Hall- und Delay-Fahnen ausklingen!',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'GRIND 4/4 LIVE', msg: 'SINK · SWELL · CUT', sub: 'Perfekt für harte Drops & Übergänge' } }
+        },
+        {
+          id: 'ch4-s3',
+          title: 'Mute & Solo taktgenau steuern (GLO halten)',
+          detail: 'Halte GLO (0,4s): Weiße Tasten F3–F4 muten T1–T8, schwarze F#3–A#4 schalten Solo. Mit D#5 (MUTE: NEXT BAR) warten Mutes blinkend auf die nächste Eins; C#5 schaltet auf MUTE: NOW. F#5 wechselt Solo zwischen Toggle (TGL) und Momentary (MOM).',
+          panel: { layer: 'glohold', controls: ['GLO'], oled: { title: 'MUTE / SOLO', msg: 'MUTE: NEXT BAR', sub: 'Box voll=an · Rahmen=Mute · S=Solo' } }
+        },
+        {
+          id: 'ch4-s4',
+          title: 'Live Fill-Ins auslösen (REC halten)',
+          detail: 'Programmiere Fill-Schritte, indem du auf SEQ → STEP deren PROB über 8/8 hinaus auf FILL (nur bei Fill) oder !FILL (nur ohne Fill) drehst. Halte live auf einer beliebigen Seite außerhalb von SEQ die Taste REC (0,4s) → „FILL“ erscheint oben und spielt dein Fill-In.',
+          panel: { layer: 'normal', controls: ['REC'], oled: { title: '▶ 160 · FILL', msg: 'LIVE FILL AKTIV', sub: 'Solange REC gehalten wird (außerhalb SEQ)' } }
+        },
+        {
+          id: 'ch4-s5',
+          title: 'Taktgenaue Cue-Matrix & 8 Variationen (SAVE halten)',
+          detail: 'Auf HOME/SEQ wählen die schwarzen Tasten 1–8 direkt Variation 1–8 (wechselt am Pattern-Ende; doppelter Druck = nächster Step). Für Slots & Kombis: SAVE halten + Weiß 1–4 (A–D) + Schwarz 1–8 (Var 1–8) → z. B. „CUE>B3“. Neue Variationen starten als Kopie der laufenden!',
+          panel: { layer: 'savehold', controls: ['SAVE'], oled: { title: 'CUE A1', msg: 'CUE>B3 GEQUEUET', sub: 'Wechselt exakt am Ende der längsten Spur' } }
+        }
+      ],
+      ch5: [
+        {
+          id: 'ch5-s1',
+          title: 'Slots A–D duplizieren (SAVE → COPY)',
+          detail: 'Stoppe den Transport (STOP TO PASTE). Tippe SAVE 3× bis zur COPY-Seite. Wähle mit KNOB 1 den Quell-Slot und drehe KNOB 2 (COPY → „COPIED A“, markiert mit #). Wähle den Ziel-Slot mit KNOB 1 und drehe KNOB 3 (PASTE) zweimal rechts („AGAIN: PASTE“).',
+          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'COPY SLOT', msg: 'COPIED A → B*', sub: 'Inkl. Kit, Steps, Locks, Var & Song (noch im RAM!)' } }
+        },
+        {
+          id: 'ch5-s2',
+          title: 'Kopierten Slot sichern oder Paste rückgängig machen',
+          detail: 'Der kopierte Zielslot trägt „ COPY“ im Namen und liegt zunächst im RAM (B*). Nochmals PASTE auf denselben Slot vor dem Speichern macht es rückgängig (PASTE UNDONE). Zum Behalten: SAVE → PROJECT → KNOB 4 (2× rechts).',
+          panel: { layer: 'normal', controls: ['SAVE', 'KNOB4'], oled: { title: 'PROJECT', msg: 'SAVED · SLOT B', sub: 'Slot B dauerhaft im Flash gesichert' } }
+        },
+        {
+          id: 'ch5-s3',
+          title: 'Song-Chain im SONG-Screen programmieren',
+          detail: 'Tippe SEQ bis „SONG“ (bis zu 16 Zeilen). Auf der „+“-Zeile drehst du KNOB 2 (SLOT A–D) oder KNOB 3 (REPS x1–x16), um eine Zeile hinzuzufügen. Mit KNOB 1 (ROW) navigierst du durch bestehende Zeilen.',
+          panel: { layer: 'normal', controls: ['SEQ', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'SEQ · SONG', msg: 'ROW 1: A x2', sub: '+ Zeile: KNOB 2/3 drehen zum Hinzufügen' } }
+        },
+        {
+          id: 'ch5-s4',
+          title: 'Loop aktivieren, Zeilen löschen & Song abspielen',
+          detail: 'Stelle KNOB 4 (LOOP) auf ON für Endlosschleife (OFF stoppt nach der letzten Zeile). REC halten auf einer Zeile → „DELETE ROW n?“; auf „+“ → „CLEAR SONG?“ (OCT+ bestätigt). PLAY startet den Song (jede Zeile spielt Variation 1 ihres Slots).',
+          panel: { layer: 'normal', controls: ['KNOB4', 'REC', 'OCT+', 'PLAY'], oled: { title: 'SONG · 2 LEFT', msg: '▶ ROW 1: A (LOOP ON)', sub: 'Während SONG: Edits & Cue gesperrt (STOP FIRST)' } }
+        }
+      ],
+      ch6: [
+        {
+          id: 'ch6-s1',
+          title: 'Am Gerät speichern & RAM-Edits (*) verstehen',
+          detail: 'Änderungen leben im RAM (im Projekt-Menü als A* markiert) — auch wenn du zwischendurch zu Slot B wechselst! Vor dem Ausschalten oder Backup: Transport stoppen → SAVE → PROJECT → Slot wählen → KNOB 4 zweimal rechts → „SAVED“.',
+          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB4'], oled: { title: 'PROJECT', msg: 'SLOT A* → SAVED', sub: 'Achtung: LOAD auf A* fragt DISCARD EDITS?' } }
+        },
+        {
+          id: 'ch6-s2',
+          title: 'USB-Web-Editor verbinden (Chrome/Edge + SysEx)',
+          detail: 'Verbinde den FM-1 über ein USB-Datenkabel (Bluetooth ist KEIN Editor-Link!). Öffne den GRIND USB-Editor in Chrome oder Edge, klicke „Connect“ und erlaube Web MIDI inkl. SysEx. Tabs: Sound, GRIND, Presets, Projects, Patterns, Samples.',
+          panel: { layer: 'grind', controls: ['ARP'], oled: { title: 'USB WEB-EDITOR', msg: 'SYSEX VERBUNDEN', sub: 'Sound · GRIND · Presets · Projects · Patterns · Samples' } }
+        },
+        {
+          id: 'ch6-s3',
+          title: 'Zwei-Schritt-Regel für Browser-Backups (JSON/Projektdatei)',
+          detail: 'WICHTIG: Ein Backup im Reiter „Projects“ liest immer den im Flash gespeicherten Stand! Deshalb: 1) Transport am FM-1 stoppen → Reiter „Patterns“ → „Save on FM-1“ (prüfe „Saved slot X“). 2) Reiter „Projects“ → Einzel-Slot oder Komplett-Backup inkl. 96 User-Presets herunterladen.',
+          panel: { layer: 'normal', controls: ['PLAY', 'SAVE'], oled: { title: 'BACKUP WORKFLOW', msg: '1. SAVE · 2. BACKUP', sub: 'Projects-Export sichert nur den Flash-Stand!' } }
+        },
+        {
+          id: 'ch6-s4',
+          title: 'Sample-Sets (USR1–3) schneiden, laden & separat als .fsmp sichern',
+          detail: 'Im Reiter „Samples“ (Transport gestoppt!): WAV importieren, Trim/Normalize/Resample oder „Chop“ (Auto/Beats/Equal) nutzen. Bis zu 16 Samples pro Set (Mono IMA ADPCM ≤44,1 kHz; USR1=80 KiB, USR2/3=48 KiB). Immer separat als .fsmp sichern — Projekt-Backups enthalten keine Samples!',
+          panel: { layer: 'normal', controls: ['EDIT'], oled: { title: 'SAMPL · USR1', msg: 'SLOT 3/16 · 80 KiB', sub: 'Separate .fsmp-Sicherung anlegen!' } }
+        }
+      ],
+      ch7: [
+        {
+          id: 'ch7-s1',
+          title: '30-Sekunden Boot-Guard-Regel beachten',
+          detail: 'Lasse den FM-1 nach jedem Einschalten mindestens 30 Sekunden eingeschaltet! Der Boot-Guard wertet zwei Neustarts innerhalb der ersten 30 Sekunden als Fehlstart und zwingt das Gerät automatisch in den eingebauten Bootloader.',
+          panel: { layer: 'normal', controls: ['HOME'], oled: { title: 'BOOT GUARD', msg: 'MIND. 30s LAUFEN', sub: '2× Neustart <30s → Automatischer Bootloader' } }
+        },
+        {
+          id: 'ch7-s2',
+          title: 'Safe Start aktivieren (SEQ beim Einschalten halten)',
+          detail: 'Bei FELUCCA CRASH, Endlos-Neustart, schwarzem Bildschirm oder defektem Auto-Load-Slot: Gerät ausschalten, SEQ gedrückt halten, einschalten und halten bis „SAFE START (NO AUDIO - USB UPDATE READY)“ erscheint. Lädt kein Projekt, kein Audio, aber USB-Update ist aktiv!',
+          panel: { layer: 'seqhold', controls: ['SEQ'], oled: { title: 'SAFE START', msg: 'NO AUDIO · USB READY', sub: 'Kein Projekt geladen · Ausschalten zum Beenden' } }
+        },
+        {
+          id: 'ch7-s3',
+          title: 'Firmware über GRIND-Webinstaller oder M-UPGRADE wiederherstellen',
+          detail: 'Prüfe vor Hardware-Tests stets SHA256SUMS.txt und das passende GRIND-Paket (Standard-Preview: FELUCCA_BLE=0). Rückkehr zur Werksfirmware: M-VAVE M-UPGRADE (offizielle FM-1 V15) oder „Return to official V15“ im Web-Installer nutzen.',
+          panel: { layer: 'normal', controls: ['SEQ', 'SAVE'], oled: { title: 'USB UPDATE', msg: 'WEB-INSTALLER / V15', sub: 'Immer vorher Projekte, Presets & .fsmp sichern!' } }
+        },
+        {
+          id: 'ch7-s4',
+          title: 'Hard-Recovery (UBOOT / kein Start mehr)',
+          detail: 'Reagiert der FM-1 überhaupt nicht mehr auf reguläre Updates oder Safe Start, nutze die UBOOT-Rettungsprozedur aus docs/RECOVERY.md (bzw. RECOVERY_WINDOWS.md / jl-uboot-tool / FM-1-transporter). Hinweis: Firmware-Recovery stellt keine verlorenen Nutzerdaten wieder her.',
+          panel: { layer: 'normal', controls: ['SEQ', 'OCT-'], oled: { title: 'UBOOT RECOVERY', msg: 'RECOVERY.md PRÜFEN', sub: 'Hardware-Rettung per USB-Bootloader' } }
+        }
+      ]
+    };
+
+    // =========================================================================
+    // 5. WEB AUDIO API STEP-FEEL LAB (ZERO EXTERNAL URLS, PURE SYNTHESIS)
+    // =========================================================================
+    let audioCtx = null;
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playSynthHit(time, accented, isKick) {
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      try {
+        if (isKick) {
+          // Punchy FM-1 style BDTRX synth kick
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(accented ? 165 : 135, time);
+          osc.frequency.exponentialRampToValueAtTime(42, time + 0.085);
+          gain.gain.setValueAtTime(accented ? 0.75 : 0.45, time);
+          gain.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(time);
+          osc.stop(time + 0.17);
+        } else {
+          // Snappy metallic/snare transient for ratchets & nudges
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(accented ? 420 : 320, time);
+          osc.frequency.exponentialRampToValueAtTime(140, time + 0.045);
+          gain.gain.setValueAtTime(accented ? 0.55 : 0.3, time);
+          gain.gain.exponentialRampToValueAtTime(0.001, time + 0.07);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(time);
+          osc.stop(time + 0.075);
+
+          // Short noise snap
+          const bufLen = Math.floor(ctx.sampleRate * 0.04);
+          const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < bufLen; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufLen * 0.3));
+          const noise = ctx.createBufferSource();
+          noise.buffer = buf;
+          const ng = ctx.createGain();
+          ng.gain.setValueAtTime(accented ? 0.4 : 0.2, time);
+          ng.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+          noise.connect(ng);
+          ng.connect(ctx.destination);
+          noise.start(time);
+        }
+      } catch (e) {
+        console.warn('Audio error:', e);
+      }
+    }
+
+    function toggleLabPlay() {
+      const ctx = ensureAudioCtx();
+      if (!ctx) {
+        showToast('Web Audio wird in diesem Browser nicht unterstützt.', 'warn');
+        return;
+      }
+      if (state.lab.playing) {
+        clearInterval(state.lab.timer);
+        state.lab.playing = false;
+        state.lab.step = 0;
+        renderStepLabUI();
+        return;
+      }
+      state.lab.playing = true;
+      state.lab.step = 0;
+      const stepMs = (60 / state.lab.bpm / 4) * 1000; // 16th note
+
+      const tick = () => {
+        const idx = state.lab.step;
+        const st = state.lab.steps[idx];
+        const stepSec = stepMs / 1000;
+        const now = ctx.currentTime + 0.03;
+
+        if (st.on && Math.random() * 100 <= st.prob) {
+          const nudgeSec = (st.nudge / 100) * stepSec;
+          const baseTime = Math.max(ctx.currentTime + 0.005, now + nudgeSec);
+          const ratchCount = st.ratch;
+          const isKick = (idx === 0 || idx === 4);
+          for (let r = 0; r < ratchCount; r++) {
+            playSynthHit(baseTime + (r * (stepSec / ratchCount)), st.acc && r === 0, isKick);
+          }
+        }
+        renderStepLabUI();
+        state.lab.step = (state.lab.step + 1) % state.lab.steps.length;
+      };
+
+      tick();
+      state.lab.timer = setInterval(tick, stepMs);
+    }
+
+    function updateLabParam(param, val) {
+      const st = state.lab.steps[state.lab.selectedStep];
+      st[param] = Number(val);
+      renderStepLabUI();
+    }
+
+    function toggleLabStep(idx) {
+      if (state.lab.selectedStep === idx) {
+        state.lab.steps[idx].on = !state.lab.steps[idx].on;
+      } else {
+        state.lab.selectedStep = idx;
+      }
+      renderStepLabUI();
+    }
+
+    function toggleLabAccent() {
+      const st = state.lab.steps[state.lab.selectedStep];
+      st.acc = !st.acc;
+      renderStepLabUI();
+    }
+
+    // =========================================================================
+    // 6. INTERACTIVE FM-1 PANEL RENDERING & HIGHLIGHTING
+    // =========================================================================
+    function setPanelLayer(layerKey, customOled = null, customControls = null) {
+      state.panelLayer = layerKey;
+      const cfg = PANEL_LAYERS[layerKey] || PANEL_LAYERS.normal;
+
+      // Update Layer Switcher Button Styles
+      document.querySelectorAll('.layer-btn').forEach(btn => {
+        const isActive = btn.dataset.layer === layerKey;
+        btn.className = isActive
+          ? 'layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition bg-oled-cyan/20 border-oled-cyan text-oled-cyan shadow-sm'
+          : 'layer-btn px-2.5 py-1 rounded-lg text-xs font-mono font-semibold border transition bg-chassis-900 border-chassis-700 text-slate-400 hover:text-slate-200 hover:border-chassis-500';
+      });
+
+      // Update OLED Display
+      const title = customOled?.title || cfg.title;
+      const msg = customOled?.msg || cfg.msg;
+      const sub = customOled?.sub || cfg.sub;
+      document.getElementById('oled-title').textContent = title;
+      document.getElementById('oled-track').textContent = cfg.track;
+      document.getElementById('oled-msg').textContent = msg;
+      document.getElementById('oled-sub').textContent = sub;
+      document.getElementById('oled-footer-left').textContent = cfg.footer;
+      document.getElementById('oled-fx-badge').classList.toggle('hidden', !cfg.fxBadge);
+      document.getElementById('oled-lock-badge').classList.toggle('hidden', !cfg.lockBadge);
+      document.getElementById('kbd-layer-desc').textContent = cfg.kbdDesc;
+
+      // Render 4 OLED Knob Cells & Hardware Knob Labels
+      const oledKnobsEl = document.getElementById('oled-knobs');
+      oledKnobsEl.innerHTML = cfg.knobs.map((k, i) => {
+        const lbl = document.getElementById(`lbl-KNOB${i + 1}`);
+        if (lbl) lbl.textContent = k.k;
+        return `
+          <div class="rounded-md px-1.5 py-1 text-center border ${k.inv ? 'bg-oled-cyan text-black border-oled-cyan font-bold' : 'bg-slate-900/90 text-slate-200 border-slate-700/80'}">
+            <div class="text-[9px] uppercase ${k.inv ? 'text-black/80' : 'text-slate-400'}">${k.k}</div>
+            <div class="text-[11px] font-bold">${k.v}</div>
+          </div>
+        `;
+      }).join('');
+
+      // Render OLED Step Dots
+      const dotsEl = document.getElementById('oled-step-dots');
+      dotsEl.innerHTML = Array.from({ length: 16 }, (_, i) => {
+        const on = cfg.activeWhite.includes(i);
+        return `<span class="w-1.5 h-1.5 rounded-xs ${on ? 'bg-oled-cyan' : 'bg-slate-800'}"></span>`;
+      }).join('');
+
+      // Clear all previous highlights on hardware controls
+      document.querySelectorAll('.hw-ctrl').forEach(el => {
+        el.classList.remove('hw-highlight-cyan', 'hw-highlight-amber', 'hw-highlight-red');
+      });
+
+      // Highlight active controls
+      const toHighlight = customControls || cfg.highlightBtns || [];
+      const hlClass = layerKey === 'fxhold' || layerKey === 'savehold' ? 'hw-highlight-amber'
+        : (title === 'SAFE START' ? 'hw-highlight-red' : 'hw-highlight-cyan');
+      toHighlight.forEach(ctrlId => {
+        const el = document.getElementById(`hw-${ctrlId}`);
+        if (el) el.classList.add(hlClass);
+      });
+
+      // Render 27 Keys (11 Black Keys + 16 White Keys)
+      renderKeyboardMatrix(cfg);
+    }
+
+    function renderKeyboardMatrix(cfg) {
+      // Standard 16 white keys F3..G5 with black keys positioned cleanly in 16 slots
+      // Black key positions corresponding to FM-1 layout: F#3(0), G#3(1), A#3(2), gap(3), C#4(4), D#4(5), gap(6), F#4(7), G#4(8), A#4(9), gap(10), C#5(11), D#5(12), gap(13), F#5(14), gap(15)
+      const blackSlots = [0, 1, 2, null, 3, 4, null, 5, 6, 7, null, 8, 9, null, 10, null];
+      const blackNotes = ['F#3','G#3','A#3','C#4','D#4','F#4','G#4','A#4','C#5','D#5','F#5'];
+
+      const blackContainer = document.getElementById('black-keys-container');
+      blackContainer.innerHTML = blackSlots.map(bIdx => {
+        if (bIdx === null) {
+          return `<div class="hidden sm:block"></div>`;
+        }
+        const lbl = cfg.blackLabels[bIdx] || '—';
+        const isOn = cfg.activeBlack.includes(bIdx);
+        const note = blackNotes[bIdx];
+        return `
+          <button onclick="inspectKey('black', ${bIdx}, '${note}', '${lbl}')"
+            class="flex flex-col items-center justify-center py-1.5 px-0.5 rounded-lg border text-center transition cursor-pointer
+            ${isOn
+              ? 'bg-chassis-950 border-oled-amber/80 text-oled-amber shadow-[0_0_10px_rgba(245,158,11,0.25)]'
+              : 'bg-chassis-950 border-chassis-700 text-slate-400 hover:border-slate-500 hover:text-slate-200'}">
+            <span class="text-[8px] font-mono text-slate-500">${note}</span>
+            <span class="text-[9px] font-mono font-bold leading-tight truncate max-w-full px-0.5">${lbl}</span>
+          </button>
+        `;
+      }).join('');
+
+      const whiteNotes = ['F3','G3','A3','B3','C4','D4','E4','F4','G4','A4','B4','C5','D5','E5','F5','G5'];
+      const whiteContainer = document.getElementById('white-keys-container');
+      whiteContainer.innerHTML = cfg.whiteLabels.map((lbl, wIdx) => {
+        const isOn = cfg.activeWhite.includes(wIdx);
+        const sub = cfg.whiteSub[wIdx] || '';
+        const note = whiteNotes[wIdx];
+        return `
+          <button onclick="inspectKey('white', ${wIdx}, '${note}', '${lbl}')"
+            class="flex flex-col items-center justify-between py-2 px-0.5 rounded-lg border text-center transition cursor-pointer min-h-[50px]
+            ${isOn
+              ? 'bg-oled-cyan/15 border-oled-cyan text-white shadow-[0_0_10px_rgba(0,229,195,0.22)]'
+              : 'bg-chassis-800/90 border-chassis-600 text-slate-300 hover:bg-chassis-700 hover:border-slate-400'}">
+            <span class="text-[8px] font-mono ${isOn ? 'text-oled-cyan' : 'text-slate-500'}">${note}</span>
+            <span class="text-[10px] font-mono font-bold leading-tight">${lbl}</span>
+            <span class="text-[8px] font-mono ${isOn ? 'text-oled-emerald' : 'text-slate-500'} h-3">${sub}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function inspectControl(ctrlId) {
+      const info = CONTROL_INFO[ctrlId] || `${ctrlId}: Bedienelement des M-VAVE FM-1.`;
+      document.getElementById('inspector-text').textContent = info;
+    }
+
+    function inspectKey(color, idx, note, label) {
+      const layer = state.panelLayer;
+      let msg = `Taste ${note} (${color === 'white' ? 'Weiß #' + (idx + 1) : 'Schwarz #' + (idx + 1)}): Funktion im Modus [${layer.toUpperCase()}] → ${label}`;
+      if (layer === 'fxhold' && color === 'black') msg += ' — Aktiv solange Taste bei gehaltenem FX gedrückt bleibt (letzte gewinnt).';
+      if (layer === 'seqhold' && color === 'black') msg += ' — Step-Tool auf gewählter Spur (kopiert inkl. PROB, RATCH, NUDGE & P-Locks).';
+      if (layer === 'savehold') msg += ' — Taktgenauer Cue am Pattern-Ende (2× drücken = nächster Step).';
+      document.getElementById('inspector-text').textContent = msg;
+    }
+
+    function highlightWorkflowOnPanel(chapterId, stepId) {
+      const step = (WORKFLOW_STEPS[chapterId] || []).find(s => s.id === stepId);
+      if (!step || !step.panel) return;
+      if (!state.panelVisible) toggleHardwarePanel();
+      setPanelLayer(step.panel.layer, step.panel.oled, step.panel.controls);
+      document.getElementById('inspector-text').textContent = `Workflow-Fokus: ${step.title}`;
+      document.getElementById('hardware-panel-wrapper').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function toggleHardwarePanel() {
+      state.panelVisible = !state.panelVisible;
+      const wrapper = document.getElementById('hardware-panel-wrapper');
+      const lbl = document.getElementById('toggle-panel-label');
+      wrapper.classList.toggle('hidden', !state.panelVisible);
+      lbl.textContent = state.panelVisible ? 'FM-1 Panel ausblenden' : 'FM-1 Panel anzeigen';
+    }
+
+    // =========================================================================
+    // 7. CHECKLIST & PROGRESS MANAGEMENT
+    // =========================================================================
+    function toggleStepCheck(stepId) {
+      state.completedSteps[stepId] = !state.completedSteps[stepId];
+      saveState();
+      updateProgressUI();
+      renderChapterNav();
+      // Update just the visual state of the step card
+      const card = document.getElementById(`card-${stepId}`);
+      if (card) {
+        const done = !!state.completedSteps[stepId];
+        card.classList.toggle('border-oled-emerald/60', done);
+        card.classList.toggle('bg-oled-emerald/5', done);
+      }
+    }
+
+    function getChapterProgress(chId) {
+      const steps = WORKFLOW_STEPS[chId] || [];
+      if (!steps.length) return { done: 0, total: 0, pct: 0 };
+      const done = steps.filter(s => state.completedSteps[s.id]).length;
+      return { done, total: steps.length, pct: Math.round((done / steps.length) * 100) };
+    }
+
+    function updateProgressUI() {
+      let done = 0, total = 0;
+      CHAPTERS.forEach(c => {
+        const p = getChapterProgress(c.id);
+        done += p.done;
+        total += p.total;
+      });
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      const bar = document.getElementById('global-progress-bar');
+      const txt = document.getElementById('global-progress-text');
+      if (bar) bar.style.width = `${pct}%`;
+      if (txt) txt.textContent = `${pct}% (${done}/${total})`;
+    }
+
+    function resetProgress() {
+      state.completedSteps = {};
+      saveState();
+      updateProgressUI();
+      renderChapterNav();
+      renderActiveChapter();
+      showToast('Alle Workflow-Checklisten wurden zurückgesetzt.', 'info');
+    }
+
+    // =========================================================================
+    // 8. COPY TO CLIPBOARD & TOASTS (NO alert()!)
+    // =========================================================================
+    function copyCommand(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Befehl in Zwischenablage kopiert!', 'success');
+      } catch (e) {
+        showToast('Kopieren fehlgeschlagen — bitte manuell markieren.', 'warn');
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'border-oled-cyan/60 bg-chassis-900 text-slate-100',
+        success: 'border-oled-emerald/70 bg-chassis-900 text-oled-emerald',
+        warn: 'border-oled-amber/70 bg-chassis-900 text-amber-300',
+        danger: 'border-oled-red/70 bg-chassis-900 text-red-300'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    // =========================================================================
+    // 9. CHAPTER NAVIGATION & CONTENT RENDERING
+    // =========================================================================
+    function renderChapterNav() {
+      const nav = document.getElementById('chapter-nav');
+      nav.innerHTML = CHAPTERS.map(ch => {
+        const active = state.activeChapter === ch.id;
+        const prog = getChapterProgress(ch.id);
+        const allDone = prog.total > 0 && prog.done === prog.total;
+        return `
+          <button onclick="selectChapter('${ch.id}')"
+            class="w-full text-left px-3 py-2.5 rounded-xl border transition flex items-center justify-between gap-2
+            ${active
+              ? 'bg-oled-cyan/15 border-oled-cyan/60 text-white shadow-sm'
+              : 'bg-transparent border-transparent text-slate-400 hover:bg-chassis-800 hover:text-slate-200'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="font-mono text-xs font-bold px-1.5 py-0.5 rounded ${active ? 'bg-oled-cyan text-black' : 'bg-chassis-800 text-slate-400'}">${ch.num}</span>
+              <span class="text-xs sm:text-sm font-medium truncate">${ch.short}</span>
+            </div>
+            <span class="font-mono text-[10px] shrink-0 px-1.5 py-0.5 rounded-full ${allDone ? 'bg-oled-emerald/20 text-oled-emerald font-bold' : 'bg-chassis-800 text-slate-400'}">
+              ${allDone ? '✓' : `${prog.done}/${prog.total}`}
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectChapter(chId) {
+      // Stop audio lab if leaving chapter 2
+      if (state.lab.playing && chId !== 'ch2') {
+        clearInterval(state.lab.timer);
+        state.lab.playing = false;
+      }
+      state.activeChapter = chId;
+      saveState();
+      renderChapterNav();
+      renderActiveChapter();
+
+      // Automatically tune the FM-1 Panel to the most relevant layer for this chapter
+      const defaultLayers = {
+        ch1: 'grind', ch2: 'normal', ch3: 'steps', ch4: 'fxhold', ch5: 'normal', ch6: 'grind', ch7: 'seqhold'
+      };
+      setPanelLayer(defaultLayers[chId] || 'normal');
+    }
+
+    function renderStepChecklist(chId) {
+      const steps = WORKFLOW_STEPS[chId] || [];
+      return `
+        <div class="flex flex-col gap-3">
+          ${steps.map((st, idx) => {
+            const done = !!state.completedSteps[st.id];
+            return `
+              <div id="card-${st.id}" class="rounded-2xl border p-4 transition ${done ? 'border-oled-emerald/60 bg-oled-emerald/5' : 'border-chassis-700/80 bg-chassis-900/90 hover:border-chassis-600'}">
+                <div class="flex items-start gap-3">
+                  <button onclick="toggleStepCheck('${st.id}')" aria-label="Schritt abhaken"
+                    class="mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition cursor-pointer
+                    ${done ? 'bg-oled-emerald border-oled-emerald text-black font-bold' : 'bg-chassis-950 border-chassis-600 text-transparent hover:border-oled-cyan'}">
+                    ✓
+                  </button>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <h3 class="text-sm sm:text-base font-bold ${done ? 'text-oled-emerald line-through decoration-oled-emerald/60' : 'text-white'}">
+                        <span class="font-mono text-xs text-slate-500 mr-1.5">SCHRITT ${idx + 1}</span>${st.title}
+                      </h3>
+                      <button onclick="highlightWorkflowOnPanel('${chId}', '${st.id}')"
+                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-oled-cyan/20 border border-chassis-600 hover:border-oled-cyan/60 text-[11px] font-mono text-oled-cyan transition shrink-0">
+                        <span>Auf Panel zeigen</span>
+                        <span>↗</span>
+                      </button>
+                    </div>
+                    <p class="mt-1.5 text-xs sm:text-sm text-slate-300 leading-relaxed">${st.detail}</p>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function renderChapterHeader(ch) {
+      const prog = getChapterProgress(ch.id);
+      const nextIdx = CHAPTERS.findIndex(c => c.id === ch.id) + 1;
+      const nextCh = CHAPTERS[nextIdx];
+      return `
+        <div class="bg-gradient-to-r from-chassis-900 to-chassis-800/80 rounded-2xl border border-chassis-700 p-5 shadow-lg">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2 mb-1">
+                <span class="px-2 py-0.5 rounded-md bg-oled-cyan/15 text-oled-cyan font-mono text-xs font-bold">KAPITEL ${ch.num}</span>
+                <span class="text-xs font-mono text-slate-400">Quellen: ${ch.sources}</span>
+              </div>
+              <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">${ch.title}</h2>
+            </div>
+            <div class="flex items-center gap-3">
+              <div class="text-right">
+                <div class="text-xs text-slate-400">Kapitel-Status</div>
+                <div class="font-mono text-sm font-bold text-oled-cyan">${prog.done} / ${prog.total} Schritte</div>
+              </div>
+              ${nextCh ? `
+                <button onclick="selectChapter('${nextCh.id}')" class="px-3 py-2 rounded-xl bg-oled-cyan/15 hover:bg-oled-cyan/25 border border-oled-cyan/50 text-xs font-mono font-bold text-oled-cyan transition">
+                  Weiter → ${nextCh.num}
+                </button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderActiveChapter() {
+      const container = document.getElementById('chapter-content');
+      const ch = CHAPTERS.find(c => c.id === state.activeChapter) || CHAPTERS[0];
+
+      let extraWidgets = '';
+
+      // CHAPTER 1 EXTRA WIDGETS: Role Kit Matrix + 23 GRIND Styles Explorer + Simulator Build Snippet
+      if (ch.id === 'ch1') {
+        extraWidgets = `
+          <!-- 8-Track Role Kit Mapping -->
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
+            <h3 class="text-sm font-mono font-bold text-oled-cyan uppercase tracking-wider mb-3">GRIND Rollen-Kit (T1–T8) & Parameter-Referenz</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+              ${TRACK_ROLES.map(r => `
+                <div class="p-3 rounded-xl bg-chassis-950/80 border border-chassis-800 flex items-center justify-between">
+                  <div>
+                    <div class="font-mono text-xs font-bold text-oled-cyan">${r.id}</div>
+                    <div class="text-sm font-semibold text-white">${r.role}</div>
+                  </div>
+                  <span class="text-[10px] font-mono text-slate-500 bg-chassis-800 px-1.5 py-0.5 rounded">${r.key}</span>
+                </div>
+              `).join('')}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
+                <div class="font-mono font-bold text-white mb-1">ARP · Seite 1/4</div>
+                <p class="text-slate-300"><strong class="text-oled-cyan">STYLE</strong> (22+1 Stile), <strong class="text-oled-cyan">AGGR</strong> (0–100%), <strong class="text-oled-cyan">DENS</strong> (0–100%), <strong class="text-oled-cyan">CHAOS</strong> (0–100%).</p>
+              </div>
+              <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
+                <div class="font-mono font-bold text-white mb-1">ARP · Seite 2/4</div>
+                <p class="text-slate-300"><strong class="text-oled-cyan">HUMAN</strong> (Timing 0–100%), <strong class="text-oled-cyan">MUT</strong> (Variation 0–99), <strong class="text-oled-cyan">WHEN</strong> (STEP/END), <strong class="text-oled-cyan">KIT</strong> (ROLE 2× rechts).</p>
+              </div>
+              <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
+                <div class="font-mono font-bold text-white mb-1">ARP · Seite 3/4 & 4/4</div>
+                <p class="text-slate-300">3/4: <strong class="text-oled-cyan">KEEP</strong>, <strong class="text-oled-cyan">UNDO</strong>, <strong class="text-oled-cyan">FREE</strong> (ALL).<br/>4/4 LIVE: <strong class="text-oled-amber">SINK</strong>, <strong class="text-oled-amber">SWELL</strong>, <strong class="text-oled-red">CUT</strong>.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 23 GRIND Styles Explorer -->
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="text-sm font-mono font-bold text-white uppercase tracking-wider">Die 22+1 GRIND-Stile (Interaktive Übersicht)</h3>
+              <div class="flex flex-wrap gap-1.5" id="style-filters">
+                ${['ALL','BLAST','PUNK','GROOVE','ODD'].map(cat => `
+                  <button onclick="setStyleFilter('${cat}')" class="px-2.5 py-1 rounded-lg text-[11px] font-mono font-semibold border transition ${state.styleFilter === cat ? 'bg-oled-cyan/20 border-oled-cyan text-oled-cyan' : 'bg-chassis-800 border-chassis-700 text-slate-400 hover:text-white'}">${cat}</button>
+                `).join('')}
+              </div>
+            </div>
+            <div id="styles-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              ${renderStylesGrid()}
+            </div>
+          </div>
+
+          <!-- Optional Local Simulator Quick Commands -->
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <h3 class="text-sm font-mono font-bold text-slate-200 uppercase tracking-wider">Ohne Hardware üben: Lokaler Browser-Simulator</h3>
+              <span class="text-[11px] font-mono text-slate-400">Commit 24cf6b7 · IndexedDB</span>
+            </div>
+            <p class="text-xs text-slate-400 mb-3">Tipp: Im Simulator drehst du Regler per Ziehen oder Mausrad. Zum Halten einer Taste (z. B. SEQ oder FX) Rechtsklick oder Long-Press (600 ms).</p>
+            <div class="bg-chassis-950 rounded-xl border border-chassis-800 p-3 font-mono text-xs text-oled-emerald flex items-center justify-between gap-3 overflow-x-auto">
+              <code class="whitespace-nowrap">GRIND_NATIVE=1 tools/build_sim.sh &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim</code>
+              <button onclick="copyCommand('GRIND_NATIVE=1 tools/build_sim.sh && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
+            </div>
+          </div>
+        `;
+      }
+
+      // CHAPTER 2 EXTRA WIDGETS: Interactive Step-Feel Audio Lab + 45 Sound Models Explorer
+      if (ch.id === 'ch2') {
+        extraWidgets = `
+          <!-- Interactive Step-Feel Audio Lab (Web Audio API) -->
+          <div class="bg-chassis-900 rounded-2xl border border-oled-emerald/40 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div>
+                <h3 class="text-sm font-mono font-bold text-oled-emerald uppercase tracking-wider">Interaktives Step-Labor: PROB · RATCH · ACCENT · NUDGE</h3>
+                <p class="text-xs text-slate-400 mt-0.5">Klicke einen Step an, verändere die 4 FM-1-Regler und höre den Unterschied direkt im Browser (reine Web-Audio-Synthese).</p>
+              </div>
+              <button id="lab-play-btn" onclick="toggleLabPlay()" class="px-4 py-2 rounded-xl font-mono text-xs font-bold border transition ${state.lab.playing ? 'bg-oled-red/20 border-oled-red text-oled-red' : 'bg-oled-emerald/20 border-oled-emerald text-oled-emerald'}">
+                ${state.lab.playing ? '■ STOP LAB' : '▶ PLAY LAB (135 BPM)'}
+              </button>
+            </div>
+            <div id="step-lab-root"></div>
+          </div>
+
+          <!-- 45 Sound Engines Explorer -->
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+              <div>
+                <h3 class="text-sm font-mono font-bold text-white uppercase tracking-wider">Alle 45 Drum- & Synth-Modelle (MD · MODERN · CLASSIC)</h3>
+                <p class="text-xs text-slate-400 mt-0.5">EDIT → SOUND 1/3 → KNOB 1 (MODEL). Hinweis: Maximal 2 ACID-Spuren pro Projekt.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="text" value="${state.modelSearch}" oninput="setModelSearch(this.value)" placeholder="Suche (z. B. Snare, FM, 909)..."
+                  class="px-3 py-1.5 rounded-xl bg-chassis-950 border border-chassis-700 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-oled-cyan" />
+                <div class="flex gap-1">
+                  ${['ALL','MD','MODERN','CLASSIC'].map(b => `
+                    <button onclick="setModelBankFilter('${b}')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-semibold border transition ${state.modelBankFilter === b ? 'bg-oled-cyan/20 border-oled-cyan text-oled-cyan' : 'bg-chassis-800 border-chassis-700 text-slate-400 hover:text-white'}">${b}</button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+            <div id="models-grid" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto pr-1">
+              ${renderModelsGrid()}
+            </div>
+          </div>
+        `;
+      }
+
+      // CHAPTER 3 EXTRA WIDGETS: Step Tools Table + P-Lock Rules
+      if (ch.id === 'ch3') {
+        const tools = [
+          ['F#3', 'COPY STEP', 'Taste halten + Step antippen: kopiert Step inkl. Accent, PROB, RATCH, Note, Slide/Tie, NUDGE & P-Locks.'],
+          ['G#3', 'PASTE STEP', 'Taste halten + Ziel-Steps antippen: fügt den gepufferten Step samt Locks überall ein.'],
+          ['A#3', 'COPY PAGE', 'Kopiert alle 16 Steps der aktuell angezeigten Bank ins Clipboard.'],
+          ['C#4', 'REPLACE', 'Überschreibt die aktuelle Bank komplett mit dem Clipboard.'],
+          ['D#4', 'MERGE', 'Fügt nur die aktiven Steps des Clipboards hinzu; vorhandene Steps bleiben bestehen.'],
+          ['F#4', 'FILL', 'Wiederholt das Clipboard über die gesamte Spurlänge bis LEN.'],
+          ['G#4', 'COPY SEL', 'KNOB 1 = START, KNOB 2 = END (1–64); erneut G#4 kopiert den exakten Bereich.'],
+          ['A#4', 'PASTE SEL', 'Danach Ziel-Step tippen (kein Wrap über Step 64). Halten für mehrfaches Einfügen.'],
+          ['C#5', 'DUPLICATE', 'Verdoppelt das Pattern ALLER Spuren (LEN × 2, max. 64) und kopiert die erste Hälfte.'],
+          ['D#5', 'CLEAR', 'Fragt „CLEAR TRACK n?“ (OCT+ löscht Steps, Motion & Locks; OCT− bricht ab).'],
+        ];
+        extraWidgets = `
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="text-sm font-mono font-bold text-oled-violet uppercase tracking-wider">Step-Tools Referenz (SEQ 0,4s halten)</h3>
+              <button onclick="setPanelLayer('seqhold')" class="px-2.5 py-1 rounded-lg bg-oled-violet/20 border border-oled-violet/50 text-xs font-mono text-oled-violet hover:bg-oled-violet/30 transition">Auf Panel aktivieren</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+              ${tools.map(t => `
+                <div class="p-3 rounded-xl bg-chassis-950/70 border border-chassis-800 flex items-start gap-3">
+                  <span class="px-2 py-1 rounded-md bg-chassis-800 border border-chassis-600 font-mono text-xs font-bold text-oled-amber shrink-0">${t[0]}</span>
+                  <div>
+                    <div class="font-mono text-xs font-bold text-white">${t[1]}</div>
+                    <p class="text-xs text-slate-400 mt-0.5 leading-relaxed">${t[2]}</p>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
+            <h3 class="text-sm font-mono font-bold text-oled-cyan uppercase tracking-wider mb-3">P-Locks vs. MOTION vs. KEEP — Die Unterschiede</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div class="p-3.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
+                <div class="font-mono font-bold text-oled-cyan mb-1">Parameter-Locks (ENV)</div>
+                <p class="text-slate-300 leading-relaxed">Gelten nur für ihren einen Step, danach kehrt der Reglerwert zurück. LFO moduliert um den Lock-Wert. Spielen immer — unabhängig von MOTION PLAY/CLEAR. Teilen sich <strong>1024 Events</strong> mit MOTION.</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
+                <div class="font-mono font-bold text-oled-amber mb-1">MOTION (SEQ → MOTION)</div>
+                <p class="text-slate-300 leading-relaxed">Live aufgenommene Reglerfahrten pro Step bei scharfgeschalteter Spur. Schaltbar über PLAY (ON/OFF) und löschbar über CLEAR (lässt P-Locks unberührt!). Nicht lock-/recordbar: MODEL, Filter-/Insert-/Reson-Typ, LFO WAVE/DEST/SRC.</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
+                <div class="font-mono font-bold text-oled-emerald mb-1">GRIND KEEP (ARP 3/4)</div>
+                <p class="text-slate-300 leading-relaxed">Temporärer Schutz für Treffer UND Pausen vor neuen GRIND-Generierungen. Wird <strong>nicht</strong> im Projekt gespeichert und verfällt beim Laden/Cue eines anderen Patterns.</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // CHAPTER 4 EXTRA WIDGETS: Live Performance Matrix & Timing Comparison
+      if (ch.id === 'ch4') {
+        extraWidgets = `
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
+            <h3 class="text-sm font-mono font-bold text-oled-amber uppercase tracking-wider mb-3">Live-Performance Schnellzugriff (1-Klick Panel-Ansicht)</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="p-4 rounded-xl bg-chassis-950/80 border border-chassis-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div class="font-mono text-xs font-bold text-oled-amber mb-1">1. PERFORM (FX halten)</div>
+                  <ul class="text-xs text-slate-300 space-y-1">
+                    <li>• <strong>F#3/G#3/A#3:</strong> Repeat 1/8, 1/16, 1/32</li>
+                    <li>• <strong>C#4/D#4:</strong> Reverse · Tape Stop</li>
+                    <li>• <strong>F#4/G#4/A#4:</strong> LPF · HPF · Freeze</li>
+                    <li>• <strong>C#5/D#5:</strong> Oct Up · Oct Down</li>
+                    <li>• <strong>KNOB 1–4:</strong> Filter, Crush, Throw, Depth (bleiben an → gelbes <code>FX</code>!)</li>
+                  </ul>
+                </div>
+                <button onclick="setPanelLayer('fxhold')" class="w-full py-1.5 rounded-lg bg-oled-amber/15 border border-oled-amber/50 text-xs font-mono font-bold text-oled-amber hover:bg-oled-amber/25 transition">PERFORM am Panel zeigen</button>
+              </div>
+
+              <div class="p-4 rounded-xl bg-chassis-950/80 border border-chassis-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div class="font-mono text-xs font-bold text-oled-cyan mb-1">2. MUTE / SOLO (GLO halten)</div>
+                  <ul class="text-xs text-slate-300 space-y-1">
+                    <li>• <strong>Weiß F3–F4:</strong> Mute T1–T8</li>
+                    <li>• <strong>Schwarz F#3–A#4:</strong> Solo T1–T8 (mehrfach!)</li>
+                    <li>• <strong>C#5 / D#5:</strong> MUTE NOW / NEXT BAR</li>
+                    <li>• <strong>F#5:</strong> SOLO Toggle / Momentary</li>
+                    <li>• <strong>G4:</strong> MIDI LEARN An/Aus</li>
+                  </ul>
+                </div>
+                <button onclick="setPanelLayer('glohold')" class="w-full py-1.5 rounded-lg bg-oled-cyan/15 border border-oled-cyan/50 text-xs font-mono font-bold text-oled-cyan hover:bg-oled-cyan/25 transition">MUTE/SOLO am Panel zeigen</button>
+              </div>
+
+              <div class="p-4 rounded-xl bg-chassis-950/80 border border-chassis-800 flex flex-col justify-between gap-3">
+                <div>
+                  <div class="font-mono text-xs font-bold text-oled-emerald mb-1">3. CUE-MATRIX (SAVE halten)</div>
+                  <ul class="text-xs text-slate-300 space-y-1">
+                    <li>• <strong>Weiß 1–4:</strong> Slots A–D queuen</li>
+                    <li>• <strong>Schwarz 1–8:</strong> Variation 1–8 queuen</li>
+                    <li>• <strong>Kombi:</strong> Slot + Var (z. B. <code>CUE>B3</code>)</li>
+                    <li>• <strong>Doppeldruck:</strong> Wechsel am nächsten Step</li>
+                    <li>• <strong>Aktiven Slot drücken:</strong> Cue abbrechen</li>
+                  </ul>
+                </div>
+                <button onclick="setPanelLayer('savehold')" class="w-full py-1.5 rounded-lg bg-oled-emerald/15 border border-oled-emerald/50 text-xs font-mono font-bold text-oled-emerald hover:bg-oled-emerald/25 transition">CUE MAP am Panel zeigen</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5 text-xs">
+            <h3 class="text-sm font-mono font-bold text-white uppercase tracking-wider mb-3">Slot-Wechsel vs. Variations-Wechsel — Was bleibt erhalten?</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="p-3.5 rounded-xl bg-chassis-950/70 border border-chassis-800">
+                <div class="font-mono font-bold text-oled-amber mb-1">SLOT-WECHSEL (A → B)</div>
+                <p class="text-slate-300 leading-relaxed">Lädt neue Sounds, Steps, Timing & Locks (alte Stimmen faden 5 ms vor der Grenze klickfrei aus). <strong>Bleibt erhalten:</strong> Tempo, Swing, Clock/MIDI, Master-FX, GRIDS, Mutes und gewählte Spur.</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-chassis-950/70 border border-chassis-800">
+                <div class="font-mono font-bold text-oled-cyan mb-1">VARIATIONS-WECHSEL (1 → 2..8)</div>
+                <p class="text-slate-300 leading-relaxed">Wechselt <strong>nur</strong> Steps und Timing (LEN, DIV, SWG, SRC pro Spur). Sounds und Parameter-Locks werden geteilt — ausklingende Becken/Halls laufen nahtlos weiter! Hinweis: Bei 40 BPM sind REPEAT 1/8 und REVERSE deaktiviert.</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // CHAPTER 5 EXTRA WIDGETS: Interactive Song-Chain Planner
+      if (ch.id === 'ch5') {
+        extraWidgets = `
+          <div class="bg-chassis-900 rounded-2xl border border-oled-cyan/40 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-sm font-mono font-bold text-oled-cyan uppercase tracking-wider">Interaktiver SONG-Chain Planer (bis 16 Zeilen)</h3>
+                <p class="text-xs text-slate-400 mt-0.5">Plane deine FM-1 Song-Struktur vorab (Slots A–D, REPS x1–x16, LOOP). Jede Zeile spielt Variation 1 ihres Slots.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="toggleSongLoop()" class="px-3 py-1.5 rounded-xl font-mono text-xs font-bold border transition ${state.songLoop ? 'bg-oled-emerald/20 border-oled-emerald text-oled-emerald' : 'bg-chassis-800 border-chassis-600 text-slate-400'}">
+                  LOOP: ${state.songLoop ? 'ON' : 'OFF'}
+                </button>
+                <button onclick="addSongRow()" class="px-3 py-1.5 rounded-xl font-mono text-xs font-bold bg-oled-cyan/20 border border-oled-cyan text-oled-cyan hover:bg-oled-cyan/30 transition">
+                  + ZEILE
+                </button>
+              </div>
+            </div>
+            <div id="song-planner-root"></div>
+          </div>
+        `;
+      }
+
+      // CHAPTER 6 EXTRA WIDGETS: Memory Budget & File Format Reference
+      if (ch.id === 'ch6') {
+        extraWidgets = `
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
+            <h3 class="text-sm font-mono font-bold text-oled-emerald uppercase tracking-wider mb-3">Speicher-Architektur & Sample-Budgets am FM-1</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4 text-xs">
+              <div class="p-3.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
+                <div class="flex justify-between font-mono font-bold text-white mb-1"><span>USR1 Sample-Set</span><span class="text-oled-emerald">80 KiB</span></div>
+                <div class="w-full h-2 bg-chassis-800 rounded-full overflow-hidden mb-1.5"><div class="h-full bg-oled-emerald" style="width: 100%"></div></div>
+                <p class="text-slate-400">Bis zu 16 Samples (Mono IMA ADPCM ≤44,1 kHz). Ideal für ein komplettes Custom-Kit oder geloopte Breaks.</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
+                <div class="flex justify-between font-mono font-bold text-white mb-1"><span>USR2 Sample-Set</span><span class="text-oled-cyan">48 KiB</span></div>
+                <div class="w-full h-2 bg-chassis-800 rounded-full overflow-hidden mb-1.5"><div class="h-full bg-oled-cyan" style="width: 60%"></div></div>
+                <p class="text-slate-400">Bis zu 16 Samples. Ältere 80-KiB-Uploads werden einmalig auf 48 KiB gekürzt (<code>USR2 SHORTENED TO 48K</code>).</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
+                <div class="flex justify-between font-mono font-bold text-white mb-1"><span>USR3 Sample-Set</span><span class="text-oled-cyan">48 KiB</span></div>
+                <div class="w-full h-2 bg-chassis-800 rounded-full overflow-hidden mb-1.5"><div class="h-full bg-oled-cyan" style="width: 60%"></div></div>
+                <p class="text-slate-400">Bis zu 16 Samples. Jeder Upload sendet das gesamte Set im Stillstand (Abbruch leert den Slot → Quelle behalten!).</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div class="p-3.5 rounded-xl bg-chassis-800/50 border border-chassis-700">
+                <div class="font-mono font-bold text-white mb-1.5">Was wird wo gespeichert?</div>
+                <ul class="space-y-1 text-slate-300">
+                  <li>• <strong>Projekt-Slots A–D:</strong> Sounds, Steps, P-Locks, Motion (1024 Events), 8 Variationen, Song-Chain.</li>
+                  <li>• <strong>Geräteeinstellungen:</strong> GRIND <code>STYLE</code> & <code>WHEN</code>, Mute-Modus (NOW/BAR), Solo-Modus (TGL/MOM).</li>
+                  <li>• <strong>User Presets (96 Slots):</strong> Sound + Track-FX (<code>+FX</code>: DIST, Sends, FILTER, INSERT, SRR, RESON).</li>
+                  <li>• <strong>Sample-Backup (<code>.fsmp</code>):</strong> Eigener Export-Schritt unter „Samples“!</li>
+                </ul>
+              </div>
+              <div class="p-3.5 rounded-xl bg-chassis-800/50 border border-chassis-700">
+                <div class="font-mono font-bold text-oled-amber mb-1.5">Web-Editor Sicherheits-Checkliste</div>
+                <ul class="space-y-1 text-slate-300">
+                  <li>• Browser: <strong>Chrome oder Edge</strong> auf Desktop (Web MIDI + SysEx freigeben).</li>
+                  <li>• Verbindung: Nur <strong>USB-Datenkabel</strong> (Bluetooth ist kein Editor-Link).</li>
+                  <li>• Kein laufender DAW-Clock-Sync bei großen Uploads (sonst Clock-Jitter).</li>
+                  <li>• Vor jedem Firmware-Update: 1) Alle Slots sichern, 2) User-Presets exportieren, 3) <code>.fsmp</code> Sample-Sets sichern!</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // CHAPTER 7 EXTRA WIDGETS: Interactive Troubleshooting Diagnostic Wizard
+      if (ch.id === 'ch7') {
+        extraWidgets = `
+          <div class="bg-chassis-900 rounded-2xl border border-oled-red/40 p-5">
+            <div class="mb-4">
+              <h3 class="text-sm font-mono font-bold text-oled-red uppercase tracking-wider">Interaktiver Fehler-Diagnose-Assistent</h3>
+              <p class="text-xs text-slate-400 mt-0.5">Klicke die Display-Meldung oder das Symptom an, das dein FM-1 gerade zeigt:</p>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div class="lg:col-span-5 flex flex-col gap-1.5 max-h-[380px] overflow-y-auto pr-1" id="symptom-list">
+                ${renderSymptomList()}
+              </div>
+              <div class="lg:col-span-7" id="symptom-detail">
+                ${renderSymptomDetail()}
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5 text-xs">
+            <h3 class="text-sm font-mono font-bold text-oled-amber uppercase tracking-wider mb-2">Hardware-Preview Hinweis (Preview .4 / FELUCCA_BLE=0)</h3>
+            <p class="text-slate-300 leading-relaxed">
+              Der Preview-Build erstellt ein Standardpaket mit GRIND und ohne Bluetooth (<code class="text-oled-cyan">FELUCCA_BLE=0</code>). Prüfe vor dem Flashen auf echter Hardware stets Commit-ID, <code class="text-oled-cyan">SHA256SUMS.txt</code> und halte die offizielle Werksfirmware (<strong>M-VAVE M-UPGRADE · FM-1 V15</strong>) sowie den Rückweg bereit. Nutze zum gefahrlosen Testen immer zuerst den Browser-Simulator.
+            </p>
+          </div>
+        `;
+      }
+
+      container.innerHTML = `
+        ${renderChapterHeader(ch)}
+        ${renderStepChecklist(ch.id)}
+        ${extraWidgets}
+      `;
+
+      // Post-render mounts for interactive sub-widgets
+      if (ch.id === 'ch2') renderStepLabUI();
+      if (ch.id === 'ch5') renderSongPlannerUI();
+    }
+
+    // =========================================================================
+    // 10. INTERACTIVE SUB-WIDGET RENDERERS
+    // =========================================================================
+
+    // --- Styles Explorer (Chapter 1) ---
+    function setStyleFilter(cat) {
+      state.styleFilter = cat;
+      renderActiveChapter();
+    }
+
+    function renderStylesGrid() {
+      const list = state.styleFilter === 'ALL'
+        ? GRIND_STYLES
+        : GRIND_STYLES.filter(s => s.cat === state.styleFilter);
+      return list.map(s => `
+        <button onclick="previewStyleOnPanel('${s.code}', '${s.name}')" class="text-left p-3 rounded-xl bg-chassis-950/75 hover:bg-chassis-800 border border-chassis-800 hover:border-oled-cyan/50 transition group">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-mono text-xs font-bold text-oled-cyan group-hover:text-white">${s.code}</span>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-chassis-800 text-slate-400">${s.cat}</span>
+          </div>
+          <div class="text-xs font-semibold text-white">${s.name}</div>
+          <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${s.desc}</p>
+        </button>
+      `).join('');
+    }
+
+    function previewStyleOnPanel(code, name) {
+      if (!state.panelVisible) toggleHardwarePanel();
+      setPanelLayer('grind', {
+        title: 'GRIND 1/4',
+        msg: `${code} · ${name.toUpperCase()}`,
+        sub: 'KNOB 1: STYLE · KNOB 2–4: AGGR / DENS / CHAOS'
+      }, ['ARP', 'KNOB1']);
+      showToast(`Stil ${code} (${name}) im OLED-Display angezeigt.`, 'info');
+    }
+
+    // --- Step-Feel Audio Lab (Chapter 2) ---
+    function renderStepLabUI() {
+      const root = document.getElementById('step-lab-root');
+      if (!root) return;
+      const playBtn = document.getElementById('lab-play-btn');
+      if (playBtn) {
+        playBtn.textContent = state.lab.playing ? '■ STOP LAB' : '▶ PLAY LAB (135 BPM)';
+        playBtn.className = `px-4 py-2 rounded-xl font-mono text-xs font-bold border transition ${state.lab.playing ? 'bg-oled-red/20 border-oled-red text-oled-red' : 'bg-oled-emerald/20 border-oled-emerald text-oled-emerald'}`;
+      }
+      const sel = state.lab.steps[state.lab.selectedStep];
+      root.innerHTML = `
+        <div class="grid grid-cols-4 sm:grid-cols-8 gap-2 mb-4">
+          ${state.lab.steps.map((st, i) => {
+            const isPlayhead = state.lab.playing && state.lab.step === i;
+            const isSel = state.lab.selectedStep === i;
+            return `
+              <button onclick="toggleLabStep(${i})"
+                class="relative p-2.5 rounded-xl border font-mono text-center transition cursor-pointer
+                ${isSel ? 'ring-2 ring-oled-cyan' : ''}
+                ${isPlayhead ? 'bg-oled-emerald/30 border-oled-emerald' : (st.on ? 'bg-chassis-800 border-oled-cyan/60' : 'bg-chassis-950 border-chassis-800 opacity-65')}">
+                <div class="text-[10px] text-slate-400">STEP ${i + 1}</div>
+                <div class="text-xs font-bold ${st.on ? 'text-white' : 'text-slate-600'} mt-0.5">${st.on ? (st.acc ? 'ACC ★' : 'ON ●') : 'OFF'}</div>
+                <div class="mt-1 flex items-center justify-center gap-1 text-[9px]">
+                  ${st.prob < 100 ? `<span class="px-1 rounded bg-oled-amber/20 text-oled-amber">${st.prob}%</span>` : ''}
+                  ${st.ratch > 1 ? `<span class="px-1 rounded bg-oled-cyan/20 text-oled-cyan">×${st.ratch}</span>` : ''}
+                  ${st.nudge !== 0 ? `<span class="px-1 rounded bg-oled-violet/20 text-oled-violet">${st.nudge > 0 ? '+' : ''}${st.nudge}</span>` : ''}
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-chassis-950/80 rounded-xl p-3.5 border border-chassis-800 text-xs">
+          <div>
+            <div class="flex justify-between font-mono mb-1"><span class="text-slate-400">KNOB 1 · PROB</span><span class="text-oled-amber font-bold">${sel.prob}%</span></div>
+            <input type="range" min="0" max="100" step="5" value="${sel.prob}" oninput="updateLabParam('prob', this.value)" class="w-full accent-amber-400" />
+          </div>
+          <div>
+            <div class="flex justify-between font-mono mb-1"><span class="text-slate-400">KNOB 2 · RATCH</span><span class="text-oled-cyan font-bold">×${sel.ratch}</span></div>
+            <input type="range" min="1" max="4" step="1" value="${sel.ratch}" oninput="updateLabParam('ratch', this.value)" class="w-full accent-teal-400" />
+          </div>
+          <div>
+            <div class="flex justify-between font-mono mb-1"><span class="text-slate-400">KNOB 3 · ACCENT</span><span class="text-white font-bold">${sel.acc ? 'ON' : 'OFF'}</span></div>
+            <button onclick="toggleLabAccent()" class="w-full py-1 rounded-lg font-mono text-xs font-bold border ${sel.acc ? 'bg-oled-cyan/20 border-oled-cyan text-oled-cyan' : 'bg-chassis-800 border-chassis-600 text-slate-400'}">${sel.acc ? 'ACCENT AKTIV' : 'NORMAL'}</button>
+          </div>
+          <div>
+            <div class="flex justify-between font-mono mb-1"><span class="text-slate-400">KNOB 4 · NUDGE</span><span class="text-oled-violet font-bold">${sel.nudge > 0 ? '+' : ''}${sel.nudge}</span></div>
+            <input type="range" min="-50" max="50" step="5" value="${sel.nudge}" oninput="updateLabParam('nudge', this.value)" class="w-full accent-violet-400" />
+          </div>
+        </div>
+      `;
+    }
+
+    // --- 45 Sound Models Explorer (Chapter 2) ---
+    function setModelBankFilter(bank) {
+      state.modelBankFilter = bank;
+      document.getElementById('models-grid').innerHTML = renderModelsGrid();
+      renderActiveChapter();
+    }
+
+    function setModelSearch(val) {
+      state.modelSearch = val;
+      const grid = document.getElementById('models-grid');
+      if (grid) grid.innerHTML = renderModelsGrid();
+    }
+
+    function renderModelsGrid() {
+      const q = state.modelSearch.trim().toLowerCase();
+      const list = SOUND_MODELS.filter(m => {
+        const bankOk = state.modelBankFilter === 'ALL' || m.bank === state.modelBankFilter;
+        const textOk = !q || m.name.toLowerCase().includes(q) || m.type.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q) || m.knobs.toLowerCase().includes(q);
+        return bankOk && textOk;
+      });
+      if (!list.length) {
+        return `<div class="col-span-full text-center py-6 text-xs text-slate-500">Keine Sound-Modelle für „${state.modelSearch}“ gefunden.</div>`;
+      }
+      return list.map(m => {
+        const badgeColor = m.bank === 'MD' ? 'text-oled-cyan bg-oled-cyan/10' : (m.bank === 'MODERN' ? 'text-oled-violet bg-oled-violet/10' : 'text-oled-amber bg-oled-amber/10');
+        return `
+          <div class="p-3 rounded-xl bg-chassis-950/80 border border-chassis-800">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex items-center gap-2">
+                <span class="font-mono text-sm font-bold text-white">${m.name}</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded ${badgeColor}">${m.bank}</span>
+                <span class="text-[10px] font-mono text-slate-400">${m.type}</span>
+              </div>
+              <span class="text-[10px] font-mono text-slate-500">${m.voices}V</span>
+            </div>
+            <p class="text-[11px] text-slate-300 leading-snug mb-1.5">${m.desc}</p>
+            <div class="font-mono text-[10px] text-oled-cyan/90 bg-chassis-900 px-2 py-1 rounded border border-chassis-800 truncate" title="${m.knobs}">KNOBS: ${m.knobs}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // --- Song-Chain Planner (Chapter 5) ---
+    function renderSongPlannerUI() {
+      const root = document.getElementById('song-planner-root');
+      if (!root) return;
+      const totalLoops = state.songRows.reduce((acc, r) => acc + r.reps, 0);
+      root.innerHTML = `
+        <div class="flex flex-col gap-2 mb-3">
+          ${state.songRows.map((row, idx) => `
+            <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
+              <div class="flex items-center gap-3">
+                <span class="font-mono text-xs text-slate-500 w-12">ROW ${idx + 1}</span>
+                <div class="flex gap-1">
+                  ${['A','B','C','D'].map(sl => `
+                    <button onclick="setSongRowSlot(${idx}, '${sl}')" class="w-7 h-7 rounded-lg font-mono text-xs font-bold border transition ${row.slot === sl ? 'bg-oled-cyan text-black border-oled-cyan' : 'bg-chassis-800 text-slate-400 border-chassis-700 hover:text-white'}">${sl}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono text-slate-400">REPS:</span>
+                <button onclick="changeSongRowReps(${idx}, -1)" class="w-7 h-7 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 font-mono text-xs text-white">−</button>
+                <span class="font-mono text-xs font-bold text-oled-amber w-8 text-center">x${row.reps}</span>
+                <button onclick="changeSongRowReps(${idx}, 1)" class="w-7 h-7 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 font-mono text-xs text-white">+</button>
+                <button onclick="removeSongRow(${idx})" class="ml-2 px-2 py-1 rounded-lg bg-chassis-900 hover:bg-oled-red/20 border border-chassis-700 hover:border-oled-red/60 text-[11px] font-mono text-slate-400 hover:text-oled-red transition">✕</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-chassis-800/50 border border-chassis-700 font-mono text-xs">
+          <span class="text-slate-300">KETTE: <strong class="text-oled-cyan">${state.songRows.map(r => `${r.slot}×${r.reps}`).join(' → ')}</strong> ${state.songLoop ? '↻ LOOP' : '■ STOP'}</span>
+          <span class="text-slate-400">${state.songRows.length}/16 Zeilen · Gesamt: <strong class="text-white">${totalLoops} Durchläufe</strong></span>
+        </div>
+      `;
+    }
+
+    function addSongRow() {
+      if (state.songRows.length >= 16) {
+        showToast('Maximal 16 Song-Zeilen am FM-1 möglich!', 'warn');
+        return;
+      }
+      state.songRows.push({ slot: 'A', reps: 2 });
+      renderSongPlannerUI();
+    }
+
+    function removeSongRow(idx) {
+      if (state.songRows.length <= 1) {
+        showToast('Mindestens eine Zeile erforderlich (oder CLEAR SONG).', 'info');
+        return;
+      }
+      state.songRows.splice(idx, 1);
+      renderSongPlannerUI();
+    }
+
+    function setSongRowSlot(idx, slot) {
+      state.songRows[idx].slot = slot;
+      renderSongPlannerUI();
+    }
+
+    function changeSongRowReps(idx, delta) {
+      const next = Math.min(16, Math.max(1, state.songRows[idx].reps + delta));
+      state.songRows[idx].reps = next;
+      renderSongPlannerUI();
+    }
+
+    function toggleSongLoop() {
+      state.songLoop = !state.songLoop;
+      renderActiveChapter();
+    }
+
+    // --- Troubleshooting Diagnostic Wizard (Chapter 7) ---
+    function selectSymptom(idx) {
+      state.selectedSymptom = idx;
+      document.getElementById('symptom-list').innerHTML = renderSymptomList();
+      document.getElementById('symptom-detail').innerHTML = renderSymptomDetail();
+      const sym = SYMPTOMS[idx];
+      if (sym) {
+        setPanelLayer(sym.severity === 'danger' ? 'seqhold' : 'normal', {
+          title: 'DIAGNOSE',
+          msg: sym.msg.slice(0, 22),
+          sub: 'Siehe Abhilfe im Notfall-Playbook'
+        });
+      }
+    }
+
+    function renderSymptomList() {
+      return SYMPTOMS.map((s, idx) => {
+        const active = state.selectedSymptom === idx;
+        const dot = s.severity === 'danger' ? 'bg-oled-red' : (s.severity === 'warn' ? 'bg-oled-amber' : 'bg-oled-cyan');
+        return `
+          <button onclick="selectSymptom(${idx})"
+            class="w-full text-left px-3 py-2.5 rounded-xl border font-mono text-xs transition flex items-center gap-2.5
+            ${active ? 'bg-chassis-800 border-oled-cyan text-white font-bold' : 'bg-chassis-950/70 border-chassis-800 text-slate-400 hover:text-slate-200 hover:border-chassis-600'}">
+            <span class="w-2 h-2 rounded-full shrink-0 ${dot}"></span>
+            <span class="truncate">${s.msg}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderSymptomDetail() {
+      const s = SYMPTOMS[state.selectedSymptom] || SYMPTOMS[0];
+      const badge = s.severity === 'danger'
+        ? 'bg-oled-red/20 text-oled-red border-oled-red/50'
+        : (s.severity === 'warn' ? 'bg-oled-amber/20 text-oled-amber border-oled-amber/50' : 'bg-oled-cyan/20 text-oled-cyan border-oled-cyan/50');
+      const label = s.severity === 'danger' ? 'KRITISCH / RECOVERY' : (s.severity === 'warn' ? 'WARNUNG' : 'HINWEIS');
+      return `
+        <div class="h-full rounded-2xl bg-chassis-950/90 border border-chassis-700 p-4 sm:p-5 flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <span class="font-mono text-sm sm:text-base font-bold text-white">${s.msg}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${badge}">${label}</span>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm">
+              <div>
+                <div class="font-mono text-[11px] uppercase text-slate-500 font-bold mb-0.5">Wahrscheinliche Ursache</div>
+                <p class="text-slate-200 leading-relaxed">${s.cause}</p>
+              </div>
+              <div>
+                <div class="font-mono text-[11px] uppercase text-slate-500 font-bold mb-0.5">Prüfung</div>
+                <p class="text-slate-300 leading-relaxed">${s.check}</p>
+              </div>
+              <div class="p-3 rounded-xl bg-oled-emerald/10 border border-oled-emerald/40">
+                <div class="font-mono text-[11px] uppercase text-oled-emerald font-bold mb-0.5">Sofort-Abhilfe</div>
+                <p class="text-white leading-relaxed">${s.fix}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 11. BOOTSTRAP ON LOAD
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateProgressUI();
+      renderChapterNav();
+      renderActiveChapter();
+      setPanelLayer('grind');
+    });
+  </script>
+</body>
+</html>
