@@ -120,7 +120,7 @@ Seit Preview .9 zeigt die dritte GRIND-Seite den Schutzstatus für die ersten 16
 
 Bei `STEP` beginnt das neue Pattern am nächsten Schritt. Bei `END` wartet es bis zum Ende der längsten laufenden Spur. Beim Wechsel beginnen alle acht Spuren gemeinsam bei Schritt 1. Im Stillstand wird ein gültiges Pattern sofort übernommen. Eine neuere Erzeugung ersetzt eine noch wartende. Stoppen verwirft eine ausstehende Änderung. Änderst du Schritte, `LEN`, `DIV`, `SWG` oder `SRC`, kann die wartende Erzeugung verworfen werden. Änderst du `KEEP` nach dem Vorbereiten eines Patterns, verwirft die Firmware dieses Pattern. Erzeuge es erneut, damit der neue Schutz berücksichtigt wird. [Tests für Pattern-Wechsel](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/tests/grind/test_cue.c)
 
-Seit Preview .9 zeigen die ersten zwei GRIND-Seiten beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`.
+Seit Preview .9 zeigen die ersten zwei GRIND-Seiten beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`. Solange eine Änderung auf die Übernahme wartet, kann das Raster weiterhin das vorige Bild zeigen.
 
 ![Generator-Raster mit Rollen und LIVE-AT-END-Anzeige](manual-lcd/generator.png)
 
@@ -288,7 +288,7 @@ Für eine Reglerfahrt wähle auf **TRACKS** mit **ALGORITHM** eine hörbare Spur
 | Stereo-Panorama bewegen | Öffne mit **LFO** die Seite **DEST 4/4**. Wähle mit **KNOB 1–4** nacheinander einen freien Slot, **LFO 1**, **PAN** und eine Tiefe über null. | Spiele die Spur in Stereo. Erhöhe **DEPTH** und vergleiche die Bewegung mit **DEPTH 0**. |
 | Eine Spur bei jedem Kick absenken | Spiele ein Pattern mit Kick und einer anhaltenden zweiten Spur. Gehe von **HOME** mit **SELECT** zu **COMP 2/3**. Wähle unter **SRC** die Kickspur. Aktiviere mit der weißen Taste der zweiten Spur deren **DUCK**. | Senke **THRSH**, bis die zweite Spur bei jeder Kick kurz leiser wird. Schalte **DUCK** zum Vergleich wieder aus. |
 
-Auf beiden **LAYER**-Seiten zeigen Balken den Pegel `LEVEL` und die Ausklingzeit `DECAY`. Ein mittig ausgerichtetes Lineal zeigt `TUNE`. Unten stehen Set und Slot. Bei `LEVEL 0` erscheint `LAYER OFF`.
+Auf beiden **LAYER**-Seiten zeigen Balken den Pegel `LEVEL` und die Ausklingzeit `DECAY`. Ein mittig ausgerichtetes Lineal zeigt `TUNE`. Bei `LEVEL` über 0 stehen unten Set und Slot. Bei `LEVEL 0` erscheint `LAYER OFF`.
 
 ![LAYER mit LEVEL- und DECAY-Balken, TUNE-Lineal und Sample-Slot](manual-lcd/layer.png)
 

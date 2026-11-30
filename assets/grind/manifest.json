@@ -579,6 +579,114 @@
       }
     },
     {
+      "path": "docs/manual-lcd/fx-sends.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/ui_test.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "82bc131113e9153a92bffe527ce704d3d8c0776fd4f1686178c97512271aef43",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/manual-lcd/generator.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/ui_test.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "b8fb190019fbf7bccac833d9da905863602a19c047f118f5610f3b4d0c047696",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/manual-lcd/global.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/ui_test.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "e58aaeeaf646ab02101dfefc0a9e8f3e3846c65fc97f3d8aa1bad4d090a9099d",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/manual-lcd/keep.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/ui_test.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "53ededd6fedc3a5659c74b424a57b07c9ffb6d6dcf4b9094b84edba98c54efec",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/manual-lcd/layer-locks.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/ui_test.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "dd4fa892bb8de3cf12819bb7951c4df6e7ed658c50bf8b1b0a9931a4fd35b9d5",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/manual-lcd/layer.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/ui_test.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "dc3cfce3f987e57686858db41b8b63ff9a99a76b7efd8a0dbe6f88095542507a",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/manual-lcd/pads.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/ui_test.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "ded9f4bf81e2668f90039e2d7a1f5ce70a45bc0eabb4e26cf01ce786a07562dd",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/manual-lcd/step.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/ui_test.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "cd8f22244386a5c43f108da0700c976b219a3decb4d233ff5d84946b47e26896",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/manual-lcd/style-browser.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture from tests/grind/test_ui.c at a49338259f23396cc2631e7a100b7435ce8dca03 with GRIND_NATIVE=1. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "34b0933c8cdec3542173b14cd8de68643ec3aa8fb69141ce9640785586d2ed15",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
       "path": "docs/panel.jpg",
       "kind": "tracked",
       "origin": "https://github.com/DeadActive/hortator/blob/44c9ad4aa57bebf63f412bd552e57143c30b4065/LICENSING.md",
