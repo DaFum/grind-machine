@@ -10,6 +10,8 @@ all stored: only STYLE and WHEN are (the settings word).
 | 3 | KEEP, UNDO, FREE, VARY | VARY 0..100: velocity swing per generated hit, up to +-8 at 100 (seq.c `hv_vel`, grind/hit_variation.h). Deterministic per PLAY (track, step count, roll ordinal). 0 = the exact old sound. It is a playback feel: it varies every ordinary drum step and its ratchets, hand-programmed and KEEP steps included (the firmware does not record which steps GRIND wrote). ACID/gated tracks (and their rolls), manual hits and MIDI are not varied. Not stored. |
 | 4 | SINK, SWELL, CUT | LIVE macros, see below |
 | 5 | STYLE (browser), BANK, APPLY | looks at a style with a live preview; nothing changes until APPLY; leaving the page cancels |
+| 6 | (SINK, SWELL, CUT) | see LIVE macros: each macro's name and value large over a full-width bar, with a hint line |
+| 8 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
 
 ## STYLE browser (page 5)
 STYLE (browse) picks one of the 23 entries, BANK scrolls the 16-step view of longer patterns. The preview is made by the

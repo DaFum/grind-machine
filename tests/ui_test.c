@@ -11186,6 +11186,28 @@ static void test_graph_grind_macros(void)            /* GRIND 4/5: SINK and SWEL
     gm_v[GU_SINK] = 0;
     gm_v[GU_SWELL] = 0;
 }
+static void test_graph_grind_locks(void)             /* GRIND 8/8: the layer locks of all tracks */
+{
+    uint32_t base, locked;
+    uint8_t keep0 = be_act[0].locks, keep3 = be_act[3].locks;
+    be_act[0].locks = 0;
+    be_act[3].locks = 0;
+    open_grind_page(GU_LRHY);
+    base = band_sum();
+    check("GRIND LOCKS graph: the matrix is drawn with nothing locked", band_lit() > 0u);
+    be_act[0].locks = BE_RHY;
+    ui_frame();
+    ui_frame();
+    locked = band_sum();
+    check("GRIND LOCKS graph: a locked layer fills its cell", locked != base);
+    be_act[3].locks = BE_TIME | BE_TMBR;
+    ui_frame();
+    ui_frame();
+    check("GRIND LOCKS graph: another track's locks redraw it", band_sum() != locked);
+    shot("build/ui_shots/fixes/grind_locks.ppm");
+    be_act[0].locks = keep0;
+    be_act[3].locks = keep3;
+}
 static uint32_t trk_steps_sig(void)                  /* the live pattern: every track's steps and timing */
 {
     uint32_t k, i, h = 2166136261u;
@@ -11526,6 +11548,7 @@ int main(void)
     test_graph_global();
     test_graph_grind_keep();
     test_graph_grind_macros();
+    test_graph_grind_locks();
     test_graph_grind_live();
 #endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);

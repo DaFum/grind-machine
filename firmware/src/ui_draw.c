@@ -914,21 +914,56 @@ static void graph_grind_keep(void)
     fmt_int(b + str_len(b), (int32_t)gm_keep_count(song.sel));
     str_cpy(b + str_len(b), "  VARY ", sizeof b - str_len(b));
     fmt_int(b + str_len(b), gm_v[GU_VARY]);
-    md_text(4, 87, &MD_F3, 1, b, C_INK);
+    md_text(4, 85, &MD_F3, 2, b, C_INK);
 }
 
-/* GRIND 4/5: the performance macros SINK and SWELL as bars */
+/* GRIND 8/8 LOCKS: which layers of which track are protected from MUT (a filled cell: locked; the selected track's row marked) */
+static void graph_grind_locks(void)
+{
+    static const char *const ROLE[GM_TRACKS] = {"K", "S", "H", "R", "C", "X", "TH", "TL"};
+    static const char *const LAYER[3] = {"RHY", "TIME", "TMBR"};
+    uint32_t r, l;
+    for (l = 0; l < 3u; l++)
+        md_text(36 + (int32_t)l * 64, 2, &MD_F3, 1, LAYER[l], C_INK);
+    for (r = 0; r < GM_TRACKS; r++) {
+        int32_t y = 11 + (int32_t)r * 10;
+        md_text(4, y + 1, &MD_F3, 1, ROLE[r], C_ROLE[r]);
+        for (l = 0; l < 3u; l++) {
+            int32_t x = 36 + (int32_t)l * 64;
+            if (be_act[r].locks >> l & 1u)
+                cv_rect(x, y, 56, 8, C_INK);
+            else {
+                cv_rect(x, y, 56, 1, C_INK);
+                cv_rect(x, y + 7, 56, 1, C_INK);
+                cv_rect(x, y, 1, 8, C_INK);
+                cv_rect(x + 55, y, 1, 8, C_INK);
+            }
+        }
+        if (r == song.sel)
+            cv_rect(2, y + 9, 12, 1, C_INK);                 /* the selected track: an underline of its letter */
+    }
+}
+
+/* GRIND 4/5: the performance macros SINK and SWELL: each a name and its value large over a full-width bar, a hint under */
+static void macro_bar(int32_t y, const char *name, int32_t v)
+{
+    char b[8];
+    int32_t w = v * 224 / 100;
+    md_text(4, y, &MD_F3, 2, name, C_INK);
+    fmt_int(b, v);
+    md_text(200, y, &MD_F3, 2, b, C_INK);
+    cv_rect(4, y + 16, 232, 1, C_INK);
+    cv_rect(4, y + 27, 232, 1, C_INK);
+    cv_rect(4, y + 16, 1, 12, C_INK);
+    cv_rect(235, y + 16, 1, 12, C_INK);
+    if (w > 0)
+        cv_rect(6, y + 18, w, 8, C_INK);
+}
 static void graph_grind_macros(void)
 {
-    char b[16];
-    layer_bar(10, "SINK", gm_v[GU_SINK] * 127 / 100);
-    layer_bar(40, "SWELL", gm_v[GU_SWELL] * 127 / 100);
-    str_cpy(b, "SINK ", sizeof b);
-    fmt_int(b + str_len(b), gm_v[GU_SINK]);
-    md_text(4, 66, &MD_F3, 2, b, C_INK);
-    str_cpy(b, "SWELL ", sizeof b);
-    fmt_int(b + str_len(b), gm_v[GU_SWELL]);
-    md_text(4, 82, &MD_F3, 2, b, C_INK);
+    macro_bar(4, "SINK", gm_v[GU_SINK]);
+    macro_bar(40, "SWELL", gm_v[GU_SWELL]);
+    md_text(4, 84, &MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  CUT STOPS", C_INK);
 }
 #endif
 
@@ -2199,6 +2234,12 @@ static uint32_t graph_signature(void)
         h = (h ^ (uint32_t)gm_v[GU_VARY] * 977u ^ (uint32_t)song.sel * 7919u ^ gm_keep_count(song.sel) * 104729u) * 16777619u;   /* (the footer's KEEP n counts all
                                                        * 64 steps, the grid shows 16: a later bank's edit changes it) */
     }
+    if (pg->graph == GR_GLOCK) {                       /* LOCKS: every track's layer locks and the selected track */
+        uint32_t r;
+        for (r = 0; r < GM_TRACKS; r++)
+            h = (h ^ ((uint32_t)be_act[r].locks + (r + 1u) * 5u)) * 16777619u;
+        h = (h ^ (uint32_t)song.sel * 7919u) * 16777619u;
+    }
     if (pg->graph == GR_GMACRO)                        /* SINK and SWELL */
         h = (h ^ (uint32_t)gm_v[GU_SINK] * 977u ^ (uint32_t)gm_v[GU_SWELL] * 7919u) * 16777619u;
 #endif
@@ -2663,6 +2704,9 @@ static uint32_t graph_paint(int whole)
         break;
     case GR_GMACRO:
         graph_grind_macros();
+        break;
+    case GR_GLOCK:
+        graph_grind_locks();
         break;
 #endif
     default:
