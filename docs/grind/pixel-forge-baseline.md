@@ -151,3 +151,19 @@ These are the specification's defaults, not measured limits. A 128 x 80 artistic
 ## PF00 completion
 
 RO06 is complete and linked (B0, B1, results). This report holds exact commits and CI run, the measurements available and missing (Native0 hashes, Performance, all device values), the starting assumptions and the comparison workloads. It is not a release gate and does not qualify the firmware on hardware.
+
+## PF02 measurements so far (native CI lane, PF growth separate from the RO savings)
+
+All runs: `workflow_dispatch` on `claude/upbeat-mccarthy-7ko6i6`, native lane `FELUCCA_BLE=0 DRUM_PACKAGE=1`. Deltas are against B1 (`4e8cf64`, run 46511368241). Layout derivations are not used here.
+
+| Package / commit | CI run | App RAM | Pool | App flash | Main stack (static) | ISR stack (static) | Result |
+|---|---|---:|---:|---:|---:|---:|---|
+| B1 | 46511368241 | 85,804 B | 322,580 B | 437,616 B | 5,776 B | 1,532 B | PASS |
+| T08 `71dab7e` (adapter, not yet referenced) | 46520621954 | 85,804 B (+0) | 322,580 B (+0) | 439,424 B (+1,808) | 5,776 B | 1,532 B | PASS |
+| T09 + T10 `98d82bd` (page, audition, MOTION row) | 46530458228 | 85,864 B (+60) | 322,580 B (+0) | 440,036 B (+2,420) | 5,772 B | 1,532 B | PASS |
+| T11 `94ae7d2` (renderer) | 46535433723 | **85,888 B (+84)** | 322,580 B (+0) | 441,572 B (+3,956) | 5,916 B (+140) | 1,532 B (+0) | PASS |
+
+- PF growth of app RAM so far: **+84 B against the planning target of at most 512 B** (about 16 %), 12,416 B app RAM free. This is the linked, measured figure; the first two rows show that unreferenced static state is dropped by the linker and says nothing about its size. The pool is untouched; flash growth 3,956 B of 139,992 B free.
+- The static main stack path grew by 140 B (5,916 B of 24,320 B, 18,404 B free), the interrupt path did not change. Both stay diagnostic; high-water marks are NOT MEASURED.
+- Run 46535433723: all seven jobs success, including `Performance` (macOS). Its host instruction-counter checks still report `SKIPPED` (counter unavailable), so no render-cost figure was produced; this is not a performance PASS for the renderer.
+- Open: device timing (LCD window cost, `song.cpu_q8`, sheds) NOT MEASURED; Native0 hashes still missing.
