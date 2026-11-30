@@ -99,3 +99,55 @@ Host timing and counters: `fm1_ticks()` (host: 1 ms per call, `ui_host.h:66`; si
 | Native0 identity | `#if GRIND_NATIVE` | every PF symbol stays behind it; 38 pages and unchanged output with the flag off |
 
 No blocker found that stops PF01. Open item carried from T01: no Native0 image hashes.
+
+## T03: measurement procedure (no new gate)
+
+### Baseline host evidence (this session, `afe51b1`, Linux x86-64, GCC, firmware tree = B1)
+
+| Suite | Result |
+|---|---|
+| `sh tests/run_grind_tests.sh all` | exit 0 |
+| `tests/ui_test.c`, `-DGRIND_NATIVE=0` | exit 0 |
+| `tests/ui_test.c`, `-DGRIND_NATIVE=1` | exit 0 |
+| CI Host Upstream, Host Core, WASM and web, Native, Asset and license, Foundation gate (run 46511368241) | success |
+| CI Performance (`tools/grind/run_ci.sh performance`, macOS, host instruction counter) | **not measured**: the `macos-15` job never started and was cancelled. The same lane reports `SKIPPED` for its cost checks without a counter (B0 log: LFO slot, drum render, boot, HALL/ROOM cost). |
+| Frozen-file check (`check_untouched.py`) | green only in the CI native lane; locally it fails on the shallow clone (T01 / RO05) |
+
+LCD pixel and window counts come from the existing host counters `host_fill_px` and `host_wins` (`tests/ui_host.h:18-43`), read by the existing playhead, boot and pad cases of `ui_test.c`, `tests/grind/test_ui.c` and `test_boot_draw.c`. PF tests reuse those counters; no wall clock is mocked. Baseline numbers of those fixtures are recorded by the PF05 comparison runs, not re-derived here.
+
+### Device workload matrix (like for like, no flashing by this plan)
+
+Only on a device the user has explicitly authorised, with the exact PF00 build already on it. Same kit, pattern, tempo and effects in every row; each compared with PIXEL FORGE OFF, REDUCED and FULL, and once with external clock:
+
+1. normal PLAY, dense blast at high tempo;
+2. 7/4;
+3. heavy synth / FX kit;
+4. rapid page and encoder changes;
+5. STOP and manual hits;
+6. popup and restore paths.
+
+Record `song.cpu_q8`, `song.sheds`, `felucca_dbg.late` and `last_us` where the build has them, UI update time, and pixels / windows per update. BENCH (`tools/fm1_bench.py`) mutes output and disables shedding, so it is not a substitute for normal playback; it is not run here. Without an authorised device every device row is **BLOCKED / not measured**, and no real-time claim is made.
+
+### Initial optional budgets (starting values, to be amended after measurement)
+
+| Parameter | Starting value |
+|---|---|
+| Tile | `PF_TILE = 16` |
+| Pixels per update | 1,024 (FULL) / 256 (REDUCED) |
+| Nominal scheduling | 67 ms (FULL) / 150 ms (REDUCED) |
+| FULL -> REDUCED | about 70 % CPU (Q8) |
+| OFF (temporary) | on a shed or above 85 % |
+| Recovery | below 60 % for 2 s |
+
+These are the specification's defaults, not measured limits. A 128 x 80 artistic area is an envelope, not a whole-frame redraw at 15 Hz: sweeping 40 tiles at 4 tiles per update takes 10 updates, so the design prefers a smaller moving region or sparse dirty regions over claiming 15 full-image frames per second, and must stay legible on the smaller region.
+
+### RAM accounting
+
+- Planning target: at most **512 B** of added static state across all PF packages, relative to the verified start (app RAM 85,804 B, 12,500 B free). It is a planning value, not a new hard limit.
+- RO savings (-9,920 B app RAM, -760 B pool, +832 B flash) are reported separately from PF growth; no single unexplained net figure.
+- Each PF package records measured app, pool, flash, stack and ISR deltas from the CI native lane (`resources.json`), not from layout derivations.
+- If app RAM would exceed 98,304 B: stop and report the measured total (AGENTS.md); do not reduce the voice cap or the pool floor. If the 512 B estimate is exceeded but the limits pass, explain the trade-off and shrink state before adding features.
+
+## PF00 completion
+
+RO06 is complete and linked (B0, B1, results). This report holds exact commits and CI run, the measurements available and missing (Native0 hashes, Performance, all device values), the starting assumptions and the comparison workloads. It is not a release gate and does not qualify the firmware on hardware.
