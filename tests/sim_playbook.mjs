@@ -153,3 +153,17 @@ test('the playbook is the screen\'s monochrome: every colour in playbook.css is 
   assert.deepEqual(hues, []);
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'braces balance');
 });
+
+test('a release during start-up is queued with its press; Escape ends the power-on scene at once', () => {
+  assert.match(JS, /else if \(!failed && \(wake \|\| powerBusy\)\) \{ pending\.push\(m\); if \(wake\) powerOn\(\); \}/);
+  const app = readFileSync('web/sim/app.js', 'utf8');
+  assert.match(app, /bootPreview\.cancel\(\);\s*intro = null;/, 'cancelBoot clears the intro, or the live frames stay held');
+});
+
+test('the fault remedy for a missing GRIND tab keeps the hardware warning and the install guide', () => {
+  const fix = data.SYMPTOMS.find(s => /GRIND/.test(tr(s.msg, 'en')) && /editor/i.test(tr(s.msg, 'en'))).fix;
+  for (const lang of ['de', 'en']) {
+    assert.match(fix[lang], /Preview \.10/);
+    assert.match(fix[lang], /DEVICE_INSTALL\.md\)/);
+  }
+});

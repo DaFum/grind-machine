@@ -366,6 +366,7 @@ async function powerSwitch() {                     // the first flip starts the 
 function cancelBoot() {                            // Escape hands the LCD back to the reel
   if (!bootPreview) return;
   bootPreview.cancel();
+  intro = null;                                      // (the power-on scene: the live frames flow at once)
   if (frame && frameOwner === 'boot') frame = null;  // only a queued preview frame is dropped, never a live one
   if (paintedOwner === 'boot') {
     handBack = true;                                  // the next paint: a queued frame, else the reel, else black

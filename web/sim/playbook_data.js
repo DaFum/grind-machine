@@ -509,7 +509,7 @@ export const SYMPTOMS = [
     msg: L('Reiter GRIND fehlt im Web-Editor', 'GRIND tab missing in the web editor'), severity: 'warn',
     cause: L('Die installierte Firmware auf dem FM-1 stellt die GRIND-SysEx-Befehle nicht bereit (z. B. Upstream-Hortator oder ältere Version).', 'The firmware installed on the FM-1 does not provide the GRIND SysEx commands (e.g. upstream Hortator or an older version).'),
     check: L('Vergleiche den Firmware-Build auf dem FM-1 mit der GRIND-Preview (drum-1.0.1+a493382).', 'Compare the firmware build on the FM-1 with the GRIND preview (drum-1.0.1+a493382).'),
-    fix: L('Nutze für Tests ohne Gerät die GRIND Editor-Demo oder installiere den passenden GRIND-Webinstaller-Build.', 'For tests without a device, use the GRIND editor demo or install the matching GRIND web installer build.'),
+    fix: L('Nutze für Tests ohne Gerät die GRIND Editor-Demo. Preview .10 ist für physische FM-1-Geräte nicht qualifiziert: Bevor du einen passenden Build installierst, prüfe Qualifizierung und Rückweg in der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).', 'For tests without a device, use the GRIND editor demo. Preview .10 is not qualified for physical FM-1 units: before you install a matching build, check the qualification and the way back in the [device installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).'),
   },
   {
     msg: 'SAVE C FIRST', severity: 'warn',

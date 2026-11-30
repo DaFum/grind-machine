@@ -333,7 +333,7 @@ const held = new HeldSet();
 const pending = [];
 function send(m, wake = true) {
   if (node) node.port.postMessage(m);
-  else if (wake && !failed) { pending.push(m); powerOn(); }
+  else if (!failed && (wake || powerBusy)) { pending.push(m); if (wake) powerOn(); }   // a release during start-up is kept: its press was
 }
 const ctlMsg = (ctl, down) => { const [kind, id] = ctl.split(':'); return { t: kind, id: Number(id), down }; };
 function press(ctl, src) {
