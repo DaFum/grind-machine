@@ -939,7 +939,7 @@ static void preview_rows_use_their_role_colours(void)
     settings.zoom = 0;
     for (i = 0; i < 12u && cur_page()->graph != GR_GLIVE; i++)
         tap(B_ARP);
-    frames(4);
+    frames(24);                                               /* (the page dissolves in first: the settled picture) */
     ok &= cur_page()->graph == GR_GLIVE && gm_pv.state == PV_READY;
     for (r = 0; r < GM_TRACKS; r++) {
         uint32_t hits = 0, px = 0, x, y;
