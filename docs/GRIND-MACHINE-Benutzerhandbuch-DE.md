@@ -2,8 +2,8 @@
 
 | Merkmal | Stand |
 | --- | --- |
-| Ausgabe | 1.7 des Handbuchs, 29. November 2026 |
-| Gültig für | M-VAVE FM-1, GRIND MACHINE mit `GRIND_NATIVE=1`, Vorschau `grind-v0.1.0-preview.7`, Quellstand `c9857e4` |
+| Ausgabe | 1.8 des Handbuchs, 30. November 2026 |
+| Gültig für | M-VAVE FM-1, GRIND MACHINE mit `GRIND_NATIVE=1`, Vorschau `grind-v0.1.0-preview.10`, Quellstand `a493382` |
 | Zielgruppe | Musikerinnen und Musiker, die Drum-Patterns erzeugen, bearbeiten und live wechseln möchten |
 | Zeitbedarf | Der Einstieg hängt davon ab, ob bereits ein passender Simulator oder Build vorliegt |
 
@@ -36,7 +36,7 @@ Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brau
 3. Checke den in diesem Handbuch beschriebenen Stand aus.
 
    ```sh
-   git checkout --detach c9857e49d2270df0eb44052097bfafc39afa5286
+   git checkout --detach a49338259f23396cc2631e7a100b7435ce8dca03
    ```
 
 4. Baue den Websimulator mit aktiviertem GRIND-Generator.
@@ -54,13 +54,15 @@ Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brau
 6. Öffne [den Simulator](http://127.0.0.1:8001/) im Browser.
 7. Betätige **ARP** wiederholt, bis `STYLE`, `AGGR`, `DENS` und `CHAOS` erscheinen.
 
-Der Browser speichert Projekte in IndexedDB. Verwende beim nächsten Start dieselbe Browseradresse und dasselbe Browserprofil. USB, MIDI-Anschlüsse und Firmware-Updates erfordern ein echtes Gerät. [Simulator-Dokumentation](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/SIMULATOR.md)
+Der Browser speichert Projekte in IndexedDB. Verwende beim nächsten Start dieselbe Browseradresse und dasselbe Browserprofil. USB, MIDI-Anschlüsse und Firmware-Updates erfordern ein echtes Gerät. [Simulator-Dokumentation](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/SIMULATOR.md)
 
 ## BLAST IGNITION ansehen
 
 Beim Einschalten zeigt der FM-1 während der Initialisierung `SYSTEM WAKE`. Auf der ersten regulären Anzeige folgt eine rund 400 ms lange Startanimation. Eingaben beenden die Animation und lösen die zugehörige Bedienaktion aus.
 
-Öffne die [BLAST-IGNITION-Vorschau](https://dafum.github.io/grind-machine/?boot=1#play) im Browser. Sie zeigt die Szene ohne Zugriff auf die Browser-Spielstände. **Esc** führt zur Demo-Schleife zurück. Bei reduzierter Bewegung zeigt die Vorschau das abschließende `READY`-Bild. [Simulator-Dokumentation](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/15-simulator.md)
+Seit Preview .10 optimiert BLAST IGNITION 2.0 die Display-Übertragung beim Start. Die Startanimation läuft wie bisher ab. [PR #42](https://github.com/DaFum/grind-machine/pull/42)
+
+Öffne die [BLAST-IGNITION-Vorschau](https://dafum.github.io/grind-machine/?boot=1#play) im Browser. Sie zeigt die Szene ohne Zugriff auf die Browser-Spielstände. **Esc** führt zur Demo-Schleife zurück. Bei reduzierter Bewegung zeigt die Vorschau das abschließende `READY`-Bild. [Simulator-Dokumentation](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/15-simulator.md)
 
 ## Einen D-Beat erzeugen
 
@@ -80,7 +82,7 @@ Verwende ein Testprojekt oder speichere dein aktuelles Projekt vorab. Eine neue 
 
 7. Drücke **PLAY**.
 
-Der D-Beat läuft mit den Klängen des Rollen-Kits. Auf **SEQ** siehst du die aktiven Schritte der gewählten Spur. Mit **ALGORITHM** wechselst du die Spur. Im Simulator bewegst du einen Regler per Ziehen oder Mausrad. [GRIND-Bedienlogik](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/firmware/src/grind/ui.c)
+Der D-Beat läuft mit den Klängen des Rollen-Kits. Auf **SEQ** siehst du die aktiven Schritte der gewählten Spur. Mit **ALGORITHM** wechselst du die Spur. Im Simulator bewegst du einen Regler per Ziehen oder Mausrad. [GRIND-Bedienlogik](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/firmware/src/grind/ui.c)
 
 ## Einen Treffer oder eine Pause schützen
 
@@ -103,6 +105,10 @@ Der geschützte Schritt behält seinen Zustand, auch wenn er eine Pause war. Tip
 | Letzte GRIND-Änderung umkehren | **KNOB 2** bei `UNDO` nach rechts drehen | `UNDONE` |
 | GRIND-Änderung wiederherstellen | **KNOB 2** bei `UNDO` erneut nach rechts drehen | `REDONE` |
 
+Seit Preview .9 zeigt die dritte GRIND-Seite den Schutzstatus für die ersten 16 Schritte aller acht Spuren. Gefüllte Felder sind geschützt. Der Rahmen markiert die gewählte Spur. `KEEP` zählt auch geschützte Schritte in späteren Bänken. Daneben steht der aktuelle `VARY`-Wert.
+
+![KEEP-Raster mit acht Spuren und markierten Schutzfeldern](manual-lcd/keep.png)
+
 `UNDO` stellt den Pattern-Zustand vor der letzten GRIND-Änderung samt Spurlängen wieder her. Sichere spätere Handarbeit vorher, wenn du sie behalten möchtest. `KEEP` gilt bis zum Laden oder Einwechseln eines anderen Patterns und wird beim Speichern nicht mitgesichert.
 
 ## Ein Pattern während der Wiedergabe wechseln
@@ -112,7 +118,11 @@ Der geschützte Schritt behält seinen Zustand, auch wenn er eine Pause war. Tip
 3. Wähle mit **KNOB 3** den Umschaltpunkt.
 4. Ändere `MUT` oder kehre zur Seite mit `STYLE` zurück und wähle einen anderen Stil.
 
-Bei `STEP` beginnt das neue Pattern am nächsten Schritt. Bei `END` wartet es bis zum Ende der längsten laufenden Spur. Beim Wechsel beginnen alle acht Spuren gemeinsam bei Schritt 1. Im Stillstand wird ein gültiges Pattern sofort übernommen. Eine neuere Erzeugung ersetzt eine noch wartende. Stoppen verwirft eine ausstehende Änderung. Änderst du Schritte, `LEN`, `DIV`, `SWG` oder `SRC`, kann die wartende Erzeugung verworfen werden. Änderst du `KEEP` nach dem Vorbereiten eines Patterns, verwirft die Firmware dieses Pattern. Erzeuge es erneut, damit der neue Schutz berücksichtigt wird. [Tests für Pattern-Wechsel](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/tests/grind/test_cue.c)
+Bei `STEP` beginnt das neue Pattern am nächsten Schritt. Bei `END` wartet es bis zum Ende der längsten laufenden Spur. Beim Wechsel beginnen alle acht Spuren gemeinsam bei Schritt 1. Im Stillstand wird ein gültiges Pattern sofort übernommen. Eine neuere Erzeugung ersetzt eine noch wartende. Stoppen verwirft eine ausstehende Änderung. Änderst du Schritte, `LEN`, `DIV`, `SWG` oder `SRC`, kann die wartende Erzeugung verworfen werden. Änderst du `KEEP` nach dem Vorbereiten eines Patterns, verwirft die Firmware dieses Pattern. Erzeuge es erneut, damit der neue Schutz berücksichtigt wird. [Tests für Pattern-Wechsel](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/tests/grind/test_cue.c)
+
+Seit Preview .9 zeigen die ersten zwei GRIND-Seiten beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`.
+
+![Generator-Raster mit Rollen und LIVE-AT-END-Anzeige](manual-lcd/generator.png)
 
 ## Ein Projekt speichern und prüfen
 
@@ -128,7 +138,7 @@ Wähle einen freien Slot oder einen Slot, dessen gespeicherten Inhalt du ersetze
 
 Zum Laden verwendest du auf `PROJECT` **KNOB 3** bei `LOAD` mit derselben doppelten Drehung. Bei `DISCARD EDITS?` verwirft **OCT+** die ungespeicherten Änderungen des gewählten Slots. Der letzte erfolgreich gespeicherte Slot wird beim normalen Start geladen. `SAVED (RAM)` bedeutet, dass die Änderungen nur im Arbeitsspeicher vorliegen.
 
-Das Projekt speichert das erzeugte musikalische Ergebnis. `STYLE` und `WHEN` gehören zu den Geräteeinstellungen. Beim nächsten Start kommen die übrigen Generatorregler mit den Werkswerten des Stils zurück, `MUT` beginnt bei 0. [Projektspeicher](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/06-projects.md)
+Das Projekt speichert das erzeugte musikalische Ergebnis. `STYLE` und `WHEN` gehören zu den Geräteeinstellungen. Beim nächsten Start kommen die übrigen Generatorregler mit den Werkswerten des Stils zurück, `MUT` beginnt bei 0. [Projektspeicher](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/06-projects.md)
 
 ## Bedienreferenz
 
@@ -157,6 +167,10 @@ Das Projekt speichert das erzeugte musikalische Ergebnis. `STYLE` und `WHEN` geh
 | T3 | Hi-Hat | T7 | Hohes Tom |
 | T4 | Ride | T8 | Tiefes Tom |
 
+Seit Preview .10 verwenden die Schrittbalken, die PADS und die Zeilen der GRIND-Vorschau Rollenfarben. Die Darstellung hängt vom Display-Thema ab. Die Reihenfolge der Rollen ist `K` Kick, `S` Snare, `H` Hi-Hat, `R` Ride, `C` Crash, `X` China, `TH` hohes Tom und `TL` tiefes Tom.
+
+![STEP-Ansicht mit farbigen Schrittbalken der ausgewählten Spur](manual-lcd/step.png)
+
 ### Die 23 Stile
 
 | Display | Stil | Display | Stil |
@@ -174,7 +188,7 @@ Das Projekt speichert das erzeugte musikalische Ergebnis. `STYLE` und `WHEN` geh
 | `FSLO` | Fast-Slow | `STNR` | Stoner |
 | `MATH` | Mathcore 7/4 | | |
 
-Bei `FSLO` zeigt die Werksreferenz ein Pattern mit 32 Schritten statt 16. Bei `POLY` laufen im Werksmuster Snare und China mit 12 beziehungsweise 15 Schritten, die übrigen Spuren mit 16. [Stilreferenz aus den Testdaten](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/tests/grind/golden/styles-v1.csv)
+Bei `FSLO` zeigt die Werksreferenz ein Pattern mit 32 Schritten statt 16. Bei `POLY` laufen im Werksmuster Snare und China mit 12 beziehungsweise 15 Schritten, die übrigen Spuren mit 16. [Stilreferenz aus den Testdaten](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/tests/grind/golden/styles-v1.csv)
 
 ## Einen Stil ansehen und als Pattern übernehmen
 
@@ -186,11 +200,15 @@ Die fünfte GRIND-Seite zeigt das Raster als visuelle Vorschau. `STYLE` auf dies
 4. Prüfe das Vorschauraster. Es zeigt die acht Rollen und berücksichtigt `KEEP`.
 5. Drehe **KNOB 3** bei `APPLY` nach rechts auf `OK`, um das Pattern zu übernehmen.
 
+![Farbiges Raster der GRIND-Stilvorschau mit Rollenkürzeln und NOT SET](manual-lcd/style-browser.png)
+
+Im Stilbrowser kennzeichnet `NOT SET` das angezeigte Pattern. Erst `APPLY` sendet die Änderung zur Übernahme.
+
 Im Stillstand erfolgt die Übernahme sofort. Während der Wiedergabe gilt `WHEN` von Seite 2. Bei `PREVIEW WAITS` warte auf die Vorschau. Bei `KEEP DOES NOT FIT` prüfe den Schrittschutz. Verlässt du die Seite vor `APPLY`, bleibt das aktuelle Pattern aktiv.
 
-**Mathcore 7/4** basiert auf Technical und gruppiert sieben Viertel als 3+2+2. Ein Takt dauert bei Sechzehnteln 28 Schritte. Der nächste Takt beginnt nach Schritt 28. Das Referenzpattern setzt die betonten Kick-Schläge auf 1, 13 und 21, die Snare auf 9, 17 und 25. [GRIND-Seiten](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/grind/live-pages.md)
+**Mathcore 7/4** basiert auf Technical und gruppiert sieben Viertel als 3+2+2. Ein Takt dauert bei Sechzehnteln 28 Schritte. Der nächste Takt beginnt nach Schritt 28. Das Referenzpattern setzt die betonten Kick-Schläge auf 1, 13 und 21, die Snare auf 9, 17 und 25. [GRIND-Seiten](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/grind/live-pages.md)
 
-Ein 7/4-Takt umfasst bei `1/8` 14 Schritte, bei `1/16` 28 und bei `1/32` 56. Bei `1/16` passen zwei Takte in 56 Schritte. Prüfe `LEN` und `DIV` auf der Seite **PATTERN**, wenn du ein gespeichertes Mathcore-Pattern öffnest. Die 22 Stile der Preview .1 stehen weiterhin in der Stilliste. `MATH` kam in Preview .5 als 23. Eintrag hinzu. Preview .2 bis .4 lesen die gespeicherte MATH-Stilwahl als `STYLE 1`. Preview .1 speichert die Stilwahl noch nicht. Die Stilwahl ist eine Geräteeinstellung. Das erzeugte Pattern speicherst du separat im Projekt. [Changelog](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/CHANGELOG.md#unreleased)
+Ein 7/4-Takt umfasst bei `1/8` 14 Schritte, bei `1/16` 28 und bei `1/32` 56. Bei `1/16` passen zwei Takte in 56 Schritte. Prüfe `LEN` und `DIV` auf der Seite **PATTERN**, wenn du ein gespeichertes Mathcore-Pattern öffnest. Die 22 Stile der Preview .1 stehen weiterhin in der Stilliste. `MATH` kam in Preview .5 als 23. Eintrag hinzu. Preview .2 bis .4 lesen die gespeicherte MATH-Stilwahl als `STYLE 1`. Preview .1 speichert die Stilwahl noch nicht. Die Stilwahl ist eine Geräteeinstellung. Das erzeugte Pattern speicherst du separat im Projekt. [Changelog](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/CHANGELOG.md#unreleased)
 
 ## Eine einzelne Spur variieren
 
@@ -204,7 +222,9 @@ Die erste GRIND-Seite folgt auf zwei GRIDS-Seiten. Deshalb zeigt die Fußzeile f
 
 Im Stillstand kann die Mutation sofort übernommen werden. Während der Wiedergabe zeigt `PENDING END`, dass sie bis zum Ende des längsten Patterns wartet. `MUTATED` bestätigt die Übernahme. `LOCKED` bedeutet, dass alle angeforderten Ebenen gesperrt sind. `TIMBRE SOON` signalisiert eine nicht unterstützte Mutation. `TMBR` reserviert einen Schutzschalter, die Klangmutation ist in dieser Preview noch nicht verfügbar.
 
-Ebenensperren bleiben bei Projektwechseln in derselben Sitzung erhalten. Speichere das resultierende Pattern mit **SAVE**. Die Sperrschalter selbst sind keine Projektdaten. [Verhalten der Spurmutation](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/firmware/src/grind/be_runtime.c)
+Ebenensperren bleiben bei Projektwechseln in derselben Sitzung erhalten. Speichere das resultierende Pattern mit **SAVE**. Die Sperrschalter selbst sind keine Projektdaten. [Verhalten der Spurmutation](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/firmware/src/grind/be_runtime.c)
+
+![GRIND-Spurmutation mit den Reglern RHY, TIME, TMBR und MUT](manual-lcd/layer-locks.png)
 
 ## Die Wiedergabe live formen
 
@@ -215,7 +235,7 @@ Ebenensperren bleiben bei Projektwechseln in derselben Sitzung erhalten. Speiche
 | `SWELL` · Seite 4 | Erhöht die Delay- und Hall-Sends. |
 | `CUT` · Seite 4 | Stoppt die normale Wiedergabe, kappt die Stimmen und verwirft wartende Änderungen. Delay und Hall klingen aus. Mit **PLAY** startest du wieder. |
 
-Die Wiedergabeeffekte `VARY`, `SINK` und `SWELL` werden nicht im Projekt gespeichert. [Live-Regler](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/grind/live-pages.md)
+Die Wiedergabeeffekte `VARY`, `SINK` und `SWELL` werden nicht im Projekt gespeichert. [Live-Regler](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/grind/live-pages.md)
 
 ## Weitere Funktionen des Sequenzers
 
@@ -231,7 +251,22 @@ Die Wiedergabeeffekte `VARY`, `SINK` und `SWELL` werden nicht im Projekt gespeic
 | Spuren abhören | **GLO** halten | Weiße Tasten schalten Spuren stumm, schwarze Tasten schalten sie solo. |
 | Song oder Varianten nutzen | **SEQ** bis `SONG`, **SAVE** halten für die Cue-Ansicht | Projekte verketten oder Varianten im laufenden Betrieb einwechseln. |
 
-Im USB-Webeditor kannst du auch Klangparameter, Presets, Projekte, Schritte und Sample-Sets bearbeiten. Eine Sample-Sicherung als `.fsmp` ist ein eigener Arbeitsgang. Ein Projekt-Backup liest den gespeicherten Stand. [Hortator-Webeditor und geerbte Funktionen](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/14-web-editor.md)
+Im USB-Webeditor kannst du auch Klangparameter, Presets, Projekte, Schritte und Sample-Sets bearbeiten. Eine Sample-Sicherung als `.fsmp` ist ein eigener Arbeitsgang. Ein Projekt-Backup liest den gespeicherten Stand. [Hortator-Webeditor und geerbte Funktionen](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/14-web-editor.md)
+
+### Zwischen Mixer und PADS wechseln
+
+1. Öffne **TRACKS**.
+2. Halte **SCL** etwa 0,7 Sekunden. Im Simulator heißt die Taste **SEL**.
+
+Die acht Spuren erscheinen als 4×2-Pad-Raster mit Spurnummer, Modell und Pegelanzeige. Halte die Taste erneut, um zu den Mixerzeilen zurückzukehren. Ein kurzer Druck schaltet weiterhin `KEYS`.
+
+![PADS mit acht farbigen Pads, Spurnummern und Pegelanzeigen](manual-lcd/pads.png)
+
+### Tempo und Swing ablesen
+
+Öffne mit **GLO** die Seite **GLOBAL 1/7**. Die Anzeige zeigt BPM, Taktquelle und den Swing-Wert `SWG`. Auf dem 16-Schritt-Lineal verschiebt Swing die Zwischenschläge. Während der Wiedergabe markiert ein Block den aktuellen Schritt der gewählten Spur.
+
+![GLOBAL 1/7 mit BPM, Taktquelle, Swing und Positionsmarker](manual-lcd/global.png)
 
 ### Zwei gespeicherte Projekte als Song spielen
 
@@ -253,6 +288,10 @@ Für eine Reglerfahrt wähle auf **TRACKS** mit **ALGORITHM** eine hörbare Spur
 | Stereo-Panorama bewegen | Öffne mit **LFO** die Seite **DEST 4/4**. Wähle mit **KNOB 1–4** nacheinander einen freien Slot, **LFO 1**, **PAN** und eine Tiefe über null. | Spiele die Spur in Stereo. Erhöhe **DEPTH** und vergleiche die Bewegung mit **DEPTH 0**. |
 | Eine Spur bei jedem Kick absenken | Spiele ein Pattern mit Kick und einer anhaltenden zweiten Spur. Gehe von **HOME** mit **SELECT** zu **COMP 2/3**. Wähle unter **SRC** die Kickspur. Aktiviere mit der weißen Taste der zweiten Spur deren **DUCK**. | Senke **THRSH**, bis die zweite Spur bei jeder Kick kurz leiser wird. Schalte **DUCK** zum Vergleich wieder aus. |
 
+Auf beiden **LAYER**-Seiten zeigen Balken den Pegel `LEVEL` und die Ausklingzeit `DECAY`. Ein mittig ausgerichtetes Lineal zeigt `TUNE`. Unten stehen Set und Slot. Bei `LEVEL 0` erscheint `LAYER OFF`.
+
+![LAYER mit LEVEL- und DECAY-Balken, TUNE-Lineal und Sample-Slot](manual-lcd/layer.png)
+
 ### Fills, Schrittwerkzeuge und Wiederholungen einsetzen
 
 
@@ -272,6 +311,10 @@ Für eine Reglerfahrt wähle auf **TRACKS** mit **ALGORITHM** eine hörbare Spur
 
 Wähle eine Spur mit **ALGORITHM** und starte ein Pattern. Drücke **FX** wiederholt oder drehe **SELECT**, um zur gewünschten Seite zu wechseln.
 
+Auf **FX 3/8** zeigen beschriftete Balken die Send-Pegel für Delay, Reverb und Chorus (`DLY`, `REV`, `CHO`). Der Zahlenwert bleibt auch bei 0 sichtbar.
+
+![FX-Send-Balken mit Beschriftungen und Zahlenwerten](manual-lcd/fx-sends.png)
+
 | Effekt | Einstellen und abhören |
 | --- | --- |
 | **INSERT 4/8 und 5/8** | Wähle unter **TYPE** `CRUSH`. Ändere **BITS** und vergleiche den Klang auf Seite 5/8 mit **MIX** bei 0 und über 0. |
@@ -279,7 +322,7 @@ Wähle eine Spur mit **ALGORITHM** und starte ein Pattern. Drücke **FX** wieder
 | **SLICER 6/8** | Stelle **SLCR** auf `GATE`. Wähle mit **PAT** das Raster und ändere **RATE**. Bei einer Spur mit langem Ausklang hörst du, wie der Effekt den Klang im Takt unterbricht. |
 | **RESON 7/8** | Wähle unter **MODEL** `STRNG` und ändere **TUNE**. Vergleiche das hörbare Nachschwingen mit **MIX** bei 0. |
 
-[Sequencer](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/04-sequencer.md) · [PERFORM](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/05-playing.md#perform) · [GRIDS](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/09-modulation.md#grids) · [FX](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/08-effects.md)
+[Sequencer](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/04-sequencer.md) · [PERFORM](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/05-playing.md#perform) · [GRIDS](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/09-modulation.md#grids) · [FX](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/08-effects.md)
 
 ## GRIND im USB-Webeditor bedienen
 
@@ -307,7 +350,7 @@ Der Reiter zeigt sieben Generator-Einstellungen und die acht Spuren im Bereich *
 3. Für ein eigenes Preset wähle in der Benutzerliste einen Slot und klicke auf dessen **Save Tn** für die ausgewählte Spur. Bestätige gegebenenfalls das Überschreiben.
 4. Stoppe die Wiedergabe und klicke auf **Write to FM-1**. Warte auf den Abschluss und prüfe den gespeicherten Slot mit **Read FM-1**.
 
-[Web editor](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/14-web-editor.md)
+[Web editor](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/14-web-editor.md)
 
 ### Einen Rhythmus erzeugen und variieren
 
@@ -340,7 +383,7 @@ Im Browser speicherst du in das geladene Projekt. Wenn am Gerät noch kein Proje
 3. Klicke auf **Save on FM-1**.
 4. Prüfe, ob `Saved slot A on the FM-1.` erscheint. Der Buchstabe entspricht dem tatsächlich gespeicherten Slot.
 
-Öffne anschließend **Projects**, wenn du zusätzlich eine Backup-Datei anlegen möchtest. Das Backup übernimmt den gespeicherten Stand des Slots. [GRIND-Reiter im Quellcode](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/web/editor/tab_grind.mjs) · [Speichern im Reiter Patterns](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/web/editor/tab_patterns.mjs)
+Öffne anschließend **Projects**, wenn du zusätzlich eine Backup-Datei anlegen möchtest. Das Backup übernimmt den gespeicherten Stand des Slots. [GRIND-Reiter im Quellcode](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/web/editor/tab_grind.mjs) · [Speichern im Reiter Patterns](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/web/editor/tab_patterns.mjs)
 
 Die Reiter **Sound**, **Presets**, **Projects**, **Patterns** und **Samples** ergänzen GRIND. **Projects** sichert und restauriert gespeicherte Slots. Stoppe den Transport vor einer Wiederherstellung oder einem Sample-Upload. Ein abgebrochener Sample-Upload kann den Zielslot leer hinterlassen. Behalte die Originaldatei. `VARY`, die LIVE-Regler, die Stilvorschau und die Ebenensperren bedienst du auf dem FM-1-Panel oder im Simulator. Der USB-Editor benötigt eine USB-Verbindung.
 
@@ -359,7 +402,7 @@ Die Reiter **Sound**, **Presets**, **Projects**, **Patterns** und **Samples** er
 3. Wähle unter **From** entweder **the FM-1** und den Quellslot oder **a file…** und **Choose a file…**. Bei einer Gesamtsicherung wähle zusätzlich das Quellprojekt.
 4. Wähle die Quellvariation und unter **into … (loaded) VAR** die Zielvariation.
 5. Wähle **Copy** und prüfe die Zuordnung in der Rückfrage. Das Kopieren ersetzt Schritte und Timing der Zielvariation. Wenn du die Option für die Locks einschaltest, ersetzt der Editor die Parametersperren des gesamten Zielslots. Das betrifft alle seine Variationen. Aus einer Datei werden keine `MOTION`-Ereignisse kopiert.
-6. Bestätige die Kopie. Prüfe nach der Meldung `Copied …` die Zielvariation im Raster und höre sie ab. Stoppe anschließend die Wiedergabe und wähle **Save on FM-1**, wenn du das Ergebnis behalten willst. [Patterns](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/14-web-editor.md#patterns)
+6. Bestätige die Kopie. Prüfe nach der Meldung `Copied …` die Zielvariation im Raster und höre sie ab. Stoppe anschließend die Wiedergabe und wähle **Save on FM-1**, wenn du das Ergebnis behalten willst. [Patterns](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/14-web-editor.md#patterns)
 
 ### Ein Sample-Set sichern und zurückspielen
 
@@ -401,7 +444,7 @@ Mit `PLAY KEY` spielen die Tasten das unter **SLOT** gewählte Sample in verschi
 | **LOOP** → `ONE` auf **SOUND 5/5** | Spielt von **START** bis **END**, unabhängig von der Notenlänge. |
 | **CUT** → `ON` auf **SOUND 4/5** | Ein neuer Treffer beendet das noch klingende Sample derselben Spur. Bei `OFF` können sich Treffer überlagern. Der **CUT**-Regler auf der GRIND-Live-Seite stoppt die Wiedergabe. |
 
-[Sample-Modell](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/07-sounds.md#samples)
+[Sample-Modell](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/07-sounds.md#samples)
 
 ## MIDI und USB-Audio anschließen
 
@@ -413,7 +456,7 @@ Die Standard-Preview ohne Bluetooth bietet USB-MIDI und USB-Audio. Wähle am Ger
 | `10 CH MIX` | Acht Mono-Spuren auf 1-8 und Stereo-Master auf 9-10 |
 | `10 CH FX` | Acht Mono-Spuren auf 1-8 und Effektreturns für Chorus, Delay und Hall auf 9-10 |
 
-Beim Wechsel zwischen 2 und 10 Kanälen meldet sich das Gerät nach dem Schließen des Menüs erneut an. Der Wechsel zwischen `10 CH MIX` und `10 CH FX` erfolgt direkt. Wähle die Eingänge in der DAW bei Bedarf neu. [USB-Audio](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/11-usb-audio.md) · [MIDI](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/manual/10-midi.md)
+Beim Wechsel zwischen 2 und 10 Kanälen meldet sich das Gerät nach dem Schließen des Menüs erneut an. Der Wechsel zwischen `10 CH MIX` und `10 CH FX` erfolgt direkt. Wähle die Eingänge in der DAW bei Bedarf neu. [USB-Audio](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/11-usb-audio.md) · [MIDI](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/manual/10-midi.md)
 
 ### MIDI-Controller zuweisen und die Clock wählen
 
@@ -450,7 +493,7 @@ Der Reset setzt unter anderem Farbthema, USB-Audio, Hintergrundbeleuchtung, Tast
 1. Halte bei einer Tastenabfrage eine Taste etwa 1,5 Sekunden gedrückt. Bei einer Reglerabfrage drückst du kurz eine Taste.
 2. Prüfe, ob `SETUP CANCELLED` erscheint.
 
-Die bisherige Tasten- und Reglerbelegung bleibt erhalten. Nach etwa 30 Sekunden ohne Eingabe bricht die Kalibrierung ebenfalls ab. [Gerätemenü](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/firmware/src/ui_menu.c) · [Kalibrierung](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/firmware/src/ui_input.c)
+Die bisherige Tasten- und Reglerbelegung bleibt erhalten. Nach etwa 30 Sekunden ohne Eingabe bricht die Kalibrierung ebenfalls ab. [Gerätemenü](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/firmware/src/ui_menu.c) · [Kalibrierung](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/firmware/src/ui_input.c)
 
 ## Song-Ausschnitte im Terminal untersuchen
 
@@ -461,21 +504,21 @@ python3 tools/songs_pattern.py list assets/songs/rhythm_songs.json
 python3 tools/songs_pattern.py compare assets/songs/rhythm_songs.json
 ```
 
-Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--bar` legt seinen Starttakt fest, `--shift` verschiebt die Treffer um ganze Sechzehntel. Für einen Transfer zeigt `python3 tools/songs_pattern.py send --help` die Optionen. `send` benötigt `mido` und `python-rtmidi`, einen gestoppten FM-1 und ein geladenes Projekt. Sichere das Zielpattern zuerst. `--save` speichert nach dem Schreiben. [Werkzeug und Referenzdaten](https://github.com/DaFum/grind-machine/tree/c9857e49d2270df0eb44052097bfafc39afa5286/assets/songs)
+Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--bar` legt seinen Starttakt fest, `--shift` verschiebt die Treffer um ganze Sechzehntel. Für einen Transfer zeigt `python3 tools/songs_pattern.py send --help` die Optionen. `send` benötigt `mido` und `python-rtmidi`, einen gestoppten FM-1 und ein geladenes Projekt. Sichere das Zielpattern zuerst. `--save` speichert nach dem Schreiben. [Werkzeug und Referenzdaten](https://github.com/DaFum/grind-machine/tree/a49338259f23396cc2631e7a100b7435ce8dca03/assets/songs)
 
 ## Firmware installieren oder wiederherstellen
 
 ### Eine Preview-Installation vorbereiten
 
-> **Achtung:** Preview .7 ist laut Projekt für physische FM-1-Geräte nicht qualifiziert. Ein Firmwarewechsel kann das Gerät vorübergehend unbenutzbar machen. Beginne bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung im [Browser-Simulator](https://dafum.github.io/grind-machine/#play).
+> **Achtung:** Preview .10 ist laut Projekt für physische FM-1-Geräte nicht qualifiziert. Ein Firmwarewechsel kann das Gerät vorübergehend unbenutzbar machen. Beginne bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung im [Browser-Simulator](https://dafum.github.io/grind-machine/#play).
 
 1. Ermittle die genaue Gerätevariante und die bisherige Firmware. Sichere Projekte, Presets, Samples und Einstellungen, soweit dein Ausgangssystem das unterstützt.
 2. Lade den FM-1 auf. Verwende ein bekannt funktionierendes USB-Datenkabel.
-3. Halte den offiziellen Updater, die passende Originalfirmware und die Wiederherstellungsanleitung bereit. Führe vor Schritt 4 die Originalfirmware-Neuinstallation (Abschnitt 1) und den Rundlauf mit bekannt funktionierender Firmware (Abschnitt 2) aus der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/DEVICE_INSTALL.md) vollständig durch.
-4. Vergleiche das Paket mit **Preview .7**, Quellstand `c9857e4`, und den veröffentlichten Prüfsummen. GRIND-Pakete tragen die Identität `FM-1_984`. Ein USB-Portname allein identifiziert das Firmwarepaket nicht.
-5. Öffne den [GRIND-Webinstaller](https://dafum.github.io/grind-machine/webapp/installer/) in Chrome oder Edge. Die veröffentlichte Installer-Datei weist `GRIND MACHINE drum-1.0.1+c9857e4` aus. Folge der Anzeige und lass das Gerät während des Schreibens verbunden. Halte bei unerwarteten Meldungen an.
+3. Halte den offiziellen Updater, die passende Originalfirmware und die Wiederherstellungsanleitung bereit. Führe vor Schritt 4 die Originalfirmware-Neuinstallation (Abschnitt 1) und den Rundlauf mit bekannt funktionierender Firmware (Abschnitt 2) aus der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/DEVICE_INSTALL.md) vollständig durch.
+4. Vergleiche das Paket mit **Preview .10**, Quellstand `a493382`, und den veröffentlichten Prüfsummen. GRIND-Pakete tragen die Identität `FM-1_984`. Ein USB-Portname allein identifiziert das Firmwarepaket nicht.
+5. Öffne den [GRIND-Webinstaller](https://dafum.github.io/grind-machine/webapp/installer/) in Chrome oder Edge. Die veröffentlichte Installer-Datei weist `GRIND MACHINE drum-1.0.1+a493382` aus. Folge der Anzeige und lass das Gerät während des Schreibens verbunden. Halte bei unerwarteten Meldungen an.
 
-[Preview-Paket](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.7) · [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/DEVICE_INSTALL.md) · [Kompatibilität](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/grind/compatibility.md)
+[Preview-Paket](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.10) · [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/DEVICE_INSTALL.md) · [Kompatibilität](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/grind/compatibility.md)
 
 ### SAFE START und Rückkehr zur Originalfirmware
 
@@ -486,7 +529,7 @@ Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--
 
 Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming OTA recovery` ist ein Zwischenstand. Bei `Timed out waiting for a MIDI device response` während der Übertragung ist der Schreibvorgang nicht als abgeschlossen bestätigt. Schließe andere MIDI-Programme, prüfe die Verbindung und folge dem dokumentierten Wiederherstellungsweg. Sichere das Fehlerprotokoll zur Diagnose.
 
-[M-VAVE Downloads](https://www.m-vave.com/download) · [macOS-Wiederherstellung](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/docs/RECOVERY.md)
+[M-VAVE Downloads](https://www.m-vave.com/download) · [macOS-Wiederherstellung](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/docs/RECOVERY.md)
 
 ## Fehler beheben
 
@@ -498,6 +541,8 @@ Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming O
 | `LOAD FAILED: SLOT …` beim Einschalten | Der zuletzt gespeicherte Slot lässt sich nicht laden. | Prüfe, ob `START NEW PROJECT?` erscheint. | Drücke **OCT+**, um die Startauswahl zu vergessen, oder **OCT-**, um sie beim nächsten Start erneut zu versuchen. In beiden Fällen startet das Werkskit. |
 | `SAVED (RAM)` am FM-1 | Der Firmware steht kein unterstützter Flash-Speicher zur Verfügung. | Prüfe den Flash-Typ und die Kompatibilität mit der installierten Firmware. | Sichere zugängliche Daten vor dem Ausschalten. Änderungen im RAM gehen dabei verloren. |
 | MIDI-Zeitüberschreitung beim Update | Der Updater erhielt keine erwartete MIDI-Antwort. | Prüfe Phase, Gerätemeldung und USB-Datenverbindung. | Folge dem Wiederherstellungsabschnitt und sichere das Protokoll. |
+| `NO CHANGE` bei `MUT` | Die Mutation hat keine Änderung ergeben. | Prüfe `KEEP` und bei einer Spurmutation die Ebenensperren. | Versuche eine weitere Variation oder gib gezielt Schritte beziehungsweise Ebenen frei. |
+| `TRACK DIFFERS` bei `MUT` | Die Spurkonfiguration wird nicht unterstützt. | Prüfe unter **PATTERN** die Quelle `SRC` und die Division `DIV`. | Wähle für die betreffende Spur eine unterstützte Quelle und Division, etwa `STEP` und `1/16` anstelle von `16T`. |
 | `KEEP DOES NOT FIT` | Geschützte Schritte passen nicht ins Zielraster. | Vergleiche die geschützten Positionen mit den neuen Spurlängen. | Löse nur die betroffenen Markierungen oder wähle einen passenden Stil. |
 | `NOT APPLIED` | Schritte, Timing oder `KEEP` haben sich nach dem Vorbereiten geändert. | Prüfe die letzten Änderungen am Panel oder im Browser. | Löse die Erzeugung erneut aus. |
 | `STOP THE SONG` | Eine Song-Kette läuft. | Prüfe die Seite `SONG`. | Stoppe die Wiedergabe und wiederhole die Aktion. |
@@ -523,9 +568,9 @@ Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming O
 
 ## Prüfstand
 
-Diese Ausgabe dokumentiert [Preview .7](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.7), Commit `c9857e4`. Die Firmware zeigt `1.0.1`, der Preview-Tag identifiziert den GRIND-Build. Die Bedienabläufe wurden mit Firmware-Quellcode, Webeditor und den veröffentlichten GitHub-Pages-Dateien abgeglichen. Die Abbildungen verwenden das Panel-Foto des Projekts, LCD-Aufnahmen aus dem veröffentlichten WebAssembly-Build und schematische Bedienansichten.
+Diese Ausgabe dokumentiert [Preview .10](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.10), Commit `a493382`. Die Firmware zeigt `1.0.1`, der Preview-Tag identifiziert den GRIND-Build. Die Bedienabläufe wurden mit Firmware-Quellcode, Webeditor und den veröffentlichten GitHub-Pages-Dateien abgeglichen. Die Abbildungen verwenden das Panel-Foto des Projekts, LCD-Aufnahmen aus dem Firmware-Renderer des Host-Tests und schematische Bedienansichten.
 
-Automatisierte Browser-Prüfungen in der Veröffentlichungsroutine ersetzen keine Prüfung auf einem physischen FM-1. Für diese Ausgabe wurde kein Firmwarepaket auf Hardware installiert. [Veröffentlichungsroutine](https://github.com/DaFum/grind-machine/blob/c9857e49d2270df0eb44052097bfafc39afa5286/.github/workflows/grind-preview.yml)
+Automatisierte Browser-Prüfungen in der Veröffentlichungsroutine ersetzen keine Prüfung auf einem physischen FM-1. Für diese Ausgabe wurde kein Firmwarepaket auf Hardware installiert. [Veröffentlichungsroutine](https://github.com/DaFum/grind-machine/blob/a49338259f23396cc2631e7a100b7435ce8dca03/.github/workflows/grind-preview.yml)
 
 ## Glossar
 
