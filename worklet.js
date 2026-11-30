@@ -3,7 +3,7 @@
 // The FM-1 firmware in the audio thread: every quantum renders 128 frames (the firmware's audio ISR runs per
 // half buffer, its UI frame every 15 ms of audio, inside sim_render). Input arrives as messages; frames (the
 // screen + LEDs) and written flash sectors go back to the page.
-import { Fm1Sim } from './engine.js?v=0f7a7ec02d';
+import { Fm1Sim } from './engine.js?v=662a56254d';
 
 class Fm1Processor extends AudioWorkletProcessor {
   constructor(options) {
@@ -50,7 +50,7 @@ registerProcessor('fm1', Fm1Processor);
 
 // ---- the landing page's lab player (lab.js LabPlayer): the feature pieces' sound, live. The same wasm in its own
 // instance; calls arrive as messages (whitelisted Lab methods), probes go back about 60 times a second.
-import { Lab } from './lab.js?v=0f7a7ec02d';
+import { Lab } from './lab.js?v=662a56254d';
 
 const LAB_CALLS = new Set(['reset', 'model', 'param', 'global', 'step', 'note', 'play', 'hit', 'perf', 'watch', 'mute', 'motion',
   'knob', 'motionClear']);
