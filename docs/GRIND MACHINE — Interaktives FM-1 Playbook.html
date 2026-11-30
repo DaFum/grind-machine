@@ -107,7 +107,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">GRIND MACHINE <span class="text-oled-cyan font-mono text-xs sm:text-sm font-semibold">FM-1 PLAYBOOK</span></h1>
-            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-chassis-800 text-slate-300 border border-chassis-600">Preview .4 / v1.0.1</span>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-chassis-800 text-slate-300 border border-chassis-600">Preview .10 / v1.0.1</span>
           </div>
           <p class="text-xs text-slate-400">Interaktive Schritt-für-Schritt-Workflows für den M-VAVE FM-1</p>
         </div>
@@ -145,7 +145,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-chassis-700/80">
           <div class="flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-oled-cyan animate-pulse"></span>
-            <span class="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold">Interaktives FM-1 Panel</span>
+            <span class="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold">Interaktives FM-1 Panel · Bedienbeispiele</span>
             <span class="hidden md:inline text-xs text-slate-500">— Klicke Tasten, Regler oder Layer-Modi an, um Belegungen live zu prüfen</span>
           </div>
           <div class="flex flex-wrap gap-1.5" id="layer-switcher">
@@ -219,7 +219,7 @@
                     <span id="oled-fx-badge" class="hidden px-1 rounded bg-oled-amber/20 text-oled-amber text-[10px] font-bold">FX</span>
                     <span id="oled-lock-badge" class="hidden text-oled-cyan" title="STEPS Modus aktiv">🔒</span>
                   </div>
-                  <span id="oled-title" class="text-oled-cyan font-bold tracking-wider">GRIND 1/4</span>
+                  <span id="oled-title" class="text-oled-cyan font-bold tracking-wider">GRIND 3/8</span>
                   <span id="oled-track" class="text-slate-300">T1 KICK</span>
                 </div>
 
@@ -360,7 +360,7 @@
   <!-- Footer -->
   <footer class="mt-10 border-t border-chassis-800 bg-chassis-900/60 py-5 text-center text-xs text-slate-500">
     <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-      <span>GRIND MACHINE Playbook für M-VAVE FM-1 · Stand: Preview .4 (Firmware 1.0.1 / Hortator-Fork)</span>
+      <span>GRIND MACHINE Playbook für M-VAVE FM-1 · Stand: Preview .10 (Firmware 1.0.1 / Hortator-Fork) · <a class="underline" href="https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-Benutzerhandbuch-DE.md">Handbuch 1.8</a></span>
       <span class="font-mono text-slate-400">Quellen: Benutzerhandbuch DE, 02-quick-start, 04-sequencer, 05-playing, 06-projects, 07-sounds, 14-web-editor, 16-install, RECOVERY, CHANGELOG</span>
     </div>
   </footer>
@@ -456,7 +456,7 @@
       { code: 'SLDG', name: 'Sludge', cat: 'GROOVE', desc: 'Zäher, schwerer Sludge-Groove mit tiefen Toms.' },
       { code: 'FUNR', name: 'Funeral', cat: 'GROOVE', desc: 'Extrem sparsamer, schwerer Funeral-Doom-Puls.' },
       { code: 'STNR', name: 'Stoner', cat: 'GROOVE', desc: 'Rollender, erdiger Stoner-Rock-Groove.' },
-      { code: 'MATH', name: 'Mathcore 7/4', cat: 'ODD', desc: 'Entry 23 (Main): Technical-Pattern im 3+2+2 Sieben-Viertel-Takt.' },
+      { code: 'MATH', name: 'Mathcore 7/4', cat: 'ODD', desc: 'Seit Preview .5 der 23. Eintrag: Technical-Pattern im 3+2+2 Sieben-Viertel-Takt.' },
     ];
 
     // 8 Track Roles in GRIND Role Kit
@@ -530,7 +530,7 @@
         severity: 'warn',
         cause: 'GRIND wurde beim Build nicht aktiviert (GRIND_NATIVE=1 fehlt) oder die Seitenfolge wurde nicht komplett durchlaufen.',
         check: 'Tippe ARP mehrfach hintereinander durch. Prüfe beim Simulator den Build-Schalter.',
-        fix: 'Baue den Simulator mit GRIND_NATIVE=1 tools/build_sim.sh neu und lade die Seite neu (Browser-Cache leeren). Auf Hardware: GRIND-Preview-Paket flashen.'
+        fix: 'Baue den Simulator mit git checkout --detach a493382 &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview neu und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
       },
       {
         msg: 'KEEP DOES NOT FIT',
@@ -538,6 +538,20 @@
         cause: 'Geschützte Schritte (KEEP) liegen außerhalb der Spurlänge des neu gewählten GRIND-Stils (z. B. Wechsel von 32 Steps FSLO auf 16 Steps).',
         check: 'Vergleiche die Positionen deiner geschützten Steps mit der Ziel-Spurlänge.',
         fix: 'Öffne ARP → KEEP-Seite und löse betroffene Markierungen (KNOB 1 links = TRACK FREE oder KNOB 3 rechts = ALL FREE) oder wähle einen passenden Stil.'
+      },
+      {
+        msg: 'NO CHANGE',
+        severity: 'info',
+        cause: 'MUT hat keine Änderung ergeben.',
+        check: 'Prüfe KEEP und bei einer Spurmutation die Ebenensperren.',
+        fix: 'Versuche eine weitere Variation oder gib gezielt Schritte oder Ebenen frei.'
+      },
+      {
+        msg: 'TRACK DIFFERS',
+        severity: 'warn',
+        cause: 'MUT unterstützt die Spurkonfiguration nicht.',
+        check: 'Prüfe unter PATTERN die Quelle SRC und die Division DIV.',
+        fix: 'Wähle für die betreffende Spur eine unterstützte Quelle und Division, etwa STEP und 1/16 anstelle von 16T.'
       },
       {
         msg: 'NOT APPLIED',
@@ -571,7 +585,7 @@
         msg: 'Reiter GRIND fehlt im Web-Editor',
         severity: 'warn',
         cause: 'Die installierte Firmware auf dem FM-1 stellt die GRIND-SysEx-Befehle nicht bereit (z. B. Upstream-Hortator oder ältere Version).',
-        check: 'Vergleiche den Firmware-Build auf dem FM-1 mit der GRIND-Preview (drum-1.0.1+24cf6b7).',
+        check: 'Vergleiche den Firmware-Build auf dem FM-1 mit der GRIND-Preview (drum-1.0.1+a493382).',
         fix: 'Nutze für Tests ohne Gerät die GRIND Editor-Demo oder installiere den passenden GRIND-Webinstaller-Build.'
       },
       {
@@ -591,16 +605,16 @@
       {
         msg: 'SAVED (RAM)',
         severity: 'danger',
-        cause: 'Dauerhafte Flash-Speicherung ist in dieser Sitzung nicht verfügbar (Browser blockiert IndexedDB oder Flash-Chip-Inkompatibilität).',
-        check: 'Im Browser: Speicherfreigabe/Inkognito-Modus prüfen. Auf Hardware: Flash-Kompatibilität prüfen.',
-        fix: 'Sichere deine Arbeit vor dem Neustart/Schließen extern über den Web-Editor als Backup-Datei! Verlasse dich nicht auf Flash-Persistenz.'
+        cause: 'Am FM-1 steht der Firmware kein unterstützter Flash-Speicher zur Verfügung. Im Simulator verwaltet der Browser die dauerhafte Speicherung getrennt.',
+        check: 'Am FM-1 Flash-Kompatibilität prüfen. Im Simulator auf „This browser blocks storage here“ oder „Saving to this browser failed“ achten.',
+        fix: 'Am Gerät zugängliche Daten vor dem Ausschalten sichern. Projects exportiert nur gespeicherte Slots. Im Simulator den Tab offen lassen und erneut speichern, sobald der Browserspeicher verfügbar ist.'
       },
       {
         msg: 'LOAD FAILED: SLOT ... / Bootloop / Crash',
         severity: 'danger',
         cause: 'Der zuletzt gespeicherte Slot ist leer/beschädigt oder ein Firmware-Fehler (FELUCCA CRASH) verhindert den regulären Start.',
         check: 'Reagiert das Gerät noch auf Tasten beim Einschalten? (Hinweis: 2× Ausschalten <30s triggert Bootloader!)',
-        fix: '1) Bei LOAD FAILED: OCT+ (YES) startet neues Projekt. 2) Bei Crash/Blank Screen: Ausschalten, SEQ gedrückt halten, Einschalten → SAFE START (NO AUDIO - USB UPDATE READY). Danach über USB neu flashen oder zu Stock V15 (M-UPGRADE) zurückkehren.'
+        fix: 'Bei START NEW PROJECT? vergisst OCT+ die Startauswahl. OCT− versucht den gespeicherten Slot beim nächsten Start erneut. In beiden Fällen startet das Werkskit. Bei einem Bootloop versuche SAFE START und folge dem dokumentierten Wiederherstellungsweg.'
       },
       {
         msg: 'Kein Ton am Ausgang',
@@ -636,10 +650,10 @@
         highlightBtns: ['SEQ']
       },
       grind: {
-        title: 'GRIND 1/4',
+        title: 'GRIND 3/8',
         track: 'T1 KICK',
         msg: 'DBET · D-BEAT',
-        sub: 'ARP tippen: 1/4 STYLE · 2/4 MUT/KIT · 3/4 KEEP/UNDO · 4/4 LIVE',
+        sub: 'ARP: zuerst GRIDS 1/8–2/8, dann GRIND 3/8–8/8',
         footer: '22+1 STILE',
         kbdDesc: 'ARP öffnet GRIDS & GRIND-Seiten · KNOB 1–4 steuern Parameter · KIT erfordert 2× Rechtsdreh (gestoppt)',
         knobs: [
@@ -772,7 +786,7 @@
       KNOB3: 'KNOB 3: Ändert Parameter 3 der aktuellen Seite (z. B. DENS, WHEN, FREE, ACC bei gehaltenem Step, LOAD).',
       KNOB4: 'KNOB 4: Ändert Parameter 4 der aktuellen Seite (z. B. CHAOS, KIT ROLE, NUDGE bei gehaltenem Step, SAVE).',
       FX: 'FX: Antippen öffnet Spur-FX (DIST, INSERT, SLICER, RESON, FILTER). Halten öffnet PERFORM-Glitch-Screen!',
-      SCL: 'SCL (Simulator: SEL): Aktiviert KEYS-Modus zum tonalen Spielen der gewählten Spur (z. B. für ACID-Basslines).',
+      SCL: 'SCL (Simulator: SEL): Kurz drücken schaltet KEYS. Auf TRACKS etwa 0,7 s halten, um zwischen Mixerzeilen und dem 4×2-Pad-Raster zu wechseln.',
       ENV: 'ENV: Schaltet STEPS-Modus um (Schloss im Display). Weiße Tasten sind dann auf jeder Seite Steps für Parameter-Locks & KEEP!',
       LFO: 'LFO: Öffnet die 2 LFOs pro Spur (10 Wellenformen mit Morph, SYNC/Hz/TIME, Zielwahl auf Seite 4/4).',
       EDIT: 'EDIT: Öffnet SOUND-Seiten (MODEL, Klangregler, LVL/PAN/CHOKE) und LAYER (OCT+). EDIT halten öffnet PRESETS-Liste (Save/Delete).',
@@ -810,14 +824,14 @@
         {
           id: 'ch1-s2',
           title: 'GRIND-Generator öffnen & Stil „DBET“ wählen',
-          detail: 'Tippe wiederholt ARP, bis die GRIND-Seite mit STYLE, AGGR, DENS und CHAOS erscheint. Drehe KNOB 1 (STYLE) auf DBET (D-Beat).',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB1'], oled: { title: 'GRIND 1/4', msg: 'STYLE: DBET', sub: 'D-Beat geladen · AGGR/DENS/CHAOS aktiv' } }
+          detail: 'Tippe wiederholt ARP, bis die GRIND-Seite mit STYLE, AGGR, DENS und CHAOS erscheint. Drehe KNOB 1 (STYLE) auf DBET (D-Beat). Ist DBET bereits gewählt, wechsle kurz zu einem anderen Stil und zurück oder übernimm DBET im Stilbrowser mit APPLY.',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB1'], oled: { title: 'GRIND 3/8', msg: 'STYLE: DBET', sub: 'D-Beat geladen · AGGR/DENS/CHAOS aktiv' } }
         },
         {
           id: 'ch1-s3',
           title: 'Rollen-Kit zuweisen (Doppel-Dreh auf KIT)',
-          detail: 'Tippe noch einmal ARP (Seite 2/4 mit HUMAN, MUT, WHEN, KIT). Drehe KNOB 4 (KIT) 1× nach rechts → Display zeigt „AGAIN: ROLE KIT“. Drehe innerhalb von 1,5 Sekunden erneut nach rechts → „ROLE KIT SET“ lädt die 8 passenden Instrumente (T1 Kick bis T8 Low Tom).',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB4'], oled: { title: 'GRIND 2/4', msg: 'ROLE KIT SET', sub: 'T1–T8 Klänge zugewiesen (Level/FX bleiben)' } }
+          detail: 'Tippe noch einmal ARP (Anzeige 4/8 mit HUMAN, MUT, WHEN, KIT). Drehe KNOB 4 (KIT) 1× nach rechts → Display zeigt „AGAIN: ROLE KIT“. Drehe innerhalb von 1,5 Sekunden erneut nach rechts → „ROLE KIT SET“ lädt die 8 passenden Instrumente (T1 Kick bis T8 Low Tom).',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB4'], oled: { title: 'GRIND 4/8', knobs: [{ k: 'HUMAN', v: '0%' }, { k: 'MUT', v: '0' }, { k: 'WHEN', v: 'END' }, { k: 'KIT', v: 'ROLE' }], msg: 'ROLE KIT SET', sub: 'T1–T8 Klänge zugewiesen (Level/FX bleiben)' } }
         },
         {
           id: 'ch1-s4',
@@ -874,8 +888,8 @@
         {
           id: 'ch3-s3',
           title: 'Schritte oder Pausen vor GRIND schützen (KEEP)',
-          detail: 'Wähle Spur (ALGORITHM), öffne ARP → Seite 3/4 (KEEP), aktiviere ENV (STEPS). Halte die Step-Taste bis „STEP … KEPT“ erscheint (schützt Treffer UND Pausen!). KNOB 1 rechts schützt ganze Spur (TRACK KEPT), KNOB 3 rechts gibt alles frei (ALL FREE).',
-          panel: { layer: 'steps', controls: ['ARP', 'ENV', 'KNOB1', 'KNOB3'], oled: { title: 'GRIND 3/4 🔒', msg: 'STEP 5 KEPT', sub: 'Bleibt bei MUT-Variationen unverändert' } }
+          detail: 'Wähle Spur (ALGORITHM), öffne ARP → Anzeige 5/8 (KEEP), aktiviere ENV (STEPS). Halte die Step-Taste bis „STEP … KEPT“ erscheint (schützt Treffer UND Pausen!). KNOB 1 rechts schützt ganze Spur (TRACK KEPT), KNOB 3 rechts gibt alles frei (ALL FREE).',
+          panel: { layer: 'steps', controls: ['ARP', 'ENV', 'KNOB1', 'KNOB3'], oled: { title: 'GRIND 5/8 🔒', knobs: [{ k: 'KEEP', v: '1' }, { k: 'UNDO', v: '—' }, { k: 'FREE', v: '—' }, { k: 'VARY', v: '0' }], msg: 'STEP 5 KEPT', sub: 'Bleibt bei MUT-Variationen unverändert' } }
         },
         {
           id: 'ch3-s4',
@@ -886,8 +900,8 @@
         {
           id: 'ch3-s5',
           title: 'GRIND-Änderungen rückgängig machen (UNDO / REDO)',
-          detail: 'Öffne ARP → Seite 3/4 (KEEP). Drehe KNOB 2 (UNDO) nach rechts → „UNDONE“ stellt das Pattern vor der letzten GRIND-Erzeugung inkl. Spurlängen wieder her. Nochmal rechts → „REDONE“.',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB2'], oled: { title: 'GRIND 3/4', msg: 'UNDONE / REDONE', sub: 'Achtung: spätere Handarbeit vorher sichern!' } }
+          detail: 'Öffne ARP → Anzeige 5/8 (KEEP). Drehe KNOB 2 (UNDO) nach rechts → „UNDONE“ stellt das Pattern vor der letzten GRIND-Erzeugung inkl. Spurlängen wieder her. Nochmal rechts → „REDONE“.',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB2'], oled: { title: 'GRIND 5/8', knobs: [{ k: 'KEEP', v: '0' }, { k: 'UNDO', v: '—' }, { k: 'FREE', v: '—' }, { k: 'VARY', v: '0' }], msg: 'UNDONE / REDONE', sub: 'Achtung: spätere Handarbeit vorher sichern!' } }
         }
       ],
       ch4: [
@@ -899,9 +913,9 @@
         },
         {
           id: 'ch4-s2',
-          title: 'GRIND LIVE-Makros (Seite 4/4): SINK, SWELL & CUT',
-          detail: 'Tippe ARP bis Seite 4/4 (LIVE). SINK (0–100) senkt den Master-LPF weich ab, SWELL (0–100) flutet Delay/Reverb (THROW), CUT stoppt Transport und schneidet sofort alle Stimmen ab, während Hall- und Delay-Fahnen ausklingen!',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'GRIND 4/4 LIVE', msg: 'SINK · SWELL · CUT', sub: 'Perfekt für harte Drops & Übergänge' } }
+          title: 'GRIND LIVE-Makros (Anzeige 6/8): SINK, SWELL & CUT',
+          detail: 'Tippe ARP bis Anzeige 6/8 (LIVE). SINK (0–100) senkt den Master-LPF weich ab, SWELL (0–100) flutet Delay/Reverb (THROW), CUT stoppt Transport und schneidet sofort alle Stimmen ab, während Hall- und Delay-Fahnen ausklingen!',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'GRIND 6/8 LIVE', knobs: [{ k: 'SINK', v: '0' }, { k: 'SWELL', v: '0' }, { k: 'CUT', v: '—' }, { k: '—', v: '—' }], msg: 'SINK · SWELL · CUT', sub: 'Perfekt für harte Drops & Übergänge' } }
         },
         {
           id: 'ch4-s3',
@@ -990,14 +1004,14 @@
         {
           id: 'ch7-s3',
           title: 'Firmware über GRIND-Webinstaller oder M-UPGRADE wiederherstellen',
-          detail: 'Prüfe vor Hardware-Tests stets SHA256SUMS.txt und das passende GRIND-Paket (Standard-Preview: FELUCCA_BLE=0). Rückkehr zur Werksfirmware: M-VAVE M-UPGRADE (offizielle FM-1 V15) oder „Return to official V15“ im Web-Installer nutzen.',
-          panel: { layer: 'normal', controls: ['SEQ', 'SAVE'], oled: { title: 'USB UPDATE', msg: 'WEB-INSTALLER / V15', sub: 'Immer vorher Projekte, Presets & .fsmp sichern!' } }
+          detail: 'Preview .10 ist für physische FM-1-Geräte nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit a493382 und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
+          panel: { layer: 'normal', controls: ['SEQ', 'SAVE'], oled: { title: 'USB UPDATE', msg: 'WEB-INSTALLER / M-UPGRADE', sub: 'Immer vorher Projekte, Presets & .fsmp sichern!' } }
         },
         {
           id: 'ch7-s4',
           title: 'Hard-Recovery (UBOOT / kein Start mehr)',
-          detail: 'Reagiert der FM-1 überhaupt nicht mehr auf reguläre Updates oder Safe Start, nutze die UBOOT-Rettungsprozedur aus docs/RECOVERY.md (bzw. RECOVERY_WINDOWS.md / jl-uboot-tool / FM-1-transporter). Hinweis: Firmware-Recovery stellt keine verlorenen Nutzerdaten wieder her.',
-          panel: { layer: 'normal', controls: ['SEQ', 'OCT-'], oled: { title: 'UBOOT RECOVERY', msg: 'RECOVERY.md PRÜFEN', sub: 'Hardware-Rettung per USB-Bootloader' } }
+          detail: 'Wenn reguläre Updatewege scheitern, prüfe RECOVERY.md oder RECOVERY_WINDOWS.md für dein Verfahren. Der dokumentierte macOS-USB-Bootweg setzt WL80UBOOT1.00, ein vollständiges Backup, den dokumentierten Flash-Helfer und das dort geprüfte V15-Paket (SHA-256-Präfix db1642b2) voraus.',
+          panel: { layer: 'normal', controls: [], oled: { title: 'UBOOT RECOVERY', msg: 'RECOVERY.md PRÜFEN', sub: 'Hardware-Rettung per USB-Bootloader' } }
         }
       ]
     };
@@ -1159,7 +1173,7 @@
 
       // Render 4 OLED Knob Cells & Hardware Knob Labels
       const oledKnobsEl = document.getElementById('oled-knobs');
-      oledKnobsEl.innerHTML = cfg.knobs.map((k, i) => {
+      oledKnobsEl.innerHTML = (customOled?.knobs || cfg.knobs).map((k, i) => {
         const lbl = document.getElementById(`lbl-KNOB${i + 1}`);
         if (lbl) lbl.textContent = k.k;
         return `
@@ -1330,8 +1344,13 @@
         ta.style.opacity = '0';
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
+        let copied;
+        try {
+          copied = document.execCommand('copy');
+        } finally {
+          ta.remove();
+        }
+        if (!copied) throw new Error('Copy command failed');
         showToast('Befehl in Zwischenablage kopiert!', 'success');
       } catch (e) {
         showToast('Kopieren fehlgeschlagen — bitte manuell markieren.', 'warn');
@@ -1491,17 +1510,25 @@
             </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
-                <div class="font-mono font-bold text-white mb-1">ARP · Seite 1/4</div>
+                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 3/8</div>
                 <p class="text-slate-300"><strong class="text-oled-cyan">STYLE</strong> (22+1 Stile), <strong class="text-oled-cyan">AGGR</strong> (0–100%), <strong class="text-oled-cyan">DENS</strong> (0–100%), <strong class="text-oled-cyan">CHAOS</strong> (0–100%).</p>
               </div>
               <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
-                <div class="font-mono font-bold text-white mb-1">ARP · Seite 2/4</div>
+                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 4/8</div>
                 <p class="text-slate-300"><strong class="text-oled-cyan">HUMAN</strong> (Timing 0–100%), <strong class="text-oled-cyan">MUT</strong> (Variation 0–99), <strong class="text-oled-cyan">WHEN</strong> (STEP/END), <strong class="text-oled-cyan">KIT</strong> (ROLE 2× rechts).</p>
               </div>
               <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
-                <div class="font-mono font-bold text-white mb-1">ARP · Seite 3/4 & 4/4</div>
-                <p class="text-slate-300">3/4: <strong class="text-oled-cyan">KEEP</strong>, <strong class="text-oled-cyan">UNDO</strong>, <strong class="text-oled-cyan">FREE</strong> (ALL).<br/>4/4 LIVE: <strong class="text-oled-amber">SINK</strong>, <strong class="text-oled-amber">SWELL</strong>, <strong class="text-oled-red">CUT</strong>.</p>
+                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 5/8 und 6/8</div>
+                <p class="text-slate-300">5/8: <strong class="text-oled-cyan">KEEP</strong>, <strong class="text-oled-cyan">UNDO</strong>, <strong class="text-oled-cyan">FREE</strong> (ALL), <strong class="text-oled-cyan">VARY</strong>.<br/>6/8 LIVE: <strong class="text-oled-amber">SINK</strong>, <strong class="text-oled-amber">SWELL</strong>, <strong class="text-oled-red">CUT</strong>.</p>
               </div>
+            </div>
+            <div class="space-y-2 text-xs text-slate-300 mt-3">
+              <p>Die Fußzeile zählt die beiden GRIDS-Seiten mit. Auf den ersten zwei GRIND-Seiten lösen STYLE, AGGR, DENS, CHAOS, HUMAN und MUT eine Erzeugung aus. Gültige Änderungen greifen im Stillstand sofort, beim Spielen am gewählten WHEN-Umschaltpunkt. Bis dahin kann das Raster das vorige Bild zeigen.</p>
+              <p><strong>7/8 · Stilbrowser:</strong> Wähle STYLE mit KNOB 1 und blättere mit BANK in 16-Schritt-Bänken. NOT SET kennzeichnet die Vorschau. Drehe KNOB 3 bei APPLY nach rechts, um das Pattern zu übernehmen.</p>
+              <p><strong>8/8 · Spurmutation:</strong> Wähle die Spur mit ALGORITHM. RHY und TIME legen fest, welche Ebenen geschützt sind. KNOB 4 bei MUT variiert die Spur. Die Klangmutation über TMBR ist in dieser Preview noch nicht verfügbar.</p>
+              <p><strong>Live-Anzeigen:</strong> Auf 5/8 zeigt KEEP die ersten 16 Schritte aller acht Spuren und zählt auch geschützte Schritte in späteren Bänken. FX 3/8 zeigt die Send-Pegel für CHO, DLY und REV. LAYER zeigt LEVEL, DECAY und TUNE. Set und Slot erscheinen bei LEVEL über 0, bei 0 erscheint LAYER OFF. GLOBAL 1/7 zeigt BPM, Taktquelle und Swing auf einem 16-Schritt-Lineal mit Positionsmarker bei Wiedergabe.</p>
+              <p><strong>PADS und Rollenfarben:</strong> Halte auf TRACKS SCL etwa 0,7 s, um zwischen Mixerzeilen und dem 4×2-Pad-Raster zu wechseln. Kurz drücken schaltet KEYS. Die Rollen K (Kick), S (Snare), H (Hi-Hat), R (Ride), C (Crash), X (China), TH (hohes Tom) und TL (tiefes Tom) verwenden in Schrittbalken, PADS und GRIND-Vorschau Farben des gewählten Display-Themas.</p>
+              <p><strong>BLAST IGNITION 2.0</strong> optimiert die Display-Übertragung beim Start. Die Startanimation läuft wie bisher ab.</p>
             </div>
           </div>
 
@@ -1524,12 +1551,12 @@
           <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
             <div class="flex items-center justify-between gap-2 mb-2">
               <h3 class="text-sm font-mono font-bold text-slate-200 uppercase tracking-wider">Ohne Hardware üben: Lokaler Browser-Simulator</h3>
-              <span class="text-[11px] font-mono text-slate-400">Commit 24cf6b7 · IndexedDB</span>
+              <span class="text-[11px] font-mono text-slate-400">Commit a493382 · IndexedDB</span>
             </div>
-            <p class="text-xs text-slate-400 mb-3">Tipp: Im Simulator drehst du Regler per Ziehen oder Mausrad. Zum Halten einer Taste (z. B. SEQ oder FX) Rechtsklick oder Long-Press (600 ms).</p>
+            <p class="text-xs text-slate-400 mb-3">Führe den Befehl in einem GRIND-MACHINE-Checkout mit Git, Python 3 samt Pillow, C-Compiler, Docker und Node.js ab Version 18 aus. Öffne danach http://127.0.0.1:8001/. Im Simulator drehst du Regler per Ziehen oder Mausrad. Zum Halten einer Taste (z. B. SEQ oder FX) Rechtsklick oder Long-Press (600 ms).</p>
             <div class="bg-chassis-950 rounded-xl border border-chassis-800 p-3 font-mono text-xs text-oled-emerald flex items-center justify-between gap-3 overflow-x-auto">
-              <code class="whitespace-nowrap">GRIND_NATIVE=1 tools/build_sim.sh &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim</code>
-              <button onclick="copyCommand('GRIND_NATIVE=1 tools/build_sim.sh && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
+              <code class="whitespace-nowrap">git checkout --detach a493382 &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
+              <button onclick="copyCommand('git checkout --detach a493382 && GRIND_NATIVE=1 bash tools/build_sim.sh --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
             </div>
           </div>
         `;
@@ -1621,7 +1648,7 @@
                 <p class="text-slate-300 leading-relaxed">Live aufgenommene Reglerfahrten pro Step bei scharfgeschalteter Spur. Schaltbar über PLAY (ON/OFF) und löschbar über CLEAR (lässt P-Locks unberührt!). Nicht lock-/recordbar: MODEL, Filter-/Insert-/Reson-Typ, LFO WAVE/DEST/SRC.</p>
               </div>
               <div class="p-3.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
-                <div class="font-mono font-bold text-oled-emerald mb-1">GRIND KEEP (ARP 3/4)</div>
+                <div class="font-mono font-bold text-oled-emerald mb-1">GRIND KEEP (ARP 5/8)</div>
                 <p class="text-slate-300 leading-relaxed">Temporärer Schutz für Treffer UND Pausen vor neuen GRIND-Generierungen. Wird <strong>nicht</strong> im Projekt gespeichert und verfällt beim Laden/Cue eines anderen Patterns.</p>
               </div>
             </div>
@@ -1784,9 +1811,9 @@
           </div>
 
           <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5 text-xs">
-            <h3 class="text-sm font-mono font-bold text-oled-amber uppercase tracking-wider mb-2">Hardware-Preview Hinweis (Preview .4 / FELUCCA_BLE=0)</h3>
+            <h3 class="text-sm font-mono font-bold text-oled-amber uppercase tracking-wider mb-2">Hardware-Preview Hinweis (Preview .10 / FELUCCA_BLE=0)</h3>
             <p class="text-slate-300 leading-relaxed">
-              Der Preview-Build erstellt ein Standardpaket mit GRIND und ohne Bluetooth (<code class="text-oled-cyan">FELUCCA_BLE=0</code>). Prüfe vor dem Flashen auf echter Hardware stets Commit-ID, <code class="text-oled-cyan">SHA256SUMS.txt</code> und halte die offizielle Werksfirmware (<strong>M-VAVE M-UPGRADE · FM-1 V15</strong>) sowie den Rückweg bereit. Nutze zum gefahrlosen Testen immer zuerst den Browser-Simulator.
+              Preview .10 ist für physische FM-1-Geräte nicht qualifiziert. Nutze bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung zuerst den <a class="text-oled-cyan underline" href="https://dafum.github.io/grind-machine/#play">Browser-Simulator</a>. Für ein Update und den vorherigen Wiederherstellungstest folge der <a class="text-oled-cyan underline" href="https://github.com/DaFum/grind-machine/blob/a493382/docs/DEVICE_INSTALL.md">Geräteinstallation</a>.
             </p>
           </div>
         `;
@@ -1832,7 +1859,7 @@
     function previewStyleOnPanel(code, name) {
       if (!state.panelVisible) toggleHardwarePanel();
       setPanelLayer('grind', {
-        title: 'GRIND 1/4',
+        title: 'GRIND 3/8',
         msg: `${code} · ${name.toUpperCase()}`,
         sub: 'KNOB 1: STYLE · KNOB 2–4: AGGR / DENS / CHAOS'
       }, ['ARP', 'KNOB1']);
