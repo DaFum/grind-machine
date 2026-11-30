@@ -112,4 +112,8 @@ static void pf_ui_tick(uint32_t now_ms, int blocked)
     pf_scene_sample(&pfu.mo, &s, pfu.seed, pfu.bud.effective, &pfu.scene);
 }
 static const pf_scene *pf_ui_scene(void) { return &pfu.scene; }
+
+/* the session's requested profile (MENU > MOTION): RAM only, never stored. The effective one can only be lower */
+static uint8_t pf_ui_profile(void) { return pfu.bud.requested; }
+static void pf_ui_request(uint8_t profile) { pf_budget_request(&pfu.bud, profile); }
 #endif

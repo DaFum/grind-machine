@@ -233,6 +233,9 @@ static int pf_visualizer_active(void)
     return !ui.home && !ui.menu && cur_page()->graph == GR_PIXEL && !name_on() && !pl_on() && !ui.mute && !ui.tools &&
            !ui.layer && !ui.confirm;
 }
+static uint8_t pf_ui_profile(void);                   /* pixel_ui.c (included after the UI files) */
+static void pf_ui_request(uint8_t profile);
+static void pf_ui_reset(uint32_t now_ms);
 #define PF_PAGE() (!ui.home && cur_page()->graph == GR_PIXEL)
 #else
 #define PF_PAGE() 0
@@ -700,6 +703,7 @@ static void drum_boot_init(void)
 #endif
 #if GRIND_NATIVE
     gm_runtime_reset();                                /* the GRIND controller starts from style 1's config, as its recipes' keys do */
+    pf_ui_reset(fm1_ms);                               /* PIXEL FORGE: FULL requested, a fresh session */
 #endif
     drum_tracks_init();
     home_tracks();                                     /* HOME's TRACKS mode (spec §3) */

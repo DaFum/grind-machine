@@ -133,6 +133,9 @@ static void ui_host_init(void)
     panel = PANEL_DEFAULT;
     settings.magic = 0;
     settings_init();
+#if GRIND_NATIVE
+    pf_ui_reset(0);                                  /* a cold start: FULL requested */
+#endif
     host_ticks += 1000u * 1000u * FM1_TICKS_PER_US;   /* 1 s idle: the first turn of a test is not accelerated */
     ui.home = 1;                                     /* HOME's second mode (the HOME screen; power-on: TRACKS) */
     ui.hmode = 1;

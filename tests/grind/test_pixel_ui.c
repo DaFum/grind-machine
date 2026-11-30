@@ -321,6 +321,106 @@ static void panel_is_read_only(void)
     CK(ui.home && ui.keys == 1u && song.seq_mode == 3u);
     check("page: pad audition sounds, records nothing, knobs / PRESETS / REC / ENV change nothing, KEYS is back", ok);
 }
+/* ---- the transient profile in the system menu */
+static void hold(uint32_t label)                        /* a button held 0.8 s (1 ms per tick), then let go */
+{
+    uint32_t k;
+    press(label);
+    for (k = 0; k < 800; k++)
+        ui_input();
+    release_all();
+    ui_frame();
+}
+static void menu_to(uint32_t row)
+{
+    uint32_t i;
+    for (i = 0; i < MI_COUNT + 2u && ui.menu_sel != row; i++) {
+        turn(EN_SELECT, 1);
+        ui_frame();
+    }
+}
+static uint32_t lit_rows(uint32_t y0, uint32_t y1)     /* drawn pixels in screen rows y0 .. y1 (inside the menu window) */
+{
+    uint32_t x, y, n = 0;
+    for (y = y0; y <= y1; y++)
+        for (x = 12; x < 228; x++)
+            n += fb[y * 240u + x] != C_BG;
+    return n;
+}
+static void octup(void)
+{
+    press(B_OCTUP);
+    ui_frame();
+    release_all();
+    ui_frame();
+}
+static void motion_row(void)
+{
+    uint32_t ok = 1, i;
+    uint8_t set0[sizeof settings];
+    uint32_t sig0;
+    fresh();
+    CK(pfu.bud.requested == PF_FULL);                   /* a cold start asks for FULL */
+    CK(MI_COUNT == 13u);
+    hold(B_HOME);
+    CK(ui.menu == 1u);
+    menu_to(MI_MOTION);
+    CK(ui.menu_sel == MI_MOTION && MI_MOTION == MI_COUNT - 3u);   /* before ABOUT and BACK */
+    memcpy(set0, &settings, sizeof set0);
+    sig0 = music_sig();
+    turn(EN_K1, -1);
+    ui_frame();
+    CK(pfu.bud.requested == PF_REDUCED);
+    turn(EN_K1, -1);
+    ui_frame();
+    turn(EN_K1, -1);
+    ui_frame();
+    CK(pfu.bud.requested == PF_OFF);                    /* KNOB 1 stops at the ends */
+    pf_ui_tick(5000u, 0);
+    CK(pfu.bud.effective == PF_OFF && pf_ui_scene()->quality == PF_OFF);
+    for (i = 0; i < 4u; i++) {
+        turn(EN_K1, 1);
+        ui_frame();
+    }
+    CK(pfu.bud.requested == PF_FULL);
+    octup();                                            /* OCT+ steps and wraps: FULL -> OFF -> REDUCED */
+    CK(pfu.bud.requested == PF_OFF);
+    octup();
+    CK(pfu.bud.requested == PF_REDUCED);
+    CK(!memcmp(set0, &settings, sizeof set0) && music_sig() == sig0);   /* nothing stored, nothing musical */
+    CK(ui.menu == 1u);
+    hold(B_HOME);
+    CK(ui.menu == 0u && pfu.bud.requested == PF_REDUCED);     /* the choice outlives the menu */
+    hold(B_HOME);
+    menu_to(MI_DEFAULTS);                               /* RESET TO DEFAULT: FULL again */
+    octup();
+    octup();
+    CK(pfu.bud.requested == PF_FULL);
+    pfu.bud.requested = PF_OFF;
+    pf_ui_reset(7u);                                    /* a cold reset: FULL */
+    CK(pfu.bud.requested == PF_FULL);
+    check("menu: MOTION is a session-only row before ABOUT: KNOB 1 clamps, OCT+ wraps, nothing stored, DEFAULT and cold reset give FULL", ok);
+}
+
+static void menu_window(void)
+{
+    uint32_t ok = 1, sel, first;
+    fresh();
+    hold(B_HOME);
+    CK(ui.menu == 1u);
+    for (sel = 0; sel < MI_COUNT; sel++) {              /* the 12-row window follows the cursor: the 13th row is reachable */
+        first = sel >= 12u ? sel - 11u : 0u;
+        ui.menu_sel = (uint8_t)sel;
+        ui.force = 1;
+        ui_frame();
+        CK(menu_first() == first);
+        CK(lit_rows(MENU_Y0 + (sel - first) * MENU_DY, MENU_Y0 + (sel - first) * MENU_DY + 8u) > 40u);   /* the cursor row is drawn */
+    }
+    CK(MENU_Y0 + 11u * MENU_DY + 9u < MENU_HY);         /* the last visible row ends above the hints */
+    CK(lit_rows(MENU_HY, MENU_HY + 8u) > 40u);          /* and the hints are still there */
+    check("menu: the window scrolls to the 13th row (BACK) and leaves the hints alone", ok);
+}
+
 #endif
 
 int main(void)
@@ -336,8 +436,11 @@ int main(void)
     tick_makes_the_scene();
     page_navigation();
     panel_is_read_only();
+    motion_row();
+    menu_window();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
+    check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);
 #endif
     printf(fails ? "pixel_ui: %d FAILED\n" : "pixel_ui: all passed\n", fails);
     return fails ? 1 : 0;
