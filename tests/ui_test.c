@@ -11131,6 +11131,8 @@ static void open_grind_page(uint8_t first_id)       /* the GRIND page whose firs
         ;
     check("GRIND graph: the page is found", PAGES[k].id[0] == first_id && PAGES[k].scope == SC_GRIND);
     open_page_of(FAM_GRIDS, k - page_first(FAM_GRIDS));
+    for (k = 0; k < 24u; k++)                         /* (the page dissolves in: the tests look at the settled picture) */
+        ui_frame();
 }
 static uint32_t fb_prev_keep;
 static void test_graph_grind_keep(void)              /* GRIND 3/5: the KEEP mask of all tracks, VARY */
@@ -11231,6 +11233,47 @@ static void test_graph_grind_playheads(void)         /* GRIND 1/8 and 5/8: a pla
     check("GRIND KEEP graph: the playheads move while the song plays", playhead_shapes() >= 3u);
     open_grind_page(GU_STYLE);
     check("GRIND live preview: the playheads move while the song plays", gm_pv.state == PV_READY && playhead_shapes() >= 3u);
+}
+static void test_grind_dissolve_and_trail(void)     /* a GRIND page dissolves in; the playhead leaves a trail */
+{
+    uint32_t lit[16], k, steady, rising = 0, p0 = song.playing;
+    uint32_t si = trk[0].seq_idx;
+    uint8_t slen = (uint8_t)trk[0].p[P_SLEN];
+    open_page_of(FAM_GRIDS, 0);                      /* a page that is not a GRIND page .. */
+    for (k = 0; k < 24u; k++)
+        ui_frame();
+    {
+        uint32_t j;
+        for (j = page_first(FAM_GRIDS); j < page_first(FAM_GRIDS) + 32u && (PAGES[j].id[0] != GU_KEEP || PAGES[j].scope != SC_GRIND); j++)
+            ;
+        open_page_of(FAM_GRIDS, j - page_first(FAM_GRIDS));   /* .. then one: it dissolves in */
+    }
+    for (k = 0; k < 16u; k++) {
+        ui_frame();
+        lit[k] = band_lit();
+        if (k == 0u || k == 2u || k == 4u)
+            shot(k == 0u ? "build/ui_shots/fixes/grind_dissolve_0.ppm" : k == 2u ? "build/ui_shots/fixes/grind_dissolve_2.ppm" : "build/ui_shots/fixes/grind_dissolve_4.ppm");
+        if (k && lit[k] > lit[k - 1])
+            rising++;
+    }
+    for (k = 0; k < 24u; k++)
+        ui_frame();
+    steady = band_lit();
+    check("GRIND dissolve: the first picture of a page is only part of it", lit[0] < steady);
+    check("GRIND dissolve: it fills in over several redraws", rising >= 3u);
+    check("GRIND dissolve: and settles on the whole page", lit[15] == steady && band_lit() == steady);
+    song.playing = 1;                                /* the trail: steps behind the playhead (no frame runs while it is faked) */
+    trk[0].p[P_SLEN] = 16;
+    trk[0].seq_idx = 5;
+    check("GRIND trail: the playhead's step is 0, the one before 1, then 2", trail_d(0, 5) == 0u && trail_d(0, 4) == 1u && trail_d(0, 3) == 2u);
+    check("GRIND trail: a step ahead of it is far behind", trail_d(0, 6) == 15u);
+    trk[0].seq_idx = 0;
+    check("GRIND trail: it wraps at the bar line", trail_d(0, 15) == 1u && trail_d(0, 14) == 2u);
+    song.playing = 0;
+    check("GRIND trail: nothing while stopped", trail_d(0, 0) > 16u);
+    song.playing = p0;
+    trk[0].p[P_SLEN] = slen;
+    trk[0].seq_idx = si;
 }
 static uint32_t trk_steps_sig(void)                  /* the live pattern: every track's steps and timing */
 {
@@ -11574,6 +11617,7 @@ int main(void)
     test_graph_grind_macros();
     test_graph_grind_locks();
     test_graph_grind_playheads();
+    test_grind_dissolve_and_trail();
     test_graph_grind_live();
 #endif
     printf(fails ? "ui_test: %d FAILED\n" : "ui_test: all passed\n", fails);
