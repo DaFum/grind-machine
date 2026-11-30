@@ -991,6 +991,13 @@ static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
     if (w > 0)
         cv_rect(6, y + 18, w, 8, col);
 }
+/* PIXEL FORGE: the visualizer's page (the art is drawn into its reserved region by pixel_ui.c; here the static frame and
+ * the label, which stay when the art is OFF) */
+static void graph_pixel(void)
+{
+    md_text(4, 4, &MD_F3, 2, "PIXEL FORGE", C_INK);
+    md_text(4, 84, &MD_F3, 1, "PADS PLAY  KNOBS AND REC ARE OFF HERE", C_INK);
+}
 static void graph_grind_macros(void)
 {
     macro_bar(4, "SINK", gm_v[GU_SINK], C_ROLE[5]);
@@ -2780,6 +2787,9 @@ static uint32_t graph_paint(int whole)
         break;
     case GR_GLOCK:
         graph_grind_locks();
+        break;
+    case GR_PIXEL:
+        graph_pixel();
         break;
 #endif
     default:

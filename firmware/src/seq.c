@@ -634,7 +634,11 @@ static void keyboard_block(void)
     }
     if (kz.key && ((ch >> (kz.key - 1u)) & 1u) && !((cur >> (kz.key - 1u)) & 1u))
         keys_off();                                 /* KEYS: the sounding key let go, whoever has the keys now */
-    if (kz.rec)
+    if (kz.rec
+#if GRIND_NATIVE
+        && song.seq_mode != PF_SEQ_AUDITION            /* PIXEL FORGE: no phrase keeps writing (a held key still ends) */
+#endif
+        )
         keys_tie();                                 /* KEYS live record: the held note's TIEs (before this block's
                                                      * presses: a legato key in the block that passes a middle finds
                                                      * its TIE, the SLIDE goes there) */
@@ -658,6 +662,11 @@ static void keyboard_block(void)
         }
         if ((cur >> k) & 1u) {
             uint32_t a = dvage;
+#if GRIND_NATIVE
+            if (song.seq_mode == PF_SEQ_AUDITION)
+                drum_hit(&trk[i], 100u);                /* PIXEL FORGE: an audition, never rec_hit */
+            else
+#endif
             input_hit(&trk[i], 100u);
             smpl_hold(&trk[i], SH_PAD | i, a);          /* a SAMPLE note with SUS: held while the pad is */
             midi_out_event(0x09u | (0x90u | mc) << 8 | note << 16 | 100u << 24);

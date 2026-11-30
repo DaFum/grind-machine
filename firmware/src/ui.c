@@ -225,9 +225,21 @@ static int mix_mode(void) { return !ui.home && !ui.menu && cur_page()->scope == 
 static int comp_mode(void) { return !ui.home && !ui.menu && cur_page()->graph == GR_COMP; }   /* COMP: keys DUCK */
 /* KEYS (spec §5): the keys a chromatic keyboard of the selected track on every page but TRACKS and COMP (their step /
  * duck keys); NAME and the menu keep theirs, and FX held takes its keys first (seq.c keyboard_block) */
+#if GRIND_NATIVE
+/* the PIXEL FORGE page is up and nothing else owns the panel: its keys are the pads' audition, its knobs and REC do
+ * nothing (ui_input.c). The earlier modes (KEYS, ENV's STEPS) are kept, not cleared: they are back when the page is left */
+static int pf_visualizer_active(void)
+{
+    return !ui.home && !ui.menu && cur_page()->graph == GR_PIXEL && !name_on() && !pl_on() && !ui.mute && !ui.tools &&
+           !ui.layer && !ui.confirm;
+}
+#define PF_PAGE() (!ui.home && cur_page()->graph == GR_PIXEL)
+#else
+#define PF_PAGE() 0
+#endif
 static int keys_mode(void)
 {
-    return ui.keys && !ui.menu && !name_on() &&
+    return ui.keys && !ui.menu && !name_on() && !PF_PAGE() &&
            (ui.home || (cur_page()->scope != SC_MIX && cur_page()->graph != GR_COMP));
 }
 /* the white keys are the selected track's steps (the bank's 16): every SEQ page while KEYS is off, and TRACKS while
@@ -239,7 +251,7 @@ static int seq_keys(void)
 }
 /* ENV's STEPS mode (spec 2026-10-24 parameter locks): the white keys the selected track's steps on every page (HOME,
  * TRACKS armed, SOUND, FX, LFO, COMP ...); not in the menu or NAME */
-static int env_steps(void) { return ui.env && !ui.menu && !name_on(); }
+static int env_steps(void) { return ui.env && !ui.menu && !name_on() && !PF_PAGE(); }
 static int step_keys(void) { return seq_keys() || env_steps(); }
 /* seq.c keyboard_block: whose the keys' presses are: 0 the drum keys (hits, MIDI), 1 the UI's (the STEP grid, COMP,
  * TRACKS, NAME), 2 TRACKS armed (hits and recording, as 0), 3 KEYS */
@@ -249,6 +261,10 @@ static uint8_t seq_mode_now(void)
         return 0u;
     if (keys_mode())
         return 3u;
+#if GRIND_NATIVE
+    if (pf_visualizer_active())
+        return PF_SEQ_AUDITION;                        /* PIXEL FORGE: the pads sound and record nothing (seq.c) */
+#endif
     return (uint8_t)(step_keys() || comp_mode() ? 1u : mix_mode() ? (song.rec ? 2u : 1u) : 0u);
 }
 
@@ -289,6 +305,8 @@ static int tracks_scl(void) { return !ui.home && !ui.menu && cur_page()->graph =
 /* ENV (its release): STEPS <-> TRACKS (KEYS off for STEPS: one key role at a time); a held key lets go of its step */
 static void env_toggle(void)
 {
+    if (PF_PAGE())
+        return;                                        /* PIXEL FORGE: nothing to step here; KEYS / STEPS stay as they were */
     ui.env ^= 1u;
     if (ui.env)
         ui.keys = 0;

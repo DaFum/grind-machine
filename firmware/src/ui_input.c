@@ -1293,6 +1293,10 @@ static void ui_input(void)
         pressed |= 1u << panel.btn[B_PLAY];
     if ((acts & 2u) && rec == BT_NONE)
         rec = BT_TAP;
+#if GRIND_NATIVE
+    if (pf_visualizer_active())
+        rec = BT_NONE;                                  /* PIXEL FORGE: REC neither arms nor clears here */
+#endif
     if (ui.mute) {                                      /* the MUTE screen owns the panel (its keys: glo_input), PLAY
                                                          * aside; a HOME / REC press under it is no tap or hold */
         if ((pressed >> panel.btn[B_PLAY]) & 1u)
@@ -1570,7 +1574,11 @@ static void ui_input(void)
         for (k = 0; k < 8u; k++)
             if (((notes >> CUE_BK[k]) & 1u) && !ui_locked())
                 (void)cue_var(k);
-    if ((s = panel_enc(EN_PRESET)) != 0 && (fx_knobs || ui.layer)) {
+    if ((s = panel_enc(EN_PRESET)) != 0 && (fx_knobs || ui.layer
+#if GRIND_NATIVE
+                                            || pf_visualizer_active()
+#endif
+                                            )) {
         /* PERFORM up: no preset loaded under it (item 7; the turn dropped) */
     } else if (s) {                                     /* PRESETS: each detent the next / previous preset, loaded */
         for (; s; s += s > 0 ? -1 : 1)                  /* (ui_preset.c: the popup) */
@@ -1603,6 +1611,10 @@ static void ui_input(void)
         int16_t *hv;
         if ((s = panel_enc(EN_K1 + k)) == 0)
             continue;
+#if GRIND_NATIVE
+        if (pf_visualizer_active())                     /* PIXEL FORGE: a read-only page, the turn is dropped */
+            continue;
+#endif
         if (ui.srec) {                                  /* step record: STEP NOTE TIME FLAG */
             srec_knob(k, s);
             ui.hot_col = (uint8_t)k;

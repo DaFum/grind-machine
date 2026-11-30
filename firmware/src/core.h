@@ -285,6 +285,9 @@ typedef struct {
     uint8_t lfo_in;              /* lfo.c: inside an audio block, between lfo_apply and lfo_restore */
     uint8_t lslot;               /* the LFO DEST page's slot 0..3 (KNOB 1): screen state, never stored */
 } song_t;
+#if GRIND_NATIVE
+#define PF_SEQ_AUDITION 4u     /* song.seq_mode on the PIXEL FORGE page (ui.c seq_mode_now): the pads sound, record nothing */
+#endif
 
 static track_t trk[NTRK];
 static song_t song;

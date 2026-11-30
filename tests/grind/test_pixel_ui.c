@@ -217,6 +217,110 @@ static void tick_makes_the_scene(void)
         printf("dbg form %u pal %u q %u seed %x/%x phase %u\n", b->form, b->palette, b->quality, b->visual_seed, seed, b->phase);
     check("tick: one scene per call from the real style; a modal blocks the budget", ok);
 }
+/* ---- the PIXEL FORGE page: navigation and a read-only panel */
+static void tap(uint32_t b)
+{
+    press(b);
+    ui_frame();
+    release_all();
+    ui_frame();
+}
+static void frames(uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        ui_frame();
+}
+static int open_pixel(void)                             /* ARP, then ARP again until the page shows */
+{
+    uint32_t i;
+    for (i = 0; i < 14u && cur_page()->graph != GR_PIXEL; i++)
+        tap(B_ARP);
+    return cur_page()->graph == GR_PIXEL;
+}
+static uint32_t music_sig(void)                         /* every track's steps, parameters and the globals */
+{
+    uint32_t h = 2166136261u, k, i;
+    for (k = 0; k < NTRK; k++) {
+        const uint8_t *b = (const uint8_t *)trk[k].step;
+        for (i = 0; i < sizeof trk[k].step; i++)
+            h = (h ^ b[i]) * 16777619u;
+        for (i = 0; i < P_COUNT; i++)
+            h = (h ^ (uint16_t)trk[k].p[i]) * 16777619u;
+    }
+    for (i = 0; i < G_COUNT; i++)
+        h = (h ^ (uint16_t)song.g[i]) * 16777619u;
+    return h;
+}
+
+static void page_navigation(void)
+{
+    uint32_t ok = 1, k, n = 0;
+    int16_t *hv;
+    fresh();
+    ok &= NPAGES == 45u;                                /* the 44 of the native build and the ninth ARP page */
+    ok &= open_pixel() && str_eq(cur_page()->title, "PIXEL FORGE") && cur_page()->scope == SC_GRIND;
+    for (k = 0; k < 4u; k++)
+        ok &= page_desc(cur_page(), k, &hv) == 0;       /* no knob column: nothing to turn */
+    ok &= !ui.home && !ui.menu;
+    frames(2);
+    for (k = 0; k < 240u * 124u; k++)                   /* the page draws its own label into the graph strip */
+        n += fb[(Y_GRAPH + k / 240u) * 240u + k % 240u] != C_BG;
+    ok &= n > 50u;
+    tap(B_ARP);                                         /* ARP wraps on to the first page of the family */
+    ok &= cur_page()->graph != GR_PIXEL;
+    ok &= open_pixel();
+    tap(B_HOME);                                        /* HOME leaves */
+    ok &= ui.home;
+    check("page: the ninth ARP page is PIXEL FORGE, no knob columns, ARP wraps, HOME leaves", ok);
+}
+
+#define CK(x) do { if (!(x)) printf("  line %d\n", __LINE__); ok &= (x) ? 1u : 0u; } while (0)
+static void panel_is_read_only(void)
+{
+    uint32_t ok = 1, sig0, rev0, age, rec0;
+    uint8_t st;
+    fresh();
+    trk[0].step[4].on = 1;
+    tap(B_REC);                                         /* the real REC path: armed */
+    CK(song.rec != 0u);
+    rec0 = song.rec;
+    tap(B_PLAY);
+    CK(song.playing);
+    ui.keys = 1;                                        /* KEYS was on before: it must be back afterwards */
+    CK(open_pixel());
+    frames(2);
+    CK(song.seq_mode == PF_SEQ_AUDITION && !keys_mode() && !step_keys());
+    sig0 = music_sig();
+    rev0 = gmrt.ctl.native_revision;
+    age = dvage;
+    keys(1u << KEY_TRK_KEY[0]);                         /* a physical tap on the armed track's pad */
+    frames(3);
+    CK(dvage > age);                                  /* it sounds: the audio path ran */
+    keys(0);
+    frames(3);
+    st = trk[0].step[0].on;
+    (void)st;
+    CK(music_sig() == sig0 && gmrt.ctl.native_revision == rev0);   /* nothing recorded, nothing edited */
+    CK(song.rec == rec0);                             /* the arm mask is as it was */
+    turn(EN_K1, 5);
+    turn(EN_K3, -4);
+    turn(EN_PRESET, 3);
+    frames(2);
+    CK(music_sig() == sig0 && gmrt.ctl.native_revision == rev0);   /* the knobs and PRESETS do nothing here */
+    tap(B_REC);                                         /* REC does not disarm or arm on this page */
+    CK(song.rec == rec0);
+    press(B_ENV);                                       /* ENV held: no steps mode, no lock, no edit */
+    keys(1u << KEY_TRK_KEY[1] | 1u << 5);
+    frames(3);
+    keys(0);
+    release_all();
+    frames(3);
+    CK(music_sig() == sig0 && gmrt.ctl.native_revision == rev0);
+    tap(B_HOME);                                        /* leaving: the old ownership is back */
+    CK(ui.home && ui.keys == 1u && song.seq_mode == 3u);
+    check("page: pad audition sounds, records nothing, knobs / PRESETS / REC / ENV change nothing, KEYS is back", ok);
+}
 #endif
 
 int main(void)
@@ -230,6 +334,8 @@ int main(void)
     peaks();
     nothing_written();
     tick_makes_the_scene();
+    page_navigation();
+    panel_is_read_only();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
 #endif
