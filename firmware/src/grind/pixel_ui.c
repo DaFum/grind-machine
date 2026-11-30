@@ -116,4 +116,108 @@ static const pf_scene *pf_ui_scene(void) { return &pfu.scene; }
 /* the session's requested profile (MENU > MOTION): RAM only, never stored. The effective one can only be lower */
 static uint8_t pf_ui_profile(void) { return pfu.bud.requested; }
 static void pf_ui_request(uint8_t profile) { pf_budget_request(&pfu.bud, profile); }
+
+/* ---- the art: 128 x 80 px at (PF_ROI_X, PF_ROI_Y) of the graph strip, 16 x 16 logical cells of 8 x 5 px, drawn as 8 x 5
+ * tiles of 16 x 16 px (256 px: the unit of the budget) through the existing LCD windows (rg_*, cv_*): no second frame
+ * buffer, no queue. A sweep paints tile 0..39 of one scene, frozen when it starts, and a tile counts as done only after
+ * its transfer; a spent budget leaves the sweep where it is. The page's static drawing (graph_pixel) comes first and is
+ * never delayed; anything that repainted the strip, a popup, a modal or a quality change restarts the sweep from the
+ * current scene (no old tiles are replayed). A still scene sends nothing. */
+#define PF_TILES 40u
+static struct {
+    pf_scene sweep;              /* the scene being painted (the last finished one once the sweep is done) */
+    uint32_t sig_seen;           /* the strip's signature as the art last saw it */
+    uint32_t shown;              /* the scene identity the finished sweep shows */
+    uint8_t tile, sweeping, stale, art;
+} pfr;
+
+static uint32_t pf_scene_id(const pf_scene *s)
+{
+    uint32_t h = s->visual_seed ^ 0x5046u;
+    h = pf_visual_hash(h ^ ((uint32_t)s->form | (uint32_t)s->palette << 8 | (uint32_t)s->phase << 16 | (uint32_t)s->quality << 24));
+    return pf_visual_hash(h ^ ((uint32_t)s->energy | (uint32_t)s->density << 8 | (uint32_t)s->chaos << 16 |
+                               (uint32_t)s->accent_role << 24));
+}
+
+/* tile t of scene s: the cells under its 16 x 16 px, in the windows round whatever popup is up */
+static void pf_tile(const pf_scene *s, uint32_t t)
+{
+    uint32_t tx = (t % 8u) * 16u, ty = (t / 8u) * 16u, i, cx, cy;
+    int32_t px = (int32_t)(PF_ROI_X + tx), py = (int32_t)(Y_GRAPH + PF_ROI_Y + ty);
+    rg_region(px, py, 16, 16);
+    rg_whole();
+    for (i = 0; i < rg.n; i++) {
+        rg_win(i, (uint32_t)py, C_BG);
+        cv_oy = 0;
+        for (cy = ty / 5u; cy <= (ty + 15u) / 5u && cy < PF_GRID; cy++)
+            for (cx = tx / 8u; cx <= (tx + 15u) / 8u && cx < PF_GRID; cx++) {
+                uint8_t v = pf_cell(s, (uint8_t)cx, (uint8_t)cy);
+                if (v)
+                    cv_rect((int32_t)(cx * 8u) - (int32_t)tx, (int32_t)(cy * 5u) - (int32_t)ty, 8, 5,
+                            pf_palette_color(s->palette, v, C_BG));
+            }
+        cv_blit((uint32_t)px, (uint32_t)py);
+    }
+}
+
+/* OFF: the art goes at once, once (a static repair, not an animation) */
+static void pf_art_clear(void)
+{
+    uint32_t i;
+    rg_region(PF_ROI_X, Y_GRAPH + PF_ROI_Y, PF_ROI_W, PF_ROI_H);
+    rg_whole();
+    for (i = 0; i < rg.n; i++)
+        lcd_fill((uint32_t)(PF_ROI_X + rg.win[i].x), (uint32_t)(Y_GRAPH + PF_ROI_Y + rg.win[i].y), (uint32_t)rg.win[i].w,
+                 (uint32_t)rg.win[i].h, C_BG);
+}
+
+/* once per drawn frame, after the page (ui_draw.c). On any other page only the load and the sheds are kept current for the
+ * budget, so a return finds no stale count */
+static void pf_ui_frame(void)
+{
+    const pf_scene *sc;
+    uint32_t id;
+    int active;
+    if (!pf_visualizer_active()) {
+        pf_budget_tick(&pfu.bud, fm1_ms, (uint16_t)(song.cpu_q8 > 0xffffu ? 0xffffu : song.cpu_q8), song.sheds, 1u);
+        pfr.stale = 1;
+        return;
+    }
+    pf_ui_sample_peaks(1);                              /* the page owns the peaks: one take a frame */
+    active = !ui.msg_t && !ui.bpm_t && !(ui.hot_t && settings.zoom) && !pp_on() && !gx_trans;   /* (the page's dissolve repaints the
+                                                         * strip each step: the art waits for it) */
+    pf_ui_tick(fm1_ms, !active);                        /* a popup or message over the page: no optional drawing */
+    if (!active) {
+        pfr.stale = 1;                                  /* (its repair repaints the strip: start again afterwards) */
+        return;
+    }
+    if (ui.force || ui.graph_sig != pfr.sig_seen || rg.dmg.w)
+        pfr.stale = 1;
+    pfr.sig_seen = ui.graph_sig;
+    sc = pf_ui_scene();
+    if (pfu.bud.effective == PF_OFF) {
+        if (pfr.art || pfr.sweeping)
+            pf_art_clear();
+        pfr.art = pfr.sweeping = 0;
+        pfr.stale = 0;
+        return;
+    }
+    id = pf_scene_id(sc);
+    if (pfr.stale || (pfr.sweeping && pfr.sweep.quality != sc->quality) || (!pfr.sweeping && id != pfr.shown)) {
+        pfr.stale = 0;
+        pfr.sweeping = 1;
+        pfr.tile = 0;
+        pfr.art = 0;
+        pfr.sweep = *sc;                                /* frozen for the whole sweep */
+    }
+    while (pfr.sweeping && pfr.tile < PF_TILES && pf_budget_take(&pfu.bud, 256u)) {
+        pf_tile(&pfr.sweep, pfr.tile);
+        pfr.tile++;
+    }
+    if (pfr.sweeping && pfr.tile >= PF_TILES) {
+        pfr.sweeping = 0;
+        pfr.art = 1;
+        pfr.shown = pf_scene_id(&pfr.sweep);
+    }
+}
 #endif

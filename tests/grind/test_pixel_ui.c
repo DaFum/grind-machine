@@ -421,6 +421,125 @@ static void menu_window(void)
     check("menu: the window scrolls to the 13th row (BACK) and leaves the hints alone", ok);
 }
 
+/* ---- the art: bounded tiles in the existing LCD windows */
+static void tick_frames(uint32_t n, uint32_t dt)      /* real UI frames on a fake clock */
+{
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        fm1_ms += dt;
+        ui_frame();
+    }
+}
+/* what the art region must show for a scene: every pixel from its cell (8 x 5 px), the palette's colour or the background */
+static uint16_t roi_want(const pf_scene *s, uint32_t x, uint32_t y)
+{
+    uint8_t v = pf_cell(s, (uint8_t)(x / 8u), (uint8_t)(y / 5u));
+    return pf_palette_color(s->palette, v, C_BG);
+}
+static uint32_t roi_diff(const pf_scene *s)           /* pixels of the art region that differ from the reference image */
+{
+    uint32_t x, y, n = 0;
+    for (y = 0; y < PF_ROI_H; y++)
+        for (x = 0; x < PF_ROI_W; x++)
+            n += fb[(Y_GRAPH + PF_ROI_Y + y) * 240u + PF_ROI_X + x] != roi_want(s, x, y);
+    return n;
+}
+static uint32_t roi_lit(void)
+{
+    uint32_t x, y, n = 0;
+    for (y = 0; y < PF_ROI_H; y++)
+        for (x = 0; x < PF_ROI_W; x++)
+            n += fb[(Y_GRAPH + PF_ROI_Y + y) * 240u + PF_ROI_X + x] != C_BG;
+    return n;
+}
+static uint32_t lcd_px(void) { return host_fill_px + host_blit_px; }
+
+static void art_settle(uint32_t dt)                    /* the page drawn, its dissolve over */
+{
+    uint32_t i;
+    for (i = 0; i < 100u && (i < 4u || gx_trans); i++)
+        tick_frames(1, dt);
+    tick_frames(2, dt);
+}
+static uint32_t art_until_done(uint32_t dt, uint32_t max_frames, uint32_t *maxd)   /* frames until a sweep has just finished */
+{
+    uint32_t i, before, d;
+    for (i = 0; i < max_frames; i++) {
+        before = lcd_px();
+        tick_frames(1, dt);
+        d = lcd_px() - before;
+        if (maxd && gx_trans == 0u && d > *maxd)
+            *maxd = d;
+        if (!pfr.sweeping && pfr.art)
+            return 1;
+    }
+    return 0;
+}
+/* (at STOP the scene moves on slowly with the UI time, so a sweep is never "the last": a finished sweep is checked at the
+ * frame it finishes, before the next one starts) */
+static void art_sweep(void)
+{
+    uint32_t ok = 1, maxd = 0;
+    fresh();
+    CK(commit_style(9));                                /* BRUT: FRACTURE in BLOOD */
+    CK(open_pixel());
+    fm1_ms = 5000u;
+    art_settle(70u);
+    CK(gx_trans == 0u);
+    CK(art_until_done(70u, 40u, &maxd));                /* a sweep of 40 tiles at 4 a window */
+    CK(roi_lit() > 100u);
+    CK(roi_diff(&pfr.sweep) == 0u);                     /* the finished sweep is the complete reference image */
+    CK(pfr.sweep.form == PF_FRACTURE && pfr.sweep.palette == PF_BLOOD && pfr.sweep.quality == PF_FULL);
+    CK(maxd > 0u && maxd <= PF_FULL_PIXELS);            /* no frame of the sweeps sent more than the budget */
+    check("art: a sweep of bounded tiles ends as the complete reference image, within the budget", ok);
+}
+
+static void art_profiles(void)
+{
+    uint32_t ok = 1, maxd = 0, before;
+    fresh();
+    CK(commit_style(9));
+    CK(open_pixel());
+    fm1_ms = 5000u;
+    art_settle(70u);
+    pf_ui_request(PF_REDUCED);                          /* REDUCED: one tile of 256 px a window, coarser cells */
+    tick_frames(2, 160u);
+    CK(art_until_done(160u, 120u, &maxd));
+    CK(maxd > 0u && maxd <= PF_REDUCED_PIXELS && pfr.sweep.quality == PF_REDUCED);
+    CK(roi_diff(&pfr.sweep) == 0u && roi_lit() > 0u);
+    pf_ui_request(PF_OFF);                              /* OFF: the art goes at once, once, and nothing is sent after */
+    tick_frames(2, 70u);
+    CK(roi_lit() == 0u && !pfr.art && !pfr.sweeping);
+    before = lcd_px();
+    tick_frames(8, 70u);
+    CK(lcd_px() == before);
+    check("art: REDUCED sends one tile a window and finishes; OFF clears the art once and sends nothing", ok);
+}
+
+static void art_skips_and_modals(void)
+{
+    uint32_t ok = 1, tile;
+    fresh();
+    CK(commit_style(9));
+    CK(open_pixel());
+    fm1_ms = 5000u;
+    art_settle(70u);
+    pfr.stale = 1;                                      /* a repainted strip: a new sweep */
+    tick_frames(2, 70u);                                /* a window a frame: four tiles each */
+    CK(pfr.sweeping && pfr.tile > 0u && pfr.tile < 40u);
+    tile = pfr.tile;
+    tick_frames(5, 1u);                                 /* no new window: the budget is spent, the sweep waits */
+    CK(pfr.sweeping && pfr.tile == tile);
+    ui.msg_t = 4;                                       /* a message over the page: no art while it shows */
+    tick_frames(2, 70u);
+    CK(pfr.tile == tile);
+    tick_frames(6, 70u);
+    CK(pfr.sweeping || pfr.art);                        /* and afterwards the art starts again from the beginning */
+    CK(art_until_done(70u, 60u, 0));
+    CK(roi_diff(&pfr.sweep) == 0u);                     /* ... and ends as the complete image */
+    check("art: a spent budget leaves the sweep where it is; a modal pauses it and the image is complete afterwards", ok);
+}
+
 #endif
 
 int main(void)
@@ -438,6 +557,9 @@ int main(void)
     panel_is_read_only();
     motion_row();
     menu_window();
+    art_sweep();
+    art_profiles();
+    art_skips_and_modals();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

@@ -236,6 +236,12 @@ static int pf_visualizer_active(void)
 static uint8_t pf_ui_profile(void);                   /* pixel_ui.c (included after the UI files) */
 static void pf_ui_request(uint8_t profile);
 static void pf_ui_reset(uint32_t now_ms);
+static void pf_ui_frame(void);
+/* the art's place in the graph strip (graph-local y): 128 x 80 = 16 x 16 logical cells of 8 x 5 px, 8 x 5 tiles of 16 x 16 px */
+#define PF_ROI_X 56
+#define PF_ROI_Y 20
+#define PF_ROI_W 128
+#define PF_ROI_H 80
 #define PF_PAGE() (!ui.home && cur_page()->graph == GR_PIXEL)
 #else
 #define PF_PAGE() 0
