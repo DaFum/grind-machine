@@ -11262,6 +11262,19 @@ static void test_grind_dissolve_and_trail(void)     /* a GRIND page dissolves in
     check("GRIND dissolve: the first picture of a page is only part of it", lit[0] < steady);
     check("GRIND dissolve: it fills in over several redraws", rising >= 3u);
     check("GRIND dissolve: and settles on the whole page", lit[15] == steady && band_lit() == steady);
+    ui.home = 1;                                     /* HOME forgets the page: reopening the same one dissolves again */
+    for (k = 0; k < 24u; k++)
+        ui_frame();
+    {
+        uint32_t j;
+        for (j = page_first(FAM_GRIDS); j < page_first(FAM_GRIDS) + 32u && (PAGES[j].id[0] != GU_KEEP || PAGES[j].scope != SC_GRIND); j++)
+            ;
+        open_page_of(FAM_GRIDS, j - page_first(FAM_GRIDS));
+    }
+    ui_frame();
+    check("GRIND dissolve: HOME, then the same page again: it dissolves again", band_lit() < steady);
+    for (k = 0; k < 24u; k++)
+        ui_frame();
     song.playing = 1;                                /* the trail: steps behind the playhead (no frame runs while it is faked) */
     trk[0].p[P_SLEN] = 16;
     trk[0].seq_idx = 5;

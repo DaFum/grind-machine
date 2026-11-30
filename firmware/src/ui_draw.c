@@ -2266,12 +2266,14 @@ static uint32_t graph_signature(void)
     const page_t *pg = cur_page();
     const track_t *t = TSEL;
     uint32_t h = 2166136261u, i;
+#if GRIND_NATIVE
+    gx_tick();                                       /* (before HOME's early return: HOME forgets the page, so reopening it dissolves) */
+#endif
     if (ui.hot_t && settings.zoom)
         h = str_hash(str_hash(str_hash(h ^ 0x5555u, ui.focus_v), ui.focus_l), ui.focus_u);
     if (ui.home)
         return h ^ (ui.frame / 2u);                  /* scope: redraw every other frame */
 #if GRIND_NATIVE
-    gx_tick();
     h ^= (uint32_t)gx_trans * 40503u;                   /* the dissolve: one picture per step of it */
 #endif
     h ^= (uint32_t)pg->graph * 131u + song.sel * 7777u + ui.bank * 104729u;
