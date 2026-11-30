@@ -295,7 +295,9 @@ function blankLcd() {                              // the no-reel / off baseline
   document.documentElement.dataset.lcdOwner = '';
 }
 function paint(now) {
-  if (!(bootPreview && bootPreview.tick(now))) reelTick(now);
+  const owns = !!(bootPreview && bootPreview.tick(now));
+  if (!owns) reelTick(now);
+  introTick(now, owns);
   if (handBack && !frame) {                         // the preview was cancelled while it owned the LCD
     handBack = false;
     if (paintedOwner === 'boot') blankLcd();        // (a queued normal frame or the reel refresh has painted over it)
@@ -312,6 +314,28 @@ function paint(now) {
     for (let n = 0; n < 27; n++) els.ctl[`key:${n}`].classList.toggle('lit', ((keyLeds >>> n) & 1) === 1);
   }
   requestAnimationFrame(paint);
+}
+
+// ---- BLAST IGNITION at power-on: the 400 ms scene, played at half speed (BOOT_SLOW: 800 ms on screen) (boot-preview.js: a scene preview on its own instance, not the
+// device's timing) owns the screen first; the live frames wait for it. A build without it starts at once.
+let intro = null;
+const BOOT_SLOW = 2;
+function startIntro(load, still) {
+  const bp = createBootPreview(load, fb => { frame = { fb, leds: 0, keyLeds: 0 }; frameOwner = 'boot'; }, BOOT_SLOW);
+  intro = { bp, t0: null, start: performance.now() };
+  bp.begin(still).then(() => { if (intro && intro.bp === bp && !bp.tick(performance.now())) endIntro(); }, endIntro);
+  return bp;
+}
+function introTick(now, owns) {
+  if (!intro) return;
+  if (owns && intro.t0 === null) intro.t0 = now;
+  if ((intro.t0 !== null && now - intro.t0 >= 400 * BOOT_SLOW + 50) || now - intro.start > 3000) endIntro();
+}
+function endIntro() {
+  if (!intro) return;
+  intro.bp.cancel();
+  if (bootPreview === intro.bp) bootPreview = null;
+  intro = null;
 }
 
 // ---- flash in IndexedDB (store.js), the audio clock (audio.js)
@@ -364,11 +388,12 @@ async function powerOn() {
     node = new AudioWorkletNode(ctx, 'fm1', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, sectors } });
     node.port.onmessage = e => {
       const m = e.data;
-      if (m.t === 'frame') { frame = m; frameOwner = 'live'; }
+      if (m.t === 'frame') { if (!intro) { frame = m; frameOwner = 'live'; } }
       else if (m.t === 'flash') store.put(m.sectors);
       else if (m.t === 'error') note.textContent = `The firmware failed to start: ${m.message}`;
     };
     node.connect(ctx.destination);
+    if (!bootOnly) bootPreview = startIntro(async () => Fm1Sim.create(await wasmBytes), still.matches);
     await resumed;
     send({ t: 'master', value: masterValue });
     for (const m of pending.splice(0)) node.port.postMessage(m);
@@ -466,7 +491,7 @@ const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 if (bootOnly) {
   bootPreview = createBootPreview(
     async () => Fm1Sim.create(await wasmBytes),                    // a fresh instance: never booted, no audio, no flash
-    fb => { frame = { fb, leds: 0, keyLeds: 0 }; frameOwner = 'boot'; });
+    fb => { frame = { fb, leds: 0, keyLeds: 0 }; frameOwner = 'boot'; }, BOOT_SLOW);
   bootPreview.begin(still.matches).catch(() => { bootPreview = null; })     // a load failure leaves the normal reel
     .finally(() => { document.documentElement.dataset.bootPreview = 'settled'; });   // (the smoke test waits for this)
   still.addEventListener?.('change', () => { if (still.matches) bootPreview?.reduce(); });

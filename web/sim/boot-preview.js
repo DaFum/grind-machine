@@ -3,7 +3,8 @@
 // (its sim_boot_preview export draws the shared C renderer into its own framebuffer); `emit` hands a framebuffer to the
 // page's existing frame state. It sends no LED or audio command to a running simulator, and it is a scene preview, not
 // a measurement of the device's boot timing.
-export function createBootPreview(load, emit) {
+// slow: how many times slower than the 400 ms scene it plays (the pages ask for 2: eight hundred milliseconds on screen)
+export function createBootPreview(load, emit, slow = 1) {
   let generation = 0, sim = null, start = null, held = false, last = -1, reduced = false;
   return {
     async begin(reduce = false) {
@@ -25,13 +26,13 @@ export function createBootPreview(load, emit) {
       if (!sim) return false;
       if (held) return true;
       if (start === null) start = now;
-      const elapsed = Math.min(399, Math.max(0, Math.floor(now - start)));
+      const elapsed = Math.min(399, Math.max(0, Math.floor((now - start) / slow)));
       if (elapsed !== last) {
         sim.bootPreview(elapsed);
         emit(sim.fb());
         last = elapsed;
       }
-      if (now - start >= 400) held = true;
+      if (now - start >= 400 * slow) held = true;
       return true;
     },
     reduce() {

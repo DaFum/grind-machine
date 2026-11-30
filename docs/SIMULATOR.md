@@ -67,6 +67,37 @@ To preview with a real firmware package, pass one the firmware session already b
 name (`drum-X.Y.Z+<commit>`). Use the package's own commit as `--ref` so the simulator and the firmware match. That
 preview's installer *can* flash an FM-1.
 
+### Boot animation at power-on
+
+With `GRIND_NATIVE=1`, switching the power on (the simulator's switch, the playbook's switch or first press) plays BLAST IGNITION's
+400 ms scene, played at half speed (800 ms), on the screen first (`boot-preview.js` on its own instance, a scene preview and not the device's timing), then the
+live firmware takes over. `?boot=1` still shows the read-only scene alone. Builds without it start at once.
+
+### The playbook
+
+`web/sim/playbook.html` is the third page next to the simulator and the editor (`playbook.html` at the site's root, beside
+`index.html`; both link each other). It shows the same panel and screen, the firmware compiled to WebAssembly and run in
+the same worklet, beside the step-by-step workflows of the FM-1 playbook (seven chapters, 22 steps), in German and English
+(the switch in the header; `?lang=de|en` and the browser language choose the first one).
+
+- **Where to press:** a step's *Show on panel* outlines its controls on the real panel, prints a key legend on the 27 keys
+  (what the white and black keys do while ENV, SEQ, FX, GLO or SAVE is held, or on the GRIND pages) and says what the screen
+  should show. Pointing at a control explains it. The legend is documentation: it does not follow the firmware's state.
+- **Practice:** pressing any control, or the switch, starts the firmware. Nothing is stored: the page boots from the
+  demos each visit and never touches the simulator's saves (`fm1-sim`). Progress, language, pin and keyboard switches are
+  kept in `localStorage` (`grind_machine_playbook_v2`).
+- **Pinned panel:** on wide screens the panel stays at the top while the steps scroll; phones get the stacked portrait layout.
+- **Widgets:** the style explorer, the step lab (Web Audio, its own context), the 45-model browser, the song-chain planner,
+  the memory budgets and the fault assistant of the earlier standalone `docs/` playbook.
+
+| Unit | File | Job |
+|---|---|---|
+| Page | `web/sim/playbook.html`, `playbook.css` | the stage (panel, key legend, power, what the pointer is on, what the screen should show), the chapters; sim.css's panel and palette, greys only |
+| Script | `web/sim/playbook.js` | the panel as `app.js` builds it (pointer, keyboard, encoders, frames, reel until power-on), outlines, legend, checklists, widgets, language |
+| Content | `web/sim/playbook_data.js` | every text as `L(de, en)` or a language-neutral string; steps name their controls, legend, expected screen. Inline marks only: `**bold**`, `` `code` ``, `[text](https://…)` |
+| Text | `web/sim/playbook_text.js` | the marks, escaped first (no DOM: node tests it) |
+| Test | `tests/sim_playbook.mjs` | both languages complete, controls and legends real (five characters, two lines a key), the page's ids and files, escaping, greys only; `tests/grind/browser_smoke.mjs` drives the page |
+
 ### The look
 
 The page is drawn as the FM-1's screen draws its pages:
@@ -192,6 +223,7 @@ Autorepeat and shortcuts with Cmd / Ctrl / Alt are ignored. Leaving the tab rele
   909 kick low, a closed hat high), a string tuned to A3 ringing on 220 Hz's harmonics, GHOST MUTE / KEEP, an LFO on
   DECAY, the 8-bar dice (1/2, 1-SHOT, RATCH 4, the same after PLAY), tracks following Grids playing exactly its lanes,
   every PERFORM key and chain stage changing the output.
+- `tests/sim_playbook.mjs` checks the playbook page (see above); `tools/build_sim.sh` runs it after `tests/sim_site.mjs`.
 - `tests/sim_site.mjs` checks the page: the manual before the features, its map listing every knob and button, ten
   guides; the eight chapters, each with its plate; every panel hint (guides and chapters) naming real controls.
 

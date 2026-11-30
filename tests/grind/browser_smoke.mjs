@@ -178,6 +178,24 @@ try {
     assert.notDeepEqual((await lcdPixel(plain, 120, 124)).slice(0, 3), [188, 37, 45]);
     await plain.close();
   }
+  const book = await browser.newPage({ reducedMotion: 'reduce' });        // the playbook: the real panel beside the workflows
+  book.setDefaultTimeout(15_000);
+  book.on('pageerror', error => errors.push(error.message));
+  await book.goto(`${base}/playbook.html?lang=en`);
+  assert.equal(await book.title(), 'GRIND MACHINE | FM-1 Playbook');
+  assert.equal(await book.locator('.pb-chap').count(), 7, 'seven chapters');
+  assert.equal(await book.locator('.device .key').count(), 27, 'the whole keybed');
+  await book.locator('[data-act="show"]').first().click();
+  assert.ok(await book.locator('.device .pb-hl').count() >= 1, 'a step outlines its controls on the panel');
+  const english = await book.locator('.pb-chhead h2').textContent();
+  await book.locator('[data-lang="de"]').click();
+  assert.notEqual(await book.locator('.pb-chhead h2').textContent(), english, 'the language switch translates the chapter');
+  assert.equal(await book.locator('html').getAttribute('lang'), 'de');
+  await book.locator('#pb-power').click();
+  await book.waitForFunction(() => document.getElementById('pb-power').getAttribute('aria-checked') === 'true'
+    && document.getElementById('pb-note').textContent.startsWith('Läuft'));
+  if (native) await book.waitForFunction(() => document.documentElement.dataset.lcdOwner === 'live');   // BLAST IGNITION ran, then the firmware
+  await book.close();
   await page.goto(`${editorUrl}?mock=auto`);
   const projects = page.getByRole('tab', { name: 'Projects' });
   await projects.click();
