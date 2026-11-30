@@ -2902,6 +2902,8 @@ int main(void)
     char what[96];
     host_jedec_keep = host_jedec;
     int k, s, seq;
+    check("project: the old-record scratch is the flash payload buffer (st_buf), no .bss of its own of 3840 B",
+          (void *)&proj_old == (void *)st_buf && sizeof proj_old <= sizeof st_buf);
     check("project: an M1 record (FDR1) loads with PROB 100 %, 1 hit, SRC STEP, Grids defaults", fdr1_converts());
     check("project: an FDR1 step's on / acc of 2 load set (not their low bit)", fdr1_flags_nonzero());
     check("project: an M2 record (FDR2) loads with COMP off and DUCK off", fdr2_converts());

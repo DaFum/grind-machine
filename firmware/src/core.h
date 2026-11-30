@@ -160,6 +160,16 @@ typedef struct {                 /* one drum voice; the fields' meaning is the m
     dm_state_t ms;               /* M1-C model state (dm_state.h) */
 } dvoice_t;
 
+typedef struct {                 /* a sample layer's voice (drum_core.c, dm_sample.c lay_render): what the SAMPLE decoder
+                                  * needs of a dvoice_t (no model state, no LOOP) */
+    uint8_t active, vel;
+    uint32_t age;                /* hit order (voice stealing) */
+    uint32_t k;                  /* the envelope's per-sample factor, Q16 (DECAY_K) */
+    int32_t env;                 /* its envelope, Q24 */
+    int32_t last;                /* last sample added to the output (declick when cut) */
+    voice_t sv;                  /* sample playback */
+} lvoice_t;
+
 struct track;
 typedef struct {
     const char *name;            /* <= 5 chars (UI value) */
@@ -212,7 +222,7 @@ typedef struct track {
     int16_t p[P_COUNT];
     uint8_t model;               /* model the voices were started with (a change cuts them) */
     dvoice_t v[NDV];             /* model voices */
-    dvoice_t lv[NDV];            /* sample-layer voices */
+    lvoice_t lv[NDV];            /* sample-layer voices */
     int32_t dtail;               /* declick: last output of cut voices, decaying */
     /* sequencer */
     step_t step[NSTEP];
