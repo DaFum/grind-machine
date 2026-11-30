@@ -2,7 +2,7 @@
 
 Compares against [B0](resource-optimization-baseline.md) (`1c5ab57`, CI run 46502423394: app RAM 95,724 B of 98,304 B, 2,580 B free).
 
-**Status of the evidence.** The host regression results below were run on this branch. The native sizes after the changes (`RAM .data+.bss`, pool, flash, `target_budget` instruction counts) need the pinned JieLi toolchain, which is not available in this environment. They come from the CI native lane of the result commit and are marked *pending* until that run is linked. Nothing below is a measured device result.
+**Status of the evidence.** Host regression: run on this branch (sandbox). Native sizes: [GRIND Foundation 46511368241](https://github.com/DaFum/grind-machine/actions/runs/46511368241) on `4e8cf64` (result commit of RO01/RO02), all jobs success except `Performance`, whose macOS runner never started (cancelled, no steps; not part of `foundation-gate`). The first run on `a1b0566` ([46508521976](https://github.com/DaFum/grind-machine/actions/runs/46508521976)) failed `target_budget.py` (`smp_render` was inlined, symbol missing); `noinline` on `smp_render` / `lay_render` fixed it. Nothing below is a measured device result.
 
 ## Candidate decisions
 
@@ -28,7 +28,7 @@ Compares against [B0](resource-optimization-baseline.md) (`1c5ab57`, CI run 4650
 - New pin test `test_layer_pin` (`tests/drum_test.c`): an FNV-1a hash of rendered samples, voice counts and `dtail` for six layer configurations (both slots, stealing, cut, MUTE, sample end) and for a cap case over eight tracks. The value `0xe00cfd8f` was recorded on the **unchanged B0 code** and is still `0xe00cfd8f` after the change. Mutation check: disabling the layer render in `track_render` gives `0x0a2731ac`, the test fails. The size check `sizeof lv[0] <= 96` failed before the change (444 B) and passes now.
 - `tests/drum_test.c` adapted only where it used `dv_oldest`'s pointer.
 
-**Open until CI:** native `RAM .data+.bss` (expected -6,080 B from layout), `smp_render` cost against its budget (284 of 296 at B0; the inlined core is two copies, expect flash growth of about the decode loop, the flash has 144,780 B free), `lay_render` is a new symbol with no budget line yet.
+**Measured in CI (native, `4e8cf64`):** `smp_render` 288 instructions-cost, budget 296 (B0: 284, ok). `lay_render` has no budget line yet (open, not gating). Flash +832 B for the second copy of the decode loop.
 
 ## RO02: `proj_old` onto `st_buf`
 
@@ -42,17 +42,19 @@ Compares against [B0](resource-optimization-baseline.md) (`1c5ab57`, CI run 4650
 
 **Evidence, host.** New check in `tests/boot_test.c`: `&proj_old == st_buf` and `sizeof proj_old <= sizeof st_buf`. It failed before the change and passes now. All existing old-format cases of `boot_test` (FDR1..FDRF conversions, hostile flash, ASan + UBSan) pass.
 
-**Effect, derived:** -3,840 B of app RAM (`.bss`); pool unchanged. Pending the CI figure.
+**Effect:** -3,840 B of app RAM (`.bss`), pool unchanged; the combined CI figure is in the balance below.
 
 ## Net resource balance
 
-| Region | B0 | Derived change | Expected after (derived) | CI measurement |
-|---|---:|---:|---:|---|
-| App RAM `.data+.bss` | 95,724 B | -6,080 (RO01), -3,840 (RO02) = **-9,920 B** | 85,804 B | pending |
-| Pool | 323,340 B | -760 B (`vg_trk`) | 322,580 B | pending |
-| App flash | 436,784 B | + the second copy of the decode loop | pending | pending |
+| Region | B0 | Derived | Result (CI `4e8cf64`) | Result minus B0 |
+|---|---:|---:|---:|---:|
+| App RAM `.data+.bss` | 95,724 B | -9,920 B (-6,080 RO01, -3,840 RO02) | **85,804 B**, 12,500 B free | **-9,920 B** |
+| Pool | 323,340 B | -760 B (`vg_trk`) | 322,580 B, 21,484 B free (floor 8,192 B) | -760 B |
+| App flash | 436,784 B | second decode-loop copy | 437,616 B, 143,948 B free | +832 B |
+| Main stack, static | 5,776 B | none | 5,776 B | 0 |
+| Interrupt stack, static | 1,544 B | none | 1,532 B | -12 B |
 
-The deltas are layout derivations; the CI native lane is the authority. Not counted: padding the linker may add, the added `dv_oldest` index code, new stack use (none beyond locals). Device timing, stack high-water marks and audio deadline: NOT MEASURED.
+Layout derivation and CI agree exactly for RAM and pool. RO01 and RO02 were not measured separately in CI; their split is the derivation. Redistribution: none (both savings are real removals). New metadata: none. Device timing, stack high-water marks and audio deadline: NOT MEASURED.
 
 ## Regression results (host)
 
@@ -66,8 +68,8 @@ Run on this branch at commit `a1b0566` (sandbox, Linux x86-64, GCC), commands of
 | `python tests/grind/test_edit_sites.py` | exit 0 |
 | `python tools/check_untouched.py --available-reference` | **FAIL, environment**: `git merge-base --is-ancestor 44c9ad4... HEAD` is false because this checkout is shallow (`git rev-parse --is-shallow-repository`: true), so the upstream reference is not an ancestor. The change set touches no frozen file (`git diff --name-only 3226cf1 HEAD`: docs, `core.h`, `dm_sample.c`, `drum_core.c`, `project.c`, two tests). The frozen check counts as covered by the CI native lane (full history), not by this run. |
 
-Not run here: WASM build and browser smoke (Docker / Chromium), `run_ci.sh performance` (no host instruction counter), native build (no toolchain). CI run 46508521976 on `a1b0566` is the source for those.
+Not run here: WASM build and browser smoke, performance, native build. In CI run 46511368241: Host Core, Host Upstream, WASM and web, Native firmware and packages (includes the frozen-file check with full history), Asset and license evidence and Foundation gate are green; `Performance` is not measured (no macOS runner).
 
 ## Übergang zu PIXEL FORGE (RO06)
 
-B1 is the commit that carries this document together with the green CI run linked in the table above; until then the state is *candidate B1*. Budget for PF once confirmed: the PF planning target of at most 512 B of added static state, against a derived free app RAM of about 12.5 KB (2,580 B + 9,920 B). The 98,304 B rule of `AGENTS.md` stays the hard limit; `AGENTS.md`'s quoted 95,160 B is out of date (B0 is 95,724 B). Native0 (`GRIND_NATIVE=0`) hashes still have to be taken from a clean B0 checkout and compared with the result commit, since this change set touches shared files (`dm_sample.c`, `drum_core.c`, `core.h`, `project.c`). Nothing here merges, releases or writes to a device.
+**B1 = `4e8cf64`** (code of RO01/RO02; later commits only change documents), confirmed by CI run 46511368241 except `Performance` (NOT MEASURED; the performance job's host instruction counters were also skipped at B0). PF budget: the planning target of at most 512 B of added static state against a measured free app RAM of 12,500 B and a pool reserve of 21,484 B. The 98,304 B rule of `AGENTS.md` stays the hard limit; `AGENTS.md`'s quoted 95,160 B is out of date (B0 is 95,724 B). Native0 (`GRIND_NATIVE=0`) hashes still have to be taken from a clean B0 checkout and compared with the result commit, since this change set touches shared files (`dm_sample.c`, `drum_core.c`, `core.h`, `project.c`). Nothing here merges, releases or writes to a device.
