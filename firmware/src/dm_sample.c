@@ -652,7 +652,7 @@ SMP_INLINE int smp_render_core(voice_t *s, smpl_loop_t *l, uint32_t k, int32_t *
     }
     return 1;
 }
-static int smp_render(dvoice_t *v, int32_t *out, uint32_t n, int32_t gain, int32_t lp, int32_t drv, int32_t c)
+SMP_COLD static int smp_render(dvoice_t *v, int32_t *out, uint32_t n, int32_t gain, int32_t lp, int32_t drv, int32_t c)
 {
     int r = smp_render_core(&v->sv, &v->ms.sl, v->k[0], &v->env[0], &v->last, out, n, gain, lp, drv, c);
     if (!r)
@@ -660,7 +660,7 @@ static int smp_render(dvoice_t *v, int32_t *out, uint32_t n, int32_t gain, int32
     return r;
 }
 /* a sample layer's voice (lvoice_t): the same decoder, no LOOP */
-static int lay_render(lvoice_t *v, int32_t *out, uint32_t n, int32_t gain)
+SMP_COLD static int lay_render(lvoice_t *v, int32_t *out, uint32_t n, int32_t gain)
 {
     int r = smp_render_core(&v->sv, 0, v->k, &v->env, &v->last, out, n, gain, 32767, 0, 0);
     if (!r)
