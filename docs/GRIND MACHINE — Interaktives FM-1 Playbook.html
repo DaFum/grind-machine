@@ -15,6 +15,9 @@
       darkMode: 'class',
       theme: {
         extend: {
+          gridTemplateColumns: {
+            '16': 'repeat(16, minmax(0, 1fr))'
+          },
           fontFamily: {
             sans: ['Inter', 'system-ui', 'sans-serif'],
             mono: ['JetBrains Mono', 'monospace'],
@@ -828,7 +831,7 @@
           id: 'ch1-s1',
           title: 'Transport stoppen & Test-Slot wählen',
           detail: 'Stoppe eine laufende Wiedergabe mit PLAY. Lade ein entbehrliches Testprojekt oder sichere das aktuelle Projekt vorab. Eine neue GRIND-Erzeugung kann Schritte und Raster aller acht Spuren ersetzen.',
-          panel: { layer: 'normal', controls: ['PLAY'], oled: { title: 'STOPPED', msg: 'BEREIT FÜR GRIND', sub: 'Transport gestoppt · Slot A' } }
+          panel: { layer: 'normal', controls: ['PLAY'], oled: { title: 'STOPPED', knobs: [], msg: 'BEREIT FÜR GRIND', sub: 'Transport gestoppt · Slot A' } }
         },
         {
           id: 'ch1-s2',
@@ -852,7 +855,7 @@
           id: 'ch1-s5',
           title: 'Erstes Projekt dauerhaft speichern',
           detail: 'Drücke PLAY (Stopp). Tippe SAVE bis „PROJECT“. Wähle mit KNOB 1 einen freien Slot oder den Slot, den du überschreiben willst. Drehe KNOB 4 (SAVE) zweimal zügig nach rechts (1,5 s). Bei „OVERWRITE …?“ bestätigt OCT+ das Überschreiben, OCT− bricht ab. Prüfe „SAVED“. „SAVED (RAM)“ bedeutet, dass die Änderungen nur im Arbeitsspeicher liegen.',
-          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB4', 'OCT+'], oled: { title: 'PROJECT', msg: 'SAVED · SLOT A', sub: 'Letzter Slot lädt beim Einschalten automatisch' } }
+          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB4', 'OCT+'], oled: { title: 'PROJECT', knobs: [{ k: 'SLOT', v: 'A' }, { k: 'NAME', v: '—' }, { k: 'LOAD', v: '—' }, { k: 'SAVE', v: '—' }], msg: 'SAVED · SLOT A', sub: 'Letzter Slot lädt beim Einschalten automatisch' } }
         }
       ],
       ch2: [
@@ -860,13 +863,13 @@
           id: 'ch2-s1',
           title: 'Spur & Drum-Modell (45 Engines) auswählen',
           detail: 'Wähle die Spur mit ALGORITHM. Drücke EDIT (SOUND 1/3) und drehe KNOB 1 (MODEL), um durch alle 45 Modelle (MD TRX/EFM, MODERN Plaits/FM/ACID/SAMPL, CLASSIC 808/909) zu blättern. Mit SELECT blätterst du durch die Sound-Seiten 1/3–3/3.',
-          panel: { layer: 'normal', controls: ['ALGORITHM', 'EDIT', 'KNOB1', 'SELECT'], oled: { title: 'SOUND 1/3', msg: 'MODEL: BDTRX', sub: 'TUNE · DECAY · SWEEP · SDEC' } }
+          panel: { layer: 'normal', controls: ['ALGORITHM', 'EDIT', 'KNOB1', 'SELECT'], oled: { title: 'SOUND 1/3', knobs: [{ k: 'MODEL', v: 'BDTRX' }, { k: 'TUNE', v: '—' }, { k: 'DECAY', v: '—' }, { k: 'SWEEP', v: '—' }], msg: 'MODEL: BDTRX', sub: 'MODEL · TUNE · DECAY · SWEEP' } }
         },
         {
           id: 'ch2-s2',
           title: 'Factory- & User-Presets nutzen',
           detail: 'Drehe PRESETS für schnelles Durchschalten (151 Factory Presets ändern nur den Sound; 96 User Presets laden auch Track-FX). Halte EDIT gedrückt, um die Preset-Liste zum Speichern/Löschen eigener User-Presets zu öffnen.',
-          panel: { layer: 'normal', controls: ['PRESETS', 'EDIT'], oled: { title: 'PRESETS', msg: 'SUBTHUMP (MD)', sub: 'Geänderte Knobs zeigen * neben dem Namen' } }
+          panel: { layer: 'normal', controls: ['PRESETS', 'EDIT'], oled: { title: 'PRESETS', knobs: [], msg: 'SUBTHUMP (MD)', sub: 'Geänderte Knobs zeigen * neben dem Namen' } }
         },
         {
           id: 'ch2-s3',
@@ -886,13 +889,13 @@
           id: 'ch3-s1',
           title: 'STEPS-Modus (ENV) für Elektron-artige Parameter-Locks aktivieren',
           detail: 'Tippe ENV (LED leuchtet, Schloss-Symbol 🔒 erscheint oben rechts). Jetzt bleiben die 16 weißen Tasten auf JEDER Klang- oder Effektseite (HOME, EDIT, FX, LFO, FILTER, RESON) deine Step-Tasten! Bankwechsel in STEPS: ENV halten + OCT+/OCT−.',
-          panel: { layer: 'steps', controls: ['ENV'], oled: { title: 'SOUND 1/3 🔒', msg: 'STEPS-MODUS AKTIV', sub: 'Weiße Tasten = Steps auf jeder Seite' } }
+          panel: { layer: 'steps', controls: ['ENV'], oled: { title: 'SOUND 1/3 🔒', knobs: [{ k: 'MODEL', v: 'BDTRX' }, { k: 'TUNE', v: '—' }, { k: 'DECAY', v: '—' }, { k: 'SWEEP', v: '—' }], msg: 'STEPS-MODUS AKTIV', sub: 'Weiße Tasten = Steps auf jeder Seite' } }
         },
         {
           id: 'ch3-s2',
           title: 'Parameter-Lock auf einen Step setzen & gezielt löschen',
           detail: 'Halte im STEPS-Modus eine Step-Taste und drehe einen aufnehmbaren Regler (z. B. TUNE, CUTOF, DECAY, FX-Sends). Die Top-Bar meldet „LOCK STEP n“, die Zelle wird invertiert. Löschen: Step halten + OCT− antippen (nur Seite) oder OCT− 0,6s halten (alle Locks dieses Steps).',
-          panel: { layer: 'steps', controls: ['ENV', 'KNOB1', 'OCT-'], oled: { title: 'LOCK STEP 5', msg: 'TUNE +12 (LOCKED)', sub: 'Step+OCT−: Seite frei · 0,6s: Alles frei' } }
+          panel: { layer: 'steps', controls: ['ENV', 'KNOB2', 'OCT-'], oled: { title: 'LOCK STEP 5', knobs: [{ k: 'MODEL', v: 'BDTRX' }, { k: 'TUNE', v: '+12' }, { k: 'DECAY', v: '—' }, { k: 'SWEEP', v: '—' }], msg: 'TUNE +12 (LOCKED)', sub: 'Step+OCT−: Seite frei · 0,6s: Alles frei' } }
         },
         {
           id: 'ch3-s3',
@@ -904,7 +907,7 @@
           id: 'ch3-s4',
           title: 'Step-Tools (SEQ 0,4s halten): Copy, Merge, Fill & Duplicate',
           detail: 'Halte SEQ gedrückt (0,4s): Schwarze Tasten werden zu 10 Profi-Tools! Z. B. F#3 (COPY STEP) halten + Step tippen kopiert inkl. PROB, RATCH, NUDGE & Locks; G#3 (PASTE STEP) fügt beliebig oft ein; C#5 (DUPLICATE) verdoppelt alle Spuren (bis 64 Steps).',
-          panel: { layer: 'seqhold', controls: ['SEQ'], oled: { title: 'STEP TOOLS', msg: 'F#3 CPY · G#3 PST', sub: 'Clipboard bleibt projektübergreifend im RAM' } }
+          panel: { layer: 'seqhold', controls: ['SEQ'], oled: { title: 'STEP TOOLS', knobs: [], msg: 'F#3 CPY · G#3 PST', sub: 'Clipboard bleibt projektübergreifend im RAM' } }
         },
         {
           id: 'ch3-s5',
@@ -936,7 +939,7 @@
           id: 'ch4-s4',
           title: 'Live Fill-Ins auslösen (REC halten)',
           detail: 'Programmiere Fill-Schritte, indem du auf SEQ → STEP deren PROB über 8/8 hinaus auf FILL (nur bei Fill) oder !FILL (nur ohne Fill) drehst. Halte live auf einer beliebigen Seite außerhalb von SEQ die Taste REC (0,4s) → „FILL“ erscheint oben und spielt dein Fill-In.',
-          panel: { layer: 'normal', controls: ['REC'], oled: { title: '▶ 160 · FILL', msg: 'LIVE FILL AKTIV', sub: 'Solange REC gehalten wird (außerhalb SEQ)' } }
+          panel: { layer: 'normal', controls: ['REC'], oled: { title: '▶ 160 · FILL', knobs: [], msg: 'LIVE FILL AKTIV', sub: 'Solange REC gehalten wird (außerhalb SEQ)' } }
         },
         {
           id: 'ch4-s5',
@@ -950,25 +953,25 @@
           id: 'ch5-s1',
           title: 'Slots A–D duplizieren (SAVE → COPY)',
           detail: 'Stoppe den Transport (STOP TO PASTE). Tippe SAVE 3× bis zur COPY-Seite. Wähle mit KNOB 1 den Quell-Slot und drehe KNOB 2 (COPY → „COPIED A“, markiert mit #). Wähle den Ziel-Slot mit KNOB 1 und drehe KNOB 3 (PASTE) zweimal rechts („AGAIN: PASTE“).',
-          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'COPY SLOT', msg: 'COPIED A → B*', sub: 'Inkl. Kit, Steps, Locks, Var & Song (noch im RAM!)' } }
+          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'COPY SLOT', knobs: [{ k: 'SLOT', v: 'B' }, { k: 'COPY', v: '—' }, { k: 'PASTE', v: '—' }], msg: 'COPIED A → B*', sub: 'Inkl. Kit, Steps, Locks, Var & Song (noch im RAM!)' } }
         },
         {
           id: 'ch5-s2',
           title: 'Kopierten Slot sichern oder Paste rückgängig machen',
           detail: 'Der kopierte Zielslot trägt „ COPY“ im Namen und liegt zunächst im RAM (B*). Nochmals PASTE auf denselben Slot vor dem Speichern macht es rückgängig (PASTE UNDONE). Zum Behalten: SAVE → PROJECT → KNOB 4 (2× rechts).',
-          panel: { layer: 'normal', controls: ['SAVE', 'KNOB4'], oled: { title: 'PROJECT', msg: 'SAVED · SLOT B', sub: 'Slot B dauerhaft im Flash gesichert' } }
+          panel: { layer: 'normal', controls: ['SAVE', 'KNOB4'], oled: { title: 'PROJECT', knobs: [{ k: 'SLOT', v: 'B' }, { k: 'NAME', v: '—' }, { k: 'LOAD', v: '—' }, { k: 'SAVE', v: '—' }], msg: 'SAVED · SLOT B', sub: 'Slot B dauerhaft im Flash gesichert' } }
         },
         {
           id: 'ch5-s3',
           title: 'Song-Chain im SONG-Screen programmieren',
           detail: 'Tippe SEQ bis „SONG“ (bis zu 16 Zeilen). Auf der „+“-Zeile drehst du KNOB 2 (SLOT A–D) oder KNOB 3 (REPS x1–x16), um eine Zeile hinzuzufügen. Mit KNOB 1 (ROW) navigierst du durch bestehende Zeilen.',
-          panel: { layer: 'normal', controls: ['SEQ', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'SEQ · SONG', msg: 'ROW 1: A x2', sub: '+ Zeile: KNOB 2/3 drehen zum Hinzufügen' } }
+          panel: { layer: 'normal', controls: ['SEQ', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'SEQ · SONG', knobs: [{ k: 'ROW', v: '1' }, { k: 'SLOT', v: 'A' }, { k: 'REPS', v: 'x2' }, { k: 'LOOP', v: 'OFF' }], msg: 'ROW 1: A x2', sub: '+ Zeile: KNOB 2/3 drehen zum Hinzufügen' } }
         },
         {
           id: 'ch5-s4',
           title: 'Loop aktivieren, Zeilen löschen & Song abspielen',
           detail: 'Stelle KNOB 4 (LOOP) auf ON für Endlosschleife (OFF stoppt nach der letzten Zeile). REC halten auf einer Zeile → „DELETE ROW n?“; auf „+“ → „CLEAR SONG?“ (OCT+ bestätigt). PLAY startet den Song (jede Zeile spielt Variation 1 ihres Slots).',
-          panel: { layer: 'normal', controls: ['KNOB4', 'REC', 'OCT+', 'PLAY'], oled: { title: 'SONG · 2 LEFT', msg: '▶ ROW 1: A (LOOP ON)', sub: 'Während SONG: Edits & Cue gesperrt (STOP FIRST)' } }
+          panel: { layer: 'normal', controls: ['KNOB4', 'REC', 'OCT+', 'PLAY'], oled: { title: 'SONG · 2 LEFT', knobs: [{ k: 'ROW', v: '1' }, { k: 'SLOT', v: 'A' }, { k: 'REPS', v: 'x2' }, { k: 'LOOP', v: 'ON' }], msg: '▶ ROW 1: A (LOOP ON)', sub: 'Während SONG: Edits & Cue gesperrt (STOP FIRST)' } }
         }
       ],
       ch6: [
@@ -976,25 +979,25 @@
           id: 'ch6-s1',
           title: 'Am Gerät speichern & RAM-Edits (*) verstehen',
           detail: 'Änderungen leben im RAM (im Projekt-Menü als A* markiert) — auch wenn du zwischendurch zu Slot B wechselst! Vor dem Ausschalten oder Backup: Stoppe den Transport und öffne SAVE → PROJECT. Wähle einen freien Slot oder den Slot, den du überschreiben willst. Drehe KNOB 4 zweimal rechts. Bei „OVERWRITE …?“ bestätigt OCT+ das Überschreiben, OCT− bricht ab. Prüfe „SAVED“. Bei „SAVED (RAM)“ liegen die Änderungen nur im Arbeitsspeicher.',
-          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB4'], oled: { title: 'PROJECT', msg: 'SLOT A* → SAVED', sub: 'Achtung: LOAD auf A* fragt DISCARD EDITS?' } }
+          panel: { layer: 'normal', controls: ['PLAY', 'SAVE', 'KNOB1', 'KNOB4'], oled: { title: 'PROJECT', knobs: [{ k: 'SLOT', v: 'A' }, { k: 'NAME', v: '—' }, { k: 'LOAD', v: '—' }, { k: 'SAVE', v: '—' }], msg: 'SLOT A* → SAVED', sub: 'Achtung: LOAD auf A* fragt DISCARD EDITS?' } }
         },
         {
           id: 'ch6-s2',
           title: 'USB-Web-Editor verbinden (Chrome/Edge + SysEx)',
           detail: 'Verbinde den FM-1 über ein USB-Datenkabel (Bluetooth ist KEIN Editor-Link!). Öffne den GRIND USB-Editor in Chrome oder Edge, klicke „Connect“ und erlaube Web MIDI inkl. SysEx. Tabs: Sound, GRIND, Presets, Projects, Patterns, Samples.',
-          panel: { layer: 'grind', controls: ['ARP'], oled: { title: 'USB WEB-EDITOR', msg: 'SYSEX VERBUNDEN', sub: 'Sound · GRIND · Presets · Projects · Patterns · Samples' } }
+          panel: { layer: 'grind', controls: ['ARP'], oled: { title: 'USB WEB-EDITOR', knobs: [], msg: 'SYSEX VERBUNDEN', sub: 'Sound · GRIND · Presets · Projects · Patterns · Samples' } }
         },
         {
           id: 'ch6-s3',
           title: 'Zwei-Schritt-Regel für Browser-Backups (JSON/Projektdatei)',
           detail: 'WICHTIG: Ein Backup im Reiter „Projects“ liest immer den im Flash gespeicherten Stand! Deshalb: 1) Transport am FM-1 stoppen → Reiter „Patterns“ → „Save on FM-1“ speichert den aktuell geladenen Slot. Prüfe „Saved slot X“. Sichere weitere bearbeitete Slots einzeln. 2) Reiter „Projects“ → Einzel-Slot oder Komplett-Backup inkl. 96 User-Presets herunterladen.',
-          panel: { layer: 'normal', controls: ['PLAY', 'SAVE'], oled: { title: 'BACKUP WORKFLOW', msg: '1. SAVE · 2. BACKUP', sub: 'Projects-Export sichert nur den Flash-Stand!' } }
+          panel: { layer: 'normal', controls: ['PLAY', 'SAVE'], oled: { title: 'BACKUP WORKFLOW', knobs: [], msg: '1. SAVE · 2. BACKUP', sub: 'Projects-Export sichert nur den Flash-Stand!' } }
         },
         {
           id: 'ch6-s4',
           title: 'Sample-Sets (USR1–3) schneiden, laden & separat als .fsmp sichern',
           detail: 'Im Reiter „Samples“ (Transport gestoppt!): WAV importieren, Trim/Normalize/Resample oder „Chop“ (Auto/Beats/Equal) nutzen. Bis zu 16 Samples pro Set (Mono IMA ADPCM ≤44,1 kHz; USR1=80 KiB, USR2/3=48 KiB). Immer separat als .fsmp sichern — Projekt-Backups enthalten keine Samples!',
-          panel: { layer: 'normal', controls: ['EDIT'], oled: { title: 'SAMPL · USR1', msg: 'SLOT 3/16 · 80 KiB', sub: 'Separate .fsmp-Sicherung anlegen!' } }
+          panel: { layer: 'normal', controls: ['EDIT'], oled: { title: 'SAMPL · USR1', knobs: [], msg: 'SLOT 3/16 · 80 KiB', sub: 'Separate .fsmp-Sicherung anlegen!' } }
         }
       ],
       ch7: [
@@ -1002,25 +1005,25 @@
           id: 'ch7-s1',
           title: '30-Sekunden Boot-Guard-Regel beachten',
           detail: 'Lasse den FM-1 nach jedem Einschalten mindestens 30 Sekunden eingeschaltet! Der Boot-Guard wertet zwei Neustarts innerhalb der ersten 30 Sekunden als Fehlstart und zwingt das Gerät automatisch in den eingebauten Bootloader.',
-          panel: { layer: 'normal', controls: ['HOME'], oled: { title: 'BOOT GUARD', msg: 'MIND. 30s LAUFEN', sub: '2× Neustart <30s → Automatischer Bootloader' } }
+          panel: { layer: 'normal', controls: ['HOME'], oled: { title: 'BOOT GUARD', knobs: [], msg: 'MIND. 30s LAUFEN', sub: '2× Neustart <30s → Automatischer Bootloader' } }
         },
         {
           id: 'ch7-s2',
           title: 'Safe Start aktivieren (SEQ beim Einschalten halten)',
           detail: 'Bei FELUCCA CRASH, Endlos-Neustart, schwarzem Bildschirm oder defektem Auto-Load-Slot: Gerät ausschalten, SEQ gedrückt halten, einschalten und halten bis „SAFE START (NO AUDIO - USB UPDATE READY)“ erscheint. Lädt kein Projekt, kein Audio, aber USB-Update ist aktiv!',
-          panel: { layer: 'seqhold', controls: ['SEQ'], oled: { title: 'SAFE START', msg: 'NO AUDIO · USB READY', sub: 'Kein Projekt geladen · Ausschalten zum Beenden' } }
+          panel: { layer: 'seqhold', controls: ['SEQ'], oled: { title: 'SAFE START', knobs: [], msg: 'NO AUDIO · USB READY', sub: 'Kein Projekt geladen · Ausschalten zum Beenden' } }
         },
         {
           id: 'ch7-s3',
           title: 'Firmware über GRIND-Webinstaller oder M-UPGRADE wiederherstellen',
           detail: 'Preview .10 ist für physische FM-1-Geräte nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit a493382 und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
-          panel: { layer: 'normal', controls: ['SEQ', 'SAVE'], oled: { title: 'USB UPDATE', msg: 'WEB-INSTALLER / M-UPGRADE', sub: 'Immer vorher Projekte, Presets & .fsmp sichern!' } }
+          panel: { layer: 'normal', controls: ['SEQ', 'SAVE'], oled: { title: 'USB UPDATE', knobs: [], msg: 'WEB-INSTALLER / M-UPGRADE', sub: 'Immer vorher Projekte, Presets & .fsmp sichern!' } }
         },
         {
           id: 'ch7-s4',
           title: 'Hard-Recovery (UBOOT / kein Start mehr)',
           detail: 'Wenn reguläre Updatewege scheitern, prüfe RECOVERY.md oder RECOVERY_WINDOWS.md für dein Verfahren. Der dokumentierte macOS-USB-Bootweg setzt WL80UBOOT1.00, ein vollständiges Backup, den dokumentierten Flash-Helfer und das dort geprüfte V15-Paket (SHA-256-Präfix db1642b2) voraus.',
-          panel: { layer: 'normal', controls: [], oled: { title: 'UBOOT RECOVERY', msg: 'RECOVERY.md PRÜFEN', sub: 'Hardware-Rettung per USB-Bootloader' } }
+          panel: { layer: 'normal', controls: [], oled: { title: 'UBOOT RECOVERY', knobs: [], msg: 'RECOVERY.md PRÜFEN', sub: 'Hardware-Rettung per USB-Bootloader' } }
         }
       ]
     };
@@ -1189,9 +1192,11 @@
 
       // Render 4 OLED Knob Cells & Hardware Knob Labels
       const oledKnobsEl = document.getElementById('oled-knobs');
-      oledKnobsEl.innerHTML = (customOled?.knobs || cfg.knobs).map((k, i) => {
-        const lbl = document.getElementById(`lbl-KNOB${i + 1}`);
-        if (lbl) lbl.textContent = k.k;
+      const knobs = customOled?.knobs ?? cfg.knobs;
+      document.querySelectorAll('[id^="lbl-KNOB"]').forEach((label, i) => {
+        label.textContent = knobs[i]?.k ?? '—';
+      });
+      oledKnobsEl.innerHTML = knobs.map(k => {
         return `
           <div class="rounded-md px-1.5 py-1 text-center border ${k.inv ? 'bg-oled-cyan text-black border-oled-cyan font-bold' : 'bg-slate-900/90 text-slate-200 border-slate-700/80'}">
             <div class="text-[9px] uppercase ${k.inv ? 'text-black/80' : 'text-slate-400'}">${k.k}</div>
@@ -1900,6 +1905,7 @@
       if (!state.panelVisible) toggleHardwarePanel();
       setPanelLayer('grind', {
         title: 'GRIND 3/8',
+        knobs: PANEL_LAYERS.grind.knobs.map((knob, i) => i === 0 ? { ...knob, v: code } : knob),
         msg: `${code} · ${name.toUpperCase()}`,
         sub: 'KNOB 1: STYLE · KNOB 2–4: AGGR / DENS / CHAOS'
       }, ['ARP', 'KNOB1']);
@@ -2140,9 +2146,8 @@
     // =========================================================================
     window.addEventListener('DOMContentLoaded', () => {
       updateProgressUI();
-      renderChapterNav();
-      renderActiveChapter();
-      setPanelLayer('grind');
+      const chapter = CHAPTERS.find(ch => ch.id === state.activeChapter) || CHAPTERS[0];
+      selectChapter(chapter.id);
     });
   </script>
 </body>
