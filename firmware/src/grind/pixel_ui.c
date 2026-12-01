@@ -555,9 +555,9 @@ static uint32_t pf_page_sig(void)
 static struct {
     uint32_t sig, seen;
     uint8_t lv[PF_ROLES];       /* the smoothed peaks (a hit falls over a few frames, as the meters do) */
-    uint8_t shown;
+    uint8_t shown, took;        /* took: the row drew in the last window it was due (a pending picture goes next) */
 } pfq;
-static void pf_roles_frame(int active)
+static void pf_roles_frame(int active, int sweeping)
 {
     uint32_t k, sig = 2166136261u, w;
     if (!active || !pf_fx_on()) {
@@ -579,8 +579,14 @@ static void pf_roles_frame(int active)
     sig ^= (uint32_t)pfu.bud.effective << 24;
     if (!(ui.force || ui.graph_sig != pfq.seen || rg.dmg.w || !pfq.shown || sig != pfq.sig))
         return;
+    if (sweeping && pfu.bud.effective == PF_REDUCED && pfq.took) {
+        pfq.took = 0;                                    /* REDUCED has one tile of grant a window: the row and a pending picture
+                                                          * take turns, so a row that changes every window cannot stop the sweep */
+        return;
+    }
     if (!pf_budget_take(&pfu.bud, 256u))
         return;
+    pfq.took = 1;
     rg_region(PF_ROLES_X, PF_ROLES_Y, 48, 4);
     rg_whole();
     for (w = 0; w < rg.n; w++) {
@@ -736,7 +742,7 @@ static void pf_ui_frame(void)
         pfr.sweep = *sc;                                /* frozen for the whole sweep */
     }
     t0 = PF_NOW_TICKS();
-    pf_roles_frame(1);                                  /* the tracks' row beside the picture (its own budget unit) */
+    pf_roles_frame(1, pfr.sweeping);                           /* the tracks' row beside the picture (its own budget unit) */
     while (pfr.sweeping && pfr.tile < PF_TILES && !pf_input_pending() && pf_budget_take(&pfu.bud, 256u)) {
         pf_tile(&pfr.sweep, pfr.tile);
         pfr.tile++;

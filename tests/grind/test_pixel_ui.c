@@ -545,6 +545,29 @@ static void art_sweep(void)
     check("art: a sweep of bounded tiles ends as the complete reference image, within the budget", ok);
 }
 
+static void row_does_not_starve_sweep(void)           /* REDUCED: one 256 px grant a window, the track row must not eat all of them */
+{
+    uint32_t ok = 1, i, done = 0;
+    fresh();
+    CK(commit_style(9));
+    CK(open_pixel());
+    fm1_ms = 5000u;
+    art_settle(70u);
+    pf_ui_request(PF_REDUCED);
+    tick_frames(2, 160u);
+    CK(pfr.sweeping || pfr.art);
+    for (i = 0; i < 140u && !done; i++) {               /* a row whose picture changes in every window */
+        uint32_t k;
+        for (k = 0; k < NTRK; k++)
+            pfu.peak[k] = (uint8_t)((i & 1u) ? 0u : 100u);
+        pfq.lv[0] = (uint8_t)((i & 1u) ? 0u : 100u);
+        tick_frames(1, 160u);
+        done = !pfr.sweeping && pfr.art;
+    }
+    CK(done);
+    check("art: in REDUCED a track row that changes every window does not stop the sweep", ok);
+}
+
 static void art_profiles(void)
 {
     uint32_t ok = 1, maxd = 0, before;
@@ -1727,6 +1750,7 @@ int main(void)
     menu_window();
     art_sweep();
     art_profiles();
+    row_does_not_starve_sweep();
     art_skips_and_modals();
     load_and_sheds();
     requested_is_a_ceiling();

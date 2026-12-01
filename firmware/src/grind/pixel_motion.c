@@ -14,7 +14,7 @@ static unsigned pf_min_u(unsigned a, unsigned b) { return a < b ? a : b; }
 
 void pf_motion_reset(pf_motion *m)
 {
-    const pf_motion zero = {0, 0, 0, 0, 0};
+    const pf_motion zero = {0, 0, 0, 0, 0, 0};
     *m = zero;
 }
 
@@ -30,7 +30,12 @@ void pf_scene_sample(pf_motion *m, const pf_snapshot *s, uint32_t session_seed, 
             elapsed = 0;
     }
     /* the envelope: falls with time, jumps to the loudest peak (a peak is audio energy, not a hit count) */
-    env = m->envelope > pf_min_u(100u, elapsed / PF_DECAY_MS) ? m->envelope - pf_min_u(100u, elapsed / PF_DECAY_MS) : 0u;
+    {
+        uint32_t total = pf_min_u(elapsed, UINT32_C(100000)) + m->decay_rem;   /* the part of a step left from the last call counts */
+        unsigned drop = pf_min_u(100u, total / PF_DECAY_MS);
+        m->decay_rem = (uint8_t)(total % PF_DECAY_MS);
+        env = m->envelope > drop ? m->envelope - drop : 0u;
+    }
     out->accent_role = 0xffu;
     for (i = 0; i < PF_ROLES; i++) {
         unsigned p = pf_min_u(s->peak[i], PF_LEVEL_MAX);

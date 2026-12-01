@@ -185,12 +185,32 @@ static void decay_and_replay(void)
     }
 }
 
+static void decay_in_small_steps(void)
+{
+    pf_motion m;
+    pf_snapshot s = base();
+    pf_scene x;
+    uint32_t t;
+    pf_motion_reset(&m);
+    s.length[0] = 16;
+    s.peak[0] = 100;
+    pf_scene_sample(&m, &s, 17, PF_FULL, &x);
+    assert(m.envelope == 100);
+    s.peak[0] = 0;
+    for (t = 0; t < 1200u; t += 10u) {                  /* frames of 10 ms: 12 ms steps must still add up */
+        s.now_ms += 10u;
+        pf_scene_sample(&m, &s, 17, PF_FULL, &x);
+    }
+    assert(m.envelope == 0);                            /* 100 in 1.2 s, however the time is cut into frames */
+}
+
 int main(void)
 {
     motion_contract();
     seed_isolation();
     edge_inputs();
     decay_and_replay();
+    decay_in_small_steps();
     puts("test_pixel_motion: all passed");
     return 0;
 }

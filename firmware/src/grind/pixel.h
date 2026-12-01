@@ -44,7 +44,7 @@ typedef struct {
 
 typedef struct {
     uint32_t last_ms, last_step_count;
-    uint8_t phase, envelope, initialized;
+    uint8_t phase, envelope, initialized, decay_rem;   /* decay_rem: ms of an unfinished decay step, kept across calls */
 } pf_motion;
 
 typedef struct {
