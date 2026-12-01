@@ -1585,6 +1585,11 @@ static void mix_row(uint32_t c, uint32_t bank, uint32_t ph)
         cv_rect(MX_LX + 1, 2, lw, 9, C_INK);
         if (mx.meter[c]) {
             int32_t px = mx.meter[c] * (MX_LW - 2) / MX_LW;
+#if GRIND_NATIVE
+            if (pf_fx_on())                               /* PIXEL FORGE: the peak mark in the style's palette */
+                cv_rect(MX_LX + 1 + px, 2, 1, 9, pf_fx_color(2u + (uint32_t)mx.meter[c] * 3u / MX_LW));
+            else
+#endif
             cv_rect(MX_LX + 1 + px, 2, 1, 9, px < lw ? C_BG : C_INK);
         }
     }
@@ -1725,6 +1730,10 @@ static void draw_pads(void)
             rg_win(i, PD_Y(k) + PD_BAR_Y, sel ? C_ROLE[k] : C_BG);
             cv_frame(0, 0, PD_BAR_W, 6, pen);
             cv_rect(1, 1, (int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 4, pen);
+#if GRIND_NATIVE
+            if (pf_fx_on() && mx.meter[k])                 /* PIXEL FORGE: a burst at the meter's tip, in the style's palette */
+                cv_rect((int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 1, 2, 4, pf_fx_color(2u + (uint32_t)mx.meter[k] * 3u / MX_LW));
+#endif
             cv_blit(PD_X(k) + 3, PD_Y(k) + PD_BAR_Y);
         }
     }
@@ -2693,6 +2702,9 @@ static void scope_paint(int fresh)
     cv_oy = 0;
     cv_tab(1, 0, "SCOPE", C_INK, C_BG);
     graph_scope(62, 46, fresh);
+#if GRIND_NATIVE
+    pf_fx_home((int32_t)ui.lev_m);                      /* PIXEL FORGE: the pulse field, top right of the band */
+#endif
     if (ui.hot_t && settings.zoom) {                   /* ZOOM: the touched value large, under the tab */
         int32_t x;
         cv_popup(4, 16, 150, 50, "", C_INK, C_BG);

@@ -217,6 +217,31 @@ static uint32_t pf_ui_dissolve_steps(void)
     return pfu.bud.effective == PF_FULL ? 7u : pfu.bud.effective == PF_REDUCED ? 2u : 0u;
 }
 
+/* ---- the optional accents of the existing views (design 7): they colour or add a few pixels inside geometry the view
+ * already redraws, take their data from what the view already shows (its meter, its marks), and are drawn only when the
+ * effective profile is not OFF. Nothing here is a second consumer of a peak and nothing writes to the music */
+static int pf_fx_on(void) { return pfu.bud.effective != PF_OFF; }
+static uint16_t pf_fx_color(uint32_t level)
+{
+    uint8_t form, pal;
+    pf_style_map(be_cfg_known, be_cfg_known ? gmrt.ctl.active_config.algorithm : 0u,
+                 gmrt.ctl.active_config.grid.num, gmrt.ctl.active_config.grid.den, &form, &pal);
+    if (level > (pfu.bud.effective == PF_REDUCED ? 3u : 5u))
+        level = pfu.bud.effective == PF_REDUCED ? 3u : 5u;
+    return pf_palette_color(pal, level ? level : 1u, C_BG);
+}
+/* HOME: a row of 8 cells at the scope band's top right, as many lit as the level meter says (the selected track's, the
+ * one HOME already shows), each in a step of the style's palette */
+static void pf_fx_home(int32_t meter)
+{
+    int32_t i, n = meter < 0 ? 0 : meter > 35 ? 35 : meter;
+    if (!pf_fx_on())
+        return;
+    n = (n * 8 + 17) / 35;
+    for (i = 0; i < n && i < 8; i++)
+        cv_rect(164 + i * 8, 2, 7, 3, pf_fx_color(1u + (uint32_t)i * 5u / 8u));
+}
+
 /* once per ordinary UI update: the load and the sheds into the budget, then one scene. blocked: a modal view is up (no
  * optional budget, the scene is still kept current). No LCD work here */
 static void pf_ui_tick(uint32_t now_ms, int blocked)

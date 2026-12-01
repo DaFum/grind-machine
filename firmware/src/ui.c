@@ -237,6 +237,9 @@ static uint8_t pf_ui_profile(void);                   /* pixel_ui.c (included af
 static void pf_ui_request(uint8_t profile);
 static void pf_ui_reset(uint32_t now_ms);
 static void pf_ui_frame(void);
+static int pf_fx_on(void);                              /* the optional motion accents of the views: not OFF */
+static uint16_t pf_fx_color(uint32_t level);           /* the live style's palette, level 1 .. 5 (REDUCED: at most 3) */
+static void pf_fx_home(int32_t meter);                 /* HOME's pulse field (ui_draw.c scope_paint): meter 0 .. 35 */
 static uint32_t pf_ui_dissolve_steps(void);            /* the page dissolve's steps for the effective profile: FULL 7, REDUCED 2, OFF 0 */
 /* the art's place: x on the screen, y from Y_GRAPH (the page's own drawing is G_OY lower: label above, hint below);
  * 128 x 80 = 16 x 16 logical cells of 8 x 5 px, 8 x 5 tiles of 16 x 16 px */

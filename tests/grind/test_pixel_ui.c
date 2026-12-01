@@ -802,6 +802,109 @@ static void dissolve_cancelled(void)
     check("dissolve: a turn ends it, a new page replaces it, nothing stale stays", ok);
 }
 
+/* ---- T15: the accents of the existing views. Each view is drawn twice from the same state, FULL and OFF: the pictures
+ * may differ only inside the accent's own rectangle(s), and must differ there; REDUCED draws less; nothing is left once
+ * the cause is gone */
+static uint16_t fxa[240 * 240], fxb[240 * 240];
+typedef int (*fx_rect_fn)(uint32_t x, uint32_t y);   /* 1: the pixel belongs to the accent's allowed area */
+static uint32_t fx_diff(const uint16_t *a, const uint16_t *b, fx_rect_fn in, uint32_t *outside)
+{
+    uint32_t i, n = 0;
+    *outside = 0;
+    for (i = 0; i < 240u * 240u; i++)
+        if (a[i] != b[i]) {
+            if (in(i % 240u, i / 240u))
+                n++;
+            else
+                (*outside)++;
+        }
+    return n;
+}
+static void fx_frames(uint32_t n, void (*cause)(void))
+{
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        fm1_ms += 70u;
+        if (cause)
+            cause();
+        ui_frame();
+    }
+}
+static void peak_cause(void)
+{
+    uint32_t k;
+    for (k = 0; k < NTRK; k++)
+        trk[k].peak = 20000 + (int32_t)k * 1500;
+}
+static void go_page(uint32_t graph)
+{
+    uint32_t i;
+    ui.home = 0;
+    ui.menu = 0;
+    for (i = 0; i < NPAGES && PAGES[i].graph != graph; i++)
+        ;
+    ui.page = (uint8_t)i;
+    ui.force = 1;
+    page_entered();
+}
+static void home_setup(void) { ui.home = 1; ui.hmode = 1; ui.force = 1; }
+static void tracks_setup(void) { go_page(GR_MIX); ui.pads = 0; }
+static void pads_setup(void) { go_page(GR_MIX); ui.pads = 1; }
+/* a view in a profile, after a cause for n frames, its settled framebuffer in out */
+static void fx_view(uint8_t profile, void (*setup)(void), void (*cause)(void), uint32_t n, uint16_t *out)
+{
+    fresh();
+    setup();
+    fm1_ms = 3000u;
+    pf_ui_request(profile);
+    fx_frames(40, 0);                                   /* (the page, its dissolve, no cause) */
+    fx_frames(n, cause);
+    memcpy(out, fb, sizeof fxa);
+}
+static int in_home_bar(uint32_t x, uint32_t y) { return x >= 164u && x < 228u && y >= 69u + 2u && y < 69u + 5u; }
+static int in_track_marks(uint32_t x, uint32_t y)
+{
+    uint32_t c;
+    for (c = 0; c < NTRK; c++)
+        if (x >= MX_LX + 1u && x < MX_LX + MX_LW && y >= MX_ROW_Y(c) + 2u && y < MX_ROW_Y(c) + 11u)
+            return 1;
+    return 0;
+}
+static int in_pad_bars(uint32_t x, uint32_t y)
+{
+    uint32_t k;
+    for (k = 0; k < NTRK; k++)
+        if (x >= PD_X(k) + 3u && x < PD_X(k) + 3u + PD_BAR_W && y >= PD_Y(k) + PD_BAR_Y && y < PD_Y(k) + PD_BAR_Y + 6u)
+            return 1;
+    return 0;
+}
+static void fx_check(const char *name, void (*setup)(void), void (*cause)(void), fx_rect_fn in)
+{
+    uint32_t ok = 1, inside, outside, inr, outr;
+    char msg[160];
+    fx_view(PF_FULL, setup, cause, 6, fxa);
+    fx_view(PF_OFF, setup, cause, 6, fxb);
+    inside = fx_diff(fxa, fxb, in, &outside);
+    CK(inside > 0u);                                    /* the accent is there ... */
+    CK(outside == 0u);                                  /* ... and touches nothing else of the view */
+    fx_view(PF_REDUCED, setup, cause, 6, fxb);
+    inr = fx_diff(fxa, fxb, in, &outr);                 /* REDUCED: a simpler accent, in the same place */
+    CK(outr == 0u);
+    CK(inr > 0u);
+    fx_view(PF_FULL, setup, 0, 0, fxa);                 /* no cause: FULL and OFF are the same picture */
+    fx_view(PF_OFF, setup, 0, 0, fxb);
+    inside = fx_diff(fxa, fxb, in, &outside);
+    CK(inside == 0u && outside == 0u);
+    snprintf(msg, sizeof msg, "fx %s: the accent only in its own rectangle, simpler in REDUCED, absent in OFF and without its cause", name);
+    check(msg, ok);
+}
+static void fx_home_tracks_pads(void)
+{
+    fx_check("HOME pulse field", home_setup, peak_cause, in_home_bar);
+    fx_check("TRACKS dynamic peak", tracks_setup, peak_cause, in_track_marks);
+    fx_check("PADS pixel burst", pads_setup, peak_cause, in_pad_bars);
+}
+
 #endif
 
 int main(void)
@@ -828,6 +931,7 @@ int main(void)
     draw_overrun();
     dissolve_profiles();
     dissolve_cancelled();
+    fx_home_tracks_pads();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);
