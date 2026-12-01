@@ -643,12 +643,19 @@ static void keyboard_block(void)
         keys_tie();                                 /* KEYS live record: the held note's TIEs (before this block's
                                                      * presses: a legato key in the block that passes a middle finds
                                                      * its TIE, the SLIDE goes there) */
-    if (song.seq_mode == 3u) {                      /* KEYS: the presses play the selected track */
+#if GRIND_NATIVE
+    uint32_t smode = pf_audit ? (uint32_t)PF_SEQ_AUDITION : (uint32_t)song.seq_mode;   /* PIXEL FORGE owns the plain pads (whatever mode the poll
+                                                     * has published since); the audition mode on its own counts as the same */
+#define KB_MODE smode
+#else
+#define KB_MODE song.seq_mode
+#endif
+    if (KB_MODE == 3u) {                              /* KEYS: the presses play the selected track */
         for (key = 0; key < 27u; key++)
             if (((ch & cur) >> key) & 1u)
                 keys_on(key);
         ch &= ~cur;                                 /* (releases still send their note-off, as on the grid) */
-    } else if (song.seq_mode == 1u) {
+    } else if (KB_MODE == 1u) {
         ch &= ~cur;                                 /* the STEP grid / TRACKS / COMP ducks (ui_input.c) own presses; releases
                                                      * still send their note-off (no hung notes). TRACKS while armed
                                                      * (seq_mode 2): the keys play and record */
@@ -664,7 +671,7 @@ static void keyboard_block(void)
         if ((cur >> k) & 1u) {
             uint32_t a = dvage;
 #if GRIND_NATIVE
-            if (pf_audit)
+            if (KB_MODE == PF_SEQ_AUDITION)
                 drum_hit(&trk[i], 100u);                /* PIXEL FORGE: an audition, never rec_hit */
             else
 #endif
@@ -685,6 +692,7 @@ static void keyboard_block(void)
     }
 }
 
+#undef KB_MODE
 /* the MIDI ring emptied and open again (usb_app.c's overflow flag cleared) */
 static void midi_drop(void)
 {

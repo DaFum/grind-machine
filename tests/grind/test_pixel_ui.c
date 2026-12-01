@@ -340,10 +340,10 @@ static void fill_ends_on_release(void)
     check("page: a FILL begun on another page ends with the REC release on PIXEL FORGE", ok);
 }
 /* a pad edge that arrives with an overlay or page transition keeps the owner it had (Q31): nothing is recorded, nothing edited */
-static void pad_prepare(uint32_t *rev0, uint32_t *sig0)
+static void pad_prepare(uint32_t *rev0, uint32_t *sig0, int silent)
 {
     fresh();
-    trk[0].step[4].on = 1;
+    trk[0].step[4].on = silent ? 0u : 1u;
     tap(B_REC);                                         /* a track armed ... */
     tap(B_PLAY);                                        /* ... and playing */
     (void)open_pixel();
@@ -354,7 +354,7 @@ static void pad_prepare(uint32_t *rev0, uint32_t *sig0)
 static void pad_ownership(void)
 {
     uint32_t ok = 1, rev0, sig0, age, k;
-    pad_prepare(&rev0, &sig0);
+    pad_prepare(&rev0, &sig0, 0);
     press(B_FX);                                        /* FX held until PERFORM is up ... */
     for (k = 0; k < 800u; k++)
         ui_input();
@@ -373,7 +373,7 @@ static void pad_ownership(void)
 
     for (k = 0; k < 2u; k++) {                          /* a pad struck in the poll that leaves the page (STEPS on or off before) */
     ok = 1;
-    pad_prepare(&rev0, &sig0);
+    pad_prepare(&rev0, &sig0, 1);                       /* (a silent pattern: only the pad can start a voice) */
     ui.env = (uint8_t)k;                                /* (STEPS: the next page's grid would take the key as a step) */
     ui.keys = 0;
     song.seq_mode = seq_mode_now();
@@ -386,7 +386,7 @@ static void pad_ownership(void)
     keys(0);                                            /* held through the exit, let go later */
     release_all();
     frames(4);
-    CK(k == 1u || dvage > age);                          /* (audible; with STEPS on the next page the press is swallowed: silent, safe) */
+    CK(dvage > age);                                    /* it sounds in both cases: the press belongs to the page it began on */
     CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);
     keys(1u << KEY_TRK_KEY[0]);                         /* and now, off the page, it is an ordinary pad again */
     frames(3);
@@ -394,6 +394,74 @@ static void pad_ownership(void)
     frames(3);
     check("page: a pad struck in the poll that leaves the page is still an audition, held or let go", ok);
     }
+}
+
+/* the page's ownership of the plain pads is advanced by every poll (the menu's early return included), seen by the audio block whatever mode
+ * the poll has published, and its modes are not shown as active on the page */
+static void pad_ownership_more(void)
+{
+    uint32_t ok = 1, rev0, sig0, age, k, hm;
+    char m[24];
+    pad_prepare(&rev0, &sig0, 1);                       /* (1) the menu: its polls do not extend the grace */
+    CK(pf_audit == 1u);
+    press(B_HOME);
+    for (k = 0; k < 900u; k++)
+        ui_input();                                     /* HOME held: the menu opens */
+    release_all();
+    CK(ui.menu);
+    for (k = 0; k < 4u; k++)
+        ui_input();
+    CK(pf_audit == 0u);                                 /* the page is left and its grace is spent, menu polls and all */
+    check("page: the menu's polls advance the page's ownership of the pads (the grace does not stretch)", ok);
+
+    ok = 1;                                             /* (2) KEYS on before the visit: a pad in the exit poll is the page's, not KEYS' */
+    pad_prepare(&rev0, &sig0, 1);
+    ui.keys = 1u;
+    ui.env = 0u;
+    song.seq_mode = seq_mode_now();
+    age = dvage;
+    press(B_HOME);
+    ui_frame();
+    release_all();                                      /* HOME let go: its tap leaves the page in the next poll ... */
+    keys(1u << KEY_TRK_KEY[0]);                         /* ... which also brings the pad edge; the audio block runs after the poll */
+    ui_frame();
+    CK(ui.home || cur_page()->graph != GR_PIXEL);       /* (the page was left in that poll) */
+    keys(0);
+    frames(3);
+    CK(dvage > age);
+    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);   /* keys_on recorded no step */
+    check("page: with KEYS on, a pad struck in the poll that leaves PIXEL FORGE is an audition, not a KEYS note", ok);
+
+    ok = 1;                                             /* (2b) entering the page: seq_mode is published before pf_audit; the audio block may see that */
+    pad_prepare(&rev0, &sig0, 1);
+    pf_audit = 0;                                       /* the state between the two stores of page_entered() */
+    song.seq_mode = PF_SEQ_AUDITION;
+    age = dvage;
+    keys(1u << KEY_TRK_KEY[0]);
+    render_mix(0, 0, CTL);
+    keys(0);
+    CK(dvage > age);                                    /* the audition mode alone is an audition ... */
+    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);   /* ... never a recording */
+    check("page: the audio block never records in audition mode, whichever of the two published values it sees first", ok);
+
+    ok = 1;                                             /* (3) the header shows neither KEYS nor STEPS on the page, both again after it */
+    fresh();
+    ui.keys = 1u;
+    CK(open_pixel());
+    frames(2);
+    CK(!head_mode(m) && !UI_KEYS_SHOWN);
+    ui.keys = 0u;
+    ui.env = 1u;
+    CK(!UI_ENV_SHOWN);
+    tap(B_HOME);
+    frames(2);
+    CK(UI_ENV_SHOWN);
+    ui.env = 0u;
+    ui.keys = 1u;
+    CK(head_mode(m) && !strncmp(m, "KEYS", 4));
+    hm = 0;
+    (void)hm;
+    check("page: the header does not show KEYS or STEPS on PIXEL FORGE (the stored modes return with the page)", ok);
 }
 static void panel_is_read_only(void)
 {
@@ -2276,6 +2344,7 @@ static void grids_phase(void)                            /* a GRIDS-driven track
 static void song_origin(void)                            /* a SONG plays its slots' steps: the local style is not their origin */
 {
     uint32_t ok = 1, local;
+    uint16_t local_col;
     pf_snapshot a, b, c;
     char name[16];
     fresh();
@@ -2284,12 +2353,14 @@ static void song_origin(void)                            /* a SONG plays its slo
     CK(a.origin_known && strcmp(pf_page_origin(), "MANUAL") != 0);
     local = a.algorithm;
     str_cpy(name, pf_page_origin(), sizeof name);
+    local_col = pf_fx_color(5);                         /* the accent colour of the local style */
     chain.running = 1;                                  /* a song plays another slot (no frames while it is faked) */
     pf_ui_snapshot(&b, 1000u);
     CK(!b.origin_known && b.algorithm == 0u && b.origin_seed == 0u);   /* the neutral, unknown representation */
     CK(!strcmp(pf_page_origin(), "MANUAL"));
-    CK(pf_fx_look() != 0u);
-    chain.running = 0;                                  /* back to the local pattern: its origin is said again */
+    CK(pf_fx_color(5) == pf_palette_color(PF_NEUTRAL, 5u, C_BG) && pf_fx_color(5) != local_col);   /* the accents turn neutral too */
+    chain.running = 0;
+    CK(pf_fx_color(5) == local_col);                                  /* back to the local pattern: its origin is said again */
     pf_ui_snapshot(&c, 1000u);
     CK(c.origin_known && c.algorithm == local && !strcmp(pf_page_origin(), name));
     check("page: during SONG playback the origin is the neutral one, the local style again after it", ok);
@@ -2332,6 +2403,7 @@ int main(void)
     page_navigation();
     panel_is_read_only();
     pad_ownership();
+    pad_ownership_more();
     fill_ends_on_release();
     keys_phrase_ends_on_the_page();
     rec_pressed_here_is_no_tap();

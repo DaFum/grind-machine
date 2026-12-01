@@ -1229,7 +1229,19 @@ static void keys_chop_say(void)
     fmt_int(b + n + 1u, (int32_t)smp_slot_count((uint32_t)TSEL->p[P_E4]));
     ui_message(b);
 }
+#if GRIND_NATIVE
+/* a poll of the panel; the page's ownership of the plain pads is advanced at the end of every poll, whichever way it returns (the menu,
+ * the PRESETS list, a dialog: their early returns do not extend the grace of a page that was left) */
+static void ui_input_core(void);
 static void ui_input(void)
+{
+    ui_input_core();
+    pf_audit_publish(1);
+}
+static void ui_input_core(void)
+#else
+static void ui_input(void)
+#endif
 {
     uint32_t pressed, notes, now, id, b, k, fam;
     smp_slots_sync();                                   /* dm_sample.c: a user slot changed (an upload): its lists,
@@ -1532,9 +1544,6 @@ static void ui_input(void)
     }
     ocd_poll(now);                                      /* locks: OCT- with a step held */
     edit_hold(now);                                     /* EDIT held: the PRESETS list */
-#if GRIND_NATIVE
-    pf_audit_publish(1);                                /* (before the PRESETS list's early return: its opening ends the page too) */
-#endif
     if (pl_on())
         return;
     song.seq_mode = seq_mode_now();                   /* seq.c: whose the keys are (KEYS may have changed) */

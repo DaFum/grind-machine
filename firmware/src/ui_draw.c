@@ -186,6 +186,14 @@ static int32_t batt_shown(void)
     return batt_level();
 }
 
+#if GRIND_NATIVE
+/* the modes the header shows: PIXEL FORGE masks KEYS and STEPS (the stored modes come back when the page is left) */
+#define UI_KEYS_SHOWN (ui.keys && !pf_visualizer_active())
+#define UI_ENV_SHOWN (ui.env && !pf_visualizer_active())
+#else
+#define UI_KEYS_SHOWN ui.keys
+#define UI_ENV_SHOWN ui.env
+#endif
 /* the top bar's mode (spec §7): "STEP REC 05" (step record, the cursor's step), else KEYS and its lowest key's note
  * ("KEYS F3"); 0 (b "") when neither */
 static int head_mode(char *b)
@@ -231,7 +239,7 @@ static int head_mode(char *b)
         b[11] = 0;
         return 1;
     }
-    if (!ui.keys)
+    if (!UI_KEYS_SHOWN)
         return 0;
     str_cpy(b, "KEYS ", 16);
     note_text(b + 5, 53 + 12 * song.octave);
@@ -279,9 +287,9 @@ static void draw_head(void)
     uint32_t blink = cpu;                             /* steady for its 2 s (cpu_alert) */
     uint32_t sig = (uint32_t)song.playing * 3u + rec * 5u + song.sel * 13131u + (uint32_t)song.g[G_BPM] * 101u +
                    (uint32_t)batt_shown() * 7777u + (usb.config && !usb.suspended) * 99991u +
-                   (chain.running ? (chain.row + 1u) * 104729u : 0u) + ui.keys * 7919u +
+                   (chain.running ? (chain.row + 1u) * 104729u : 0u) + UI_KEYS_SHOWN * 7919u +
                    (uint32_t)(song.octave + 2) * 1009u + ui.srec * 3571u + ui.sr_cur * 211u + pfx * 6151u +
-                   (lock_view_step() + 1u) * 92821u + ui.env * 15485863u + fill_on * 7907u + ui.tools * 1299709u +
+                   (lock_view_step() + 1u) * 92821u + UI_ENV_SHOWN * 15485863u + fill_on * 7907u + ui.tools * 1299709u +
                    (ui.cue_map ? (1u + cue.q_slot + cue.q_var * 7u + var_cur * 61u +
                                   (uint32_t)(proj_loaded() + 1) * 503u +
                                   (proj_loaded() >= 0 && slot_dirty((uint32_t)proj_loaded())) * 4099u) * 2654435761u
@@ -331,7 +339,7 @@ static void draw_head(void)
 #endif
     if (usb.config && !usb.suspended)
         md_text(196, 3, &MD_ICON, 2, "u", C_BG);
-    if (ui.env) {                                     /* STEPS (parameter locks): a padlock, the icons' 5 x 5 at 2x,
+    if (UI_ENV_SHOWN) {                               /* STEPS (parameter locks): a padlock, the icons' 5 x 5 at 2x,
                                                        * between USB and the battery */
         static const uint8_t PADLOCK[5] = {0x0E, 0x11, 0x1F, 0x1B, 0x1F};   /* .###. #...# ##### ##.## ##### */
         uint32_t r, c;
