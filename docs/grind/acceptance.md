@@ -37,7 +37,9 @@ redrawing the screen each frame; a frame is one 13,600 px band, plus the 17,688 
 is more per frame than the 400 ms version's column windows (the effect moves across the band), and it is not measured on the FM-1.
 The browser preview (`?boot=1`, power-on) now runs the same C sampler for 1000 ms at 1x (it was 400 ms at half speed).
 
-Not measured: real FM-1 frame pacing, the audio deadline while the presentation draws, WASM/browser smoke (first run in CI).
+CI on `6b832c5`: all jobs green, including WASM and web with the browser smoke test (the first red run on `c92b46a` was an old 399 ms value in `tests/sim_glue.mjs`).
+
+Not measured: real FM-1 frame pacing, the audio deadline while the presentation draws.
 
 `golden` fails on a Windows checkout with CRLF line endings; that is not a regression (see `AGENTS.md`).
 
