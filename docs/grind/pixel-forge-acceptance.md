@@ -139,3 +139,29 @@ is respected. The Performance job of that run was cancelled by the runner after 
 (queueing, no code result); the Foundation gate itself passed.
 
 **Still not done.** Device measurements (T22 step 3): NOT MEASURED. No budget constant was changed, so T22 step 4 has nothing to adjust.
+
+## Acceptance table AC01-AC13 (T23)
+
+Status as of the last full CI run, 46641796226 on `758e338`: Foundation gate success; Host Core, Host Upstream, WASM and web,
+Native firmware and packages, Asset and license evidence and the diagnostic Native0 job succeeded; the Performance job was cancelled
+by the runner before it started a step (no result). Later commits only restore LF endings in five boot files and edit docs; a
+CI run on the final head is still needed before anything is claimed for it. All "host" results are from the host model, none from a device.
+
+| AC | Result | Evidence | Gap |
+|---|---|---|---|
+| AC01 mapping, signatures | PASS (host, CI) | `pixel_core` matrix digest `0x88e0c7ce`, `pixel_motion` | native pixel output not compared with a device |
+| AC02 seed isolation | PASS (host) | `seed_isolation` in `test_pixel_motion`, `audio_identity` in `test_pixel_ui`, `rng`, `golden` (not on a CRLF checkout) | |
+| AC03 commit/cancel/undo, MATH, preview | PASS (host) | `test_pixel_feedback`, `test_pixel_ui` | timing-only commit has no cue (documented gap) |
+| AC04 pad audition | PASS (host) | `pad_ownership*`, `held_gestures`, `keys_phrase_ends_on_the_page` | real pad hardware |
+| AC05 menu, budget, hysteresis | PASS (host) | `test_pixel_budget`, `menu_window`, `overload_and_off`, `drawing_work_table` | no device load |
+| AC06 peaks, MUTE, stale | PASS (host) | `peaks`, `fx_*` | |
+| AC07 layer commit, KEEP | PASS (host) | `layer_commit_binds_to_its_own_tempo`, KEEP/LOCKS cases | |
+| AC08 page rows, marks, dissolve | PASS (host), partly documented deviation | `fx_*`, `marks_are_banded`, `dissolve_*` | whole-graph Bayer dissolve is not charged to the budget (deviation) |
+| AC09 boot | PASS (host, CI WASM + browser smoke on `6b832c5`) | `boot_anim`, `boot_draw`, `boot_ui`, `boot_recovery`, `boot_restore`, `sim_boot_preview.mjs` | screenshot inspection at the eight times and device frame pacing: NOT DONE / NOT MEASURED |
+| AC10 native0 unchanged | PASS (CI) | `felucca.bin` and `ota.bin` byte-identical to B0, run 46641796226; both-build upstream tests | one toolchain, one run |
+| AC11 resources, audit, frozen | PASS (CI) | `resources` PASS: RAM 86,236 / 98,304 B, pool 322,580 / 344,064 B; `test_edit_sites.py`; `check_untouched` frozen audit (the historical reference is skipped on a checkout without it) | stack high-water not measured |
+| AC12 cross-target parity | PASS (CI) | matrix digest in host and WASM lanes, WASM + browser smoke | |
+| AC13 LCD work, device audio and latency | host counters PASS; device NOT MEASURED | `drawing_work_table`: FULL worst frame 960 px | no FM-1 run: audio deadline, `song.sheds`, latency unknown |
+
+Diff scope (T23 step 3) against `origin/main` (merge base `3226cf1d`): 69 files; `git diff --check` clean; no frozen path touched (`firmware/hal/`,
+`firmware/loader/`, `ota.c`, `usb*.c`, `crt0.S`, `app.ld`, `storage.c`, `main.c` all unchanged).

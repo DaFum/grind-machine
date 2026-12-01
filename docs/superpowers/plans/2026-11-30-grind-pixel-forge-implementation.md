@@ -1030,7 +1030,7 @@ Record exact SHA, `.data+.bss`, App RAM free, pool (including existing reserve/f
 
 **Files:** `docs/grind/pixel-forge-acceptance.md`, relevant test files only if an actual uncovered case exists. No new global required job, no workflow-policy edits.
 
-- [ ] **Step 1: Run all applicable focused tests.**
+- [~] **Step 1: Run all applicable focused tests.** *Partly: grind suites, upstream tests both builds, edit-sites audit run locally; `run_drum_tests.sh`, `host-core`, `host-upstream`, `performance` lanes through CI (Performance: runner cancelled).*
 
 ```sh
 python tools/build.py --gen-only
@@ -1040,7 +1040,7 @@ python tools/check_untouched.py --available-reference
 ```
 
 Then run both-build upstream commands in section 2.2. Also `sh tests/run_drum_tests.sh` and `bash tools/grind/run_ci.sh host-core`, `host-upstream`, `performance` in supported environments. For all, record actual exit code/output and skipped/blocked cases. If Windows checkout causes documented CRLF golden failure, rerun with clean LF checkout rather than changing expected files.
-- [ ] **Step 2: Run existing Foundation workflow for final commit.** Confirm actual CI run matches current head and artifacts correspond to that head:
+- [~] **Step 2: Run existing Foundation workflow for final commit.** Confirm actual CI run matches current head and artifacts correspond to that head: *Run 46641796226 on `758e338`: gate success. The final head needs its own run.*
 
 ```sh
 git rev-parse HEAD
@@ -1048,7 +1048,7 @@ gh run list --workflow grind.yml --commit "$(git rev-parse HEAD)" --limit 5
 ```
 
 Inspect Host Core, Host Upstream, Performance, WASM and web, Native firmware and packages, license and existing Foundation gate. Do not mark optional diagnostic SKIP as a pass. Existing gate policy controls outcomes; no additional global gate. Use review findings (e.g. resource deltas, stale candidate, locked step) as scoped regression fixes.
-- [ ] **Step 3: Check actual diff scope.**
+- [x] **Step 3: Check actual diff scope.** *Done: diff-check clean, no frozen path, 69 files.*
 
 ```sh
 git diff --check
@@ -1057,7 +1057,7 @@ git diff --name-only origin/main...HEAD
 ```
 
 Use the PF branch's actual baseline (if upstream main advanced, compare against recorded merge-base and verify). No modifications in frozen paths, project/settings formats, core style IDs, existing golden pattern bytes or unrelated features. Check new `.c` units only included once, both UI harnesses linked, `GRIND_NATIVE=0` compile guards cover all PF symbols, native BLE/non-BLE conditions preserved. Confirm `tools/check_untouched.py` historical reference checks through actual native CI.
-- [ ] **Step 4: Complete acceptance table** AC01-AC13 with evidence: test function, command, exit result, exact head, CI link, actual measurements and unverified hardware. Each row says PASS, FAIL, BLOCKED or NOT MEASURED with reason; never self-certify. Ensure no additional release qualification beyond existing policy. Commit `test(grind): complete PIXEL FORGE regression evidence` only for actual evidence/tests added.
+- [x] **Step 4: Complete acceptance table** AC01-AC13 with evidence: test function, command, exit result, exact head, CI link, actual measurements and unverified hardware. Each row says PASS, FAIL, BLOCKED or NOT MEASURED with reason; never self-certify. Ensure no additional release qualification beyond existing policy. Commit `test(grind): complete PIXEL FORGE regression evidence` only for actual evidence/tests added. *Done in `docs/grind/pixel-forge-acceptance.md`.*
 
 ### T24 - Documentation and handoff (no automatic merge/release/flash)
 
