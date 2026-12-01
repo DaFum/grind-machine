@@ -635,7 +635,7 @@ static void keyboard_block(void)
     if (kz.key && ((ch >> (kz.key - 1u)) & 1u) && !((cur >> (kz.key - 1u)) & 1u))
         keys_off();                                 /* KEYS: the sounding key let go, whoever has the keys now */
 #if GRIND_NATIVE
-    if (kz.rec && pf_audit)
+    if (kz.rec && (pf_audit || song.seq_mode == PF_SEQ_AUDITION))   /* (either of the two published values: the ISR may run between the stores) */
         kz.rec = 0;                                 /* PIXEL FORGE: a phrase ends here and does not resume after the visit (a held key still
                                                      * ends the note as ever; a TIE a loop later would land outside its window) */
 #endif

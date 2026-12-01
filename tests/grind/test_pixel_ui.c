@@ -314,6 +314,33 @@ static void keys_phrase_ends_on_the_page(void)         /* a held KEYS phrase doe
     keyboard_block();
     CK(kz.rec == 0u);                                   /* it ended on the page: nothing can resume it later */
     check("page: a KEYS phrase held across a visit ends there and does not resume", ok);
+
+    ok = 1;                                             /* the two published values are stored one after the other: the ISR may see either first */
+    fresh();
+    CK(open_pixel());
+    frames(2);
+    {
+        uint32_t sig = music_sig();
+        track_t *t = &trk[0];
+        song.sel = 0;
+        song.playing = 1;                               /* (faked: no frame runs while it is) */
+        song.rec = 1u;
+        t->p[P_SLEN] = 16;
+        t->seq_idx = 3;                                 /* the phrase's next step is due: keys_tie would write its TIE */
+        t->seq_pos = 5000000u;
+        pf_audit = 0;                                   /* seq_mode already says audition, pf_audit not yet (page_entered's two stores) */
+        kz.rec = 1; kz.last = 2; kz.first = 0; kz.trk = 0;
+        keyboard_block();
+        CK(kz.rec == 0u && music_sig() == sig);
+        pf_audit = 1;                                   /* and the other way round: pf_audit set, seq_mode still the old value */
+        song.seq_mode = 0;
+        kz.rec = 1; kz.last = 2; kz.first = 0;
+        keyboard_block();
+        CK(kz.rec == 0u && music_sig() == sig);
+        song.playing = 0;
+        song.rec = 0;
+    }
+    check("page: a KEYS phrase ends whichever of the two published values the audio block sees", ok);
 }
 static void fill_ends_on_release(void)
 {
@@ -511,6 +538,32 @@ static void exit_poll_edges(void)
     CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);
     CK(be_act[song.sel % NTRK].locks == locks0 && gm_v[GU_LMUT] == mut0);   /* no lock changed, no mutation asked for */
     check("page: knob turns counted in the poll that leaves PIXEL FORGE are not applied on the page that follows", ok);
+
+    ok = 1;                                             /* the PRESETS encoder is one of the controls dropped in the leaving poll */
+    pad_prepare(&rev0, &sig0, 1);
+    {
+        uint32_t ref;                                   /* (the same detent on an ordinary page does load a preset: the check below is not vacuous) */
+        uint32_t pg;
+        fresh();
+        for (pg = 0; pg < NPAGES && PAGES[pg].graph != GR_FILTER; pg++)
+            ;
+        ui.home = 0;
+        ui.menu = 0;
+        ui.page = (uint8_t)pg;
+        page_entered();
+        ref = music_sig();
+        turn(EN_PRESET, 1);
+        ui_frame();
+        CK(music_sig() != ref);
+    }
+    pad_prepare(&rev0, &sig0, 1);
+    press(B_ARP);                                       /* a family key leaves the page before the encoders are read ... */
+    turn(EN_PRESET, 1);                                 /* ... and a detent was counted in the same poll */
+    ui_input();
+    CK(cur_page()->graph != GR_PIXEL);
+    ui_frame();
+    CK(music_sig() == sig0 && gmrt.ctl.native_revision == rev0);   /* no preset was loaded into the track */
+    check("page: a PRESETS detent counted in the poll that leaves PIXEL FORGE loads nothing", ok);
 }
 static void panel_is_read_only(void)
 {

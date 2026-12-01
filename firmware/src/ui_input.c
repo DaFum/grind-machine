@@ -1611,7 +1611,7 @@ static void ui_input(void)
                 (void)cue_var(k);
     if ((s = panel_enc(EN_PRESET)) != 0 && (fx_knobs || ui.layer
 #if GRIND_NATIVE
-                                            || pf_visualizer_active()
+                                            || pf_visualizer_active() || pf_was   /* (also a turn counted in the poll that left the page) */
 #endif
                                             )) {
         /* PERFORM up: no preset loaded under it (item 7; the turn dropped) */

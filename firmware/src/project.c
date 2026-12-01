@@ -359,7 +359,7 @@ typedef struct {
  * st_load has just filled with the record. Its other users (the staged cue, the USR header sector, the lock bank and
  * variation fetches) hold it only with no flash read through it, and proj_fetch is such a read: they are not live then;
  * the conversion calls no st_* routine, and proj_bank_fetch (FDRF) overwrites it after the conversion is done */
-typedef union {
+typedef union __attribute__((may_alias)) {   /* (the cast below reads a byte array as this union: may_alias keeps that defined under strict aliasing) */
 #else
 static union {
 #endif
