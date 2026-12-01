@@ -1233,6 +1233,9 @@ static void ui_input(void)
     gm_boot_ui_input(pressed, notes);
 #endif
     fam = cur_fam();
+#if GRIND_NATIVE
+    uint8_t pf_was = (uint8_t)pf_visualizer_active();   /* the page this poll began on */
+#endif
     uint32_t home = btn_hold(&ui.home_t0, B_HOME, now, 1);
     uint32_t rec = btn_hold(&ui.rec_t0, B_REC, now, !ui.menu && fam == FAM_SEQ), acts;
 #if GRIND_NATIVE
@@ -1520,9 +1523,17 @@ static void ui_input(void)
     }
     ocd_poll(now);                                      /* locks: OCT- with a step held */
     edit_hold(now);                                     /* EDIT held: the PRESETS list */
+#if GRIND_NATIVE
+    pf_audit_publish(1);                                /* (before the PRESETS list's early return: its opening ends the page too) */
+#endif
     if (pl_on())
         return;
     song.seq_mode = seq_mode_now();                   /* seq.c: whose the keys are (KEYS may have changed) */
+#if GRIND_NATIVE
+    if (pf_was && !pf_visualizer_active())
+        notes = 0;                                      /* a key struck in the poll that leaves PIXEL FORGE is the page's: it edits
+                                                         * nothing on the page that comes next (the audio block auditions it) */
+#endif
     if (ui.srec && !srec_ok())
         ui.srec = 0;                                    /* KEYS off, another page, the transport started */
     if (ui.srec) {

@@ -293,6 +293,10 @@ typedef struct {
 } song_t;
 #if GRIND_NATIVE
 #define PF_SEQ_AUDITION 4u     /* song.seq_mode on the PIXEL FORGE page (ui.c seq_mode_now): the pads sound, record nothing */
+/* PIXEL FORGE owns the plain pads: published by the UI with the page itself (not with the transient PERFORM overlay), so the audio
+ * block that sees FX already let go still treats a pad as an audition; leaving the page takes effect one poll late (a pad
+ * struck in the poll that leaves it is still the page's: nothing is recorded) */
+static volatile uint8_t pf_audit, pf_audit_grace;
 #endif
 
 static track_t trk[NTRK];

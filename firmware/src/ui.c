@@ -293,6 +293,24 @@ static int env_steps(void) { return ui.env && !ui.menu && !name_on(); }
 static int step_keys(void) { return seq_keys() || env_steps(); }
 /* seq.c keyboard_block: whose the keys' presses are: 0 the drum keys (hits, MIDI), 1 the UI's (the STEP grid, COMP,
  * TRACKS, NAME), 2 TRACKS armed (hits and recording, as 0), 3 KEYS */
+#if GRIND_NATIVE
+/* the page alone (no PERFORM overlay): who owns a plain pad. Published each poll, with a one-poll grace when the page is left */
+static void pf_audit_publish(int poll_end)
+{
+    uint8_t page = (uint8_t)(!ui.home && !ui.menu && cur_page()->graph == GR_PIXEL && !name_on() && !pl_on() && !ui.mute &&
+                             !ui.tools && !ui.confirm);
+    if (pf_audit && !page) {
+        if (!poll_end)
+            return;                                    /* (a page change in the middle of a poll: the poll's end decides) */
+        if (!pf_audit_grace) {
+            pf_audit_grace = 1;                        /* left in this poll: a pad struck in it is still the page's */
+            return;
+        }
+    }
+    pf_audit_grace = 0;
+    pf_audit = page;
+}
+#endif
 static uint8_t seq_mode_now(void)
 {
     if (pl_on())                                       /* the PRESETS list: the keys play (and pick the track) */
@@ -322,6 +340,9 @@ static void page_entered(void)
     ui.srec = 0;                                       /* step record ends (leaving the page, another track) */
     grid_drop_holds();
     song.seq_mode = seq_mode_now();                    /* seq.c: whose the keys are */
+#if GRIND_NATIVE
+    pf_audit_publish(0);
+#endif
     ui.hot_t = 0;
     ui.force = 1;
 }

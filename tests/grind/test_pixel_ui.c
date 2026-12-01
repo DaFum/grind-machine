@@ -339,6 +339,62 @@ static void fill_ends_on_release(void)
     CK(!fill_on);                                       /* the release ended it although the page changed meanwhile */
     check("page: a FILL begun on another page ends with the REC release on PIXEL FORGE", ok);
 }
+/* a pad edge that arrives with an overlay or page transition keeps the owner it had (Q31): nothing is recorded, nothing edited */
+static void pad_prepare(uint32_t *rev0, uint32_t *sig0)
+{
+    fresh();
+    trk[0].step[4].on = 1;
+    tap(B_REC);                                         /* a track armed ... */
+    tap(B_PLAY);                                        /* ... and playing */
+    (void)open_pixel();
+    frames(3);
+    *rev0 = gmrt.ctl.native_revision;
+    *sig0 = music_sig();
+}
+static void pad_ownership(void)
+{
+    uint32_t ok = 1, rev0, sig0, age, k;
+    pad_prepare(&rev0, &sig0);
+    press(B_FX);                                        /* FX held until PERFORM is up ... */
+    for (k = 0; k < 800u; k++)
+        ui_input();
+    CK(ui.layer);
+    age = dvage;
+    release_all();                                      /* ... FX let go and a pad struck: the audio block comes first */
+    keys(1u << KEY_TRK_KEY[0]);
+    render_mix(0, 0, CTL);                              /* (the ISR runs before the main loop's next poll sees FX let go) */
+    ui_frame();
+    frames(3);
+    keys(0);
+    frames(3);
+    CK(dvage > age);                                    /* it sounded */
+    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);   /* and recorded nothing */
+    check("page: a pad struck in the poll that lets FX go is still an audition (nothing recorded)", ok);
+
+    for (k = 0; k < 2u; k++) {                          /* a pad struck in the poll that leaves the page (STEPS on or off before) */
+    ok = 1;
+    pad_prepare(&rev0, &sig0);
+    ui.env = (uint8_t)k;                                /* (STEPS: the next page's grid would take the key as a step) */
+    ui.keys = 0;
+    song.seq_mode = seq_mode_now();
+    sig0 = music_sig();
+    age = dvage;
+    press(B_ARP);                                       /* ARP leaves PIXEL FORGE (the next ARP page) ... */
+    keys(1u << KEY_TRK_KEY[0]);                         /* ... with a pad struck in the same poll */
+    ui_frame();
+    ui_frame();
+    keys(0);                                            /* held through the exit, let go later */
+    release_all();
+    frames(4);
+    CK(k == 1u || dvage > age);                          /* (audible; with STEPS on the next page the press is swallowed: silent, safe) */
+    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);
+    keys(1u << KEY_TRK_KEY[0]);                         /* and now, off the page, it is an ordinary pad again */
+    frames(3);
+    keys(0);
+    frames(3);
+    check("page: a pad struck in the poll that leaves the page is still an audition, held or let go", ok);
+    }
+}
 static void panel_is_read_only(void)
 {
     uint32_t ok = 1, sig0, rev0, age, rec0;
@@ -2055,6 +2111,7 @@ int main(void)
     tick_makes_the_scene();
     page_navigation();
     panel_is_read_only();
+    pad_ownership();
     fill_ends_on_release();
     keys_phrase_ends_on_the_page();
     rec_pressed_here_is_no_tap();

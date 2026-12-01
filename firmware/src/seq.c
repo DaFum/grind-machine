@@ -635,7 +635,7 @@ static void keyboard_block(void)
     if (kz.key && ((ch >> (kz.key - 1u)) & 1u) && !((cur >> (kz.key - 1u)) & 1u))
         keys_off();                                 /* KEYS: the sounding key let go, whoever has the keys now */
 #if GRIND_NATIVE
-    if (kz.rec && song.seq_mode == PF_SEQ_AUDITION)
+    if (kz.rec && pf_audit)
         kz.rec = 0;                                 /* PIXEL FORGE: a phrase ends here and does not resume after the visit (a held key still
                                                      * ends the note as ever; a TIE a loop later would land outside its window) */
 #endif
@@ -664,7 +664,7 @@ static void keyboard_block(void)
         if ((cur >> k) & 1u) {
             uint32_t a = dvage;
 #if GRIND_NATIVE
-            if (song.seq_mode == PF_SEQ_AUDITION)
+            if (pf_audit)
                 drum_hit(&trk[i], 100u);                /* PIXEL FORGE: an audition, never rec_hit */
             else
 #endif
