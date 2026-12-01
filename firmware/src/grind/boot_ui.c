@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* BLAST IGNITION in the UI loop (docs/superpowers/specs/2026-11-27-grind-blast-ignition-design.md): the title hook draws
- * SYSTEM WAKE (main.c clears it, unchanged); the first eligible ordinary ui_draw() starts the moving 400 ms presentation;
+ * SYSTEM WAKE (main.c clears it, unchanged); the first eligible ordinary ui_draw() starts the moving one-second presentation;
  * any input, dialog, message, recovery or update path cancels it and the native UI continues at once. Included once, after
  * the UI, project and editor definitions (felucca.c; tests/ui_host.h, tests/sim_host.h). GRIND_NATIVE only. */
 #include "boot_anim.c"
@@ -13,6 +13,12 @@ static struct {
 static void gm_boot_ui_reset(void)
 {
     memset(&gm_boot_ui, 0, sizeof gm_boot_ui);
+}
+/* A new visual seed changes the shards: the next frame is a full one. Called before the presentation starts. */
+static void gm_boot_ui_seed(uint32_t seed)
+{
+    gm_boot_seed = seed;
+    gm_boot_ui.previous_valid = 0;
 }
 static void gm_boot_ui_cancel(void)
 {

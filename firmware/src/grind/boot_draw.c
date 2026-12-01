@@ -27,6 +27,48 @@ static void gm_boot_column(gm_boot_frame f, uint32_t c)
     if (c == f.cursor)
         cv_rect(x, 131, 10, 2, GM_BOOT_HOT);
 }
+/* Procedural layer (T19): a kernel that wakes, expands and fractures into shards. Integer hash of a per-session seed, five-colour
+ * palette only, every rectangle inside the fixed band x 22..218, y 130..194 (GM_BOOT_FX_*), so a bounded window can repaint it
+ * and the two-window full scene still agrees with it. Independent of audio, theme and the running song. */
+#define GM_BOOT_FX_X 20
+#define GM_BOOT_FX_Y 128
+#define GM_BOOT_FX_W 200
+#define GM_BOOT_FX_H 68
+static uint32_t gm_boot_seed = 0x51F0A1u;
+static uint32_t gm_boot_hash(uint32_t i)
+{
+    uint32_t h = (gm_boot_seed ^ (i * 0x9E3779B1u)) * 0x2C1B3C6Du;
+    h ^= h >> 15;
+    h *= 0x297A2D39u;
+    return h ^ (h >> 13);
+}
+static void gm_boot_fx(gm_boot_frame f)
+{
+    uint32_t i;
+    if (f.phase == GM_BOOT_IGNITION && f.impact == 0u) {          /* core wake: the kernel grows */
+        int32_t s = 2 + (int32_t)f.revealed;
+        cv_rect(120 - s / 2, 162 - s / 2, s, s, GM_BOOT_HOT);
+    } else if (f.phase == GM_BOOT_IGNITION) {                     /* ignition: kernel holds, shards appear one by one */
+        cv_rect(111, 153, 18, 18, GM_BOOT_RED);
+        for (i = 0; i < f.cursor; i++) {
+            uint32_t a = gm_boot_hash(i), b = gm_boot_hash(i + 64u), z = 2u + (a >> 28) % 4u;
+            cv_rect(26 + (int32_t)(a % 188u), 134 + (int32_t)(b % 52u), (int32_t)z, (int32_t)z,
+                    i & 1u ? GM_BOOT_HOT : GM_BOOT_PAPER);
+        }
+    } else if (f.phase == GM_BOOT_ATTACK) {                       /* fracture: the shards fly apart, wrapping inside the band */
+        for (i = 0; i < 16u; i++) {
+            uint32_t a = gm_boot_hash(i), b = gm_boot_hash(i + 64u), z = 2u + (a >> 28) % 4u;
+            uint32_t dx = (b >> 20) & 1u ? 3u : 185u, dy = (b >> 21) & 1u ? 2u : 50u;
+            cv_rect(26 + (int32_t)((a + f.cursor * dx) % 188u), 134 + (int32_t)((b + f.cursor * dy) % 52u),
+                    (int32_t)z, (int32_t)z, f.impact == 1u ? GM_BOOT_HOT : GM_BOOT_DIM);
+        }
+    }
+}
+/* The layer's own change key: zero where it draws nothing (WAKE, READY, FINISHED). */
+static uint32_t gm_boot_fx_key(gm_boot_frame f)
+{
+    return f.phase == GM_BOOT_IGNITION || f.phase == GM_BOOT_ATTACK ? gm_boot_key(f) : 0u;
+}
 static void gm_boot_scene(gm_boot_frame f)
 {
     uint32_t c;
@@ -41,6 +83,7 @@ static void gm_boot_scene(gm_boot_frame f)
     cv_rect(24, 124, 192, 2, f.phase >= GM_BOOT_READY ? GM_BOOT_RED : GM_BOOT_DIM);
     for (c = 0; c < 16u; c++)
         gm_boot_column(f, c);
+    gm_boot_fx(f);
     if (f.impact) {
         uint16_t color = f.impact == 1u ? GM_BOOT_HOT : GM_BOOT_DIM;
         cv_line(22, 46, 36, 52, color); cv_line(20, 68, 34, 68, color);
@@ -83,6 +126,7 @@ static void gm_boot_columns_window(gm_boot_frame f, uint32_t first, uint32_t las
     cv_begin_win(25u + 12u * first, 131u, 12u * (last - first) + 10u, 60u, 0, GM_BOOT_BG);
     for (c = first; c <= last; c++)
         gm_boot_column(f, c);
+    gm_boot_fx(f);
     cv_blit(0, 0);
     cv_oy = 0;
 }
@@ -103,6 +147,10 @@ static void gm_boot_draw_changed(gm_boot_frame old, gm_boot_frame f)
         gm_boot_window(f, 24, 124, 192, 2);
     /* Coalesce contiguous dirty columns, but do not transmit clean spans.
      * All windows retain the existing canvas/DMA ownership protocol. */
+    if (gm_boot_fx_key(old) != gm_boot_fx_key(f)) {
+        gm_boot_window(f, GM_BOOT_FX_X, GM_BOOT_FX_Y, GM_BOOT_FX_W, GM_BOOT_FX_H);
+        return;                                 /* the band contains every column and the marker */
+    }
     while (c < 16u) {
         uint32_t first;
         if (gm_boot_column_key(old, c) == gm_boot_column_key(f, c)) {
