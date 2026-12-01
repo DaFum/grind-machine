@@ -120,6 +120,22 @@ peak on every track and no input, after the dissolve; counters of the host LCD m
 OFF <= REDUCED <= FULL holds, and no frame goes beyond the screen; the worst FULL frame (960 px) stays under the 1,024 px grant.
 Which page is the worst one is not recorded by the test. This is not a frame rate.
 
-**Not done (needs an authorized device or the pinned toolchain).** Native0 byte comparison of `felucca.bin` against B0 (T21 step 3),
-native memory comparison on the final commit (T22 step 1; the last native run is on `6ab756a`), and all device measurements
-(T22 step 3): NOT MEASURED. No budget constant was changed, so T22 step 4 has nothing to adjust.
+**Native0 image identity (T21 step 3), CI run 46641796226 on `758e338`.** The new non-required job `Native0 image identity`
+(`tools/grind/native0_identity.sh`) builds `felucca.bin` and `loader/ota.bin` with `GRIND_NATIVE=0` and the pinned toolchain from B0
+`1c5ab57` and from HEAD, in the same run:
+
+| Image | SHA-256 (reference = HEAD) |
+|---|---|
+| `felucca.bin` | `cbc8c4599e02156951df41a04b2068f7972d80e56586459bcea9ad9e48621e81` |
+| `loader/ota.bin` | `cc98eed224299fa42ca22a546073e0f8b98d8362e26b5f325a9aaeab287bdf5d` |
+
+Both are byte-identical to B0. This is the proof that the RO and PF work leaves the GRIND-off target images unchanged, for this
+toolchain and this build environment; it is one run, and the Native0 source-level comparison stays as the earlier argument.
+
+**Native memory on `758e338` (T22 step 1), same run, `GRIND_NATIVE=1`:** image 451,464 B; RAM `.data+.bss` 86,236 B of 98,304
+(12,068 B free); pool 322,580 of 344,064 B (21,484 B free); main stack static path 6,072 B of 24,320 B. Measured by the
+Foundation native lane from the linked artifact; stack high-water and device behaviour are not measured. The ceiling of 98,304 B
+is respected. The Performance job of that run was cancelled by the runner after about 15 minutes without starting a step
+(queueing, no code result); the Foundation gate itself passed.
+
+**Still not done.** Device measurements (T22 step 3): NOT MEASURED. No budget constant was changed, so T22 step 4 has nothing to adjust.
