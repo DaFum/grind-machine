@@ -18,6 +18,7 @@ static struct {
     uint32_t seen, t0;
     uint16_t mask[PF_ROLES];
     uint32_t rev, uid;           /* the identity the mark was made for (an edit or undo since: the marks go) */
+    uint16_t bpm;                /* the tempo of the request that was committed (gm_note.bpm) */
     uint32_t pv_sig;             /* the GENERATE preview the marks belong to (gm_pv.sig, taken at the first draw after the commit) */
     uint8_t id, active, kind, track, layers, have, pv_set;
 } pfn;
@@ -133,6 +134,7 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
     uint32_t c, rev, uid, k, i, lo, hi, layers = 0, any = 0, bank = ui.bank, ok = 1;
     uint16_t mask[PF_ROLES];
     uint8_t ok_undo, kind, track, req;
+    uint16_t bpm;
     step_t before[16], after[16];
     uint8_t timing_d[NTRK];
     fm1_irq_off();
@@ -142,6 +144,7 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
     kind = gm_note.kind;
     track = gm_note.track;
     req = gm_note.layers;
+    bpm = gm_note.bpm;
     ok_undo = (uint8_t)(gm_note.valid && gm_note.native_revision == gmrt.ctl.native_revision && gm_note.undo_id == gmrt.undo_id &&
                         gmrt.undo_ok);
     fm1_irq_on();
@@ -213,6 +216,7 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
     pfn.layers = (uint8_t)layers;
     pfn.t0 = now_ms;
     pfn.id++;
+    pfn.bpm = bpm;
     pfn.pv_set = 0;
     pfn.active = 1;
 }
@@ -279,7 +283,7 @@ static int pf_fx_pv_is_committed(void)                  /* the knobs still descr
     return gm_ui_config(&c) == GM_OK && c.algorithm == a->algorithm && c.aggression == a->aggression && c.density == a->density &&
            c.chaos == a->chaos && c.humanize == a->humanize && c.mutation == a->mutation && c.grid.num == a->grid.num &&
            c.grid.den == a->grid.den &&
-           (pfn.kind == GM_REQUEST_BE_LAYER || c.bpm == a->bpm);   /* (a layer commit restores the earlier config, its tempo with it) */
+           c.bpm == pfn.bpm;   /* (the tempo of the request itself: a layer commit restores the earlier config, its tempo with it) */
 }
 static void pf_fx_pv_note(void)                          /* every UI frame: the first preview made for the committed pattern */
 {
@@ -461,7 +465,7 @@ static int pf_strip_kind(void)                           /* 0 none, 1 SOUND (wav
     case GR_FILTER:
         return t->p[P_FTYPE] ? 2 : 0;
     case GR_INSERT:
-        return t->p[P_IMIX] ? 2 : 0;
+        return ins_on(t) ? 2 : 0;                        /* TYPE and MIX: an insert that is off shows no flow */
     case GR_SLCR:
         return t->p[P_SLCR] ? 2 : 0;
     case GR_RESON:

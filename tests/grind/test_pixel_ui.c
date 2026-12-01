@@ -1146,20 +1146,51 @@ static void commit_then_knob_before_first_candidate(void)   /* the knob moves in
         gm_v[GU_HUMAN] = (int16_t)(gm_v[GU_HUMAN] > 50 ? 5 : 95);
     }
 }
-static void layer_commit_binding_ignores_tempo(void)     /* a layer commit keeps the earlier config (and its tempo): only the tempo of a style commit is compared */
+static void scl_keeps_the_mode_on_the_page(void)       /* SCL on the visualizer changes neither KEYS nor STEPS (the page masks both) */
+{
+    uint32_t ok = 1, m;
+    for (m = 0; m < 2u; m++) {                          /* m 0: KEYS was on, m 1: STEPS was on */
+        uint8_t keys0, env0;
+        fresh();
+        ui.keys = m == 0u ? 1u : 0u;
+        ui.env = m == 1u ? 1u : 0u;
+        song.seq_mode = seq_mode_now();
+        keys0 = ui.keys;
+        env0 = ui.env;
+        CK(open_pixel());
+        frames(2);
+        tap(B_SCL);                                     /* the real SCL path on the page */
+        frames(2);
+        CK(cur_page()->graph == GR_PIXEL);
+        tap(B_HOME);                                    /* leaving: the player's mode is back */
+        frames(2);
+        CK(ui.keys == keys0 && ui.env == env0);
+    }
+    check("page: SCL on PIXEL FORGE keeps the prior KEYS or STEPS mode for the way back", ok);
+}
+static void layer_commit_binds_to_its_own_tempo(void)    /* a real layer request: its tempo, not the restored config's */
 {
     uint32_t ok = 1;
+    gm_config panel;
     fresh();
     CK(open_pixel());
+    song.g[G_BPM] = 120;
     fx_once_flag = 0;
-    commit_cause_knobs();
+    commit_cause_knobs();                               /* the style commit at 120 */
     fx_frames(3, 0);
-    CK(pfn.active && pf_fx_pv_is_committed());          /* a style commit at the tempo it was made at */
-    song.g[G_BPM] = (int16_t)(song.g[G_BPM] + 20);      /* the player changes the tempo */
-    CK(!pf_fx_pv_is_committed());                       /* a style commit: another candidate */
-    pfn.kind = GM_REQUEST_BE_LAYER;                     /* a layer commit (its config is the earlier one, restored) */
+    song.g[G_BPM] = 140;                                /* the tempo changes before the layer request: valid */
+    CK(gm_ui_config(&panel) == GM_OK && panel.bpm == 140u);
+    CK(be_submit_cfg(song.sel, BE_RHY | BE_TIME, &panel) == GM_OK);
+    settle();
+    fx_frames(3, 0);
+    CK(pfn.kind == GM_REQUEST_BE_LAYER && pfn.bpm == 140u);   /* the request's tempo is the identity ... */
+    CK(gmrt.ctl.active_config.bpm == 120u);             /* ... although the earlier config (and its 120) is back */
+    CK(!pfn.active || pf_fx_pv_is_committed());         /* the knobs describe it (the pulse may have ended: no claim then) */
+    pfn.active = 1;
     CK(pf_fx_pv_is_committed());
-    check("fx GENERATE: a layer commit's marks are bound without comparing the tempo, a style commit's with it", ok);
+    song.g[G_BPM] = 160;                                /* after the commit, before the first binding: not that candidate */
+    CK(!pf_fx_pv_is_committed());
+    check("fx GENERATE: a layer commit's marks bind to the tempo of its own request, not to a later one", ok);
 }
 static void commit_then_knob_cause(void)                /* ... and a knob moved afterwards: the preview is another candidate */
 {
@@ -1688,8 +1719,9 @@ static void fx_song(void)
 /* ---- T17: coverage gaps found while writing the matrix: the other SOUND page, the other FX pages, and the LOCKS pulse for a
  * layer commit (not a lock toggle) */
 static void layer_setup(void) { go_page(GR_LAYER); }
-static void insert_on_setup(void) { go_page(GR_INSERT); trk[song.sel].p[P_IMIX] = 64; }
-static void insert_off_setup(void) { go_page(GR_INSERT); trk[song.sel].p[P_IMIX] = 0; }
+static void insert_on_setup(void) { go_page(GR_INSERT); trk[song.sel].p[P_ITYPE] = IT_SOFT; trk[song.sel].p[P_IMIX] = 64; }
+static void insert_off_setup(void) { go_page(GR_INSERT); trk[song.sel].p[P_ITYPE] = IT_SOFT; trk[song.sel].p[P_IMIX] = 0; }   /* (MIX 0) */
+static void insert_type_off_setup(void) { go_page(GR_INSERT); trk[song.sel].p[P_ITYPE] = IT_OFF; trk[song.sel].p[P_IMIX] = 127; }   /* (the default MIX, no TYPE) */
 static void reson_on_setup(void) { go_page(GR_RESON); trk[song.sel].p[P_RMODEL] = 1; }
 static void reson_off_setup(void) { go_page(GR_RESON); trk[song.sel].p[P_RMODEL] = 0; }
 static void slicer_on_setup(void) { go_page(GR_SLCR); trk[song.sel].p[P_SLCR] = 1; }
@@ -1729,6 +1761,11 @@ static void fx_matrix_gaps(void)
         snprintf(msg, sizeof msg, "fx FX (%s page): a flow strip only while the effect is on", FXP[i].name);
         check(msg, ok);
     }
+    ok = 1;                                                            /* INSERT with TYPE OFF and the default MIX 127: no flow */
+    fx_view(PF_FULL, insert_type_off_setup, peak_strip_cause, 6, fxa);
+    fx_view(PF_OFF, insert_type_off_setup, peak_strip_cause, 6, fxb);
+    CK(total_diff(fxa, fxb) == 0u);
+    check("fx FX (INSERT page, TYPE OFF, MIX 127): no strip, the insert is disabled", ok);
     ok = 1;                                                            /* LOCKS: a layer commit marks its cell, no lock was toggled */
     fx_view(PF_FULL, layer_locks_setup, layer_commit_cause, 2, fxa);
     fx_view(PF_OFF, layer_locks_setup, layer_commit_cause, 2, fxb);
@@ -2037,7 +2074,8 @@ int main(void)
     dissolve_stops_on_automatic_off();
     fx_home_tracks_pads();
     fx_rest();
-    layer_commit_binding_ignores_tempo();
+    layer_commit_binds_to_its_own_tempo();
+    scl_keeps_the_mode_on_the_page();
     fx_style();
     exact_views();
     nothing_cases();

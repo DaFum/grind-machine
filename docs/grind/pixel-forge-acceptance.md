@@ -41,6 +41,7 @@ How an accent is tested: the view is drawn twice from the same state, FULL and O
 - No device measurement exists for any of this (LCD window cost, UI loop time, CPU); the 3 ms draw limit, the 70 % / 85 % load thresholds and the 256 px tile are starting values.
 - A commit that changes only a track's timing (length, division, swing, source) starts the commit pulse but has no step to mark, so the step views show nothing for it; a track-level timing indicator is not built (review finding, deferred).
 - The GENERATE preview's commit marks belong to the first candidate made for the committed pattern (`pf_fx_pv_note`, `pf_fx_pv_ok`; bound only while the knobs still describe the committed config, so a candidate made from moved knobs is never adopted): a later candidate (a knob moved) drops them whole, TIME marks included; the on / accent / ratchet bits are still compared as well.
+- Rendering deviation, tracked explicitly through PF03 / PF05 (not treated as satisfied): the Bayer dissolve repaints the whole graph per level (about 28,800 px, roughly 28 times the FULL grant of 1,024 px; nominal 38 ms of raw LCD transfer at 1.33 us/px, an estimate, not a measurement) and bypasses `pf_budget_take()`. A budget-bounded or dirty-region dissolve is the follow-up. The art sweep needs 40 tiles: nominal 0.67 s in FULL and 6 s in REDUCED, excluding competing work (budget-derived, not measured). Actual LCD transfer and input latency are to be measured in PF05.
 - Native0 image hashes are still missing (see the baseline report).
 
 ## Observed results

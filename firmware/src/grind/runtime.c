@@ -51,6 +51,7 @@ static struct {
  * the live identity (native_revision, undo_id, undo_ok) before it believes it. RAM only; cleared with the recipes. */
 static struct {
     uint32_t commits, native_revision, undo_id;
+    uint16_t bpm;                                         /* the tempo the request was made at (a layer commit restores the earlier config) */
     uint8_t kind, track, layers, valid;
 } gm_note;
 

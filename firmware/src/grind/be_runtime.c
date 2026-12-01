@@ -275,6 +275,7 @@ static void be_post_commit(void)
     gm_note.native_revision = gmrt.ctl.native_revision;
     gm_note.undo_id = gmrt.undo_id;
     gm_note.kind = (uint8_t)gmrt.ctl.stage_req.kind;
+    gm_note.bpm = gmrt.ctl.stage_req.config.bpm;         /* (before a layer commit restores be_undo_cfg below) */
     gm_note.track = be_last_was_be && be_stage.track < NTRK ? be_stage.track : 0xFFu;
     gm_note.layers = be_last_was_be ? be_stage.layers : (uint8_t)(BE_RHY | BE_TIME);
     gm_note.valid = 1;

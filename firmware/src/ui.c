@@ -329,6 +329,10 @@ static void page_entered(void)
 /* SCL: KEYS on / off (a key still held: its release still ends its note, seq.c keyboard_block) */
 static void keys_toggle(void)
 {
+#if GRIND_NATIVE
+    if (PF_PAGE())
+        return;                                        /* PIXEL FORGE: KEYS / STEPS stay as they were (the page masks both) */
+#endif
     ui.keys ^= 1u;
     if (ui.keys)
         ui.env = 0;                                    /* one key role at a time: STEPS off */
