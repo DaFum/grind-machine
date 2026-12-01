@@ -74,7 +74,7 @@ static void pf_ui_snapshot(pf_snapshot *out, uint32_t now_ms)
     int32_t bpm;
 
     fm1_irq_off();                                       /* a few scalar copies: the cue's ISR changes them together */
-    known = be_cfg_known;
+    known = be_cfg_known && !chain.running;              /* (a SONG plays its slots' steps: the local config is not their origin) */
     cfg = gmrt.ctl.active_config;
     rev = gmrt.ctl.native_revision;
     commits = gmrt.ctl.commits;
@@ -238,7 +238,7 @@ static int pf_fx_reduced(void) { return pfu.bud.effective == PF_REDUCED; }
 static uint16_t pf_fx_color(uint32_t level)
 {
     uint8_t form, pal;
-    pf_style_map(be_cfg_known, be_cfg_known ? gmrt.ctl.active_config.algorithm : 0u,
+    pf_style_map(be_cfg_known && !chain.running, be_cfg_known && !chain.running ? gmrt.ctl.active_config.algorithm : 0u,
                  gmrt.ctl.active_config.grid.num, gmrt.ctl.active_config.grid.den, &form, &pal);
     if (level > (pfu.bud.effective == PF_REDUCED ? 3u : 5u))
         level = pfu.bud.effective == PF_REDUCED ? 3u : 5u;
@@ -418,7 +418,7 @@ static int pf_mark_take(uint32_t pixels)                 /* the budget for one b
 static uint32_t pf_fx_look(void)
 {
     uint8_t form, pal;
-    pf_style_map(be_cfg_known, be_cfg_known ? gmrt.ctl.active_config.algorithm : 0u,
+    pf_style_map(be_cfg_known && !chain.running, be_cfg_known && !chain.running ? gmrt.ctl.active_config.algorithm : 0u,
                  gmrt.ctl.active_config.grid.num, gmrt.ctl.active_config.grid.den, &form, &pal);
     return (uint32_t)pfu.bud.effective | (uint32_t)pal << 4;
 }
@@ -561,7 +561,7 @@ static void pf_strip_frame(void)
 static const char *pf_page_origin(void)
 {
     uint32_t idx;
-    if (!be_cfg_known)
+    if (!be_cfg_known || chain.running)                  /* (a SONG: its slots' own origin is not known here) */
         return "MANUAL";
     idx = gmrt.ctl.active_config.algorithm == 9u && gmrt.ctl.active_config.grid.num == 7u ? GM_ALGORITHM_COUNT
         : (uint32_t)gmrt.ctl.active_config.algorithm - 1u;     /* (TECH and MATH share an algorithm: the grid tells them apart) */
@@ -581,7 +581,7 @@ static void pf_page_status(char *b, uint32_t n)
 static uint32_t pf_page_sig(void)
 {
     uint32_t h = 2166136261u;
-    h = (h ^ (uint32_t)be_cfg_known) * 16777619u;
+    h = (h ^ (uint32_t)(be_cfg_known && !chain.running)) * 16777619u;
     h = (h ^ (uint32_t)gmrt.ctl.active_config.algorithm) * 16777619u;
     h = (h ^ (uint32_t)gmrt.ctl.active_config.grid.num) * 16777619u;
     h = (h ^ (uint32_t)song.playing ^ (uint32_t)pfu.bud.requested << 4 ^ (uint32_t)pfu.bud.effective << 8) * 16777619u;

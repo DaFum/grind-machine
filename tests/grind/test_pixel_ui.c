@@ -2199,6 +2199,27 @@ static void grids_phase(void)                            /* a GRIDS-driven track
     song.playing = 0;
     check("snapshot: a GRIDS track's phase follows the Grids position (the native counter is only an event count)", ok);
 }
+static void song_origin(void)                            /* a SONG plays its slots' steps: the local style is not their origin */
+{
+    uint32_t ok = 1, local;
+    pf_snapshot a, b, c;
+    char name[16];
+    fresh();
+    CK(commit_style(9));                                /* the local pattern is made by a style */
+    pf_ui_snapshot(&a, 1000u);
+    CK(a.origin_known && strcmp(pf_page_origin(), "MANUAL") != 0);
+    local = a.algorithm;
+    str_cpy(name, pf_page_origin(), sizeof name);
+    chain.running = 1;                                  /* a song plays another slot (no frames while it is faked) */
+    pf_ui_snapshot(&b, 1000u);
+    CK(!b.origin_known && b.algorithm == 0u && b.origin_seed == 0u);   /* the neutral, unknown representation */
+    CK(!strcmp(pf_page_origin(), "MANUAL"));
+    CK(pf_fx_look() != 0u);
+    chain.running = 0;                                  /* back to the local pattern: its origin is said again */
+    pf_ui_snapshot(&c, 1000u);
+    CK(c.origin_known && c.algorithm == local && !strcmp(pf_page_origin(), name));
+    check("page: during SONG playback the origin is the neutral one, the local style again after it", ok);
+}
 static void tracks_row(void)
 {
     uint32_t ok = 1, k, lv, x, y = Y_GRAPH + PF_ROI_Y + 1u;
@@ -2272,6 +2293,7 @@ int main(void)
     audio_identity();
     page_text();
     tracks_row();
+    song_origin();
     grids_phase();
     drop_to_off_repaints();
 #else
