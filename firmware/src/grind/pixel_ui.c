@@ -384,6 +384,15 @@ static uint32_t pf_fx_sig(void)
     return (uint32_t)pfu.bud.effective * 0x10000u ^      /* a profile change redraws the page once: marks and the style line follow it */
            (pf_fx_on() ? (uint32_t)(pfx.on ? 1u + pfx.id * 3u : 0u) ^ (uint32_t)(pf_fx_commit_live() ? 0x8000u + pfn.id * 7u : 0u) : 0u);
 }
+/* how the accents look now (profile and palette): a view that caches a mark by position adds it to its key, so a drop to OFF or a
+ * new style repaints a mark that has not moved */
+static uint32_t pf_fx_look(void)
+{
+    uint8_t form, pal;
+    pf_style_map(be_cfg_known, be_cfg_known ? gmrt.ctl.active_config.algorithm : 0u,
+                 gmrt.ctl.active_config.grid.num, gmrt.ctl.active_config.grid.den, &form, &pal);
+    return (uint32_t)pfu.bud.effective | (uint32_t)pal << 4;
+}
 /* a browsed style's colours (the style browser's preview only; the active palette is not touched) */
 static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level)
 {

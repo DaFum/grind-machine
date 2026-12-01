@@ -824,6 +824,30 @@ static void dissolve_profiles(void)
     check("dissolve: FULL keeps its seven levels, REDUCED has two, OFF shows the final graph at once; all settle alike", ok);
 }
 
+static void dissolve_not_on_edit_frame(void)           /* SELECT opens a page and a knob edits it in the same frame: no mask over the edit */
+{
+    uint32_t ok = 1, a, b;
+    fresh();
+    ui.home = 0;
+    ui.hmode = 0;
+    for (a = 0; a < NPAGES && PAGES[a].graph != GR_GKEEP; a++)
+        ;
+    for (b = 0; b < NPAGES && PAGES[b].graph != GR_GLOCK; b++)
+        ;
+    ui.page = (uint8_t)a;
+    gx_tick();
+    gx_trans = 0;                                       /* (that page's own dissolve is not the subject) */
+    ui.hot_t = 1;                                       /* a knob touched in this frame */
+    ui.page = (uint8_t)b;
+    gx_tick();
+    CK(gx_page == b && gx_trans == 0u);                 /* the page is the new one, its graph at once */
+    ui.hot_t = 0;
+    ui.page = (uint8_t)a;
+    gx_tick();
+    CK(gx_trans > 0u);                                  /* a page change without an edit still dissolves */
+    check("dissolve: a knob edit in the frame that opens the page shows the graph at once, a plain page change still dissolves", ok);
+}
+
 static void dissolve_cancelled(void)
 {
     uint32_t ok = 1, ref, i;
@@ -997,6 +1021,32 @@ static gm_result submit_style_idx(uint32_t ui_idx)
     gm_result r = gm_ui_style_config(ui_idx, &c);
     return r != GM_OK ? r : gm_runtime_submit(&c, GM_BOUNDARY_PATTERN, GM_REQUEST_STYLE);
 }
+static void commit_cause_knobs(void)                    /* the same commit as the page's own: the request the knobs describe */
+{
+    if (!fx_once_flag) {
+        gm_config c;
+        fx_once_flag = 1;
+        gm_v[GU_STYLE] = 9;
+        gm_ui_changed(GU_STYLE);
+        if (gm_ui_config(&c) != GM_OK || gm_runtime_submit(&c, GM_BOUNDARY_PATTERN, GM_REQUEST_STYLE) != GM_OK)
+            printf("  (submit failed)\n");
+        settle();
+    }
+}
+static void commit_then_knob_cause(void)                /* ... and a knob moved afterwards: the preview is another candidate */
+{
+    static uint32_t phase;
+    if (!fx_once_flag) {
+        commit_cause_knobs();
+        phase = 0;
+    }
+    if (++phase == 3u) {                                 /* the picture becomes another candidate (a knob moved, rev unchanged) */
+        uint32_t r, b;
+        for (r = 0; r < NTRK; r++)
+            for (b = 0; b < 2u; b++)
+                gm_pv.on[r][b] = (uint8_t)~gm_pv.on[r][b];
+    }
+}
 static void keep_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; gm_keep_set(song.sel, 2, 1); gm_keep_set(song.sel, 5, 1); } }
 static void lock_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; be_lock_set(1, BE_RHY, 1); be_lock_set(3, BE_TIME, 1); be_lock_set(5, BE_TMBR, 1); } }
 static void macro_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; gm_v[GU_SINK] = 60; gm_v[GU_SWELL] = 30; } }
@@ -1167,13 +1217,13 @@ static void exact_views(void)
 
     ok = 1;
     /* GENERATE / HUMAN / MUT: a corner mark on exactly the changed steps of the preview */
-    fx_view(PF_FULL, glive_setup, commit_cause, 2, fxa);
+    fx_view(PF_FULL, glive_setup, commit_cause_knobs, 2, fxa);
     {
         uint8_t exp_[NTRK][16];
         for (r = 0; r < NTRK; r++)
             for (i = 0; i < 16u; i++)
                 exp_[r][i] = (uint8_t)pf_step_diff(&gmrt.undo.st[r][i], &trk[r].step[i]);
-        fx_view(PF_OFF, glive_setup, commit_cause, 2, fxb);
+        fx_view(PF_OFF, glive_setup, commit_cause_knobs, 2, fxb);
         for (r = 0; r < NTRK; r++)
             for (i = 0; i < 16u; i++) {
                 uint32_t x = 16u + i * 13u + i / 4u * 3u + 8u, y = Y_GRAPH + G_OY + 2u + r * 9u;
@@ -1183,6 +1233,19 @@ static void exact_views(void)
             }
     }
     check("fx GENERATE / HUMAN / MUT: a mark on exactly the preview steps that changed", ok);
+    ok = 1;                                                    /* a knob moves after the commit: the picture is another candidate */
+    {
+        uint32_t n0, n1;
+        fx_view(PF_FULL, glive_setup, commit_cause_knobs, 8, fxa);
+        fx_view(PF_OFF, glive_setup, commit_cause_knobs, 8, fxb);
+        n0 = total_diff(fxa, fxb);
+        fx_view(PF_FULL, glive_setup, commit_then_knob_cause, 8, fxa);
+        fx_view(PF_OFF, glive_setup, commit_then_knob_cause, 8, fxb);
+        n1 = total_diff(fxa, fxb);
+        printf("  marks (px): %u before the knob, %u after\n", n0, n1);
+        CK(n0 > 0u && n1 < n0);                                /* the marks went where the picture no longer shows the commit */
+    }
+    check("fx GENERATE: a commit's marks do not stay on a preview that is another candidate", ok);
 
     ok = 1;
     /* KEEP: exactly the two toggled steps of the selected track */
@@ -1719,6 +1782,32 @@ static void page_text(void)
     check("page: the origin label (MANUAL / BRUT / MATH) and the status line (PLAY / STOP, the profile) from the real state", ok);
 }
 
+/* a drop to OFF while the cause stays and nothing else moves: the view must come out as one that was OFF all along */
+static void drop_to_off_repaints(void)
+{
+    static const struct { const char *name; void (*setup)(void); void (*cause)(void); } V[] = {
+        {"TRACKS", tracks_setup, peak_cause}, {"PADS", pads_setup, peak_cause}, {"LFO", lfo_on_setup, lfo_out_cause},
+    };
+    uint32_t i, ok;
+    char msg[96];
+    for (i = 0; i < 3u; i++) {
+        ok = 1;
+        fresh();
+        V[i].setup();
+        fm1_ms = 3000u;
+        pf_ui_request(PF_FULL);
+        fx_frames(40, 0);
+        fx_frames(30, V[i].cause);                       /* the accent is up and steady */
+        pf_ui_request(PF_OFF);
+        fx_frames(12, V[i].cause);
+        memcpy(fxa, fb, sizeof fxa);
+        fx_view(PF_OFF, V[i].setup, V[i].cause, 42, fxb);
+        CK(total_diff(fxa, fxb) == 0u);
+        snprintf(msg, sizeof msg, "fx %s: a drop to OFF repaints a mark that did not move", V[i].name);
+        check(msg, ok);
+    }
+}
+
 static void tracks_row(void)
 {
     uint32_t ok = 1, k, lv, x, y = Y_GRAPH + PF_ROI_Y + 1u;
@@ -1769,6 +1858,7 @@ int main(void)
     draw_overrun();
     dissolve_profiles();
     dissolve_cancelled();
+    dissolve_not_on_edit_frame();
     fx_home_tracks_pads();
     fx_rest();
     fx_style();
@@ -1782,6 +1872,7 @@ int main(void)
     audio_identity();
     page_text();
     tracks_row();
+    drop_to_off_repaints();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

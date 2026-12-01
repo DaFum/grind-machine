@@ -811,6 +811,14 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                 if (live) {                                   /* PIXEL FORGE: what the last commit changed in this step, in its corner: RHY a
                                                               * burst, TIME a dotted line */
                     uint32_t pl = pf_fx_step_changed(r, s);
+                    if (pl) {                                 /* only where the picture still shows what the commit made (a knob moved
+                                                               * meanwhile: the preview is another candidate, the mark would lie) */
+                        step_t ls = trk[r].step[s];
+                        uint32_t pon = gm_pv.on[r][s >> 3] >> (s & 7u) & 1u, pacc = gm_pv.acc[r][s >> 3] >> (s & 7u) & 1u,
+                                 prat = gm_pv.rat[r][s >> 3] >> (s & 7u) & 1u;
+                        if (ls.on != pon || (pon && (ls.acc != pacc || (ls.rat != 0u) != prat)))
+                            pl = 0;
+                    }
                     if (pl & BE_RHY)
                         cv_rect(x + 8, y, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
                     if (pl & BE_TIME) {
@@ -1569,6 +1577,9 @@ static struct {
     uint8_t lvl[NTRK];           /* the level cell shown: the level + 1, 0 MUTE */
     uint8_t mk[NTRK];            /* the meter's mark shown: its x in the fader + 1, 0 none */
     uint8_t ph[NTRK];            /* the playhead's cell shown + 1, 0 none */
+#if GRIND_NATIVE
+    uint32_t look;               /* the accents' look the marks were drawn with (pixel_ui.c pf_fx_look) */
+#endif
 } mx;
 
 static int32_t meter_px(int32_t a)                   /* |sample| (Q15) -> px, 6 dB = MX_LW / 10 */
@@ -1676,7 +1687,11 @@ static void draw_mix(void)
         if (ui.force || sig != mx.sig[c]) {
             rg_whole();
         } else {
+#if GRIND_NATIVE
+            if (lv != mx.lvl[c] || pf_fx_look() != mx.look)   /* (a mark that has not moved but changed colour or went: OFF, a new style) */
+#else
             if (lv != mx.lvl[c])                       /* the level cell (the fader, MUTE) */
+#endif
                 rg_add(MX_LX, 1, 239 - MX_LX, 11);
             else if (mk != mx.mk[c]) {                /* the mark alone: from its old place to the new */
                 int32_t a = (int32_t)(mk ? mk : mx.mk[c]), z = (int32_t)(mx.mk[c] ? mx.mk[c] : mk);
@@ -1700,6 +1715,9 @@ static void draw_mix(void)
             cv_blit(0, MX_ROW_Y(c));
         }
     }
+#if GRIND_NATIVE
+    mx.look = pf_fx_look();
+#endif
 }
 
 #if GRIND_NATIVE
@@ -1772,7 +1790,7 @@ static void draw_pads(void)
         }
         if (mute)
             continue;
-        rg_plan(&pd.bar[k], 1u + mx.meter[k], (int32_t)PD_X(k) + 3, (int32_t)PD_Y(k) + PD_BAR_Y, PD_BAR_W, 6);
+        rg_plan(&pd.bar[k], 1u + mx.meter[k] + pf_fx_look() * 256u, (int32_t)PD_X(k) + 3, (int32_t)PD_Y(k) + PD_BAR_Y, PD_BAR_W, 6);
         for (i = 0; i < rg.n; i++) {                     /* the bar alone: a falling meter sends 50 x 6 px, not a pad */
             uint16_t pen = sel ? C_BG : C_ROLE[k];
             rg_win(i, PD_Y(k) + PD_BAR_Y, sel ? C_ROLE[k] : C_BG);
@@ -2324,7 +2342,7 @@ static void gx_tick(void)
     }
     if (ui.page != gx_page) {
         gx_page = ui.page;
-        gx_steps = cur_page()->scope == SC_GRIND && !ui.confirm && !pp_on() ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
+        gx_steps = cur_page()->scope == SC_GRIND && !ui.confirm && !pp_on() && !ui.hot_t ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
                                                          * dialog / popup up: the final graph at once) */
         gx_trans = gx_steps;
     } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on())) {
@@ -2363,7 +2381,7 @@ static uint32_t graph_signature(void)
     h ^= (uint32_t)pg->graph * 131u + song.sel * 7777u + ui.bank * 104729u;
 #if GRIND_NATIVE
     if (pg->graph == GR_STEPS || pg->graph == GR_GLIVE || pg->graph == GR_GRINDPV || pg->graph == GR_GKEEP ||
-        pg->graph == GR_GLOCK || pg->graph == GR_GMACRO || pg->graph == GR_LDEST)
+        pg->graph == GR_GLOCK || pg->graph == GR_GMACRO || pg->graph == GR_LDEST || pg->graph == GR_LFO)
         h = (h ^ pf_fx_sig()) * 16777619u;
     if (pg->graph == GR_PIXEL)                             /* PIXEL FORGE's page: the origin label and the status line */
         h = (h ^ pf_page_sig()) * 16777619u;               /* PIXEL FORGE: a mark starts or ends: one redraw each, not every frame */
