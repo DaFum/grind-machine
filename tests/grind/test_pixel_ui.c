@@ -280,6 +280,30 @@ static void page_navigation(void)
 }
 
 #define CK(x) do { uint32_t c_ = (x) ? 1u : 0u; if (!c_) printf("  line %d\n", __LINE__); ok &= c_; } while (0)
+static void fill_ends_on_release(void)
+{
+    uint32_t ok = 1, i;
+    fresh();
+    CK(cur_page()->graph != GR_PIXEL);
+    press(B_REC);                                       /* REC held on an ordinary page: FILL starts */
+    for (i = 0; i < 60u; i++) {
+        host_ticks += 10u * 1000u * FM1_TICKS_PER_US;
+        fm1_in.buttons |= 1u << panel.btn[B_REC];
+        ui_frame();
+    }
+    CK(fill_on);
+    for (i = 0; i < NPAGES && PAGES[i].graph != GR_PIXEL; i++)
+        ;
+    CK(i < NPAGES);
+    ui.page = (uint8_t)i;                               /* the page changes while REC is still down */
+    ui.home = 0;
+    frames(2);
+    CK(cur_page()->graph == GR_PIXEL);
+    release_all();
+    frames(2);
+    CK(!fill_on);                                       /* the release ended it although the page changed meanwhile */
+    check("page: a FILL begun on another page ends with the REC release on PIXEL FORGE", ok);
+}
 static void panel_is_read_only(void)
 {
     uint32_t ok = 1, sig0, rev0, age, rec0;
@@ -1698,6 +1722,7 @@ int main(void)
     tick_makes_the_scene();
     page_navigation();
     panel_is_read_only();
+    fill_ends_on_release();
     motion_row();
     menu_window();
     art_sweep();

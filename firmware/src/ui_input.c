@@ -919,6 +919,9 @@ static void rec_fill(uint32_t now)
     }
     if (!fill_on && ui.rec_t0 && !(ui.rec_t0 & 2u) && cur_fam() != FAM_SEQ && !ui.menu && !ui.confirm &&
         !name_on() && !pl_on() && !ui.mute && !ui.tools && !ui.ml.on &&
+#if GRIND_NATIVE
+        !pf_visualizer_active() &&                      /* PIXEL FORGE: a held REC starts no FILL (a running one still ends on the release) */
+#endif
         now - (ui.rec_t0 & ~3u) >= FILL_HOLD_MS * 1000u * FM1_TICKS_PER_US) {
         fill_on = 1;
         ui.rec_t0 |= 2u;                                /* (no tap on the release) */
@@ -1266,10 +1269,7 @@ static void ui_input(void)
     tools_input(now, notes);                            /* SEQ: tap / hold, the TOOLS screen (ui_tools.c) */
     if (tools_owns_keys())
         notes = 0;                                      /* (the screen's keys: no step, no select, no record) */
-#if GRIND_NATIVE
-    if (!pf_visualizer_active())                        /* PIXEL FORGE: a held REC is no FILL either (read-only page) */
-#endif
-        rec_fill(now);                                  /* REC held off SEQ: FILL */
+    rec_fill(now);                                      /* REC held off SEQ: FILL */
     fx_layer(now, home == BT_TAP);                      /* PERFORM: FX tap / hold, the PAGE screen */
     if (acc_oct && (ui.mute || ui.tools || ui.layer || fx_knobs))
         acc_oct = 2;                                    /* OCT+ held under MUTE / PERFORM: no bank on its release, there
