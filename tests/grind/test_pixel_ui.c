@@ -1345,8 +1345,9 @@ static uint32_t rect_diff(const uint16_t *a, const uint16_t *b, uint32_t x0, uin
 }
 static uint32_t total_diff(const uint16_t *a, const uint16_t *b)
 {
-    uint32_t outside;
-    return fx_diff(a, b, in_home_bar, &outside) + outside;      /* everything but the frame's edge columns */
+    uint32_t outside = 0u, inside;
+    inside = fx_diff(a, b, in_home_bar, &outside);              /* (a statement of its own: `outside` is set before it is read) */
+    return inside + outside;                                    /* everything but the frame's edge columns */
 }
 /* FULL then OFF then REDUCED of one scene; the data oracle `expect` is read in between (the state is the FULL run's) */
 static void exact_views(void)
