@@ -29,8 +29,9 @@ selected track's row on the step pages as before). While the song plays, pages 1
 a frame around the step on the knobs' preview, a bar under the step on the KEEP matrix, each with a trail: the step just
 played is drawn dithered, the one before it (preview only) by its corners. Both redraw only when a track steps.
 
-A GRIND page appears in a dissolve: drawn whole, kept only where a 4 x 4 Bayer matrix has reached, over seven redraws of two UI
-frames each (about 200 ms). It follows a page change or HOME to a page; two bytes of state (`gx_page`, `gx_trans`).
+A GRIND page appears in a dissolve: drawn whole, kept only where a 4 x 4 Bayer matrix has reached, over seven pictures. Each picture is painted in three strips of 40 rows on consecutive frames (at most 9,600 px a frame) and
+costs one window of the optional pixel budget; with no free window for three tries, or under load, the final graph comes at
+once. Painting is therefore slower than the old whole-graph redraws: about one second of frames in FULL (REDUCED: two pictures). It follows a page change or HOME to a page; two bytes of state (`gx_page`, `gx_trans`).
 
 ### Walkthroughs (PIXEL FORGE, host-tested; not yet tried on a device)
 1. **Open it.** Press ARP (or turn SELECT) until the footer reads `9/9` PIXEL FORGE. Press PLAY: the picture and the eight track indicators move with the pattern. Change the style on page 1 (STYLE) or the STYLE browser: the form and palette follow the committed style, not a preview.

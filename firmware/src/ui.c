@@ -255,6 +255,7 @@ static int pf_input_pending(void);                        /* an encoder detent w
 static uint32_t pf_clock(void);                           /* the draw clock, and the check of a window against its time limit */
 static void pf_draw_done(uint32_t t0);
 static int pf_mark_take(uint32_t pixels);                 /* the pixel budget for one band of marks (pixel_ui.c) */
+static uint32_t pf_band_grant(void);                      /* the optional pixels one window may take now (pixel_ui.c) */
 static int pf_dissolve_take(uint32_t pixels);             /* the dissolve's next whole-graph picture: 1 paid, 0 this window is spent (wait), -1 refused (pixel_ui.c) */
 static uint32_t pf_fx_look(void);                       /* the accents' profile and palette, for views that cache a mark's position */
 static uint32_t pf_fx_sig(void);                        /* what the marks above are, for the page's signature */

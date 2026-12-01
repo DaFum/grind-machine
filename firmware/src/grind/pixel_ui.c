@@ -447,6 +447,9 @@ static int pf_mark_take(uint32_t pixels)                 /* the budget for one b
                                                           * decoration against it */
     return pf_budget_take_one(&pfu.bud, (uint16_t)(pixels > 0xFFFFu ? 0xFFFFu : pixels));
 }
+/* the largest piece of a band of marks one take may be: the FULL grant (1,024 px) in both profiles. In REDUCED (grant 256 px) such a piece goes alone
+ * in its window (pf_budget_take_one), one per 150 ms: splitting to 256 px would stretch a 250 ms mark over seconds */
+static uint32_t pf_band_grant(void) { return PF_FULL_PIXELS; }
 /* the dissolve's next whole-graph picture: 1 paid (a window nothing else was taken from), 0 this window is already spent (the next one
  * may do), -1 refused for good: the load control has not seen an overload yet, or no optional budget at all (OFF, a popup) */
 static int pf_dissolve_take(uint32_t pixels)

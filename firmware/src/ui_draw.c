@@ -2351,7 +2351,9 @@ static void graph_insert(void)
  * change (a different page, or HOME to a page) and costs two bytes of state. */
 #define GX_FRAMES 7u
 static const uint8_t GX_BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-static uint8_t gx_page = 0xFFu, gx_trans, gx_steps, gx_wait;   /* gx_steps: the steps this dissolve started with (a profile change midway keeps its own) */
+#define GX_STRIPS 3u                                    /* a dissolve picture is painted in 3 strips of 40 rows (9,600 px) on consecutive frames */
+#define GX_STRIP_H 40
+static uint8_t gx_page = 0xFFu, gx_trans, gx_steps, gx_wait, gx_pend;   /* gx_pend: the strips of the current picture still to paint */   /* gx_steps: the steps this dissolve started with (a profile change midway keeps its own) */
 static void gx_tick(void)
 {
     if (ui.home || ui.menu || ui.layer) {
@@ -2366,11 +2368,12 @@ static void gx_tick(void)
                                                          * dialog / popup up: the final graph at once) */
         gx_trans = gx_steps;
         gx_wait = 0;
+        gx_pend = 0;
     } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || pf_input_pending() || pf_ui_dissolve_steps() < gx_steps)) {   /* (a lower quality than the dissolve began with: the load
                                                          * control stepped in, the final graph now) */
         gx_trans = 0;                                  /* a turn, a dialog or the PRESETS popup: the final graph now, no replay
                                                          * (a page's own name message holds the graph still, as before) */
-    } else if (gx_trans && !(ui.frame & 1u)) {
+    } else if (gx_trans && !gx_pend && !(ui.frame & 1u)) {
         /* every picture before the final one is a whole extra repaint of the graph (240 x H_GRAPH px): it is paid from the optional
          * budget like a band of marks (more than a grant goes alone in a free window). No budget: the final graph now, the dissolve
          * is not replayed later. The first picture replaces the page's own repaint and the last one is the page: both are free */
@@ -2378,11 +2381,14 @@ static void gx_tick(void)
         if (paid > 0) {
             gx_trans--;
             gx_wait = 0;
+            gx_pend = gx_trans ? (uint8_t)GX_STRIPS : 0u;   /* the picture is painted strip by strip on the next frames (the last one, the page, whole) */
         } else if (paid < 0 || ++gx_wait > 3u) {       /* refused, or no free window for three tries: the final graph, no replay */
             gx_trans = 0;
             gx_wait = 0;
         }                                              /* (else: this window is spent, the step waits for the next one) */
     }
+    if (!gx_trans)
+        gx_pend = 0;
 }
 static void gx_mask(void)                              /* the canvas's pixels the dissolve has not reached yet: background */
 {
@@ -2955,7 +2961,9 @@ static uint32_t graph_paint(int whole)
  * painted whole the two are made equal again. A band the budget cannot pay stays as it is until a later frame. */
 #define PFB_MAX 8u
 static struct {
-    uint32_t sig[PFB_MAX];
+    uint32_t sig[PFB_MAX];          /* what the band shows on the screen */
+    uint32_t tgt[PFB_MAX];          /* what the band is being repainted to (off[b] > 0) */
+    uint8_t off[PFB_MAX];           /* the rows of a band repainted so far (0: none, or the band is not under repair) */
     uint8_t g;
 } pfb;
 static uint32_t pfb_count(uint32_t g)
@@ -3021,8 +3029,10 @@ static void pfb_sync(void)                              /* the page was painted 
     uint32_t g = cur_page()->graph, nb = ui.home ? 0u : pfb_count(g), b;
     int32_t x, y, w, h;
     pfb.g = (uint8_t)g;
-    for (b = 0; b < nb; b++)
+    for (b = 0; b < nb; b++) {
         pfb.sig[b] = pfb_band(g, b, &x, &y, &w, &h);
+        pfb.off[b] = 0;
+    }
 }
 /* the bands whose marks changed since the last paint, as many as the budget pays: planned as windows in the graph's region */
 static uint32_t pfb_t0;
@@ -3034,17 +3044,48 @@ static uint32_t pfb_pass(uint32_t n)
     if (!nb || pfb.g != g || pf_input_pending())
         return n;                                       /* (an input waits: the marks stay dirty for a later frame) */
     for (b = 0; b < nb; b++) {
-        uint32_t s = pfb_band(g, b, &x, &y, &w, &h);
-        if (s == pfb.sig[b])
+        uint32_t s = pfb_band(g, b, &x, &y, &w, &h), seg;
+        if (s == pfb.sig[b] && !pfb.off[b])
             continue;
-        if (!pf_mark_take((uint32_t)(w * h)))
-            break;                                      /* spent (or a modal view): this band and the next wait for a later frame */
-        pfb.sig[b] = s;
-        if (!pfb_timed) {
-            pfb_timed = 1;
-            pfb_t0 = pf_clock();                        /* the windows are drawn next: their time counts as any optional window's */
+        if (g == GR_GMACRO && b < 2u) {                 /* SINK / SWELL: the mark is a 3 x 8 px cap at the end of its bar: only its old and its new place
+                                                         * are repainted (80 px at most), not the 238 x 8 px band */
+            uint32_t old = pfb.sig[b], px = 0, k, v[2];
+            v[0] = old;
+            v[1] = s;
+            for (k = 0; k < 2u; k++)
+                px += v[k] ? 3u * 8u : 0u;
+            if (!pf_mark_take(px))
+                return rg.n;
+            if (!pfb_timed) {
+                pfb_timed = 1;
+                pfb_t0 = pf_clock();
+            }
+            for (k = 0; k < 2u; k++)
+                if (v[k])
+                    rg_add(clamp(6 + ((int32_t)v[k] - 1) * 224 / 100 - 3, 6, 238), G_OY + y, 3, 8);
+            pfb.sig[b] = s;
+            continue;
         }
-        rg_add(x, G_OY + y, w, h);
+        if (pfb.off[b] && s != pfb.tgt[b])
+            pfb.off[b] = 0;                             /* the marks changed again under a repair: it starts over */
+        seg = pf_band_grant() / (uint32_t)w;            /* the rows one take may paint: a piece never above the grant (full width: a mark
+                                                         * anywhere in the band shows with its first piece) */
+        if (seg < 1u)
+            seg = 1u;
+        pfb.tgt[b] = s;
+        while (pfb.off[b] < (uint32_t)h) {
+            uint32_t n = (uint32_t)h - pfb.off[b] < seg ? (uint32_t)h - pfb.off[b] : seg;
+            if (!pf_mark_take(n * (uint32_t)w))
+                return rg.n;                            /* spent (or a modal view): the rest of this band and the next wait for a later frame */
+            if (!pfb_timed) {
+                pfb_timed = 1;
+                pfb_t0 = pf_clock();                    /* the windows are drawn next: their time counts as any optional window's */
+            }
+            rg_add(x, G_OY + y + (int32_t)pfb.off[b], w, (int32_t)n);
+            pfb.off[b] = (uint8_t)(pfb.off[b] + n);
+        }
+        pfb.sig[b] = s;                                 /* every piece is on its way: the band shows these marks */
+        pfb.off[b] = 0;
     }
     return rg.n;
 }
@@ -3055,6 +3096,7 @@ static void draw_graph(void)
     uint32_t sig, i, n, top;
     int whole;
 #if GRIND_NATIVE
+    int masked = 0;
     if (pf_visualizer_active()) {
         gx_tick();
         draw_pixel();
@@ -3112,6 +3154,17 @@ static void draw_graph(void)
         }
         return;
     }
+#if GRIND_NATIVE
+    if (gx_pend && !ui.force) {                       /* a dissolve picture, one strip of it (the budget paid for the picture when it began) */
+        ui.graph_sig = sig;
+        rg_region(0, Y_GRAPH, 240, H_GRAPH);
+        rg_add(0, (int32_t)(GX_STRIPS - gx_pend) * GX_STRIP_H, 240, GX_STRIP_H);
+        gx_pend--;
+        n = rg.n;
+        whole = 0;
+        masked = 1;
+    } else
+#endif
     n = rg_plan(&ui.graph_sig, sig, 0, Y_GRAPH, 240, H_GRAPH);
 #if GRIND_NATIVE
     if (!whole && !gx_trans)
@@ -3125,6 +3178,7 @@ static void draw_graph(void)
 #if GRIND_NATIVE
         if (gx_trans)
             gx_mask();
+        gx_pend = 0;                                  /* (a whole picture: no strip of it is left) */
 #endif
 #if GRIND_NATIVE
         pfb_sync();                                   /* (the marks drawn whole are the screen's) */
@@ -3142,6 +3196,10 @@ static void draw_graph(void)
     for (i = 0; i < n; i++) {                         /* a popup's place */
         rg_win(i, Y_GRAPH, C_BG);
         top = graph_paint(0);
+#if GRIND_NATIVE
+        if (masked)
+            gx_mask();                                /* (the window's canvas starts at a multiple of 4 rows and column 0: the same Bayer phase) */
+#endif
         cv_blit(0, Y_GRAPH);
         ui.graph_top |= (uint8_t)top;
     }

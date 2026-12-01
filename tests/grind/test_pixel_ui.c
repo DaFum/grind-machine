@@ -1194,6 +1194,45 @@ static void dissolve_is_paid(void)
     check("dissolve: every picture before the last is paid from the optional budget; none, the final graph at once", ok);
 }
 
+/* a dissolve picture is painted in strips on consecutive frames: no frame sends more than one strip, and the finished picture is
+ * exactly the picture a whole repaint at that level gives (the Bayer phase does not depend on the strip) */
+static void dissolve_in_strips(void)
+{
+    static uint16_t strips[240 * H_GRAPH], whole_pic[240 * H_GRAPH];
+    uint32_t ok = 1, i, f, worst = 0, checked = 0, before, d;
+    fresh();
+    ui.home = 0;
+    ui.hmode = 0;
+    grind_first();
+    for (f = 0; f < 120u && (f < 2u || gx_trans); f++) {
+        uint32_t was_pend = gx_pend;
+        before = lcd_px();
+        fm1_ms += 35u;
+        ui_frame();
+        d = lcd_px() - before;
+        if (f > 0u && gx_trans > 0u && was_pend > 0u && d > worst)
+            worst = d;                                  /* the frames that paint a strip */
+        if (gx_trans > 0u && gx_trans < 7u && gx_pend == 0u && was_pend > 0u && checked < 3u) {   /* a picture just completed */
+            uint32_t fr = ui.frame, keep_sig = ui.graph_sig;
+            for (i = 0; i < H_GRAPH; i++)
+                memcpy(&strips[i * 240u], &fb[(Y_GRAPH + i) * 240u], 240u * sizeof fb[0]);
+            ui.frame |= 1u;                             /* (an odd frame: no step in the tick of the repaint) */
+            ui.force = 1;
+            draw_graph();                               /* the same level, whole */
+            ui.force = 0;
+            ui.frame = fr;
+            ui.graph_sig = keep_sig;
+            for (i = 0; i < H_GRAPH; i++)
+                memcpy(&whole_pic[i * 240u], &fb[(Y_GRAPH + i) * 240u], 240u * sizeof fb[0]);
+            CK(memcmp(strips, whole_pic, sizeof strips) == 0);
+            checked++;
+        }
+    }
+    CK(checked >= 2u);                                  /* (levels were really compared) */
+    CK(worst > 0u && worst <= 240u * GX_STRIP_H + 2u * 1024u);   /* one strip (7,680 px) and the other optional work of its frame */
+    check("dissolve: each picture is painted in strips of at most 40 rows and equals the whole repaint at its level", ok);
+}
+
 static void dissolve_stops_on_automatic_off(void)      /* the quality control drops to OFF under load while a dissolve runs */
 {
     uint32_t ok = 1, a, b;
@@ -1686,7 +1725,7 @@ static void marks_are_banded(void)
                 if (d[i] > maxafter)
                     maxafter = d[i];
             }
-            CK(maxafter <= 1200u);                      /* no frame transfers more than one band (the old expiry sent 24,000 px) */
+            CK(maxafter <= PF_FULL_PIXELS);             /* no frame transfers more than the FULL grant: a band is cut into pieces of that size (it was 1,160 px; the old expiry 24,000) */
             if (PROF[p] == PF_OFF)
                 CK(after == 0u);                        /* OFF: no optional transfer at all */
             else
@@ -1698,6 +1737,43 @@ static void marks_are_banded(void)
             check(msg, ok);
         }
     }
+}
+/* the bands of every marked view: no frame after the page's own repaint sends more than the FULL grant, in any profile, and the marks'
+ * end leaves the screen showing the marks as they are (all pieces done) */
+static void mark_bands_within_the_grant(void)
+{
+    static void (*const SET[3])(void) = {keep_setup, locks_setup, macros_setup};
+    static void (*const CAUSE[3])(void) = {keep_cause, lock_cause, macro_cause};
+    static const uint8_t PROF[2] = {PF_FULL, PF_REDUCED};
+    uint32_t v, p, i, ok = 1;
+    for (v = 0; v < 3u; v++)
+        for (p = 0; p < 2u; p++) {
+            uint32_t d[40], m = 0, maxafter = 0, b, nb;
+            int32_t x, y, w, h;
+            fresh();
+            SET[v]();
+            fm1_ms = 3000u;
+            pf_ui_request(PROF[p]);
+            fx_frames(40, 0);
+            for (i = 0; i < 300u && (gx_trans || ui.msg_t || ui.bpm_t); i++)
+                fx_frames(1, 0);                        /* (the page's dissolve and its name message are over) */
+            fx_frames(2, 0);
+            for (i = 0; i < 40u; i++) {
+                uint32_t before = lcd_px();
+                fx_frames(1, i == 0u ? CAUSE[v] : 0);
+                d[i] = lcd_px() - before;
+                if (d[i] > d[m])
+                    m = i;
+            }
+            for (i = m + 1u; i < 40u; i++)
+                if (d[i] > maxafter)
+                    maxafter = d[i];
+            CK(maxafter <= PF_FULL_PIXELS);
+            nb = pfb_count(cur_page()->graph);
+            for (b = 0; b < nb; b++)
+                CK(pfb_band(cur_page()->graph, b, &x, &y, &w, &h) == pfb.sig[b] && pfb.off[b] == 0u);
+        }
+    check("marks: KEEP, LOCKS and LIVE bands send at most one grant a frame in FULL and REDUCED and end with nothing left dirty", ok);
 }
 /* ---- every optional window yields to a waiting input and counts against the time limit: the row, the strip, a band of marks */
 static uint32_t optional_px_with_pending(void (*setup)(void), void (*make_dirty)(void), int pending)
@@ -2795,9 +2871,11 @@ int main(void)
     dissolve_not_on_edit_frame();
     dissolve_stops_on_automatic_off();
     dissolve_is_paid();
+    dissolve_in_strips();
     fx_home_tracks_pads();
     fx_rest();
     marks_are_banded();
+    mark_bands_within_the_grant();
     optional_windows_yield();
     layer_commit_binds_to_its_own_tempo();
     scl_keeps_the_mode_on_the_page();

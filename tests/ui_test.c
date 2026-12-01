@@ -11268,12 +11268,15 @@ static void test_grind_dissolve_and_trail(void)     /* a GRIND page dissolves in
         if (k && lit[k] > lit[k - 1])
             rising++;
     }
-    for (k = 0; k < 24u; k++)
+    for (k = 0; k < 100u; k++) {                      /* each picture is painted in strips on consecutive frames, one picture per budget window:
+                                                       * the dissolve takes about a second of frames */
+        fm1_ms += 35u;
         ui_frame();
+    }
     steady = band_lit();
     check("GRIND dissolve: the first picture of a page is only part of it", lit[0] < steady);
     check("GRIND dissolve: it fills in over several redraws", rising >= 3u);
-    check("GRIND dissolve: and settles on the whole page", lit[15] == steady && band_lit() == steady);
+    check("GRIND dissolve: and settles on the whole page", lit[15] < steady && band_lit() == steady && gx_trans == 0u);
     ui.home = 1;                                     /* HOME forgets the page: reopening the same one dissolves again */
     for (k = 0; k < 24u; k++)
         ui_frame();
