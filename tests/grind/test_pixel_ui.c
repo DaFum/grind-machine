@@ -1202,6 +1202,62 @@ static void commit_then_knob_before_first_candidate(void)   /* the knob moves in
         gm_v[GU_HUMAN] = (int16_t)(gm_v[GU_HUMAN] > 50 ? 5 : 95);
     }
 }
+/* a gesture begun elsewhere or here does not act on / through the read-only page (T09 / Q31) */
+static void held_gestures(void)
+{
+    uint32_t ok = 1, k, m;
+    int16_t v;
+    fresh();                                            /* (1) OCT- held with a step, the page changes to PIXEL FORGE meanwhile */
+    ui.home = 0;
+    ui.env = 1;                                         /* STEPS */
+    ui.keys = 0;
+    tap(B_EDIT);
+    song.seq_mode = seq_mode_now();
+    lock_set(0, 4, P_E1, 100);
+    keys(1u << STEP_KEY[4]);
+    for (k = 0; k < 40u; k++)
+        ui_input();
+    press(B_OCTDN);
+    ui_frame();                                         /* the gesture starts (ocd_t0) */
+    CK(ui.ocd_t0 != 0u);
+    for (k = 0; k < NPAGES && PAGES[k].graph != GR_PIXEL; k++)
+        ;
+    ui.page = (uint8_t)k;                               /* PIXEL FORGE, before the clear deadline, the buttons still down */
+    ui.home = 0;
+    page_entered();
+    for (k = 0; k < 900u; k++) {                        /* the hold goes on past LOCK_CLR_MS and beyond */
+        host_ticks += 1000u * FM1_TICKS_PER_US;
+        ui_input();
+    }
+    CK(lock_get(0, 4, P_E1, &v));                       /* the lock was not cleared on the read-only page */
+    release_all();
+    keys(0);
+    frames(3);
+    CK(lock_get(0, 4, P_E1, &v));                       /* nor on the release */
+    check("page: an OCT- clear begun elsewhere is cancelled on PIXEL FORGE (held past its deadline, or let go)", ok);
+
+    for (m = 0; m < 2u; m++) {                          /* (2) ENV pressed on the page, the page left, ENV let go: KEYS / STEPS as they were */
+        ok = 1;
+        fresh();
+        ui.keys = m == 0u ? 1u : 0u;
+        ui.env = m == 1u ? 1u : 0u;
+        song.seq_mode = seq_mode_now();
+        CK(open_pixel());
+        frames(2);
+        press(B_ENV);
+        ui_frame();
+        for (k = 0; k < NPAGES && PAGES[k].graph == GR_PIXEL; k++)
+            ;
+        ui.page = (uint8_t)k;                           /* away, ENV still down */
+        ui.home = 0;
+        page_entered();
+        frames(2);
+        release_all();
+        frames(3);
+        CK(ui.keys == (m == 0u ? 1u : 0u) && ui.env == (m == 1u ? 1u : 0u));
+        check("page: an ENV pressed on PIXEL FORGE and let go elsewhere toggles nothing (KEYS and STEPS as they were)", ok);
+    }
+}
 static void scl_keeps_the_mode_on_the_page(void)       /* SCL on the visualizer changes neither KEYS nor STEPS (the page masks both) */
 {
     uint32_t ok = 1, m;
@@ -2134,6 +2190,7 @@ int main(void)
     fx_rest();
     layer_commit_binds_to_its_own_tempo();
     scl_keeps_the_mode_on_the_page();
+    held_gestures();
     fx_style();
     exact_views();
     nothing_cases();

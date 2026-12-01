@@ -1172,6 +1172,12 @@ static void ocd_poll(uint32_t now)
 {
     if (!ui.ocd_t0)
         return;
+#if GRIND_NATIVE
+    if (pf_visualizer_active()) {
+        ui.ocd_t0 = 0;                                  /* PIXEL FORGE edits nothing: a clear begun elsewhere is cancelled, held or not */
+        return;
+    }
+#endif
     if ((fm1_in.buttons >> panel.btn[B_OCTDN]) & 1u) {
         if (!(ui.ocd_t0 & 2u) && now - (ui.ocd_t0 & ~3u) >= LOCK_CLR_MS * 1000u * FM1_TICKS_PER_US) {
             lock_clear_step(song.sel, ui.ocd_si, 0);
@@ -1195,6 +1201,9 @@ static void ocd_poll(uint32_t now)
 static void env_poll(uint32_t now, uint32_t pressed)
 {
     int busy = ui.menu || name_on() || pl_on() || ui.mute || ui.tools || ui.layer || fx_knobs || ui.confirm;
+#if GRIND_NATIVE
+    busy |= pf_visualizer_active();                     /* PIXEL FORGE: an ENV pressed here toggles nothing, wherever it is let go */
+#endif
     if ((pressed >> panel.btn[B_ENV]) & 1u)
         ui.env_t0 = ((now | 1u) & ~2u) | (busy ? 2u : 0u);   /* (the clock's own bit 1 cleared: it is the flag) */
     if (ui.env_t0 && !((fm1_in.buttons >> panel.btn[B_ENV]) & 1u)) {
