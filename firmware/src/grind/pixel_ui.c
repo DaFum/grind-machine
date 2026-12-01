@@ -406,11 +406,12 @@ static int pf_fx_cut(void)
 {
     return pf_fx_on() && pfx.on && cur_page()->graph == GR_GMACRO && pfx.diff[2] != 0u;
 }
-/* the page signature's share: changes when a mark starts and when it ends, not every frame */
-static uint32_t pf_fx_sig(void)
+/* the page signature's share: the accents' look (profile and palette) only. A mark that starts or ends is not in it: it repaints
+ * its own band (ui_draw.c pfb_pass), a whole graph only when the page itself changed */
+static uint32_t pf_fx_sig(void);
+static int pf_mark_take(uint32_t pixels)                 /* the budget for one band of marks: more than a grant goes alone in a window */
 {
-    return (uint32_t)pfu.bud.effective * 0x10000u ^      /* a profile change redraws the page once: marks and the style line follow it */
-           (pf_fx_on() ? (uint32_t)(pfx.on ? 1u + pfx.id * 3u : 0u) ^ (uint32_t)(pf_fx_commit_live() ? 0x8000u + pfn.id * 7u : 0u) : 0u);
+    return pf_budget_take_one(&pfu.bud, (uint16_t)(pixels > 0xFFFFu ? 0xFFFFu : pixels));
 }
 /* how the accents look now (profile and palette): a view that caches a mark by position adds it to its key, so a drop to OFF or a
  * new style repaints a mark that has not moved */
@@ -421,6 +422,7 @@ static uint32_t pf_fx_look(void)
                  gmrt.ctl.active_config.grid.num, gmrt.ctl.active_config.grid.den, &form, &pal);
     return (uint32_t)pfu.bud.effective | (uint32_t)pal << 4;
 }
+static uint32_t pf_fx_sig(void) { return pf_fx_look() * 0x10000u; }
 /* a browsed style's colours (the style browser's preview only; the active palette is not touched) */
 static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level)
 {
@@ -745,7 +747,8 @@ static void pf_ui_frame(void)
     }
     if (!pf_visualizer_active()) {
         pf_budget_tick(&pfu.bud, fm1_ms, (uint16_t)(song.cpu_q8 > 0xffffu ? 0xffffu : song.cpu_q8), song.sheds,
-                       pf_strip_page() && !ui.msg_t && !ui.bpm_t ? 0u : 1u);   /* (a strip page has optional budget unless a popup is up) */
+                       (pf_strip_page() || (!ui.home && pfb_count(cur_page()->graph))) && !ui.msg_t && !ui.bpm_t ? 0u : 1u);   /* (a strip page and a page
+                                                         * with timed marks have optional budget unless a popup is up) */
         pfr.stale = 1;
         pf_strip_frame();                               /* SOUND / FX pages: the peak strip above the graph (its own budget unit) */
         return;

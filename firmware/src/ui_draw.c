@@ -780,6 +780,22 @@ static uint32_t trail_d(uint32_t r, uint32_t s)         /* steps behind track r'
     return (view_idx(&trk[r]) % len + len - s % len) % len;
 }
 
+#if GRIND_NATIVE
+/* what the last commit changed in preview step s of role r (BE_RHY / BE_TIME bits), only where the picture still shows what the commit
+ * made (a knob moved meanwhile: the preview is another candidate, the mark would lie) */
+static uint32_t pf_pv_mark(uint32_t r, uint32_t s)
+{
+    uint32_t pl = pf_fx_pv_ok() ? pf_fx_step_changed(r, s) : 0u;
+    if (pl) {
+        step_t ls = trk[r].step[s];
+        uint32_t pon = gm_pv.on[r][s >> 3] >> (s & 7u) & 1u, pacc = gm_pv.acc[r][s >> 3] >> (s & 7u) & 1u,
+                 prat = gm_pv.rat[r][s >> 3] >> (s & 7u) & 1u;
+        if (ls.on != pon || (pon && (ls.acc != pacc || (ls.rat != 0u) != prat)))
+            pl = 0;
+    }
+    return pl;
+}
+#endif
 /* GRIND STYLE BROWSER: the eight roles over one bank of 16 steps (x on, a taller bar an accent, a bar above it a ratchet,
  * a line under it a KEEP), and under them the style, its meter, grid, length and its own tempo (a label). */
 static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 (the knobs' pattern, first 16 steps) */
@@ -810,15 +826,7 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                     trail_frame(x, y, trail_d(r, s));         /* the playhead and its trail: the steps each track has just played */
                 if (live) {                                   /* PIXEL FORGE: what the last commit changed in this step, in its corner: RHY a
                                                               * burst, TIME a dotted line */
-                    uint32_t pl = pf_fx_pv_ok() ? pf_fx_step_changed(r, s) : 0u;
-                    if (pl) {                                 /* only where the picture still shows what the commit made (a knob moved
-                                                               * meanwhile: the preview is another candidate, the mark would lie) */
-                        step_t ls = trk[r].step[s];
-                        uint32_t pon = gm_pv.on[r][s >> 3] >> (s & 7u) & 1u, pacc = gm_pv.acc[r][s >> 3] >> (s & 7u) & 1u,
-                                 prat = gm_pv.rat[r][s >> 3] >> (s & 7u) & 1u;
-                        if (ls.on != pon || (pon && (ls.acc != pacc || (ls.rat != 0u) != prat)))
-                            pl = 0;
-                    }
+                    uint32_t pl = pf_pv_mark(r, s);
                     if (pl & BE_RHY)
                         cv_rect(x + 8, y, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
                     if (pl & BE_TIME) {
@@ -2924,6 +2932,101 @@ static uint32_t graph_paint(int whole)
     return top;
 }
 
+#if GRIND_NATIVE
+/* PIXEL FORGE's marks that start and end by time (a commit's, KEEP's, LOCKS', the macros' and CUT's; design 7 and 8.2): a mark that starts
+ * or ends repaints only its band (a row of the view, a few pixels high), one band per grant of the optional pixel budget, instead of the
+ * whole graph. pfb.sig[b] is what band b of the page shows on the screen, pfb_band() what its marks are now; when the page itself is
+ * painted whole the two are made equal again. A band the budget cannot pay stays as it is until a later frame. */
+#define PFB_MAX 8u
+static struct {
+    uint32_t sig[PFB_MAX];
+    uint8_t g;
+} pfb;
+static uint32_t pfb_count(uint32_t g)
+{
+    switch (g) {
+    case GR_STEPS:
+        return 4u;
+    case GR_GLIVE:
+    case GR_GKEEP:
+    case GR_GLOCK:
+        return GM_TRACKS;
+    case GR_GMACRO:
+        return 3u;
+    default:
+        return 0u;
+    }
+}
+/* band b of view g: its rectangle (the graph's own coordinates) and a signature of the marks it shows now (0: none) */
+static uint32_t pfb_band(uint32_t g, uint32_t b, int32_t *x, int32_t *y, int32_t *w, int32_t *h)
+{
+    uint32_t sig = 0, i, l;
+    const track_t *t = TSEL;
+    switch (g) {
+    case GR_STEPS: {
+        uint32_t len = view_len(t);
+        *x = 4, *y = 6 + (int32_t)b * 24 - 5, *w = 232, *h = 5;
+        if (!view_src(t))
+            for (i = 0; i < 16u && b * 16u + i < len; i++)
+                sig = sig << 2 | (pf_fx_step_changed((uint32_t)(t - trk), b * 16u + i) & 3u);
+        break;
+    }
+    case GR_GLIVE:
+        *x = 22, *y = 2 + (int32_t)b * 9, *w = 210, *h = 4;
+        for (i = 0; i < 16u && i < gm_pv.len && gm_pv.state == PV_READY; i++)
+            sig = sig << 2 | (pf_pv_mark(b, i) & 3u);
+        break;
+    case GR_GKEEP:
+        *x = 21, *y = 3 + (int32_t)b * 10 + 2, *w = 210, *h = 4;
+        for (i = 0; i < 16u; i++)
+            sig = sig << 1 | (uint32_t)(pf_fx_keep(b, i) != 0);
+        break;
+    case GR_GLOCK:
+        *x = 40, *y = 11 + (int32_t)b * 10 + 2, *w = 176, *h = 4;
+        for (l = 0; l < 3u; l++)
+            sig = sig << 1 | (uint32_t)(pf_fx_lock(b, l) != 0);
+        break;
+    default:                                              /* GR_GMACRO: the SINK cap, the SWELL cap, the CUT underline */
+        *x = 3, *w = 238, *h = 8;
+        if (b == 2u) {
+            *x = 4 + md_text_w(&MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  ");
+            *y = 84 + 7, *w = md_text_w(&MD_F3, 1, "CUT STOPS"), *h = 1;
+            sig = (uint32_t)(pf_fx_cut() != 0);
+        } else {
+            *y = b ? 40 + 18 : 4 + 18;
+            sig = pf_fx_macro(b) && gm_v[b ? GU_SWELL : GU_SINK] > 0 ? 1u + (uint32_t)gm_v[b ? GU_SWELL : GU_SINK] : 0u;
+        }
+        break;
+    }
+    return sig;
+}
+static void pfb_sync(void)                              /* the page was painted whole: what its marks show is what is on the screen */
+{
+    uint32_t g = cur_page()->graph, nb = ui.home ? 0u : pfb_count(g), b;
+    int32_t x, y, w, h;
+    pfb.g = (uint8_t)g;
+    for (b = 0; b < nb; b++)
+        pfb.sig[b] = pfb_band(g, b, &x, &y, &w, &h);
+}
+/* the bands whose marks changed since the last paint, as many as the budget pays: planned as windows in the graph's region */
+static uint32_t pfb_pass(uint32_t n)
+{
+    uint32_t g = cur_page()->graph, nb = ui.home ? 0u : pfb_count(g), b;
+    int32_t x, y, w, h;
+    if (!nb || pfb.g != g)
+        return n;
+    for (b = 0; b < nb; b++) {
+        uint32_t s = pfb_band(g, b, &x, &y, &w, &h);
+        if (s == pfb.sig[b])
+            continue;
+        if (!pf_mark_take((uint32_t)(w * h)))
+            break;                                      /* spent (or a modal view): this band and the next wait for a later frame */
+        pfb.sig[b] = s;
+        rg_add(x, G_OY + y, w, h);
+    }
+    return rg.n;
+}
+#endif
 static void draw_graph(void)
 {
     const page_t *pg = cur_page();
@@ -2981,6 +3084,10 @@ static void draw_graph(void)
         return;
     }
     n = rg_plan(&ui.graph_sig, sig, 0, Y_GRAPH, 240, H_GRAPH);
+#if GRIND_NATIVE
+    if (!whole && !gx_trans)
+        n = pfb_pass(n);                              /* a mark that started or ended: its band, within the optional budget */
+#endif
     if (whole) {                                      /* (the band above the graph proper only when it holds
                                                        * something, or held something) */
         uint32_t r0;
@@ -2989,6 +3096,9 @@ static void draw_graph(void)
 #if GRIND_NATIVE
         if (gx_trans)
             gx_mask();
+#endif
+#if GRIND_NATIVE
+        pfb_sync();                                   /* (the marks drawn whole are the screen's) */
 #endif
         r0 = top || ui.graph_top || ui.force || rg.dmg.w ? 0u : G_OY;
         ui.graph_top = (uint8_t)top;

@@ -1403,6 +1403,54 @@ static void fx_check_n(const char *name, void (*setup)(void), void (*cause)(void
     snprintf(msg, sizeof msg, "fx %s: a mark only in its own rectangle, none in OFF, none once its pulse is over", name);
     check(msg, ok);
 }
+/* ---- the transfer count of a mark that starts and ends: banded and within the optional budget, not a whole graph */
+static void marks_are_banded(void)
+{
+    static const uint8_t PROF[3] = {PF_FULL, PF_REDUCED, PF_OFF};
+    uint32_t p, i;
+    for (p = 0; p < 3u; p++) {
+        uint32_t d[60], before, was = 0, on_at = 99;
+        fresh();
+        steps_setup();
+        fm1_ms = 3000u;
+        pf_ui_request(PROF[p]);
+        fx_frames(40, 0);
+        fx_once_flag = 0;
+        for (i = 0; i < 60u; i++) {
+            before = lcd_px();
+            fx_frames(1, i == 0u ? commit_cause : 0);
+            d[i] = lcd_px() - before;
+            if (pfn.active && !was) {
+                was = 1;
+                on_at = i;
+            }
+        }
+        {
+            uint32_t m = 0, after = 0, maxafter = 0, ok = 1, b, nb;
+            int32_t x, y, w, h;
+            char msg[120];
+            for (i = 0; i < 60u; i++)
+                if (d[i] > d[m])
+                    m = i;
+            CK(on_at < 60u && d[m] >= 20000u);          /* the page's own repaint when the commit message is gone ... */
+            for (i = m + 1u; i < 60u; i++) {            /* ... and then, with stationary base content, only bands */
+                after += d[i];
+                if (d[i] > maxafter)
+                    maxafter = d[i];
+            }
+            CK(maxafter <= 1200u);                      /* no frame transfers more than one band (the old expiry sent 24,000 px) */
+            if (PROF[p] == PF_OFF)
+                CK(after == 0u);                        /* OFF: no optional transfer at all */
+            else
+                CK(after > 0u && after <= 2400u);       /* the mark's end repainted its band(s), within the budget's one-window rule */
+            nb = pfb_count(cur_page()->graph);
+            for (b = 0; b < nb; b++)
+                CK(pfb_band(cur_page()->graph, b, &x, &y, &w, &h) == pfb.sig[b]);   /* nothing left dirty: the screen shows the marks as they are */
+            snprintf(msg, sizeof msg, "marks: a mark's start and end transfer bands within the budget, not the whole graph (profile %u)", PROF[p]);
+            check(msg, ok);
+        }
+    }
+}
 static void fx_rest(void)
 {
     fx_check_n("STEP step pulse", steps_setup, commit_cause, 2, in_step_dots);
@@ -2188,6 +2236,7 @@ int main(void)
     dissolve_stops_on_automatic_off();
     fx_home_tracks_pads();
     fx_rest();
+    marks_are_banded();
     layer_commit_binds_to_its_own_tempo();
     scl_keeps_the_mode_on_the_page();
     held_gestures();

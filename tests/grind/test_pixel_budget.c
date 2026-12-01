@@ -193,6 +193,25 @@ static void overrun(void)
     assert(b.effective == PF_OFF && b.requested == PF_OFF);
 }
 
+static void take_one_larger_than_a_grant(void)
+{
+    pf_budget b;
+    pf_budget_reset(&b, 0u, 0u);
+    pf_budget_request(&b, PF_REDUCED);
+    pf_budget_tick(&b, 1000u, 0u, 0u, 0);               /* a fresh REDUCED window: a grant of 256 px */
+    assert(b.pixels_left == 256u);
+    assert(!pf_budget_take(&b, 1160u));                 /* take refuses what is over the grant ... */
+    assert(pf_budget_take_one(&b, 1160u));              /* ... take_one lets it go alone in a window nothing was taken from */
+    assert(b.pixels_left == 0u);
+    assert(!pf_budget_take_one(&b, 1u));                /* and the window is spent */
+    pf_budget_tick(&b, 1150u, 0u, 0u, 0);               /* the next window */
+    assert(pf_budget_take(&b, 100u));
+    assert(!pf_budget_take_one(&b, 1160u));             /* partly spent: the large item waits for a fresh one */
+    assert(!pf_budget_take_one(&b, 0u));                /* nothing to take */
+    pf_budget_tick(&b, 1300u, 0u, 0u, 1);               /* blocked (a modal view): nothing is granted */
+    assert(!pf_budget_take_one(&b, 10u));
+}
+
 int main(void)
 {
     budget_contract();
@@ -202,6 +221,7 @@ int main(void)
     recovery();
     counter_and_clock_wrap();
     overrun();
+    take_one_larger_than_a_grant();
     puts("test_pixel_budget: all passed");
     return 0;
 }

@@ -100,6 +100,21 @@ int pf_budget_take(pf_budget *b, uint16_t pixels)
     return 1;
 }
 
+int pf_budget_take_one(pf_budget *b, uint16_t pixels)
+{
+    if (!b->due || pixels == 0u)
+        return 0;
+    if (pixels <= b->pixels_left) {
+        b->pixels_left = (uint16_t)(b->pixels_left - pixels);
+        return 1;
+    }
+    if (b->pixels_left == pf_grant(b->effective)) {      /* an item larger than a grant goes alone in a fresh window: at most one per window */
+        b->pixels_left = 0;
+        return 1;
+    }
+    return 0;
+}
+
 void pf_budget_overrun(pf_budget *b, uint32_t now)
 {
     if (b->effective > PF_OFF) {

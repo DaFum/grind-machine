@@ -251,6 +251,7 @@ static int pf_fx_cut(void);                             /* LIVE: a CUT has just 
 static const char *pf_page_origin(void);               /* the PIXEL FORGE page's origin label: a style's four letters, or MANUAL */
 static void pf_page_status(char *b, uint32_t n);        /* ... and its status line: PLAY / STOP, the profile (requested>effective) */
 static uint32_t pf_page_sig(void);                      /* what those two show, for the page's signature */
+static int pf_mark_take(uint32_t pixels);                 /* the pixel budget for one band of marks (pixel_ui.c) */
 static uint32_t pf_fx_look(void);                       /* the accents' profile and palette, for views that cache a mark's position */
 static uint32_t pf_fx_sig(void);                        /* what the marks above are, for the page's signature */
 static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level);   /* a browsed style's palette */
