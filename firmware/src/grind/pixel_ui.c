@@ -18,7 +18,8 @@ static struct {
     uint32_t seen, t0;
     uint16_t mask[PF_ROLES];
     uint32_t rev, uid;           /* the identity the mark was made for (an edit or undo since: the marks go) */
-    uint8_t id, active, kind, track, layers, have;
+    uint32_t pv_sig;             /* the GENERATE preview the marks belong to (gm_pv.sig, taken at the first draw after the commit) */
+    uint8_t id, active, kind, track, layers, have, pv_set;
 } pfn;
 static struct {
     pf_motion mo;
@@ -212,6 +213,7 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
     pfn.layers = (uint8_t)layers;
     pfn.t0 = now_ms;
     pfn.id++;
+    pfn.pv_set = 0;
     pfn.active = 1;
 }
 /* the mark is shown for PF_PULSE_MS of UI time after it was made */
@@ -267,6 +269,19 @@ static int pf_fx_commit_live(void)
     ok = gmrt.undo_ok && gmrt.undo_id == pfn.uid && gmrt.ctl.native_revision == pfn.rev;
     fm1_irq_on();
     return ok;
+}
+/* the GENERATE preview's marks describe the candidate the preview showed right after the commit: a later candidate (a knob moved)
+ * drops them whole, instead of keeping the timing of a step the preview no longer shows */
+static void pf_fx_pv_note(void)                          /* every UI frame: the first preview made for the committed pattern */
+{
+    if (pfn.active && !pfn.pv_set && gm_pv.state == PV_READY && gm_pv.live && gm_pv.rev == pfn.rev) {
+        pfn.pv_sig = gm_pv.sig;
+        pfn.pv_set = 1;
+    }
+}
+static uint32_t pf_fx_pv_ok(void)
+{
+    return pfn.active && pfn.pv_set && gm_pv.state == PV_READY && gm_pv.sig == pfn.pv_sig;
 }
 static uint32_t pf_fx_step_changed(uint32_t track, uint32_t step)
 {
@@ -588,11 +603,10 @@ static void pf_roles_frame(int active, int sweeping)
     sig ^= (uint32_t)pfu.bud.effective << 24;
     if (!(ui.force || ui.graph_sig != pfq.seen || rg.dmg.w || !pfq.shown || sig != pfq.sig))
         return;
-    if (sweeping && pfu.bud.effective == PF_REDUCED && pfq.took) {
-        pfq.took = 0;                                    /* REDUCED has one tile of grant a window: the row and a pending picture
-                                                          * take turns, so a row that changes every window cannot stop the sweep */
-        return;
-    }
+    if (sweeping && pfu.bud.effective == PF_REDUCED && pfq.took)
+        return;                                          /* REDUCED has one tile of grant a window: the row and a pending picture
+                                                          * take turns (the turn passes when a tile was really sent), so a row that
+                                                          * changes every window cannot stop the sweep */
     if (!pf_budget_take(&pfu.bud, 256u))
         return;
     pfq.took = 1;
@@ -708,6 +722,7 @@ static void pf_ui_frame(void)
     uint32_t id, t0;
     int active;
     pf_ui_feedback_poll(fm1_ms);                        /* the last commit's mark, on any page */
+    pf_fx_pv_note();
     pf_fx_sample(fm1_ms);                               /* KEEP / LOCKS / LIVE: what just changed on the page */
     if ((ui.msg_t || ui.bpm_t) && !pf_visualizer_active()) {   /* a message holds the graph still: the marks start when it is gone */
         if (pfn.active)
@@ -755,6 +770,7 @@ static void pf_ui_frame(void)
     while (pfr.sweeping && pfr.tile < PF_TILES && !pf_input_pending() && pf_budget_take(&pfu.bud, 256u)) {
         pf_tile(&pfr.sweep, pfr.tile);
         pfr.tile++;
+        pfq.took = 0;                                   /* a tile went out: the row's turn again */
         if (PF_NOW_TICKS() - t0 > PF_DRAW_TICKS) {     /* the draw ran over its time: stop for this tick and ask the
                                                          * controller for a smaller budget (the same one the load uses) */
             pf_budget_overrun(&pfu.bud, fm1_ms);

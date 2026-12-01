@@ -603,6 +603,37 @@ static void row_does_not_starve_sweep(void)           /* REDUCED: one 256 px gra
     check("art: in REDUCED a track row that changes every window does not stop the sweep", ok);
 }
 
+static uint32_t sweep_with_row_period(uint32_t half)   /* 15 ms UI frames; the row's picture flips every `half` frames */
+{
+    uint32_t i, done = 0;
+    fresh();
+    (void)commit_style(9);
+    (void)open_pixel();
+    fm1_ms = 5000u;
+    art_settle(70u);
+    pf_ui_request(PF_REDUCED);
+    tick_frames(2, 160u);
+    for (i = 0; i < 2400u && !done; i++) {
+        uint32_t k;
+        for (k = 0; k < NTRK; k++)
+            pfq.lv[k] = (uint8_t)(((i / half) & 1u) ? 0u : 100u);   /* (the row's smoothed levels: silent / sounding, as a gappy part makes them) */
+        tick_frames(1, 15u);
+        done = !pfr.sweeping && pfr.art;
+    }
+    return done;
+}
+static void row_does_not_starve_sweep_short_frames(void)   /* the 150 ms windows hold ten 15 ms frames; a row that flips at any rhythm */
+{
+    uint32_t ok = 1, half;
+    for (half = 4; half <= 14u; half++) {
+        uint32_t done = sweep_with_row_period(half);
+        if (!done)
+            printf("  (row period %u frames: the sweep never finished)\n", half);
+        CK(done);
+    }
+    check("art: in REDUCED with 15 ms frames a track row that flips at any rhythm does not stop the sweep", ok);
+}
+
 static void art_profiles(void)
 {
     uint32_t ok = 1, maxd = 0, before;
@@ -859,6 +890,27 @@ static void dissolve_profiles(void)
     check("dissolve: FULL keeps its seven levels, REDUCED has two, OFF shows the final graph at once; all settle alike", ok);
 }
 
+static void dissolve_stops_on_automatic_off(void)      /* the quality control drops to OFF under load while a dissolve runs */
+{
+    uint32_t ok = 1, a, b;
+    fresh();
+    ui.home = 0;
+    ui.hmode = 0;
+    for (a = 0; a < NPAGES && PAGES[a].graph != GR_GKEEP; a++)
+        ;
+    for (b = 0; b < NPAGES && PAGES[b].graph != GR_GLOCK; b++)
+        ;
+    ui.page = (uint8_t)a;
+    gx_tick();
+    ui.page = (uint8_t)b;
+    gx_tick();
+    CK(gx_trans > 0u);                                  /* a dissolve is running (FULL) */
+    pfu.bud.effective = PF_OFF;                         /* what pf_budget_tick does on a shed or above 85 % load */
+    gx_tick();
+    CK(gx_trans == 0u);                                 /* ... the final graph now, not seven more repaints */
+    check("dissolve: a drop to OFF by the load control ends a running dissolve", ok);
+}
+
 static void dissolve_not_on_edit_frame(void)           /* SELECT opens a page and a knob edits it in the same frame: no mask over the edit */
 {
     uint32_t ok = 1, a, b;
@@ -1069,6 +1121,16 @@ static void commit_cause_knobs(void)                    /* the same commit as th
             printf("  (submit failed)\n");
         settle();
     }
+}
+static void commit_then_new_candidate_cause(void)      /* a new candidate (a knob moved after the commit; HUMAN: timing, not the rhythm bits) */
+{
+    static uint32_t phase;
+    if (!fx_once_flag) {
+        commit_cause_knobs();
+        phase = 0;
+    }
+    if (++phase == 3u)
+        gm_v[GU_HUMAN] = (int16_t)(gm_v[GU_HUMAN] > 50 ? 5 : 95);   /* HUMAN moves timing, not the rhythm bits: another candidate */
 }
 static void commit_then_knob_cause(void)                /* ... and a knob moved afterwards: the preview is another candidate */
 {
@@ -1283,6 +1345,16 @@ static void exact_views(void)
         n1 = total_diff(fxa, fxb);
         printf("  marks (px): %u before the knob, %u after\n", n0, n1);
         CK(n0 > 0u && n1 < n0);                                /* the marks went where the picture no longer shows the commit */
+    }
+    {
+        uint32_t n0, n1;
+        fx_view(PF_FULL, glive_setup, commit_cause_knobs, 8, fxa);
+        fx_view(PF_OFF, glive_setup, commit_cause_knobs, 8, fxb);
+        n0 = total_diff(fxa, fxb);
+        fx_view(PF_FULL, glive_setup, commit_then_new_candidate_cause, 8, fxa);
+        fx_view(PF_OFF, glive_setup, commit_then_new_candidate_cause, 8, fxb);
+        n1 = total_diff(fxa, fxb);
+        CK(n0 > 0u && n1 == 0u);                        /* the same bits, another candidate: the marks (TIME included) go whole */
     }
     check("fx GENERATE: a commit's marks do not stay on a preview that is another candidate", ok);
 
@@ -1912,6 +1984,7 @@ int main(void)
     art_sweep();
     art_profiles();
     row_does_not_starve_sweep();
+    row_does_not_starve_sweep_short_frames();
     art_skips_and_modals();
     load_and_sheds();
     requested_is_a_ceiling();
@@ -1920,6 +1993,7 @@ int main(void)
     dissolve_profiles();
     dissolve_cancelled();
     dissolve_not_on_edit_frame();
+    dissolve_stops_on_automatic_off();
     fx_home_tracks_pads();
     fx_rest();
     fx_style();

@@ -20,7 +20,7 @@ How an accent is tested: the view is drawn twice from the same state, FULL and O
 | 12 | LFO / DEST | `ui_draw.c` `graph_lfo_half` | the running LFO's 5 x 5 marker in the palette (`track_t.lon`); an LFO that is off stays plain | `fx_sound_fx_lfo` | one colour | LFO covered. **DEST page: not built** (`graph_ldest` is unchanged) |
 | 13 | LIVE | `ui_draw.c` `graph_grind_macros` -> `pf_fx_macro` | a cap at the end of the SINK / SWELL bar that just moved | `exact_views` | 4 px high | SINK / SWELL covered. **CUT feedback: not built**: CUT is a one-shot action (`gm_master_cut`) without an observable accepted / rejected state, so nothing would be a true mark |
 | 14 | SONG | `ui_draw.c` `graph_song` | a 2 px edge on the row that plays (`chain.running`, `chain.row`); the queued next row and a stopped song have none | `fx_song` (drawn directly: the row is faked, so no UI frames run) | 1 px | covered |
-| 15 | NAVIGATION | `ui_draw.c` `gx_tick` / `gx_mask` -> `pf_ui_dissolve_steps` | the one 4 x 4 Bayer reveal follows the profile: FULL 7 levels, REDUCED 2, OFF none; a turn ends it, a new page replaces it | `dissolve_profiles`, `dissolve_cancelled` | 2 levels | covered with a deviation: each level repaints the whole graph (about 28,800 px) and is **not charged to the pixel budget**; a dialog or popup ending a dissolve is not tested |
+| 15 | NAVIGATION | `ui_draw.c` `gx_tick` / `gx_mask` -> `pf_ui_dissolve_steps` | the one 4 x 4 Bayer reveal follows the profile: FULL 7 levels, REDUCED 2, OFF none; a turn ends it, a new page replaces it | `dissolve_profiles`, `dissolve_cancelled` | 2 levels | covered with a deviation: each level repaints the whole graph (about 28,800 px) and is **not charged to the pixel budget**; a dialog or popup ending a dissolve is not tested; a drop to OFF by the load control ends a running one (tested), a drop to REDUCED does not shorten it |
 
 ## Rules from the design, and where they are checked
 
@@ -40,7 +40,7 @@ How an accent is tested: the view is drawn twice from the same state, FULL and O
 - A KEEP, LOCKS or macro change costs two graph redraws (the change, and the mark starting a frame later); a commit mark costs one at its start and one at its end.
 - No device measurement exists for any of this (LCD window cost, UI loop time, CPU); the 3 ms draw limit, the 70 % / 85 % load thresholds and the 256 px tile are starting values.
 - A commit that changes only a track's timing (length, division, swing, source) starts the commit pulse but has no step to mark, so the step views show nothing for it; a track-level timing indicator is not built (review finding, deferred).
-- The GENERATE preview keeps a commit mark only where its on / accent / ratchet bits match the live step (the preview does not carry micro-timing), so a TIME mark can stay on a cell whose candidate differs only in timing (review finding, deferred: it needs the candidate's timing kept).
+- The GENERATE preview's commit marks belong to the first candidate made for the committed pattern (`pf_fx_pv_note`, `pf_fx_pv_ok`): a later candidate (a knob moved) drops them whole, TIME marks included; the on / accent / ratchet bits are still compared as well.
 - Native0 image hashes are still missing (see the baseline report).
 
 ## Observed results

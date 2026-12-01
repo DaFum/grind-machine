@@ -810,7 +810,7 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                     trail_frame(x, y, trail_d(r, s));         /* the playhead and its trail: the steps each track has just played */
                 if (live) {                                   /* PIXEL FORGE: what the last commit changed in this step, in its corner: RHY a
                                                               * burst, TIME a dotted line */
-                    uint32_t pl = pf_fx_step_changed(r, s);
+                    uint32_t pl = pf_fx_pv_ok() ? pf_fx_step_changed(r, s) : 0u;
                     if (pl) {                                 /* only where the picture still shows what the commit made (a knob moved
                                                                * meanwhile: the preview is another candidate, the mark would lie) */
                         step_t ls = trk[r].step[s];
@@ -2345,7 +2345,7 @@ static void gx_tick(void)
         gx_steps = cur_page()->scope == SC_GRIND && !ui.confirm && !pp_on() && !ui.hot_t ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
                                                          * dialog / popup up: the final graph at once) */
         gx_trans = gx_steps;
-    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on())) {
+    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || !pf_ui_dissolve_steps())) {
         gx_trans = 0;                                  /* a turn, a dialog or the PRESETS popup: the final graph now, no replay
                                                          * (a page's own name message holds the graph still, as before) */
     } else if (gx_trans && !(ui.frame & 1u)) {

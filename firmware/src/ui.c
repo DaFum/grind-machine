@@ -241,6 +241,7 @@ static int pf_fx_on(void);                              /* the optional motion a
 static int pf_fx_reduced(void);                         /* REDUCED: a simpler accent (fewer, smaller marks, one colour) */
 static uint16_t pf_fx_color(uint32_t level);           /* the live style's palette, level 1 .. 5 (REDUCED: at most 3) */
 static void pf_fx_home(int32_t meter);                 /* HOME's pulse field (ui_draw.c scope_paint): meter 0 .. 35 */
+static uint32_t pf_fx_pv_ok(void);                       /* the GENERATE preview is still the candidate the commit marks belong to */
 static uint32_t pf_fx_step_changed(uint32_t track, uint32_t step);   /* BE_RHY / BE_TIME bits the last commit changed in this step (its pulse) */
 static int pf_fx_keep(uint32_t track, uint32_t step);  /* KEEP: this step's keep bit has just been toggled */
 static int pf_fx_lock(uint32_t track, uint32_t layer);  /* LOCKS: this cell has just changed, or a commit changed this layer */
