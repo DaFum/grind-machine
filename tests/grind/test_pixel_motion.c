@@ -107,11 +107,12 @@ static void edge_inputs(void)
     pf_scene_sample(&m, &s, 5, PF_FULL, &x);            /* length 0 everywhere: phase 0, no division */
     assert(x.phase == 0);
     s.length[3] = 7;                                    /* the first track with a length leads (3+2+2 meter) */
-    s.step_count[3] = 100000;
+    s.step[3] = 5;                                      /* (the position the track plays) */
+    s.step_count[3] = 100000;                           /* (the native event counter says something else: the position leads) */
     pf_scene_sample(&m, &s, 5, PF_FULL, &x);
-    assert(x.phase == (uint8_t)((100000u % 7u) * 16u / 7u));
+    assert(x.phase == (uint8_t)(5u * 16u / 7u));
     s.length[0] = 16;                                   /* polymetric: track 0 leads again */
-    s.step_count[0] = 8;
+    s.step[0] = 8;
     pf_scene_sample(&m, &s, 5, PF_FULL, &x);
     assert(x.phase == 8);
     s.algorithm = 20;                                   /* DOOM PULSE moves at half speed */
@@ -175,6 +176,7 @@ static void decay_and_replay(void)
     pf_motion_reset(&a);
     for (i = 0; i < 40; i++) {
         s.now_ms += 33;
+        s.step[0] = (uint8_t)(i / 3u);
         s.step_count[0] = i / 3u;
         s.length[0] = 16;
         s.peak[i % 8u] = (uint8_t)(i * 7u);
@@ -183,6 +185,26 @@ static void decay_and_replay(void)
         assert(x.visual_seed == y.visual_seed && x.phase == y.phase && x.energy == y.energy &&
                x.accent_role == y.accent_role && x.form == y.form && x.palette == y.palette);
     }
+}
+
+static void phase_from_the_playing_source(void)       /* a Grids pattern moves the position, not the native counter */
+{
+    pf_motion m;
+    pf_snapshot s = base();
+    pf_scene x;
+    pf_motion_reset(&m);
+    s.length[0] = 32;
+    s.step[0] = 2;                                      /* the Grids position: step 2 of 32 */
+    s.step_count[0] = 0;                                /* ... while the native counter has not moved */
+    pf_scene_sample(&m, &s, 1, PF_FULL, &x);
+    assert(x.phase == 1u);                              /* 2 * 16 / 32: the source's phase, not 0 */
+    s.length[0] = 12;                                   /* a nonstandard length */
+    s.step[0] = 9;
+    pf_scene_sample(&m, &s, 1, PF_FULL, &x);
+    assert(x.phase == (uint8_t)(9u * 16u / 12u));
+    s.step[0] = 250;                                    /* a position past the length wraps in the length */
+    pf_scene_sample(&m, &s, 1, PF_FULL, &x);
+    assert(x.phase == (uint8_t)((250u % 12u) * 16u / 12u));
 }
 
 static void decay_in_small_steps(void)
@@ -211,6 +233,7 @@ int main(void)
     edge_inputs();
     decay_and_replay();
     decay_in_small_steps();
+    phase_from_the_playing_source();
     puts("test_pixel_motion: all passed");
     return 0;
 }

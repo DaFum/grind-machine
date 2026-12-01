@@ -2178,6 +2178,27 @@ static void drop_to_off_repaints(void)
     }
 }
 
+static void grids_phase(void)                            /* a GRIDS-driven track: the phase follows its position, not the native counter */
+{
+    uint32_t ok = 1;
+    pf_snapshot a;
+    pf_motion m;
+    pf_scene x;
+    fresh();
+    trk[0].p[P_SRC] = 1;                                /* track 1 plays Grids channel 1 */
+    song.g[G_GMODE] = 1;
+    grids.elast[0] = 2u;                                /* the Grids engine is at position 2 ... */
+    trk[0].seq_cnt = 0u;                                /* ... while the native counter has not moved */
+    song.playing = 1;
+    pf_ui_snapshot(&a, 1000u);
+    CK(a.length[0] == view_len(&trk[0]) && a.step[0] == view_idx(&trk[0]));
+    CK(a.step[0] == 2u % grids_elen(0) && a.step_count[0] == 0u);
+    pf_motion_reset(&m);
+    pf_scene_sample(&m, &a, 1u, PF_FULL, &x);
+    CK(x.phase == (uint8_t)((a.step[0] % a.length[0]) * 16u / a.length[0]));   /* the source's phase */
+    song.playing = 0;
+    check("snapshot: a GRIDS track's phase follows the Grids position (the native counter is only an event count)", ok);
+}
 static void tracks_row(void)
 {
     uint32_t ok = 1, k, lv, x, y = Y_GRAPH + PF_ROI_Y + 1u;
@@ -2251,6 +2272,7 @@ int main(void)
     audio_identity();
     page_text();
     tracks_row();
+    grids_phase();
     drop_to_off_repaints();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);

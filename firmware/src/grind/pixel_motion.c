@@ -55,8 +55,9 @@ void pf_scene_sample(pf_motion *m, const pf_snapshot *s, uint32_t session_seed, 
         }
     pf_style_map(s->origin_known, s->algorithm, s->grid_num, s->grid_den, &form, &palette);
     if (s->playing && lead < PF_ROLES) {
-        phase = (s->step_count[lead] % s->length[lead]) * 16u / s->length[lead];   /* the real counter and length:
-                                                         * 7/4 (3+2+2) needs no assumption of four beats */
+        phase = (s->step[lead] % s->length[lead]) * 16u / s->length[lead];   /* the position the track really plays (its source:
+                                                         * native, a Grids pattern, a song row) and its length: 7/4 (3+2+2)
+                                                         * needs no assumption of four beats. The native counter is only an event count */
         if (form == PF_DOOM)
             phase >>= 1;                                /* a slow front */
         m->last_step_count = s->step_count[lead];
