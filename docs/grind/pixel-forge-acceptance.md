@@ -118,7 +118,7 @@ peak on every track and no input, after the dissolve; counters of the host LCD m
 | FULL | 44,840 | 290 | 25,056 | 960 |
 
 OFF <= REDUCED <= FULL holds, and no frame goes beyond the screen; the worst FULL frame (960 px) stays under the 1,024 px grant.
-The worst FULL page (25,056 px over 30 frames) is the PIXEL FORGE page itself (art sweep). This is not a frame rate.
+Which page is the worst one is not recorded by the test. This is not a frame rate.
 
 **Not done (needs an authorized device or the pinned toolchain).** Native0 byte comparison of `felucca.bin` against B0 (T21 step 3),
 native memory comparison on the final commit (T22 step 1; the last native run is on `6ab756a`), and all device measurements
