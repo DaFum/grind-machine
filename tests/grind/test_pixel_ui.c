@@ -300,6 +300,24 @@ static void rec_pressed_here_is_no_tap(void)           /* REC goes down on the p
     CK(song.rec == rec0 && !ui.rec_all);                /* no arm, no REC ALL from the release */
     check("page: a REC pressed on PIXEL FORGE is no tap when released on another page", ok);
 }
+static void rec_in_the_exit_poll(void)                 /* REC goes down in the very poll that leaves the page (FX up, REC down) */
+{
+    uint32_t ok = 1, rec0;
+    fresh();
+    CK(open_pixel());
+    frames(2);
+    rec0 = song.rec;
+    press(B_FX);
+    ui_input();                                         /* FX is held on the page ... */
+    fm1_in.buttons = 0;
+    press(B_REC);                                       /* ... and in one poll FX comes up (the layer opens) and REC goes down */
+    ui_input();
+    CK(cur_page()->graph != GR_PIXEL || ui.layer);      /* the page was left in this poll */
+    release_all();
+    frames(3);
+    CK(song.rec == rec0 && !ui.rec_all);                /* its release is no tap: no arm, no REC ALL */
+    check("page: a REC pressed in the poll that leaves PIXEL FORGE is no tap on its release", ok);
+}
 static void keys_phrase_ends_on_the_page(void)         /* a held KEYS phrase does not resume (and write a TIE) after a PIXEL FORGE visit */
 {
     uint32_t ok = 1;
@@ -494,6 +512,25 @@ static void pad_ownership_more(void)
 }
 /* review: the lock on the pads lasts until the audio block has handled them (however many polls run first), and a knob turned in the poll
  * that leaves the page edits nothing on the page that comes next */
+/* the hand-over covers the pad edges that were pending in the poll that left the page, not the ones that arrive after it */
+static void pad_after_exit_is_the_new_pages(void)
+{
+    uint32_t ok = 1, rev0, sig0, age;
+    pad_prepare(&rev0, &sig0, 1);                       /* a track armed, the transport running, on PIXEL FORGE */
+    age = dvage;
+    press(B_ARP);
+    ui_input();                                         /* the page is left, no pad is down */
+    CK(cur_page()->graph != GR_PIXEL && pf_audit == 1u && pf_audit_grace == 1u);
+    release_all();
+    keys(1u << KEY_TRK_KEY[0]);                         /* a pad struck after the exit poll, before the audio block */
+    render_mix(0, 0, CTL);
+    CK(dvage > age);                                    /* it sounds ... */
+    CK(gmrt.ctl.native_revision != rev0 || music_sig() != sig0);   /* ... and the armed, running track records it: no longer the page's */
+    keys(0);
+    render_mix(0, 0, CTL);
+    CK(pf_audit == 0u && pf_audit_grace == 0u);
+    check("page: a pad struck after the exit poll belongs to the page that comes next (and is recorded)", ok);
+}
 static void exit_poll_edges(void)
 {
     uint32_t ok = 1, rev0, sig0, age, k, locks0, mut0;
@@ -1194,6 +1231,49 @@ static void dissolve_is_paid(void)
     check("dissolve: every picture before the last is paid from the optional budget; none, the final graph at once", ok);
 }
 
+/* a strip of a dissolve picture is a decoration like any other optional window: a shed the audio recorded since the last strip ends
+ * the dissolve before the next one (the final graph, no more optional pixels), and a strip that runs over its time lowers the quality */
+static void dissolve_strip_guards(void)
+{
+    uint32_t ok = 1, f;
+    fresh();
+    ui.home = 0;
+    ui.hmode = 0;
+    grind_first();
+    for (f = 0; f < 60u && gx_pend != GX_STRIPS - 1u; f++) {   /* up to the first strip of a picture */
+        fm1_ms += 35u;
+        ui_frame();
+    }
+    CK(gx_trans > 1u && gx_pend == GX_STRIPS - 1u);
+    song.sheds++;                                       /* the audio shed since the last strip; the load control has not ticked yet */
+    fm1_ms += 35u;
+    ui_frame();
+    CK(gx_trans == 0u && gx_pend == 0u);                /* the dissolve is over: no further strip */
+    for (f = 0; f < 60u; f++) {                         /* it settles on the final graph: nothing of the mask is left */
+        fm1_ms += 35u;
+        ui_frame();
+    }
+    CK(strip_lit() > 100u && gx_trans == 0u);
+    /* the timing: every strip is measured; one over 3 ms lowers the quality, which ends the dissolve */
+    fresh();
+    ui.home = 0;
+    ui.hmode = 0;
+    grind_first();
+    for (f = 0; f < 60u && gx_pend != GX_STRIPS - 1u; f++) {
+        fm1_ms += 35u;
+        ui_frame();
+    }
+    CK(gx_pend == GX_STRIPS - 1u && pfu.bud.effective == PF_FULL);
+    pf_host_step = 4u * 1000u * FM1_TICKS_PER_US;       /* every call of the draw clock is 4 ms later */
+    for (f = 0; f < 4u; f++) {
+        fm1_ms += 35u;
+        ui_frame();
+    }
+    pf_host_step = 0u;
+    CK(pfu.bud.effective != PF_FULL);                   /* the strip's time was measured */
+    check("dissolve strips: a shed between two strips ends the dissolve, a strip over 3 ms lowers the quality", ok);
+}
+
 /* a dissolve picture is painted in strips on consecutive frames: no frame sends more than one strip, and the finished picture is
  * exactly the picture a whole repaint at that level gives (the Bayer phase does not depend on the strip) */
 static void dissolve_in_strips(void)
@@ -1210,8 +1290,8 @@ static void dissolve_in_strips(void)
         fm1_ms += 35u;
         ui_frame();
         d = lcd_px() - before;
-        if (f > 0u && gx_trans > 0u && was_pend > 0u && d > worst)
-            worst = d;                                  /* the frames that paint a strip */
+        if (f > 0u && gx_trans > 0u && (was_pend > 0u || gx_pend > 0u) && d > worst)
+            worst = d;                                  /* the frames that paint a strip (a picture's first one too: it is scheduled and painted in one frame) */
         if (gx_trans > 0u && gx_trans < 7u && gx_pend == 0u && was_pend > 0u && checked < 3u) {   /* a picture just completed */
             uint32_t fr = ui.frame, keep_sig = ui.graph_sig;
             for (i = 0; i < H_GRAPH; i++)
@@ -1696,7 +1776,7 @@ static void marks_are_banded(void)
     static const uint8_t PROF[3] = {PF_FULL, PF_REDUCED, PF_OFF};
     uint32_t p, i;
     for (p = 0; p < 3u; p++) {
-        uint32_t d[60], before, was = 0, on_at = 99;
+        uint32_t d[60], before, was = 0, on_at = 99, gone = 99, msg, prev_msg = 0;
         fresh();
         steps_setup();
         fm1_ms = 3000u;
@@ -1704,6 +1784,10 @@ static void marks_are_banded(void)
         fx_frames(40, 0);
         fx_once_flag = 0;
         for (i = 0; i < 60u; i++) {
+            msg = ui.msg_t || ui.bpm_t;
+            if (gone == 99u && prev_msg && !msg)
+                gone = i;                               /* the first frame without the commit's message: the page's own repaint, named by what happened, not by its size */
+            prev_msg = msg;
             before = lcd_px();
             fx_frames(1, i == 0u ? commit_cause : 0);
             d[i] = lcd_px() - before;
@@ -1713,13 +1797,12 @@ static void marks_are_banded(void)
             }
         }
         {
-            uint32_t m = 0, after = 0, maxafter = 0, ok = 1, b, nb;
+            uint32_t m, after = 0, maxafter = 0, ok = 1, b, nb;
             int32_t x, y, w, h;
-            char msg[120];
-            for (i = 0; i < 60u; i++)
-                if (d[i] > d[m])
-                    m = i;
-            CK(on_at < 60u && d[m] >= 20000u);          /* the page's own repaint when the commit message is gone ... */
+            char text[120];
+            CK(gone < 60u && on_at < 60u);
+            m = gone < 60u ? gone : 0u;
+            CK(d[m] >= 20000u);                         /* the page's own repaint when the commit message is gone ... */
             for (i = m + 1u; i < 60u; i++) {            /* ... and then, with stationary base content, only bands */
                 after += d[i];
                 if (d[i] > maxafter)
@@ -1733,10 +1816,64 @@ static void marks_are_banded(void)
             nb = pfb_count(cur_page()->graph);
             for (b = 0; b < nb; b++)
                 CK(pfb_band(cur_page()->graph, b, &x, &y, &w, &h) == pfb.sig[b]);   /* nothing left dirty: the screen shows the marks as they are */
-            snprintf(msg, sizeof msg, "marks: a mark's start and end transfer bands within the budget, not the whole graph (profile %u)", PROF[p]);
-            check(msg, ok);
+            snprintf(text, sizeof text, "marks: a mark's start and end transfer bands within the budget, not the whole graph (profile %u)", PROF[p]);
+            check(text, ok);
         }
     }
+}
+/* a mark that ends while its band is half repainted: the rows already painted with the mark are painted again from the current state,
+ * also when the window of the expiry frame is already spent (the band's bookkeeping must not say "shown" while its rows are not) */
+static void mark_expires_under_repair(void)
+{
+    static uint16_t shown[240 * H_GRAPH], whole_pic[240 * H_GRAPH];
+    uint32_t ok = 1, i, b, nb, half = 99u, bad = 0;
+    fresh();
+    steps_setup();
+    fm1_ms = 3000u;
+    pf_ui_request(PF_FULL);
+    fx_frames(40, 0);
+    for (i = 0; i < 300u && (gx_trans || ui.msg_t || ui.bpm_t); i++)
+        fx_frames(1, 0);
+    fx_frames(2, 0);
+    fx_once_flag = 0;
+    nb = pfb_count(cur_page()->graph);
+    fx_frames(1, commit_cause);
+    for (i = 0; i < 80u && !(pfn.active && !ui.msg_t && !ui.bpm_t && pfb.sig[0] + pfb.sig[1] + pfb.sig[2] + pfb.sig[3]); i++)
+        fx_frames(1, 0);                                  /* the mark is on the screen, painted with the page */
+    CK(i < 80u);
+    for (i = 0; i < 40u && half == 99u; i++) {            /* its end repaints the bands, a piece a window: until one is half way */
+        fx_frames(1, 0);
+        for (b = 0; b < nb; b++)
+            if (pfb.off[b] && half == 99u)
+                half = b;
+    }
+    CK(half != 99u && !pfn.active);
+    pfn.active = 1;                                       /* the same mark comes again (a new commit with the same steps) while that repair is half done */
+    pfn.t0 = fm1_ms;
+    pfu.bud.due = 0;                                      /* no optional window left in this frame: the band's take is refused */
+    fm1_ms += 3u;
+    ui_frame();
+    fx_frames(2, 0);
+    CK(pfn.active);
+    for (b = 0; b < nb; b++) {
+        int32_t x, y, w, h;
+        CK(pfb_band(cur_page()->graph, b, &x, &y, &w, &h) == pfb.sig[b]);
+    }
+    for (i = 0; i < H_GRAPH; i++)
+        memcpy(&shown[i * 240u], &fb[(Y_GRAPH + i) * 240u], 240u * sizeof fb[0]);
+    {
+        uint32_t keep_sig = ui.graph_sig;
+        ui.force = 1;
+        draw_graph();                                     /* the same page painted whole, with the mark */
+        ui.force = 0;
+        ui.graph_sig = keep_sig;
+    }
+    for (i = 0; i < H_GRAPH; i++)
+        memcpy(&whole_pic[i * 240u], &fb[(Y_GRAPH + i) * 240u], 240u * sizeof fb[0]);
+    for (i = 0; i < 240u * H_GRAPH; i++)
+        bad += shown[i] != whole_pic[i];
+    CK(bad == 0u);                                        /* every row shows the mark: none was left painted without it */
+    check("marks: a mark that comes back while its band is half repainted shows in every row", ok);
 }
 /* the bands of every marked view: no frame after the page's own repaint sends more than the FULL grant, in any profile, and the marks'
  * end leaves the screen showing the marks as they are (all pieces done) */
@@ -1765,8 +1902,8 @@ static void mark_bands_within_the_grant(void)
                 if (d[i] > d[m])
                     m = i;
             }
-            for (i = m + 1u; i < 40u; i++)
-                if (d[i] > maxafter)
+            for (i = 0; i < 40u; i++)                   /* every frame but the one page repaint, whichever frame it is (none may repaint again later) */
+                if (i != m && d[i] > maxafter)
                     maxafter = d[i];
             CK(maxafter <= PF_FULL_PIXELS);
             nb = pfb_count(cur_page()->graph);
@@ -2550,6 +2687,33 @@ static void page_text(void)
     check("page: the origin label (MANUAL / BRUT / MATH) and the status line (PLAY / STOP, the profile) from the real state", ok);
 }
 
+/* a palette change after a finished sweep, and one that interrupts a running sweep: cells whose level did not change still
+ * change their colour, so the cache of the last-sent levels must not skip them */
+static void palette_change_repaints(void)
+{
+    uint32_t ok = 1, i;
+    fresh();
+    pixel_setup();
+    art_settle(70u);
+    CK(commit_style(0));                                   /* INFERNO */
+    CK(art_until_done(70u, 400u, 0) && pfr.sweep.palette == PF_INFERNO && roi_diff(&pfr.sweep) == 0u);
+    CK(commit_style(9));                                   /* BLOOD, after a finished sweep */
+    for (i = 0; i < 400u && !(pfr.sweep.palette == PF_BLOOD && !pfr.sweeping); i++)
+        tick_frames(1, 70u);
+    CK(pfr.sweep.palette == PF_BLOOD && !pfr.sweeping);
+    CK(roi_diff(&pfr.sweep) == 0u);
+    CK(commit_style(0));                                   /* and back, interrupted after two frames of the sweep */
+    for (i = 0; i < 400u && pfr.sweep.palette != PF_INFERNO; i++)
+        tick_frames(1, 70u);
+    CK(pfr.sweeping && pfr.tile > 0u);
+    CK(commit_style(9));
+    for (i = 0; i < 400u && !(pfr.sweep.palette == PF_BLOOD && !pfr.sweeping); i++)
+        tick_frames(1, 70u);
+    CK(pfr.sweep.palette == PF_BLOOD && !pfr.sweeping);
+    CK(roi_diff(&pfr.sweep) == 0u);
+    check("page: a palette change repaints every tile, after a finished sweep and in the middle of one", ok);
+}
+
 static void dark_field_and_style_switch(void)
 {
     uint32_t ok = 1, i, x, y;
@@ -2756,7 +2920,8 @@ static void peak_state_is_not_stale(void)
     for (i = 0; i < 4u; i++)
         fx_frames(1, peak_strip_cause);
     ok &= pfs.level >= 50u;
-    go_page(GR_FILTER);                                 /* another page: the strip's smoothing is dropped */
+    go_page(GR_STEPS);                                  /* a page with no strip at all: the strip's smoothing is dropped (FILTER would be a strip page) */
+    ok &= !pf_strip_page();
     fx_frames(2, 0);
     ok &= pfs.level == 0u;
     go_page(GR_MODEL);                                  /* and back, without new audio */
@@ -2830,7 +2995,8 @@ static void drawing_work_table(void)
         printf("drawing work, %u pages x 30 frames, %-7s: %u px in %u windows, worst page %u px, worst frame %u px\n",
                (unsigned)NPAGES, names[p], (unsigned)tot[p], (unsigned)wins[p], (unsigned)pix_page_mx[p], (unsigned)mx[p]);
     ok &= tot[PF_OFF] <= tot[PF_REDUCED] && tot[PF_REDUCED] <= tot[PF_FULL];       /* OFF <= REDUCED <= FULL */
-    ok &= mx[PF_FULL] <= 240u * 240u;                                           /* no frame beyond the screen */
+    for (p = 0; p < 3u; p++)
+        ok &= mx[p] <= 240u * 240u;                                             /* no frame beyond the screen, in any profile */
     check("drawing work per profile: OFF <= REDUCED <= FULL and no frame above the screen", ok);
 }
 #endif
@@ -2851,9 +3017,11 @@ int main(void)
     pad_ownership();
     pad_ownership_more();
     exit_poll_edges();
+    pad_after_exit_is_the_new_pages();
     fill_ends_on_release();
     keys_phrase_ends_on_the_page();
     rec_pressed_here_is_no_tap();
+    rec_in_the_exit_poll();
     motion_row();
     menu_window();
     art_sweep();
@@ -2872,9 +3040,11 @@ int main(void)
     dissolve_stops_on_automatic_off();
     dissolve_is_paid();
     dissolve_in_strips();
+    dissolve_strip_guards();
     fx_home_tracks_pads();
     fx_rest();
     marks_are_banded();
+    mark_expires_under_repair();
     mark_bands_within_the_grant();
     optional_windows_yield();
     layer_commit_binds_to_its_own_tempo();
@@ -2891,6 +3061,7 @@ int main(void)
     audio_identity();
     page_text();
     dark_field_and_style_switch();
+    palette_change_repaints();
     tracks_row();
     overload_and_off();
     song_origin();

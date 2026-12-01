@@ -2369,7 +2369,8 @@ static void gx_tick(void)
         gx_trans = gx_steps;
         gx_wait = 0;
         gx_pend = 0;
-    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || pf_input_pending() || pf_ui_dissolve_steps() < gx_steps)) {   /* (a lower quality than the dissolve began with: the load
+    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || pf_input_pending() || pf_ui_dissolve_steps() < gx_steps ||
+                          pf_overloaded())) {   /* (a lower quality than the dissolve began with: the load
                                                          * control stepped in, the final graph now) */
         gx_trans = 0;                                  /* a turn, a dialog or the PRESETS popup: the final graph now, no replay
                                                          * (a page's own name message holds the graph still, as before) */
@@ -2964,6 +2965,7 @@ static struct {
     uint32_t sig[PFB_MAX];          /* what the band shows on the screen */
     uint32_t tgt[PFB_MAX];          /* what the band is being repainted to (off[b] > 0) */
     uint8_t off[PFB_MAX];           /* the rows of a band repainted so far (0: none, or the band is not under repair) */
+    uint8_t dirty;                  /* bit b: a piece of band b was sent and the band is not complete: its rows are not what sig[b] says */
     uint8_t g;
 } pfb;
 static uint32_t pfb_count(uint32_t g)
@@ -3033,6 +3035,7 @@ static void pfb_sync(void)                              /* the page was painted 
         pfb.sig[b] = pfb_band(g, b, &x, &y, &w, &h);
         pfb.off[b] = 0;
     }
+    pfb.dirty = 0;
 }
 /* the bands whose marks changed since the last paint, as many as the budget pays: planned as windows in the graph's region */
 static uint32_t pfb_t0;
@@ -3045,8 +3048,8 @@ static uint32_t pfb_pass(uint32_t n)
         return n;                                       /* (an input waits: the marks stay dirty for a later frame) */
     for (b = 0; b < nb; b++) {
         uint32_t s = pfb_band(g, b, &x, &y, &w, &h), seg;
-        if (s == pfb.sig[b] && !pfb.off[b])
-            continue;
+        if (s == pfb.sig[b] && !pfb.off[b] && !(pfb.dirty >> b & 1u))
+            continue;                                   /* (a half repainted band is never "current": its rows may show an older mark) */
         if (g == GR_GMACRO && b < 2u) {                 /* SINK / SWELL: the mark is a 3 x 8 px cap at the end of its bar: only its old and its new place
                                                          * are repainted (80 px at most), not the 238 x 8 px band */
             uint32_t old = pfb.sig[b], px = 0, k, v[2];
@@ -3083,9 +3086,11 @@ static uint32_t pfb_pass(uint32_t n)
             }
             rg_add(x, G_OY + y + (int32_t)pfb.off[b], w, (int32_t)n);
             pfb.off[b] = (uint8_t)(pfb.off[b] + n);
+            pfb.dirty |= (uint8_t)(1u << b);            /* from the first piece on, the band is repaired from the current state until it is complete */
         }
         pfb.sig[b] = s;                                 /* every piece is on its way: the band shows these marks */
         pfb.off[b] = 0;
+        pfb.dirty &= (uint8_t)~(1u << b);
     }
     return rg.n;
 }
@@ -3160,6 +3165,10 @@ static void draw_graph(void)
         rg_region(0, Y_GRAPH, 240, H_GRAPH);
         rg_add(0, (int32_t)(GX_STRIPS - gx_pend) * GX_STRIP_H, 240, GX_STRIP_H);
         gx_pend--;
+        if (!pfb_timed) {
+            pfb_timed = 1;
+            pfb_t0 = pf_clock();                      /* a strip's time counts as any optional window's: over 3 ms lowers the quality */
+        }
         n = rg.n;
         whole = 0;
         masked = 1;

@@ -1321,7 +1321,7 @@ static void ui_input(void)
     if ((acts & 2u) && rec == BT_NONE)
         rec = BT_TAP;
 #if GRIND_NATIVE
-    if (pf_visualizer_active()) {
+    if (pf_visualizer_active() || pf_was) {             /* (the poll began on the page: fx_layer may have left it already) */
         rec = BT_NONE;                                  /* PIXEL FORGE: REC neither arms nor clears here */
         if (ui.rec_t0)
             ui.rec_t0 |= 2u;                            /* (a REC pressed here gives no tap on its release, wherever that is) */

@@ -256,6 +256,7 @@ static uint32_t pf_clock(void);                           /* the draw clock, and
 static void pf_draw_done(uint32_t t0);
 static int pf_mark_take(uint32_t pixels);                 /* the pixel budget for one band of marks (pixel_ui.c) */
 static uint32_t pf_band_grant(void);                      /* the optional pixels one window may take now (pixel_ui.c) */
+static int pf_overloaded(void);                           /* an audio shed or a load the controller has not seen yet (pixel_ui.c) */
 static int pf_dissolve_take(uint32_t pixels);             /* the dissolve's next whole-graph picture: 1 paid, 0 this window is spent (wait), -1 refused (pixel_ui.c) */
 static uint32_t pf_fx_look(void);                       /* the accents' profile and palette, for views that cache a mark's position */
 static uint32_t pf_fx_sig(void);                        /* what the marks above are, for the page's signature */
@@ -314,6 +315,7 @@ static void pf_audit_publish(int poll_end)
     if (pf_audit && !page) {
         if (!poll_end)
             return;                                    /* (a page change in the middle of a poll: the poll's end decides) */
+        pf_audit_notes = fm1_in.notes;                 /* (the pad edges up to here are the page's; one that comes later is not) */
         pf_audit_grace = 1;                            /* left: a pad edge still pending is the page's. Kept, whatever number of polls
                                                         * run, until the audio block has handled the keys once (seq.c keyboard_block) */
         return;

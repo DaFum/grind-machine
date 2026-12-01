@@ -644,9 +644,15 @@ static void keyboard_block(void)
                                                      * presses: a legato key in the block that passes a middle finds
                                                      * its TIE, the SLIDE goes there) */
 #if GRIND_NATIVE
-    uint32_t smode = pf_audit ? (uint32_t)PF_SEQ_AUDITION : (uint32_t)song.seq_mode;   /* PIXEL FORGE owns the plain pads (whatever mode the poll
-                                                     * has published since); the audition mode on its own counts as the same */
+    /* PIXEL FORGE owns the plain pads (whatever mode the poll has published since): while it is current, all of them; after it was left,
+     * the edges that were already there in the poll that left it (pf_audit_notes), not a pad that came later. The audition mode on its
+     * own counts as the same. The page's pads are dispatched first, then the others with the mode the page that came next published */
+    uint32_t smode, pass, ch_all = ch;
+    uint32_t own = !pf_audit ? 0u : pf_audit_grace ? ~(cur ^ pf_audit_notes) : ~0u;
 #define KB_MODE smode
+    for (pass = 0; pass < 2u; pass++) {
+    ch = pass ? ch_all & ~own : ch_all & own;
+    smode = !pass && pf_audit ? (uint32_t)PF_SEQ_AUDITION : (uint32_t)song.seq_mode;
 #else
 #define KB_MODE song.seq_mode
 #endif
@@ -691,6 +697,7 @@ static void keyboard_block(void)
         }
     }
 #if GRIND_NATIVE
+    }                                                   /* (the two dispatches) */
     if (pf_audit_grace) {                               /* the page was left and this block has now handled every pad edge up to here */
         pf_audit_grace = 0;
         pf_audit = 0;

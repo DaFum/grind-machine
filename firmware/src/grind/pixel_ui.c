@@ -440,6 +440,8 @@ static int pf_fx_cut(void)
 /* the page signature's share: the accents' look (profile and palette) only. A mark that starts or ends is not in it: it repaints
  * its own band (ui_draw.c pfb_pass), a whole graph only when the page itself changed */
 static uint32_t pf_fx_sig(void);
+/* the audio has shed, or the load is over the limit, and the controller has not ticked since: no optional pixel against it */
+static int pf_overloaded(void) { return song.sheds != pfu.bud.last_sheds || song.cpu_q8 >= PF_CPU_OFF; }
 static int pf_mark_take(uint32_t pixels)                 /* the budget for one band of marks: more than a grant goes alone in a window */
 {
     if (song.sheds != pfu.bud.last_sheds || song.cpu_q8 >= PF_CPU_OFF)
@@ -843,6 +845,9 @@ static void pf_ui_frame(void)
      * that was running with the old one */
     if (pfr.stale || pfr.sweep.quality != sc->quality || pfr.sweep.visual_seed != sc->visual_seed ||
         ((pfr.art || pfr.sweeping) && pfr.sweep.palette != sc->palette) || (!pfr.sweeping && id != pfr.shown)) {
+        if ((pfr.art || pfr.sweeping) && pfr.sweep.palette != sc->palette)
+            memset(pfr.cells, 0xff, sizeof pfr.cells);  /* the cache holds levels: the same level is another colour now, so every tile is sent
+                                                         * again (budgeted, by the sweep), also when a sweep was running */
         pfr.stale = 0;
         pfr.sweeping = 1;
         pfr.tile = 0;

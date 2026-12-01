@@ -76,6 +76,9 @@ static int gm_boot_ui_draw(uint32_t now_ms)
     if (gm_boot_ui.clock.state == GM_BOOT_DONE && !gm_boot_ui.has_pixels)
         return 0;                                   /* finished and cleaned up: no per-frame eligibility checks */
     if (gm_boot_step(&gm_boot_ui.clock, now_ms, gm_boot_ui_blocked(), &f)) {
+        if (!gm_boot_ui.has_pixels)                 /* the first frame of the presentation: the session's seed, once (the UI clock at that
+                                                     * moment and a constant of its own; a look, not an RNG, nothing of the music) */
+            gm_boot_ui_seed(0x51F0A1u ^ now_ms * 0x9E3779B1u);
         if (!gm_boot_ui.previous_valid)
             gm_boot_draw_full(f);
         else

@@ -345,6 +345,30 @@ static void skipped_frames_and_wrap(void)
     check("a millisecond counter wrap does not change the one-second duration", ok);
 }
 
+/* the shards' geometry comes from the session: the same start time draws the same shards, another start time other ones (the seed is
+ * taken once, when the presentation starts, from the UI clock) */
+static void session_seed(void)
+{
+    static uint16_t a[GM_BOOT_FX_W * GM_BOOT_FX_H], b[GM_BOOT_FX_W * GM_BOOT_FX_H], c[GM_BOOT_FX_W * GM_BOOT_FX_H];
+    uint16_t *out[3] = {a, b, c};
+    uint32_t starts[3] = {1000u, 1000u, 1037u}, ok = 1, i, x, y, ab = 0, ac = 0;
+    for (i = 0; i < 3u; i++) {
+        model_boot(1);
+        at(starts[i]);
+        at(starts[i] + 700u);                           /* the fracture */
+        ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE;
+        for (y = 0; y < GM_BOOT_FX_H; y++)
+            for (x = 0; x < GM_BOOT_FX_W; x++)
+                out[i][y * GM_BOOT_FX_W + x] = PX(GM_BOOT_FX_X + x, GM_BOOT_FX_Y + y);
+    }
+    for (i = 0; i < GM_BOOT_FX_W * GM_BOOT_FX_H; i++) {
+        ab += a[i] != b[i];
+        ac += a[i] != c[i];
+    }
+    ok &= ab == 0u;                                     /* the same session start: the same picture */
+    ok &= ac > 50u;                                     /* another start: other shards */
+    check("the shards follow the session: the same start draws the same, another start time draws other ones", ok);
+}
 static void keeps_native_state(void)
 {
     uint32_t ok = 1, page, home, theme;
@@ -386,6 +410,7 @@ int main(void)
     boot_loaded_note_keeps_it();
     pending_cancel_adds_no_pixels();
     skipped_frames_and_wrap();
+    session_seed();
     keeps_native_state();
 #endif
     printf(fails ? "test_boot_ui: %d FAILED\n" : "test_boot_ui: all passed\n", fails);

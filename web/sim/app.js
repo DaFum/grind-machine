@@ -335,7 +335,7 @@ function startIntro(load, still) {
 function introTick(now, owns) {
   if (!intro) return;
   if (owns && intro.t0 === null) intro.t0 = now;
-  if ((intro.t0 !== null && now - intro.t0 >= 1000 * BOOT_SLOW + 50) || now - intro.start > 3000) endIntro();
+  if ((intro.t0 !== null && now - intro.t0 >= 1000 * BOOT_SLOW + 50) || (intro.t0 === null && now - intro.start > 3000)) endIntro();
 }
 function endIntro() {
   if (!intro) return;
