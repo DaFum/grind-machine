@@ -303,7 +303,7 @@ static uint16_t gm_cut_id;                              /* CUTs that stopped som
 static void gm_master_cut(void)
 {
     uint32_t k, i, was = song.playing || gmrt.ctl.has_pending || gmrt.ctl.stage_state == GM_STAGE_READY ||
-                         gmrt.ctl.stage_state == GM_STAGE_WRITING;   /* (what gm_ctl_cancel drops: a RETIRED or READING stage is not CUT's) */
+                         gmrt.ctl.stage_state == GM_STAGE_WRITING || transport_req == 1u;   /* (what CUT drops: a queued Grind change or a queued PLAY; a RETIRED or READING stage is not CUT's) */
     for (k = 0; k < NTRK && !was; k++)                  /* ... or a voice sounding: only a CUT that had something to stop is a mark */
         for (i = 0; i < NDV; i++)
             was |= trk[k].v[i].active || trk[k].lv[i].active;

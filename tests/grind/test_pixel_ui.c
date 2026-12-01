@@ -1664,6 +1664,12 @@ static void cut_setup_running(void) { go_page(GR_GMACRO); fx_once_flag = 0; tap(
 static void cut_setup_idle(void) { go_page(GR_GMACRO); fx_once_flag = 0; }
 static void cut_setup_retired(void) { go_page(GR_GMACRO); fx_once_flag = 0; }
 static void cut_cause(void);
+static void cut_cause_queued_play(void)                  /* PLAY asked for, not yet taken by the audio block, then CUT */
+{
+    if (!fx_once_flag)
+        transport_req = 1;
+    cut_cause();
+}
 static void cut_cause_retired(void)                      /* a done commit that has not been reconciled yet */
 {
     if (!fx_once_flag)
@@ -1719,6 +1725,9 @@ static void fx_p2(void)
     fx_view(PF_FULL, cut_setup_idle, cut_cause, 2, fxa);       /* nothing playing, nothing pending, no voice: no mark */
     fx_view(PF_OFF, cut_setup_idle, cut_cause, 2, fxb);
     CK(total_diff(fxa, fxb) == 0u);
+    fx_view(PF_FULL, cut_setup_retired, cut_cause_queued_play, 2, fxa);   /* a queued PLAY that CUT cancels is something stopped */
+    fx_view(PF_OFF, cut_setup_retired, cut_cause_queued_play, 2, fxb);
+    CK(fx_diff(fxa, fxb, in_cut_underline, &outside) > 0u && outside == 0u);
     fx_view(PF_FULL, cut_setup_retired, cut_cause_retired, 2, fxa);    /* a RETIRED stage is finished work: nothing to stop, no mark */
     fx_view(PF_OFF, cut_setup_retired, cut_cause_retired, 2, fxb);
     CK(total_diff(fxa, fxb) == 0u);

@@ -40,6 +40,7 @@ How an accent is tested: the view is drawn twice from the same state, FULL and O
 - A KEEP, LOCKS or macro change costs two graph redraws (the change, and the mark starting a frame later); a commit mark costs one at its start and one at its end.
 - No device measurement exists for any of this (LCD window cost, UI loop time, CPU); the 3 ms draw limit, the 70 % / 85 % load thresholds and the 256 px tile are starting values.
 - A commit that changes only a track's timing (length, division, swing, source) starts the commit pulse but has no step to mark, so the step views show nothing for it; a track-level timing indicator is not built (review finding, deferred).
+- The GENERATE preview keeps a commit mark only where its on / accent / ratchet bits match the live step (the preview does not carry micro-timing), so a TIME mark can stay on a cell whose candidate differs only in timing (review finding, deferred: it needs the candidate's timing kept).
 - Native0 image hashes are still missing (see the baseline report).
 
 ## Observed results
