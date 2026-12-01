@@ -10,6 +10,12 @@ blocked=0
 mkdir -p "$OUT"
 cc -O2 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/drum_test" tests/drum_test.c -lm
 "$OUT/drum_test"
+# the same suite with GRIND_NATIVE=1: the compact layer voice and its decoder (the pin hash of test_layer_pin is the same in both builds)
+cc -O2 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -DGRIND_NATIVE=1 -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind \
+    -o "$OUT/drum_test_native" tests/drum_test.c -lm
+"$OUT/drum_test_native" > "$OUT/drum_test_native.txt" 2>&1 || { grep -v "^ok" "$OUT/drum_test_native.txt" | tail -30; exit 1; }
+grep -q "layer: the layer voice is a compact type" "$OUT/drum_test_native.txt" || { echo "FAIL  drum_test_native did not run the GRIND_NATIVE=1 checks"; exit 1; }
+tail -1 "$OUT/drum_test_native.txt"
 cc -O2 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/sound_pack_test" tests/sound_pack_test.c -lm
 "$OUT/sound_pack_test"
 cc -O1 -g -fsanitize=signed-integer-overflow -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/delay_test" tests/delay_test.c -lm   # (the delay: TIME, PING-PONG; UBSan)
