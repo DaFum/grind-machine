@@ -43,4 +43,15 @@ How an accent is tested: the view is drawn twice from the same state, FULL and O
 
 ## Observed results
 
-Filled in from the regression run at the end of this document's commit (see below).
+Local host regression on `df0a841` (Linux x86-64, GCC, sandbox), commands of plan section RO05; CI evidence for the same code is run 46552135385 on `c85ab68` (all seven jobs success; the later commits add tests and documents only).
+
+| Check | Exit code |
+|---|---|
+| `sh tests/run_grind_tests.sh all` (includes `pixel_core`, `pixel_motion`, `pixel_budget`, `pixel_ui`, `pixel_feedback`, both native variants where applicable) | 0 |
+| `boot_test`, `GRIND_NATIVE=0` / `1` | 0 / 0 |
+| `ui_test`, `GRIND_NATIVE=0` / `1` | 0 / 0 |
+| `editor_pattern_test`, `GRIND_NATIVE=0` / `1` | 0 / 0 |
+| `sim_test`, `GRIND_NATIVE=0` / `1` (generated `sim_keymap.h`, no Windows flags) | 0 / 0 |
+| `python tests/grind/test_edit_sites.py` | 0 |
+
+Not run in this environment: the WASM build and browser smoke, the performance lane's cost checks (instruction counter unavailable even where the job runs), a native build with the pinned toolchain; those are covered by CI only. Device lines of the design (timing, stack high-water, audio deadline) are NOT MEASURED.
