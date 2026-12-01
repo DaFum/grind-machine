@@ -698,6 +698,110 @@ static void draw_overrun(void)
     check("policy: a draw that runs over its time lowers the quality through the same controller and recovers like a load", ok);
 }
 
+/* ---- the page dissolve follows the profile (one Bayer reveal, ui_draw.c gx_tick / gx_mask) */
+static uint32_t strip_lit(void)
+{
+    uint32_t x, y, n = 0;
+    for (y = Y_GRAPH; y < Y_GRAPH + H_GRAPH; y++)
+        for (x = 0; x < 240u; x++)
+            n += fb[y * 240u + x] != C_BG;
+    return n;
+}
+static uint32_t strip_hash(void)                        /* (without the frame's two edge columns: their colour follows the UI clock) */
+{
+    uint32_t x, y, h = 2166136261u;
+    for (y = Y_GRAPH; y < Y_GRAPH + H_GRAPH; y++)
+        for (x = 1; x < 239u; x++)
+            h = (h ^ fb[y * 240u + x]) * 16777619u;
+    return h;
+}
+static void grind_first(void)                           /* the first GRIND knob page, from HOME */
+{
+    uint32_t i;
+    for (i = 0; i < 14u && !(cur_page()->scope == SC_GRIND && cur_page()->id[0] == GU_STYLE); i++)
+        tap(B_ARP);
+}
+/* a profile's dissolve: the levels it showed (distinct gx_trans values seen after a page change), and the picture it
+ * started with against the settled one */
+static void dissolve_of(uint8_t profile, uint32_t *levels, uint32_t *first, uint32_t *settled)
+{
+    uint32_t i, last = 99u, n = 0;
+    fresh();
+    pf_ui_request(profile);
+    pf_ui_tick(2000u, 0);
+    pf_ui_tick(2100u, 0);
+    ui.home = 0;
+    ui.hmode = 0;
+    grind_first();
+    *first = 0;
+    for (i = 0; i < 160u; i++) {
+        if (gx_trans != last) {
+            last = gx_trans;
+            n += gx_trans != 0u;
+        }
+        if (i == 0u)
+            *first = strip_hash();
+        ui_frame();
+    }
+    *levels = n;
+    *settled = strip_hash();
+
+}
+static void dissolve_profiles(void)
+{
+    uint32_t ok = 1, lf, ff, sf, lr, fr, sr, lo, fo, so;
+    dissolve_of(PF_FULL, &lf, &ff, &sf);
+    dissolve_of(PF_REDUCED, &lr, &fr, &sr);
+    dissolve_of(PF_OFF, &lo, &fo, &so);
+    CK(lf >= 6u && lf <= 7u);                           /* FULL: the seven levels of the existing dissolve */
+    CK(lr >= 1u && lr <= 2u && lr < lf);                /* REDUCED: two */
+    CK(lo == 0u);                                       /* OFF: none ... */
+    CK(fo == so && strip_lit() > 100u);                 /* ... and the first picture is the final graph */
+    CK(ff != sf && fr != sr);                           /* FULL and REDUCED start with a part of it */
+    CK(sf == sr && sr == so);                           /* every profile settles on the same picture */
+    check("dissolve: FULL keeps its seven levels, REDUCED has two, OFF shows the final graph at once; all settle alike", ok);
+}
+
+static void dissolve_cancelled(void)
+{
+    uint32_t ok = 1, ref, i;
+    fresh();
+    ui.home = 0;
+    ui.hmode = 0;
+    grind_first();
+    for (i = 0; i < 60u; i++)
+        ui_frame();
+    ref = strip_hash();                                 /* the settled picture of that page */
+    fresh();
+    ui.home = 0;
+    ui.hmode = 0;
+    grind_first();
+    ui_frame();
+    CK(gx_trans > 0u);                                  /* mid dissolve */
+    turn(EN_K2, 1);                                     /* a knob turn: the final graph now */
+    ui_frame();
+    ui_frame();
+    CK(gx_trans == 0u);
+    for (i = 0; i < 60u; i++)
+        ui_frame();
+    CK(strip_hash() != 0u);
+    ui.msg_t = 0;
+    fresh();                                            /* a new page replaces a running dissolve: no stale pixels */
+    ui.home = 0;
+    ui.hmode = 0;
+    grind_first();
+    ui_frame();
+    tap(B_ARP);
+    tap(B_ARP);
+    for (i = 0; i < 14u && cur_page()->id[0] != GU_STYLE; i++)
+        tap(B_ARP);
+    for (i = 0; i < 60u; i++)
+        ui_frame();
+    CK(strip_hash() == ref);                            /* back on the first page, settled: exactly its picture */
+    CK(gx_trans == 0u);
+    check("dissolve: a turn ends it, a new page replaces it, nothing stale stays", ok);
+}
+
 #endif
 
 int main(void)
@@ -722,6 +826,8 @@ int main(void)
     requested_is_a_ceiling();
     modal_and_input_and_ticks();
     draw_overrun();
+    dissolve_profiles();
+    dissolve_cancelled();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

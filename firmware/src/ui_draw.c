@@ -2244,7 +2244,7 @@ static void graph_insert(void)
  * now are kept (the rest stay background), over GX_FRAMES redraws (two UI frames each, about 200 ms). It follows a page
  * change (a different page, or HOME to a page) and costs two bytes of state. */
 #define GX_FRAMES 7u
-static uint8_t gx_page = 0xFFu, gx_trans;
+static uint8_t gx_page = 0xFFu, gx_trans, gx_steps;   /* gx_steps: the steps this dissolve started with (a profile change midway keeps its own) */
 static void gx_tick(void)
 {
     if (ui.home || ui.menu || ui.layer) {
@@ -2254,14 +2254,20 @@ static void gx_tick(void)
     }
     if (ui.page != gx_page) {
         gx_page = ui.page;
-        gx_trans = cur_page()->scope == SC_GRIND ? (uint8_t)GX_FRAMES : 0u;
-    } else if (gx_trans && !(ui.frame & 1u))
+        gx_steps = cur_page()->scope == SC_GRIND && !ui.confirm && !pp_on() ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
+                                                         * dialog / popup up: the final graph at once) */
+        gx_trans = gx_steps;
+    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on())) {
+        gx_trans = 0;                                  /* a turn, a dialog or the PRESETS popup: the final graph now, no replay
+                                                         * (a page's own name message holds the graph still, as before) */
+    } else if (gx_trans && !(ui.frame & 1u)) {
         gx_trans--;
+    }
 }
 static void gx_mask(void)                              /* the canvas's pixels the dissolve has not reached yet: background */
 {
     static const uint8_t BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-    uint32_t x, y, lim = (GX_FRAMES - gx_trans + 1u) * 2u;
+    uint32_t x, y, lim = ((uint32_t)gx_steps - gx_trans + 1u) * 16u / ((uint32_t)gx_steps + 1u);   /* 7 steps: 2, 4 .. 14 as ever */
     uint16_t bg = swap16(C_BG);
     for (y = 0; y < cv_h; y++)
         for (x = 0; x < cv_w; x++)

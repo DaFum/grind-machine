@@ -210,6 +210,13 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
 /* the mark is shown for PF_PULSE_MS of UI time after it was made */
 static int pf_ui_pulse(uint32_t now_ms) { return pfn.active && now_ms - pfn.t0 < PF_PULSE_MS; }
 
+/* the page dissolve (ui_draw.c gx_tick / gx_mask: the one 4 x 4 Bayer reveal) follows the effective profile: FULL all seven
+ * levels, REDUCED two, OFF none (the final graph at once). The profile is read when a dissolve starts */
+static uint32_t pf_ui_dissolve_steps(void)
+{
+    return pfu.bud.effective == PF_FULL ? 7u : pfu.bud.effective == PF_REDUCED ? 2u : 0u;
+}
+
 /* once per ordinary UI update: the load and the sheds into the budget, then one scene. blocked: a modal view is up (no
  * optional budget, the scene is still kept current). No LCD work here */
 static void pf_ui_tick(uint32_t now_ms, int blocked)
