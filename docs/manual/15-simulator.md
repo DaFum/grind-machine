@@ -9,7 +9,7 @@ The page also has a short guide for each area, and interactive pieces that run t
 
 ## Start screen preview (GRIND builds)
 
-The Preview BLAST IGNITION link opens a read-only tab at `?boot=1#play`. The 400 ms scene uses the firmware's C renderer
+The Preview BLAST IGNITION link opens a read-only tab at `?boot=1#play`. The one-second scene uses the firmware's C renderer
 in a separate instance. Power and Reset to demos are disabled, and the tab leaves browser saves alone. With reduced
 motion enabled, the scene shows the final READY frame. Escape returns to the demo reel. A build without the GRIND
 engine shows the reel from the start.

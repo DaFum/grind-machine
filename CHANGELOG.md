@@ -5,6 +5,10 @@ released yet are listed under Unreleased.
 
 ## Unreleased
 
+- **BLAST IGNITION, one second** (`GRIND_NATIVE=1`): the startup presentation now runs about 1000 ms: a kernel wakes, expands and
+  fractures into shards (seeded, same five colours) before the READY card. Any input still ends it at once; SYSTEM WAKE,
+  recovery and the GRIND-off title are unchanged. The `?boot=1` preview shows the same scene for 1000 ms.
+
 - **PIXEL FORGE** (`GRIND_NATIVE=1`): ARP page 9/9 shows music-reactive RGB565 art on a dark field. MANUAL patterns show
   violet VOID RINGS, and the renderer sends only changed cells during animation. Fresh GRIND settings use RED INV.
   In the browser simulator, releasing a touch hold on HOME leaves the settings menu ready for SELECT and KNOB 1.

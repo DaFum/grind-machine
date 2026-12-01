@@ -2800,12 +2800,12 @@ static int ignition_after_loaded_project(void)
     ok &= gm_boot_ui.clock.state == GM_BOOT_PENDING;
     ig_at(1000u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE && BX(25, 138) == 0x30C3 && ui.msg_t == 40u;
-    ig_at(1280u);
+    ig_at(1800u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE && ui.msg_t == 40u;       /* the note keeps its whole lifetime */
-    ig_at(1400u);
-    ig_at(1410u);
+    ig_at(2000u);
+    ig_at(2010u);
     t0 = ui.msg_t;
-    ig_at(1420u);
+    ig_at(2020u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && str_eq(ui.msg, "LOADED") && t0 <= 40u && ui.msg_t < 40u;
     return (int)ok;
 }
@@ -2829,10 +2829,10 @@ static int ignition_no_project_runs_once(void)
     ok = power_on_ignition(0) == 0u && !ui.msg_t && !ui.confirm && gm_boot_ui.clock.state == GM_BOOT_PENDING;
     ig_at(1000u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE;
-    ig_at(1400u);
-    ig_at(1410u);
+    ig_at(2000u);
+    ig_at(2010u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_DONE;
-    ig_at(1500u);
+    ig_at(2100u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_DONE;    /* once */
     return (int)ok;
 }

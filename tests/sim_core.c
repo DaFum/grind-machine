@@ -164,7 +164,7 @@ uint16_t *sim_fb(void) { return fb; }
 int sim_boot_preview(uint32_t elapsed_ms)
 {
 #if GRIND_NATIVE
-    gm_boot_frame f = gm_boot_sample(elapsed_ms < GM_BOOT_DURATION_MS ? elapsed_ms : 399u);
+    gm_boot_frame f = gm_boot_sample(elapsed_ms < GM_BOOT_DURATION_MS ? elapsed_ms : GM_BOOT_DURATION_MS - 1u);
     gm_boot_draw_full(f);
     return 1;
 #else

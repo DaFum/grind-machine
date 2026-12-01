@@ -48,15 +48,17 @@ static void natural_run(void)
     frame0 = ui.frame;
     at(1000u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE && PX(25, 138) == 0x30C3 && ui.frame == frame0;   /* the scene, not the UI */
-    at(1120u);
-    ok &= PX(44, 64) != 0 && gm_boot_ui.previous.phase == GM_BOOT_ATTACK;
-    at(1280u);
-    ok &= gm_boot_ui.previous.phase == GM_BOOT_READY;
-    at(1400u);
-    ok &= gm_boot_ui.clock.state == GM_BOOT_DONE;
+    at(1300u);
+    ok &= gm_boot_ui.previous.phase == GM_BOOT_IGNITION && gm_boot_ui.previous.impact == 1;
     at(1500u);
+    ok &= PX(44, 64) != 0 && gm_boot_ui.previous.phase == GM_BOOT_ATTACK;
+    at(1800u);
+    ok &= gm_boot_ui.previous.phase == GM_BOOT_READY;
+    at(2000u);
+    ok &= gm_boot_ui.clock.state == GM_BOOT_DONE;
+    at(2100u);
     ok &= memcmp(base, fb, sizeof fb) == 0;           /* completion restores the full native framebuffer */
-    at(1600u);
+    at(2200u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && ui.frame > frame0;   /* and it cannot restart */
     check("a natural run: WAKE, the scene on the first ordinary draw, then the native UI exactly as unarmed", ok);
 }
@@ -145,8 +147,8 @@ static void play_in_boot_phases(void)
         const char *label;
     } cases[] = {
         {60u, GM_BOOT_IGNITION, "BI2-T02 PLAY during IGNITION cancels and starts transport"},
-        {160u, GM_BOOT_ATTACK, "BI2-T03 PLAY during ATTACK cancels and starts transport"},
-        {340u, GM_BOOT_READY, "BI2-T04 PLAY during READY cancels and starts transport"}
+        {500u, GM_BOOT_ATTACK, "BI2-T03 PLAY during ATTACK cancels and starts transport"},
+        {800u, GM_BOOT_READY, "BI2-T04 PLAY during READY cancels and starts transport"}
     };
     uint32_t i;
     int ok;
@@ -176,14 +178,14 @@ static void held_play_is_one_action(void)
     int ok;
     play_boot_fixture();
     at(1000u);
-    at(1160u);
+    at(1500u);
     ok = gm_boot_ui.clock.state == GM_BOOT_ACTIVE && gm_boot_ui.previous.phase == GM_BOOT_ATTACK;
-    ok &= play_boot_press(1161u);
+    ok &= play_boot_press(1501u);
     tick = song.tick;
     /* Keep the physical level high, but inject no more edges. Test across
-     * the original 400 ms deadline and well beyond it. */
-    for (i = 0; i < 32u; i++) {
-        fm1_ms = 1176u + 15u * i;
+     * the one-second deadline and well beyond it. */
+    for (i = 0; i < 80u; i++) {
+        fm1_ms = 1516u + 15u * i;
         ui_input();
         ok &= ((fm1_in.buttons >> panel.btn[B_PLAY]) & 1u) != 0 &&
               transport_req == 0 && gm_boot_ui.clock.state == GM_BOOT_DONE;
@@ -195,7 +197,7 @@ static void held_play_is_one_action(void)
         tick = song.tick;
     }
     release_all();
-    at(1660u);
+    at(2500u);
     ok &= song.playing && transport_req == 0 && song.tick == tick + 1u;
     /* A genuinely new edge must still reach native PLAY as STOP. */
     fm1_ms = 1675u;
@@ -209,6 +211,77 @@ static void held_play_is_one_action(void)
     release_all();
     at(1690u);
     check("BI2-T05 held PLAY starts once, release does not toggle, next press stops", ok);
+}
+
+/* T20: the same input must have the same persistent outcome at every phase boundary of the one-second presentation as in
+ * an unarmed boot, and nothing restarts afterwards. */
+static uint32_t outcome_hash(void)
+{
+    uint32_t h = 2166136261u, i;
+    const uint8_t *p = (const uint8_t *)trk;
+    for (i = 0; i < sizeof trk; i++)
+        h = (h ^ p[i]) * 16777619u;
+    return (((h * 31u + ui.home) * 31u + ui.page) * 31u + song.playing) * 31u + (uint32_t)(fm1_in.notes != 0);
+}
+static void apply_input(int kind, uint32_t ms)
+{
+    fm1_ms = ms;
+    if (kind == 0) press(B_PLAY);
+    else if (kind == 1) press(B_EDIT);
+    else if (kind == 2) keys(1u);
+    else if (kind == 3) turn(EN_K1 + 1, 3);
+    else press(B_HOME);
+    ui_frame();
+    release_all();
+    keys(0);
+    ms += 10u;
+    at(ms);
+    ms += 10u;
+    at(ms);
+}
+static void inputs_at_every_boundary(void)
+{
+    static const uint32_t bounds[] = {0, 199, 200, 449, 450, 749, 750, 999};
+    static const char *const names[] = {"PLAY", "EDIT", "a note", "an encoder turn", "HOME"};
+    uint32_t k, b, ok_all = 1, bad = 0;
+    for (k = 0; k < 5u; k++) {
+        uint32_t base;
+        model_boot(0);
+        at(1000u);
+        apply_input((int)k, 1001u);
+        base = outcome_hash();
+        for (b = 0; b < sizeof bounds / sizeof bounds[0]; b++) {
+            int ok;
+            model_boot(1);
+            at(1000u);
+            if (bounds[b])
+                at(1000u + bounds[b]);
+            ok = gm_boot_ui.clock.state == GM_BOOT_ACTIVE && gm_boot_ui.has_pixels;
+            apply_input((int)k, 1001u + bounds[b]);
+            ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && !gm_boot_ui.has_pixels && outcome_hash() == base;
+            at(1001u + bounds[b] + 2000u);
+            ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && !gm_boot_ui.has_pixels;   /* no restart */
+            if (!ok) {
+                printf("  %s at %u ms differs\n", names[k], (unsigned)bounds[b]);
+                bad++;
+            }
+        }
+    }
+    ok_all &= bad == 0;
+    check("PLAY, EDIT, a note, an encoder turn and HOME at every phase boundary act as without the presentation", ok_all);
+}
+static void ends_exactly_at_one_second(void)
+{
+    uint32_t ok = 1;
+    model_boot(1);
+    at(1000u);
+    at(1999u);
+    ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE && gm_boot_ui.previous.phase == GM_BOOT_READY;
+    at(2000u);
+    ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && !gm_boot_ui.has_pixels;
+    at(2001u);
+    ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && !gm_boot_ui.has_pixels && !gm_boot_ui.previous_valid;
+    check("READY lasts to 999 ms, the presentation ends at 1000 ms and does not restart", ok);
 }
 
 static void learned_midi_cancels(void)
@@ -265,11 +338,11 @@ static void skipped_frames_and_wrap(void)
     model_boot(1);
     at(0xFFFFFF00u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE;
-    at(0xFFFFFF00u + 399u);
+    at(0xFFFFFF00u + 999u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE && gm_boot_ui.previous.phase == GM_BOOT_READY;
-    at(0xFFFFFF00u + 400u);
+    at(0xFFFFFF00u + 1000u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_DONE;
-    check("a millisecond counter wrap does not change the 400 ms", ok);
+    check("a millisecond counter wrap does not change the one-second duration", ok);
 }
 
 static void keeps_native_state(void)
@@ -307,6 +380,8 @@ int main(void)
     input_cancels_and_counts_once();
     play_in_boot_phases();
     held_play_is_one_action();
+    inputs_at_every_boundary();
+    ends_exactly_at_one_second();
     learned_midi_cancels();
     boot_loaded_note_keeps_it();
     pending_cancel_adds_no_pixels();

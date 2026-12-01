@@ -88,7 +88,7 @@ try {
   const supported = await page.evaluate(async () => {
     const { Fm1Sim } = await import('/engine.js');
     const sim = await Fm1Sim.create(await (await fetch('/fm1sim.wasm')).arrayBuffer());
-    return typeof sim.x.sim_boot_preview === 'function' ? sim.bootPreview(399) : null;
+    return typeof sim.x.sim_boot_preview === 'function' ? sim.bootPreview(999) : null;
   });
   assert.notEqual(supported, null, 'the served WASM must export sim_boot_preview in both modes');
   assert.equal(supported, native, 'sim_boot_preview supported only when GRIND_NATIVE=1');

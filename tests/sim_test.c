@@ -397,7 +397,7 @@ static void test_frame_cost(void)                    /* informational: a UI fram
 static void test_boot_preview(void)                 /* BLAST IGNITION's scene through the export (GRIND_NATIVE only) */
 {
 #if GRIND_NATIVE
-    static const uint32_t at[] = {0u, 60u, 120u, 200u, 340u, 399u};
+    static const uint32_t at[] = {0u, 100u, 199u, 200u, 449u, 450u, 749u, 750u, 999u};
     uint32_t i, ok = 1, st0, play0, sm0, dirty0, ui0;
     uint16_t want[240 * 240];
     sim_init(1);
@@ -418,7 +418,7 @@ static void test_boot_preview(void)                 /* BLAST IGNITION's scene th
     }
     memset(fb, 0, sizeof fb);
     sim_boot_preview(5000u);                            /* past the end: the READY hold */
-    gm_boot_draw_full(gm_boot_sample(399u));
+    gm_boot_draw_full(gm_boot_sample(999u));
     memcpy(want, fb, sizeof want);
     memset(fb, 0, sizeof fb);
     sim_boot_preview(5000u);

@@ -322,10 +322,10 @@ function paint(now) {
   requestAnimationFrame(paint);
 }
 
-// ---- BLAST IGNITION at power-on: the 400 ms scene, played at half speed (BOOT_SLOW: 800 ms on screen) (boot-preview.js: a scene preview on its own instance, not the
+// ---- BLAST IGNITION at power-on: the one-second scene, played at the firmware's own pace (BOOT_SLOW 1: 1000 ms on screen) (boot-preview.js: a scene preview on its own instance, not the
 // device's timing) owns the screen first; the live frames wait for it. A build without it starts at once.
 let intro = null;
-const BOOT_SLOW = 2;
+const BOOT_SLOW = 1;
 function startIntro(load, still) {
   const bp = createBootPreview(load, fb => { frame = { fb, leds: 0, keyLeds: 0 }; frameOwner = 'boot'; }, BOOT_SLOW);
   intro = { bp, t0: null, start: performance.now() };
@@ -335,7 +335,7 @@ function startIntro(load, still) {
 function introTick(now, owns) {
   if (!intro) return;
   if (owns && intro.t0 === null) intro.t0 = now;
-  if ((intro.t0 !== null && now - intro.t0 >= 400 * BOOT_SLOW + 50) || now - intro.start > 3000) endIntro();
+  if ((intro.t0 !== null && now - intro.t0 >= 1000 * BOOT_SLOW + 50) || now - intro.start > 3000) endIntro();
 }
 function endIntro() {
   if (!intro) return;

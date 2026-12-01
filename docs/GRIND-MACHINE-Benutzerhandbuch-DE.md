@@ -58,7 +58,7 @@ Der Browser speichert Projekte in IndexedDB. Verwende beim nächsten Start diese
 
 ## BLAST IGNITION ansehen
 
-Beim Einschalten zeigt der FM-1 während der Initialisierung `SYSTEM WAKE`. Auf der ersten regulären Anzeige folgt eine rund 400 ms lange Startanimation. Eingaben beenden die Animation und lösen die zugehörige Bedienaktion aus.
+Beim Einschalten zeigt der FM-1 während der Initialisierung `SYSTEM WAKE`. Auf der ersten regulären Anzeige folgt eine rund eine Sekunde lange Startanimation. Eingaben beenden die Animation und lösen die zugehörige Bedienaktion aus.
 
 Seit Preview .10 optimiert BLAST IGNITION 2.0 die Display-Übertragung beim Start. Die Startanimation läuft wie bisher ab. [PR #42](https://github.com/DaFum/grind-machine/pull/42)
 
