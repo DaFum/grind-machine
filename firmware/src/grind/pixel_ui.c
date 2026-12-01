@@ -278,7 +278,8 @@ static int pf_fx_pv_is_committed(void)                  /* the knobs still descr
     const gm_config *a = &gmrt.ctl.active_config;
     return gm_ui_config(&c) == GM_OK && c.algorithm == a->algorithm && c.aggression == a->aggression && c.density == a->density &&
            c.chaos == a->chaos && c.humanize == a->humanize && c.mutation == a->mutation && c.grid.num == a->grid.num &&
-           c.grid.den == a->grid.den && c.bpm == a->bpm;
+           c.grid.den == a->grid.den &&
+           (pfn.kind == GM_REQUEST_BE_LAYER || c.bpm == a->bpm);   /* (a layer commit restores the earlier config, its tempo with it) */
 }
 static void pf_fx_pv_note(void)                          /* every UI frame: the first preview made for the committed pattern */
 {

@@ -1146,6 +1146,21 @@ static void commit_then_knob_before_first_candidate(void)   /* the knob moves in
         gm_v[GU_HUMAN] = (int16_t)(gm_v[GU_HUMAN] > 50 ? 5 : 95);
     }
 }
+static void layer_commit_binding_ignores_tempo(void)     /* a layer commit keeps the earlier config (and its tempo): only the tempo of a style commit is compared */
+{
+    uint32_t ok = 1;
+    fresh();
+    CK(open_pixel());
+    fx_once_flag = 0;
+    commit_cause_knobs();
+    fx_frames(3, 0);
+    CK(pfn.active && pf_fx_pv_is_committed());          /* a style commit at the tempo it was made at */
+    song.g[G_BPM] = (int16_t)(song.g[G_BPM] + 20);      /* the player changes the tempo */
+    CK(!pf_fx_pv_is_committed());                       /* a style commit: another candidate */
+    pfn.kind = GM_REQUEST_BE_LAYER;                     /* a layer commit (its config is the earlier one, restored) */
+    CK(pf_fx_pv_is_committed());
+    check("fx GENERATE: a layer commit's marks are bound without comparing the tempo, a style commit's with it", ok);
+}
 static void commit_then_knob_cause(void)                /* ... and a knob moved afterwards: the preview is another candidate */
 {
     static uint32_t phase;
@@ -2022,6 +2037,7 @@ int main(void)
     dissolve_stops_on_automatic_off();
     fx_home_tracks_pads();
     fx_rest();
+    layer_commit_binding_ignores_tempo();
     fx_style();
     exact_views();
     nothing_cases();
