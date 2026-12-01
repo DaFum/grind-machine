@@ -112,7 +112,7 @@ Proposed public C99 header, no native headers. All names below are **new** PIXEL
 #define PF_REDUCED_MS 150u
 
 typedef enum { PF_OFF=0, PF_REDUCED=1, PF_FULL=2 } pf_profile;
-typedef enum { PF_BLAST, PF_FRACTURE, PF_CHAOS, PF_VOID_RINGS,
+typedef enum { PF_BLAST, PF_FRACTURE, PF_CHAOTIC, PF_VOID_RINGS,
     PF_MATH, PF_GLITCH, PF_DOOM, PF_SCAN, PF_FORM_COUNT } pf_form;
 typedef enum { PF_INFERNO, PF_BLOOD, PF_TOXIC, PF_IMPACT,
     PF_CIRCUIT, PF_VOID, PF_GLITCH_PAL, PF_NEUTRAL, PF_PAL_COUNT } pf_palette;
@@ -522,7 +522,7 @@ Extend the mapping test with this independent explicit expected table (do not re
 static const uint8_t expected[22][2] = {
     {PF_BLAST,PF_INFERNO},{PF_BLAST,PF_INFERNO},
     {PF_FRACTURE,PF_INFERNO},{PF_BLAST,PF_INFERNO},
-    {PF_CHAOS,PF_TOXIC},{PF_SCAN,PF_TOXIC},{PF_CHAOS,PF_TOXIC},
+    {PF_CHAOTIC,PF_TOXIC},{PF_SCAN,PF_TOXIC},{PF_CHAOTIC,PF_TOXIC},
     {PF_BLAST,PF_BLOOD},{PF_MATH,PF_CIRCUIT},{PF_FRACTURE,PF_BLOOD},
     {PF_VOID_RINGS,PF_IMPACT},{PF_FRACTURE,PF_IMPACT},
     {PF_SCAN,PF_IMPACT},{PF_FRACTURE,PF_IMPACT},{PF_SCAN,PF_IMPACT},
@@ -595,7 +595,7 @@ static void shapes(void) {
     uint32_t a=image_sig(&s), b;
     assert(a==image_sig(&s));
     s.phase=7; assert(a!=image_sig(&s));
-    s.form=PF_CHAOS; b=image_sig(&s);
+    s.form=PF_CHAOTIC; b=image_sig(&s);
     s.visual_seed=321u; assert(b!=image_sig(&s));
     s.quality=PF_OFF; assert(pf_cell(&s,7,7)==0);
     s.quality=PF_FULL; assert(pf_cell(&s,PF_GRID,0)==0);
@@ -629,7 +629,7 @@ Use the following reference formulas for active-cell predicates; all divisions/m
 |---|---|
 | PF_BLAST | `delta <= 3+energy/4` or small central diamond (`d <= 1+energy/20`). |
 | PF_FRACTURE | `((xx + 2*yy + p + (h & 1)) % 9) < 1+density/35`, gate outer segments with `h % 100 < 25+chaos/2`. |
-| PF_CHAOS | `h % 100 < 5+density/2` and coarse cluster hash gate, deterministic from `xx/4`, `yy/4`, seed/phase. |
+| PF_CHAOTIC | `h % 100 < 5+density/2` and coarse cluster hash gate, deterministic from `xx/4`, `yy/4`, seed/phase. |
 | PF_VOID_RINGS | `((m/2 + p/2) % 4) == 0`, energy may add a second narrow ring at high level. |
 | PF_MATH | `((3*xx+2*yy+p)%11)<1+energy/40` or a second diagonally phased line; MATH grouping comes from adapter phase. |
 | PF_GLITCH | coarse block hash (`xx/4`, `yy/2`, seed/phase) activates selected blocks; no more than `10+chaos/2` percent hash threshold. |

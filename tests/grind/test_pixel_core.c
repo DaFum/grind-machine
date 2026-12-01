@@ -7,7 +7,7 @@
 static const uint8_t expected[22][2] = {
     {PF_BLAST, PF_INFERNO}, {PF_BLAST, PF_INFERNO},
     {PF_FRACTURE, PF_INFERNO}, {PF_BLAST, PF_INFERNO},
-    {PF_CHAOS, PF_TOXIC}, {PF_SCAN, PF_TOXIC}, {PF_CHAOS, PF_TOXIC},
+    {PF_CHAOTIC, PF_TOXIC}, {PF_SCAN, PF_TOXIC}, {PF_CHAOTIC, PF_TOXIC},
     {PF_BLAST, PF_BLOOD}, {PF_MATH, PF_CIRCUIT}, {PF_FRACTURE, PF_BLOOD},
     {PF_VOID_RINGS, PF_IMPACT}, {PF_FRACTURE, PF_IMPACT},
     {PF_SCAN, PF_IMPACT}, {PF_FRACTURE, PF_IMPACT}, {PF_SCAN, PF_IMPACT},
@@ -121,7 +121,7 @@ static void shapes(void)
     assert(a == image_sig(&s));
     s.phase = 7;
     assert(a != image_sig(&s));
-    s.form = PF_CHAOS;
+    s.form = PF_CHAOTIC;
     b = image_sig(&s);
     s.visual_seed = 321u;
     assert(b != image_sig(&s));

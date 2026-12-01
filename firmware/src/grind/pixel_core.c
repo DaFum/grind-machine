@@ -21,8 +21,8 @@ uint16_t pf_rgb565(uint8_t r, uint8_t g, uint8_t b)
 /* core style ids 1..22 (design 5.3): {form, palette} */
 static const uint8_t STYLE[PF_STYLES][2] = {
     {PF_BLAST, PF_INFERNO},      {PF_BLAST, PF_INFERNO},      {PF_FRACTURE, PF_INFERNO},
-    {PF_BLAST, PF_INFERNO},      {PF_CHAOS, PF_TOXIC},        {PF_SCAN, PF_TOXIC},
-    {PF_CHAOS, PF_TOXIC},        {PF_BLAST, PF_BLOOD},        {PF_MATH, PF_CIRCUIT},
+    {PF_BLAST, PF_INFERNO},      {PF_CHAOTIC, PF_TOXIC},        {PF_SCAN, PF_TOXIC},
+    {PF_CHAOTIC, PF_TOXIC},        {PF_BLAST, PF_BLOOD},        {PF_MATH, PF_CIRCUIT},
     {PF_FRACTURE, PF_BLOOD},     {PF_VOID_RINGS, PF_IMPACT},  {PF_FRACTURE, PF_IMPACT},
     {PF_SCAN, PF_IMPACT},        {PF_FRACTURE, PF_IMPACT},    {PF_SCAN, PF_IMPACT},
     {PF_VOID_RINGS, PF_IMPACT},  {PF_GLITCH, PF_GLITCH_PAL},  {PF_SCAN, PF_GLITCH_PAL},
@@ -81,7 +81,7 @@ uint8_t pf_cell(const pf_scene *scene, uint8_t x, uint8_t y)
     case PF_FRACTURE:                                    /* mirrored diagonal splinters, the outer ones gated */
         on = ((xx + 2u * yy + p + (h & 1u)) % 9u) < 1u + density / 35u && (d <= 8u || ((h >> 8) % 100u) < 25u + chaos / 2u);
         break;
-    case PF_CHAOS:                                       /* hashed cells inside hashed 4 x 4 clusters */
+    case PF_CHAOTIC:                                       /* hashed cells inside hashed 4 x 4 clusters */
         on = h % 100u < 5u + density / 2u &&
              pf_visual_hash(scene->visual_seed ^ ((xx / 4u) * 257u + (yy / 4u) * 65537u) ^ ((p / 4u) * UINT32_C(0x85ebca6b))) %
                      100u < 30u + chaos / 2u;

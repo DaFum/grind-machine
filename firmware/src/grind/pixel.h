@@ -18,7 +18,7 @@
 
 typedef enum { PF_OFF = 0, PF_REDUCED = 1, PF_FULL = 2 } pf_profile;
 typedef enum {
-    PF_BLAST, PF_FRACTURE, PF_CHAOS, PF_VOID_RINGS,
+    PF_BLAST, PF_FRACTURE, PF_CHAOTIC, PF_VOID_RINGS,
     PF_MATH, PF_GLITCH, PF_DOOM, PF_SCAN, PF_FORM_COUNT
 } pf_form;
 typedef enum {
