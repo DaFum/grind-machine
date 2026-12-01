@@ -314,6 +314,16 @@ static void panel_is_read_only(void)
     CK(music_sig() == sig0 && gmrt.ctl.native_revision == rev0);   /* the knobs and PRESETS do nothing here */
     tap(B_REC);                                         /* REC does not disarm or arm on this page */
     CK(song.rec == rec0);
+    press(B_REC);                                       /* REC held 0.6 s: no FILL either (it filters the playing pattern) */
+    for (age = 0; age < 60u; age++) {
+        host_ticks += 10u * 1000u * FM1_TICKS_PER_US;
+        fm1_in.buttons |= 1u << panel.btn[B_REC];
+        ui_frame();
+    }
+    CK(!fill_on && song.rec == rec0);
+    release_all();
+    frames(2);
+    CK(!fill_on && song.rec == rec0);
     press(B_ENV);                                       /* ENV held: no steps mode, no lock, no edit */
     keys(1u << KEY_TRK_KEY[1] | 1u << 5);
     frames(3);

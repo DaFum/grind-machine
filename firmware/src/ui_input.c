@@ -1266,7 +1266,10 @@ static void ui_input(void)
     tools_input(now, notes);                            /* SEQ: tap / hold, the TOOLS screen (ui_tools.c) */
     if (tools_owns_keys())
         notes = 0;                                      /* (the screen's keys: no step, no select, no record) */
-    rec_fill(now);                                      /* REC held off SEQ: FILL */
+#if GRIND_NATIVE
+    if (!pf_visualizer_active())                        /* PIXEL FORGE: a held REC is no FILL either (read-only page) */
+#endif
+        rec_fill(now);                                  /* REC held off SEQ: FILL */
     fx_layer(now, home == BT_TAP);                      /* PERFORM: FX tap / hold, the PAGE screen */
     if (acc_oct && (ui.mute || ui.tools || ui.layer || fx_knobs))
         acc_oct = 2;                                    /* OCT+ held under MUTE / PERFORM: no bank on its release, there
