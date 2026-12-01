@@ -1297,8 +1297,11 @@ static void ui_input(void)
     if ((acts & 2u) && rec == BT_NONE)
         rec = BT_TAP;
 #if GRIND_NATIVE
-    if (pf_visualizer_active())
+    if (pf_visualizer_active()) {
         rec = BT_NONE;                                  /* PIXEL FORGE: REC neither arms nor clears here */
+        if (ui.rec_t0)
+            ui.rec_t0 |= 2u;                            /* (a REC pressed here gives no tap on its release, wherever that is) */
+    }
 #endif
     if (ui.mute) {                                      /* the MUTE screen owns the panel (its keys: glo_input), PLAY
                                                          * aside; a HOME / REC press under it is no tap or hold */

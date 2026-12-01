@@ -280,6 +280,41 @@ static void page_navigation(void)
 }
 
 #define CK(x) do { uint32_t c_ = (x) ? 1u : 0u; if (!c_) printf("  line %d\n", __LINE__); ok &= c_; } while (0)
+static void rec_pressed_here_is_no_tap(void)           /* REC goes down on the page, the page is left, REC comes up elsewhere */
+{
+    uint32_t ok = 1, rec0, i;
+    fresh();
+    CK(open_pixel());
+    frames(2);
+    rec0 = song.rec;
+    press(B_REC);
+    frames(3);
+    for (i = 0; i < NPAGES && PAGES[i].graph == GR_PIXEL; i++)
+        ;
+    ui.page = (uint8_t)i;                               /* away, with REC still down */
+    ui.home = 0;
+    frames(2);
+    CK(cur_page()->graph != GR_PIXEL);
+    release_all();
+    frames(3);
+    CK(song.rec == rec0 && !ui.rec_all);                /* no arm, no REC ALL from the release */
+    check("page: a REC pressed on PIXEL FORGE is no tap when released on another page", ok);
+}
+static void keys_phrase_ends_on_the_page(void)         /* a held KEYS phrase does not resume (and write a TIE) after a PIXEL FORGE visit */
+{
+    uint32_t ok = 1;
+    fresh();
+    CK(open_pixel());
+    frames(2);
+    CK(song.seq_mode == PF_SEQ_AUDITION);
+    kz.rec = 1;                                         /* a phrase was recording when the page opened */
+    kz.last = 2;
+    kz.first = 0;
+    kz.trk = 0;
+    keyboard_block();
+    CK(kz.rec == 0u);                                   /* it ended on the page: nothing can resume it later */
+    check("page: a KEYS phrase held across a visit ends there and does not resume", ok);
+}
 static void fill_ends_on_release(void)
 {
     uint32_t ok = 1, i;
@@ -1846,6 +1881,8 @@ int main(void)
     page_navigation();
     panel_is_read_only();
     fill_ends_on_release();
+    keys_phrase_ends_on_the_page();
+    rec_pressed_here_is_no_tap();
     motion_row();
     menu_window();
     art_sweep();
