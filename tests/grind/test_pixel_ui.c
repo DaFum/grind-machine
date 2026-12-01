@@ -1554,6 +1554,14 @@ static int in_dest_meters(uint32_t x, uint32_t y)
 }
 static void cut_setup_running(void) { go_page(GR_GMACRO); fx_once_flag = 0; tap(B_PLAY); }
 static void cut_setup_idle(void) { go_page(GR_GMACRO); fx_once_flag = 0; }
+static void cut_setup_retired(void) { go_page(GR_GMACRO); fx_once_flag = 0; }
+static void cut_cause(void);
+static void cut_cause_retired(void)                      /* a done commit that has not been reconciled yet */
+{
+    if (!fx_once_flag)
+        gmrt.ctl.stage_state = GM_STAGE_RETIRED;
+    cut_cause();
+}
 static void cut_cause(void)
 {
     if (!fx_once_flag) {
@@ -1602,6 +1610,9 @@ static void fx_p2(void)
     CK(inside > 0u && outside == 0u);
     fx_view(PF_FULL, cut_setup_idle, cut_cause, 2, fxa);       /* nothing playing, nothing pending, no voice: no mark */
     fx_view(PF_OFF, cut_setup_idle, cut_cause, 2, fxb);
+    CK(total_diff(fxa, fxb) == 0u);
+    fx_view(PF_FULL, cut_setup_retired, cut_cause_retired, 2, fxa);    /* a RETIRED stage is finished work: nothing to stop, no mark */
+    fx_view(PF_OFF, cut_setup_retired, cut_cause_retired, 2, fxb);
     CK(total_diff(fxa, fxb) == 0u);
     check("fx LIVE CUT: \"CUT STOPS\" underlined only after a CUT that really stopped something", ok);
 }
