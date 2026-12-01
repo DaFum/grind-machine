@@ -601,6 +601,7 @@ static void load_and_sheds(void)
     CK(pfu.bud.effective == PF_OFF && roi_lit() == 0u);
     CK(lcd_px() - before <= (uint32_t)PF_ROI_W * PF_ROI_H + 240u * H_HEAD);   /* the one static clear of the art region, and the top
                                                          * bar's CPU warning the shed raises: nothing optional */
+    tick_frames(2, 70u);                                /* (the page's status line says OFF a frame after the controller: one redraw) */
     before = lcd_px();
     tick_frames(6, 70u);
     CK(lcd_px() == before && title_lit() == title);     /* nothing optional, and the page's own drawing is intact */
@@ -1588,6 +1589,90 @@ static void audio_identity(void)
     check("AC02: audio, random state and pattern are the same for any profile, seed and page", ok);
 }
 
+/* ---- the PIXEL FORGE page's own text and the tracks' row (design 6.1) */
+static void pixel_setup(void) { go_page(GR_PIXEL); }
+static uint32_t band_hash(uint32_t x0, uint32_t w)       /* the origin / status text of the band above the graph (screen rows Y_GRAPH + 2 .. + 8) */
+{
+    uint32_t x, y, h = 2166136261u;
+    for (y = Y_GRAPH + 2u; y < Y_GRAPH + 9u; y++)
+        for (x = x0; x < x0 + w; x++)
+            h = (h ^ fb[y * 240u + x]) * 16777619u;
+    return h;
+}
+static uint32_t band_lit(uint32_t x0, uint32_t w)
+{
+    uint32_t x, y, n = 0;
+    for (y = Y_GRAPH + 2u; y < Y_GRAPH + 9u; y++)
+        for (x = x0; x < x0 + w; x++)
+            n += fb[y * 240u + x] != C_BG;
+    return n;
+}
+static void page_text(void)
+{
+    uint32_t ok = 1, hm, hb, hx, hm2;
+    char st[24];
+    fresh();
+    pixel_setup();
+    fx_frames(60, 0);
+    CK(!strcmp(pf_page_origin(), "MANUAL"));              /* no style made the pattern */
+    hm = band_hash(4, 60);
+    CK(band_lit(4, 60) > 10u);
+    CK(commit_style(9));                                  /* BRUT */
+    fx_frames(80, 0);
+    CK(!strcmp(pf_page_origin(), "BRUT"));
+    hb = band_hash(4, 60);
+    CK(commit_style(22));                                 /* MATH: TECH's algorithm on the 7/4 grid */
+    fx_frames(80, 0);
+    CK(!strcmp(pf_page_origin(), "MATH"));
+    hx = band_hash(4, 60);
+    CK(hm != hb && hb != hx && hm != hx);                 /* three origins, three pictures */
+    fresh();
+    pixel_setup();
+    fx_frames(60, 0);
+    hm2 = band_hash(4, 60);
+    CK(hm2 == hm);                                        /* and the same origin the same picture */
+    pf_page_status(st, sizeof st);
+    CK(!strcmp(st, "STOP FULL"));
+    pf_ui_request(PF_REDUCED);
+    pf_page_status(st, sizeof st);
+    CK(!strcmp(st, "STOP REDUCED"));
+    pf_ui_request(PF_FULL);
+    song.cpu_q8 = 200u;                                   /* 78 %: the motion is held below the chosen profile */
+    fx_frames(4, 0);
+    pf_page_status(st, sizeof st);
+    CK(!strcmp(st, "STOP FULL>REDUCED"));
+    hm = band_hash(100, 136);
+    song.cpu_q8 = 0u;
+    tap(B_PLAY);                                          /* the real transport */
+    fx_frames(4, 0);
+    pf_page_status(st, sizeof st);
+    CK(!strncmp(st, "PLAY ", 5));
+    CK(band_hash(100, 136) != hm);                        /* the status line is drawn from it */
+    check("page: the origin label (MANUAL / BRUT / MATH) and the status line (PLAY / STOP, the profile) from the real state", ok);
+}
+
+static void tracks_row(void)
+{
+    uint32_t ok = 1, k, lv, x, y = Y_GRAPH + PF_ROI_Y + 1u;
+    fx_view(PF_FULL, pixel_setup, peak_cause, 6, fxa);
+    for (k = 0; k < NTRK; k++) {
+        x = PF_ROLES_X + k * 6u + 1u;
+        lv = pfq.lv[k] ? (pfq.lv[k] + 19u) / 20u : 0u;
+        CK(lv ? fxa[y * 240u + x] == pf_fx_color(lv) : fxa[y * 240u + x] == C_BG);
+    }
+    CK(pfq.lv[0] > 0u);                                    /* (the cause gave every track a peak) */
+    fx_view(PF_REDUCED, pixel_setup, peak_cause, 6, fxa);
+    for (k = 0; k < NTRK; k++)
+        CK(pfq.lv[k] ? fxa[y * 240u + PF_ROLES_X + k * 6u + 1u] == pf_fx_color(3) : 1);   /* REDUCED: one colour */
+    fx_view(PF_OFF, pixel_setup, peak_cause, 6, fxa);
+    for (k = 0; k < NTRK; k++)
+        CK(fxa[y * 240u + PF_ROLES_X + k * 6u + 1u] == C_BG);                               /* OFF: no row */
+    fx_view(PF_FULL, pixel_setup, 0, 0, fxa);
+    for (k = 0; k < NTRK; k++)
+        CK(fxa[y * 240u + PF_ROLES_X + k * 6u + 1u] == C_BG);                               /* silence: no lit cell */
+    check("page: the tracks' row lights a cell per sounding track in the palette, one colour in REDUCED, none in OFF", ok);
+}
+
 #endif
 
 int main(void)
@@ -1625,6 +1710,8 @@ int main(void)
     fx_matrix_gaps();
     fx_p2();
     audio_identity();
+    page_text();
+    tracks_row();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

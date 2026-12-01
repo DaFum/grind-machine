@@ -247,6 +247,9 @@ static int pf_fx_lock(uint32_t track, uint32_t layer);  /* LOCKS: this cell has 
 static void pf_fx_layer_mark(int32_t x, int32_t y, uint32_t layer, int32_t w);   /* the layer's own shape (RHY burst, TIME line, TMBR contour) */
 static int pf_fx_macro(uint32_t which);                 /* LIVE: SINK (0) / SWELL (1) has just moved */
 static int pf_fx_cut(void);                             /* LIVE: a CUT has just stopped something */
+static const char *pf_page_origin(void);               /* the PIXEL FORGE page's origin label: a style's four letters, or MANUAL */
+static void pf_page_status(char *b, uint32_t n);        /* ... and its status line: PLAY / STOP, the profile (requested>effective) */
+static uint32_t pf_page_sig(void);                      /* what those two show, for the page's signature */
 static uint32_t pf_fx_sig(void);                        /* what the marks above are, for the page's signature */
 static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level);   /* a browsed style's palette */
 static uint32_t pf_ui_dissolve_steps(void);            /* the page dissolve's steps for the effective profile: FULL 7, REDUCED 2, OFF 0 */
@@ -256,6 +259,7 @@ static uint32_t pf_ui_dissolve_steps(void);            /* the page dissolve's st
 #define PF_ROI_Y 32
 #define PF_ROI_W 128
 #define PF_ROI_H 80
+#define PF_ROLES_X 190                                 /* the tracks' row of cells right of the picture (pixel_ui.c), its letters (ui_draw.c) */
 #define PF_PAGE() (!ui.home && cur_page()->graph == GR_PIXEL)
 #else
 #define PF_PAGE() 0

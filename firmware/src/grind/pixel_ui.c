@@ -517,6 +517,89 @@ static void pf_strip_frame(void)
     pfs.shown = 1;
 }
 
+/* ---- the PIXEL FORGE page's own text (design 6.1): where the pattern comes from and what the motion is doing. A style
+ * is named only when the generator made the live pattern (be_cfg_known): else the pattern is MANUAL */
+static const char *pf_page_origin(void)
+{
+    uint32_t idx;
+    if (!be_cfg_known)
+        return "MANUAL";
+    idx = gmrt.ctl.active_config.algorithm == 9u && gmrt.ctl.active_config.grid.num == 7u ? GM_ALGORITHM_COUNT
+        : (uint32_t)gmrt.ctl.active_config.algorithm - 1u;     /* (TECH and MATH share an algorithm: the grid tells them apart) */
+    return idx < GM_UI_STYLES ? N_GSTYLE[idx] : "MANUAL";
+}
+static void pf_page_status(char *b, uint32_t n)
+{
+    static const char *const PN[3] = {"OFF", "REDUCED", "FULL"};
+    uint32_t req = pfu.bud.requested % 3u, eff = pfu.bud.effective % 3u;
+    str_cpy(b, song.playing ? "PLAY " : "STOP ", n);
+    str_cpy(b + str_len(b), PN[req], n - str_len(b));
+    if (eff != req) {                                    /* the motion is held below the chosen profile */
+        str_cpy(b + str_len(b), ">", n - str_len(b));
+        str_cpy(b + str_len(b), PN[eff], n - str_len(b));
+    }
+}
+static uint32_t pf_page_sig(void)
+{
+    uint32_t h = 2166136261u;
+    h = (h ^ (uint32_t)be_cfg_known) * 16777619u;
+    h = (h ^ (uint32_t)gmrt.ctl.active_config.algorithm) * 16777619u;
+    h = (h ^ (uint32_t)gmrt.ctl.active_config.grid.num) * 16777619u;
+    h = (h ^ (uint32_t)song.playing ^ (uint32_t)pfu.bud.requested << 4 ^ (uint32_t)pfu.bud.effective << 8) * 16777619u;
+    return h;
+}
+
+/* the tracks' row: eight cells right of the picture, one per track, lit in the style's palette by the track's peak (the
+ * visualizer owns the page's peaks). Optional (OFF: none), its own window and signature: 192 px, one budget unit */
+#define PF_ROLES_Y (Y_GRAPH + PF_ROI_Y)
+static struct {
+    uint32_t sig, seen;
+    uint8_t lv[PF_ROLES];       /* the smoothed peaks (a hit falls over a few frames, as the meters do) */
+    uint8_t shown;
+} pfq;
+static void pf_roles_frame(int active)
+{
+    uint32_t k, sig = 2166136261u, w;
+    if (!active || !pf_fx_on()) {
+        if (pfq.shown) {                                 /* OFF (or a modal): the row goes once */
+            rg_region(PF_ROLES_X, PF_ROLES_Y, 48, 4);
+            rg_whole();
+            for (w = 0; w < rg.n; w++)
+                lcd_fill((uint32_t)(PF_ROLES_X + rg.win[w].x), (uint32_t)(PF_ROLES_Y + rg.win[w].y), (uint32_t)rg.win[w].w,
+                         (uint32_t)rg.win[w].h, C_BG);
+            pfq.shown = 0;
+        }
+        return;
+    }
+    for (k = 0; k < PF_ROLES; k++) {
+        uint32_t fall = pfq.lv[k] > 20u ? pfq.lv[k] - 20u : 0u;
+        pfq.lv[k] = (uint8_t)(pfu.peak[k] > fall ? pfu.peak[k] : fall);   /* up at once, down 20 a frame */
+        sig = (sig ^ (pfu.bud.effective == PF_REDUCED && pfq.lv[k] ? 1u : (pfq.lv[k] + 19u) / 20u)) * 16777619u;
+    }
+    sig ^= (uint32_t)pfu.bud.effective << 24;
+    if (!(ui.force || ui.graph_sig != pfq.seen || rg.dmg.w || !pfq.shown || sig != pfq.sig))
+        return;
+    if (!pf_budget_take(&pfu.bud, 256u))
+        return;
+    rg_region(PF_ROLES_X, PF_ROLES_Y, 48, 4);
+    rg_whole();
+    for (w = 0; w < rg.n; w++) {
+        rg_win(w, PF_ROLES_Y, C_BG);
+        cv_oy = 0;
+        for (k = 0; k < PF_ROLES; k++) {
+            uint32_t lv = pfq.lv[k] ? (pfu.bud.effective == PF_REDUCED ? 3u : (pfq.lv[k] + 19u) / 20u) : 0u;
+            if (lv)
+                cv_rect((int32_t)k * 6, 0, 5, 4, pf_fx_color(lv));
+            else
+                cv_rect((int32_t)k * 6 + 2, 2, 1, 1, C_INK);   /* silent: a dot, as the track's place */
+        }
+        cv_blit(PF_ROLES_X, PF_ROLES_Y);
+    }
+    pfq.sig = sig;
+    pfq.seen = ui.graph_sig;
+    pfq.shown = 1;
+}
+
 /* once per ordinary UI update: the load and the sheds into the budget, then one scene. blocked: a modal view is up (no
  * optional budget, the scene is still kept current). No LCD work here */
 static void pf_ui_tick(uint32_t now_ms, int blocked)
@@ -630,6 +713,7 @@ static void pf_ui_frame(void)
     pf_ui_tick(fm1_ms, !active);                        /* a popup or message over the page: no optional drawing */
     if (!active) {
         pfr.stale = 1;                                  /* (its repair repaints the strip: start again afterwards) */
+        pfq.shown = 0;                                  /* (and the row with it) */
         return;
     }
     if (ui.force || ui.graph_sig != pfr.sig_seen || rg.dmg.w)
@@ -652,6 +736,7 @@ static void pf_ui_frame(void)
         pfr.sweep = *sc;                                /* frozen for the whole sweep */
     }
     t0 = PF_NOW_TICKS();
+    pf_roles_frame(1);                                  /* the tracks' row beside the picture (its own budget unit) */
     while (pfr.sweeping && pfr.tile < PF_TILES && !pf_input_pending() && pf_budget_take(&pfu.bud, 256u)) {
         pf_tile(&pfr.sweep, pfr.tile);
         pfr.tile++;

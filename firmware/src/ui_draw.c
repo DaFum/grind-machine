@@ -1013,6 +1013,16 @@ static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
  * the label, which stay when the art is OFF) */
 static void graph_pixel(void)
 {
+    static const char ROLE[PF_ROLES] = {'K', 'S', 'H', 'R', 'C', 'X', 'T', 'L'};   /* the tracks' letters (as the GRIND pages' rows) */
+    char b[24], c[2] = {0, 0};
+    uint32_t k;
+    md_text(4, -18, &MD_F3, 1, pf_page_origin(), C_INK);          /* in the band above the graph: where the pattern comes from ... */
+    pf_page_status(b, sizeof b);
+    md_text(236 - md_text_w(&MD_F3, 1, b), -18, &MD_F3, 1, b, C_INK);   /* ... and what the motion is doing */
+    for (k = 0; k < PF_ROLES; k++) {                              /* under the tracks' row of cells (pixel_ui.c pf_roles_frame) */
+        c[0] = ROLE[k];
+        md_text(PF_ROLES_X + (int32_t)k * 6, PF_ROI_Y - G_OY + 6, &MD_F3, 1, c, C_INK);
+    }
     md_text(4, 0, &MD_F3, 2, "PIXEL FORGE", C_INK);
     cv_frame(PF_ROI_X - 1, PF_ROI_Y - G_OY - 1, PF_ROI_W + 2, PF_ROI_H + 2, C_INK);   /* (the art itself: pixel_ui.c, tile by tile) */
     md_text(4, PF_ROI_Y - G_OY + PF_ROI_H + 3, &MD_F3, 1, "PADS PLAY  KNOBS AND REC ARE OFF HERE", C_INK);
@@ -2354,7 +2364,9 @@ static uint32_t graph_signature(void)
 #if GRIND_NATIVE
     if (pg->graph == GR_STEPS || pg->graph == GR_GLIVE || pg->graph == GR_GRINDPV || pg->graph == GR_GKEEP ||
         pg->graph == GR_GLOCK || pg->graph == GR_GMACRO || pg->graph == GR_LDEST)
-        h = (h ^ pf_fx_sig()) * 16777619u;               /* PIXEL FORGE: a mark starts or ends: one redraw each, not every frame */
+        h = (h ^ pf_fx_sig()) * 16777619u;
+    if (pg->graph == GR_PIXEL)                             /* PIXEL FORGE's page: the origin label and the status line */
+        h = (h ^ pf_page_sig()) * 16777619u;               /* PIXEL FORGE: a mark starts or ends: one redraw each, not every frame */
 #endif
     for (i = 0; i < P_COUNT; i++)
         h = (h ^ (uint32_t)t->p[i]) * 16777619u;
@@ -2873,6 +2885,7 @@ static uint32_t graph_paint(int whole)
         break;
     case GR_PIXEL:
         graph_pixel();
+        top = 1;                                           /* (the band above carries the origin and the status) */
         break;
 #endif
     default:
