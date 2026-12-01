@@ -2,7 +2,7 @@
 #ifndef GM_BOOT_ANIM_H
 #define GM_BOOT_ANIM_H
 #include <stdint.h>
-#define GM_BOOT_DURATION_MS 400u
+#define GM_BOOT_DURATION_MS 1000u
 #define GM_BOOT_NO_COLUMN 16u
 enum gm_boot_phase {
     GM_BOOT_WAKE, GM_BOOT_IGNITION, GM_BOOT_ATTACK,
