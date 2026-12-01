@@ -1933,6 +1933,12 @@ static void graph_lfo_half(const track_t *t, uint32_t l)
     }
     dy = LG_CY - lfo_out(t, l) * LG_A / 32767;
     cv_rect(dx - 3, dy - 3, 7, 7, C_BG);             /* the live value: 5x5 solid, a clear ring round it */
+#if GRIND_NATIVE
+    if (pf_fx_on() && ((t->lon >> l) & 1u))          /* PIXEL FORGE: the running LFO's marker in the style's palette (an LFO that is
+                                                      * off keeps its plain mark) */
+        cv_rect(dx - 2, dy - 2, 5, 5, pf_fx_color(5));
+    else
+#endif
     cv_rect(dx - 2, dy - 2, 5, 5, C_INK);
     md_text(x0 + 6, 86, &MD_F3, 2, trig, C_INK);
     lfo_route_text(t, l, b, sizeof b);
@@ -2648,6 +2654,9 @@ static void graph_song(void)
         project_name(i, nm);
         sig = str_hash(sig, nm) + (uint32_t)project_used(i) * (i + 3u);
     }
+#if GRIND_NATIVE
+    sig += pf_fx_sig();                                /* the profile: a drop to OFF redraws the rows once */
+#endif
     sig += c->count * 7u + sel * 1009u + c->loop * 13u +
            (chain.running ? (chain.row + 1u) * 104729u + chain.left * 65537u : 0u);
     for (nw = rg_plan(&ui.graph_sig, sig, 0, Y_GRAPH, 240, H_GRAPH), wi = 0; wi < nw; wi++) {
@@ -2661,6 +2670,11 @@ static void graph_song(void)
             uint16_t pen = s ? C_BG : C_INK;
             if (s)
                 cv_rect(1, y - 3, 238, 16, C_INK);
+#if GRIND_NATIVE
+            if (play && pf_fx_on())                       /* PIXEL FORGE: the playing row's edge in the style's palette (only the row
+                                                           * that plays, never the queued next one; STOP leaves none) */
+                cv_rect(1, y - 3, pf_fx_reduced() ? 1 : 2, 16, pf_fx_color(4));
+#endif
             if (play)
                 md_text(4, y, &MD_ICON, 2, "p", pen);
             if (i >= c->count) {

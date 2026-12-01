@@ -369,6 +369,102 @@ static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level)
     return pf_palette_color(pal, level ? level : 1u, C_BG);
 }
 
+/* ---- SOUND and FX pages: a small strip in the free band above the graph proper (screen y Y_GRAPH + 14, x 160, 64 x 4 px,
+ * one budget unit): the selected track's latched peak as lit cells. SOUND draws it as a wave (cells alternate in height and
+ * move with the UI time), the FX pages as a flow (the cells fill from the right and a bright one runs along them); an
+ * effect that is not on for the track (TYPE / MIX / MODEL / sends at 0) shows nothing. It owns its own window and its own
+ * signature, so a changing level redraws 256 px, never the page. The page's peaks have no other consumer: it takes them */
+#define PF_STRIP_X 160
+#define PF_STRIP_Y (Y_GRAPH + 14)
+static struct {
+    uint32_t sig, seen;
+    uint8_t shown, level;       /* level: the smoothed peak 0..100 (a hit decays over a few frames, as the meters do) */
+} pfs;
+static int pf_strip_kind(void)                           /* 0 none, 1 SOUND (wave), 2 FX (flow) */
+{
+    const track_t *t = TSEL;
+    if (ui.home || ui.menu || ui.layer)
+        return 0;
+    switch (cur_page()->graph) {
+    case GR_MODEL:
+    case GR_LAYER:
+        return 1;
+    case GR_FILTER:
+        return t->p[P_FTYPE] ? 2 : 0;
+    case GR_INSERT:
+        return t->p[P_IMIX] ? 2 : 0;
+    case GR_SLCR:
+        return t->p[P_SLCR] ? 2 : 0;
+    case GR_RESON:
+        return t->p[P_RMODEL] ? 2 : 0;
+    case GR_FX:
+        return (t->p[P_CHOR] || t->p[P_DLY] || t->p[P_REV]) ? 2 : 0;
+    default:
+        return 0;
+    }
+}
+static int pf_strip_page(void)                            /* the pages whose peaks this strip takes */
+{
+    uint32_t g;
+    if (ui.home || ui.menu || ui.layer)
+        return 0;
+    g = cur_page()->graph;
+    return g == GR_MODEL || g == GR_LAYER || g == GR_FILTER || g == GR_INSERT || g == GR_SLCR || g == GR_RESON || g == GR_FX;
+}
+static void pf_strip_clear(void)
+{
+    uint32_t i;
+    rg_region(PF_STRIP_X, PF_STRIP_Y, 64, 4);
+    rg_whole();
+    for (i = 0; i < rg.n; i++)
+        lcd_fill((uint32_t)(PF_STRIP_X + rg.win[i].x), (uint32_t)(PF_STRIP_Y + rg.win[i].y), (uint32_t)rg.win[i].w,
+                 (uint32_t)rg.win[i].h, C_BG);
+    pfs.shown = 0;
+}
+static void pf_strip_frame(void)
+{
+    uint32_t kind = pf_strip_kind(), lit, i, phase, sig, w;
+    int active = !ui.msg_t && !ui.bpm_t && !(ui.hot_t && settings.zoom) && !pp_on() && !gx_trans && pf_fx_on();
+    if (!pf_strip_page())
+        return;
+    pf_ui_sample_peaks(1);                              /* the page's peaks: this strip is their one consumer */
+    if (!kind || !active) {
+        if (pfs.shown && !ui.msg_t && !ui.bpm_t)
+            pf_strip_clear();
+        if (!active)
+            pfs.shown = 0;                              /* (a popup repair repaints the band: nothing is left to clear) */
+        return;
+    }
+    {
+        uint32_t pk = pfu.peak[song.sel < PF_ROLES ? song.sel : 0u], fall = pfs.level > 12u ? pfs.level - 12u : 0u;
+        pfs.level = (uint8_t)(pk > fall ? pk : fall);    /* up at once, down 12 a frame */
+    }
+    lit = ((uint32_t)pfs.level * 8u + 50u) / 100u;
+    if (pf_fx_reduced() && lit > 4u)
+        lit = 4u;                                       /* REDUCED: at most half the cells */
+    phase = kind == 1u ? (fm1_ms / 200u) & 1u : lit ? (fm1_ms / 150u) % lit : 0u;
+    sig = lit | (uint32_t)kind << 4 | phase << 8 | (uint32_t)pfu.bud.effective << 12 | (uint32_t)song.sel << 16;
+    if (!(ui.force || ui.graph_sig != pfs.seen || rg.dmg.w || !pfs.shown || sig != pfs.sig))
+        return;
+    if (!pf_budget_take(&pfu.bud, 256u))
+        return;                                         /* no budget this tick: it waits, nothing is marked drawn */
+    rg_region(PF_STRIP_X, PF_STRIP_Y, 64, 4);
+    rg_whole();
+    for (w = 0; w < rg.n; w++) {
+        rg_win(w, PF_STRIP_Y, C_BG);
+        cv_oy = 0;
+        for (i = 0; i < lit && i < 8u; i++) {
+            uint32_t cell = kind == 1u ? i : 7u - i;       /* the flow fills from the right */
+            int32_t h = kind == 1u ? 2 + (int32_t)((i + phase) & 1u) * 2 : (i == phase ? 4 : 2);
+            cv_rect((int32_t)cell * 8, 4 - h, 7, h, pf_fx_color(kind == 1u ? 1u + i * 5u / 8u : (i == phase ? 5u : 3u)));
+        }
+        cv_blit(PF_STRIP_X, PF_STRIP_Y);
+    }
+    pfs.sig = sig;
+    pfs.seen = ui.graph_sig;
+    pfs.shown = 1;
+}
+
 /* once per ordinary UI update: the load and the sheds into the budget, then one scene. blocked: a modal view is up (no
  * optional budget, the scene is still kept current). No LCD work here */
 static void pf_ui_tick(uint32_t now_ms, int blocked)
@@ -470,8 +566,10 @@ static void pf_ui_frame(void)
             pfx.t0 = fm1_ms;
     }
     if (!pf_visualizer_active()) {
-        pf_budget_tick(&pfu.bud, fm1_ms, (uint16_t)(song.cpu_q8 > 0xffffu ? 0xffffu : song.cpu_q8), song.sheds, 1u);
+        pf_budget_tick(&pfu.bud, fm1_ms, (uint16_t)(song.cpu_q8 > 0xffffu ? 0xffffu : song.cpu_q8), song.sheds,
+                       pf_strip_page() && !ui.msg_t && !ui.bpm_t ? 0u : 1u);   /* (a strip page has optional budget unless a popup is up) */
         pfr.stale = 1;
+        pf_strip_frame();                               /* SOUND / FX pages: the peak strip above the graph (its own budget unit) */
         return;
     }
     pf_ui_sample_peaks(1);                              /* the page owns the peaks: one take a frame */

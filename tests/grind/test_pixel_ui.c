@@ -1302,6 +1302,102 @@ static void profile_follows(void)
     check("fx STYLE: a drop to OFF removes the line at once, the live palette is the one it was", ok);
 }
 
+/* ---- T16: sound, FX, LFO and SONG */
+static void sound_setup(void) { go_page(GR_MODEL); }
+static void filter_on_setup(void) { go_page(GR_FILTER); trk[song.sel].p[P_FTYPE] = 1; }
+static void filter_off_setup(void) { go_page(GR_FILTER); trk[song.sel].p[P_FTYPE] = 0; }
+static void lfo_on_setup(void) { go_page(GR_LFO); trk[song.sel].lon = 1; }
+static void lfo_off_setup(void) { go_page(GR_LFO); trk[song.sel].lon = 0; }
+static int in_strip(uint32_t x, uint32_t y) { return x >= PF_STRIP_X && x < PF_STRIP_X + 64u && y >= PF_STRIP_Y && y < PF_STRIP_Y + 4u; }
+static int in_lfo_left(uint32_t x, uint32_t y) { return x < 120u && y >= Y_GRAPH + G_OY && y < Y_GRAPH + H_GRAPH; }
+static int in_nowhere(uint32_t x, uint32_t y) { (void)x; (void)y; return 0; }
+static void peak_strip_cause(void) { trk[song.sel].peak = 24000; }
+
+static void fx_sound_fx_lfo(void)
+{
+    uint32_t ok = 1, i, lit, outside, d;
+    /* SOUND: the strip above the graph, as many cells as the selected track's latched peak says */
+    fx_view(PF_FULL, sound_setup, peak_strip_cause, 6, fxa);
+    lit = ((uint32_t)pfs.level * 8u + 50u) / 100u;       /* (the strip's smoothed level at the capture) */
+    fx_view(PF_OFF, sound_setup, peak_strip_cause, 6, fxb);
+    CK(lit > 0u && fx_diff(fxa, fxb, in_strip, &outside) > 0u && outside == 0u);
+    for (i = 0; i < 8u; i++) {
+        d = rect_diff(fxa, fxb, PF_STRIP_X + i * 8u, PF_STRIP_Y, 7u, 4u);
+        CK(i < lit ? d > 0u : d == 0u);
+    }
+    fx_view(PF_REDUCED, sound_setup, peak_strip_cause, 6, fxc);
+    CK(total_diff(fxc, fxb) < total_diff(fxa, fxb));      /* REDUCED: fewer cells */
+    fx_view(PF_FULL, sound_setup, 0, 0, fxa);
+    fx_view(PF_OFF, sound_setup, 0, 0, fxb);
+    CK(total_diff(fxa, fxb) == 0u);                       /* no sound, no strip */
+    check("fx SOUND: a strip of exactly as many cells as the peak says, fewer in REDUCED, none without sound or in OFF", ok);
+
+    ok = 1;
+    /* FX: a flow while the effect is on for the track; nothing when it is not (the filter TYPE is 0) */
+    fx_view(PF_FULL, filter_on_setup, peak_strip_cause, 6, fxa);
+    fx_view(PF_OFF, filter_on_setup, peak_strip_cause, 6, fxb);
+    CK(fx_diff(fxa, fxb, in_strip, &outside) > 0u && outside == 0u);
+    fx_view(PF_FULL, filter_off_setup, peak_strip_cause, 6, fxa);
+    fx_view(PF_OFF, filter_off_setup, peak_strip_cause, 6, fxb);
+    CK(total_diff(fxa, fxb) == 0u);                       /* the effect is off: neutral */
+    check("fx FX: a flow strip only while the effect is on for the track", ok);
+
+    ok = 1;
+    /* LFO: the running LFO's marker in the palette; an LFO that is off keeps the plain mark */
+    fx_view(PF_FULL, lfo_on_setup, 0, 0, fxa);
+    fx_view(PF_OFF, lfo_on_setup, 0, 0, fxb);
+    CK(fx_diff(fxa, fxb, in_lfo_left, &outside) > 0u && outside == 0u);   /* LFO 1 only: LFO 2 is not running */
+    CK(total_diff(fxa, fxb) <= 25u);                       /* a 5 x 5 marker, nothing else */
+    fx_view(PF_FULL, lfo_off_setup, 0, 0, fxa);
+    fx_view(PF_OFF, lfo_off_setup, 0, 0, fxb);
+    CK(total_diff(fxa, fxb) == 0u);
+    check("fx LFO: the running LFO's marker in the style's colour, the one that is off stays plain", ok);
+
+}
+
+/* SONG: the playing row's edge. The row is faked (chain.running), so the graph is drawn directly, no UI frames run */
+static uint16_t song_picture(uint8_t profile, int running)
+{
+    static uint16_t dummy;
+    fresh();
+    pf_ui_request(profile);
+    pf_ui_tick(2000u, 0);
+    go_page(GR_SONG);
+    ui.song_row = 0;
+    chain.cfg.count = 2;
+    chain.cfg.row[0].slot = 0;
+    chain.cfg.row[0].repeat = 1;
+    chain.cfg.row[1].slot = 1;
+    chain.cfg.row[1].repeat = 2;
+    chain.running = (uint8_t)running;
+    chain.row = 1;
+    chain.left = 2;
+    ui.force = 1;
+    graph_song();
+    chain.running = 0;
+    return dummy;
+}
+static void fx_song(void)
+{
+    uint32_t ok = 1, outside, d;
+    (void)song_picture(PF_FULL, 1);
+    memcpy(fxa, fb, sizeof fxa);
+    (void)song_picture(PF_OFF, 1);
+    memcpy(fxb, fb, sizeof fxb);
+    (void)song_picture(PF_FULL, 0);
+    memcpy(fxc, fb, sizeof fxc);
+    {
+        uint32_t y1 = Y_GRAPH + 6u + 28u - 3u;            /* the playing row 2 (index 1): its edge, 2 px wide, 16 high */
+        d = rect_diff(fxa, fxb, 1u, y1, 2u, 16u);
+        CK(d == 32u);
+        CK(fxa[(y1 + 4u) * 240u + 1u] == pf_palette_color(PF_NEUTRAL, 4u, C_BG));
+        CK(rect_diff(fxa, fxb, 1u, Y_GRAPH + 6u - 3u, 2u, 16u) == 0u);    /* the row that is not playing: no mark */
+        CK(fx_diff(fxa, fxb, in_nowhere, &outside) == 0u && outside == 32u);   /* and nothing else changed */
+        CK(rect_diff(fxc, fxb, 1u, y1, 2u, 16u) == 0u);   /* STOP (not running): no mark in FULL either */
+    }
+    check("fx SONG: the playing row's edge in the palette, the other rows and a stopped song without it, nothing else changes", ok);
+}
+
 #endif
 
 int main(void)
@@ -1334,6 +1430,8 @@ int main(void)
     exact_views();
     nothing_cases();
     profile_follows();
+    fx_sound_fx_lfo();
+    fx_song();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);
