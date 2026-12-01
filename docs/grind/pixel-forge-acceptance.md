@@ -1,0 +1,46 @@
+# PIXEL FORGE: acceptance coverage (PF03, in progress)
+
+Coverage of design section 7 ("Unified UI Motion", 15 rows including NAVIGATION) by code and test. Read it with [pixel-forge-baseline.md](pixel-forge-baseline.md) (resources) and [live-pages.md](live-pages.md) (what the pages do). Evidence here is host-test evidence on a Linux x86-64 build (`tests/grind/test_pixel_ui.c`, `test_pixel_feedback.c`); it is not device evidence. **No screenshots were taken**: the host tests compare framebuffer contents pixel by pixel instead, so there are no `build/ui_shots` files for PIXEL FORGE. Nothing here qualifies the firmware on hardware.
+
+How an accent is tested: the view is drawn twice from the same state, FULL and OFF, and (for REDUCED) a third time. The pictures may differ only inside the accent's own rectangle, must differ there, must match the expected cells (computed from the data, not from the accent code), and must not differ at all once the cause is gone or in OFF. The frame's two edge columns are ignored: their colour follows the UI clock.
+
+| # | View | Code anchor | What is drawn, from which data | Test (`tests/grind/test_pixel_ui.c`) | REDUCED | Status |
+|---|---|---|---|---|---|---|
+| 1 | HOME | `ui_draw.c` `scope_paint` -> `pixel_ui.c` `pf_fx_home` | a row of up to 8 cells top right of the scope band, as many as the HOME level meter (`ui.lev_m`) says, in the style's palette | `fx_home_tracks_pads` (position), `exact_views` (cell count, colour) | half the cells, one colour | covered |
+| 2 | TRACKS | `ui_draw.c` `mix_row` meter mark | the existing 1 px peak mark in the style's palette (level from `mx.meter`) | `fx_home_tracks_pads`, `nothing_cases` (a muted track keeps no accent) | one colour, no gradient | covered |
+| 3 | PADS | `ui_draw.c` `draw_pads` meter bar | a 2 px tip at the meter's end in the palette | `fx_home_tracks_pads`, `exact_views` | 1 px tip, one colour | covered |
+| 4 | STEP / PATTERN | `ui_draw.c` `graph_steps` -> `pf_fx_step_changed` | a 2 x 2 dot above each step the last commit changed (undo copy against the live step) | `exact_views` (exact steps, colour) | 1 x 1 dot | covered. Not tested: the Grids-source skip (code only) |
+| 5 | GENERATE | `ui_draw.c` `graph_grind_preview` (live) | a corner mark on the preview steps the commit changed | `exact_views`, `nothing_cases` (rejected / locked / TMBR-only request, edit or undo before the look: none) | 1 x 1 | covered |
+| 6 | HUMAN / MUT | the same function as 5 | the same marks, from the real commit mark (`pf_ui_feedback_poll`) | the commit mark itself: `test_pixel_feedback.c`; the view: as 5 | as 5 | covered for the style commit. **Unverified**: a MUT request kind specifically at view level (same code path, no separate test) |
+| 7 | STYLE BROWSER | `ui_draw.c` `graph_grind_preview` (browse) -> `pf_fx_color_of` | the browsed style's palette as a 1 px line under a valid preview only | `fx_style`, `profile_follows` (OFF removes it at once; the live palette is read before and after) | up to level 3 | covered. **Unverified**: `PV_READY` with a stale index, leaving the browser |
+| 8 | KEEP | `ui_draw.c` `graph_grind_keep` -> `pf_fx_keep` | the step whose keep bit just changed (frame-to-frame mask, 250 ms) | `exact_views` (exactly the two toggled steps) | 2 x 2 | covered |
+| 9 | LOCKS | `ui_draw.c` `graph_grind_locks` -> `pf_fx_lock` | a bar in a cell whose lock just changed, or in the layer cell a commit really changed | `exact_views` (lock toggle), `fx_matrix_gaps` (layer commit: exactly its track and layer) | 1 px thick | covered. TMBR-only: refused before any commit, `nothing_cases` |
+| 10 | SOUND (model, layer) | `pixel_ui.c` `pf_strip_frame` (kind 1) | a 64 x 4 px strip above the graph: the selected track's smoothed peak as cells that alternate in height | `fx_sound_fx_lfo` (model page: exact cells), `fx_matrix_gaps` (layer page) | at most 4 cells | covered |
+| 11 | FX (filter, sends, insert, slicer, reson) | `pixel_ui.c` `pf_strip_frame` (kind 2) | the same strip as a flow (cells fill from the right, one runs along), only while the effect is on for the track (TYPE, MIX, MODEL, SLCR, a send > 0) | `fx_sound_fx_lfo` (filter on / off), `fx_matrix_gaps` (insert, reson, slicer, FX sends) | at most 4 cells | covered. The level is the track's peak, not the effect's own envelope or modulation: an approximation of "follows the parameter" |
+| 12 | LFO / DEST | `ui_draw.c` `graph_lfo_half` | the running LFO's 5 x 5 marker in the palette (`track_t.lon`); an LFO that is off stays plain | `fx_sound_fx_lfo` | one colour | LFO covered. **DEST page: not built** (`graph_ldest` is unchanged) |
+| 13 | LIVE | `ui_draw.c` `graph_grind_macros` -> `pf_fx_macro` | a cap at the end of the SINK / SWELL bar that just moved | `exact_views` | 4 px high | SINK / SWELL covered. **CUT feedback: not built**: CUT is a one-shot action (`gm_master_cut`) without an observable accepted / rejected state, so nothing would be a true mark |
+| 14 | SONG | `ui_draw.c` `graph_song` | a 2 px edge on the row that plays (`chain.running`, `chain.row`); the queued next row and a stopped song have none | `fx_song` (drawn directly: the row is faked, so no UI frames run) | 1 px | covered |
+| 15 | NAVIGATION | `ui_draw.c` `gx_tick` / `gx_mask` -> `pf_ui_dissolve_steps` | the one 4 x 4 Bayer reveal follows the profile: FULL 7 levels, REDUCED 2, OFF none; a turn ends it, a new page replaces it | `dissolve_profiles`, `dissolve_cancelled` | 2 levels | covered with a deviation: each level repaints the whole graph (about 28,800 px) and is **not charged to the pixel budget**; a dialog or popup ending a dissolve is not tested |
+
+## Rules from the design, and where they are checked
+
+| Rule | Check |
+|---|---|
+| OFF draws no optional effect, the functional display stays | every `fx_*` test compares FULL against OFF; `art_profiles` (the art clears once) |
+| REDUCED is simpler, not just recoloured | `exact_views` (fewer differing pixels in REDUCED for every geometry accent; TRACKS differs by colour only) |
+| No second consumer of `trk[].peak`; one take per visible UI tick | HOME, TRACKS and PADS read the meters their view already keeps; the visualizer and the SOUND / FX strip each take on their own page only (`peaks`, `panel_is_read_only`) |
+| Nothing writes to the music | `nothing_written`, `fx: drawing the marks changes nothing musical`, `test_edit_sites.py` |
+| No whole-graph redraw per frame | the page signature gains `pf_fx_sig()` (a mark starts or ends, the profile changes): one redraw each; the strip has its own window and signature |
+| A mark is true | `test_pixel_feedback.c` (identity, edit, undo, reset, wrap, coalescing); `nothing_cases` |
+| `GRIND_NATIVE=0` unchanged | `ui_test`, `boot_test`, `editor_pattern_test`, `sim_test` with `GRIND_NATIVE=0`; all new drawing is under `GRIND_NATIVE` |
+
+## Known gaps (not hidden)
+
+- A popup that covers an accent only in part has no dedicated test; the graph is held still under a message, and the marks start when it is gone (`fx_view` waits for that).
+- A KEEP, LOCKS or macro change costs two graph redraws (the change, and the mark starting a frame later); a commit mark costs one at its start and one at its end.
+- No device measurement exists for any of this (LCD window cost, UI loop time, CPU); the 3 ms draw limit, the 70 % / 85 % load thresholds and the 256 px tile are starting values.
+- Native0 image hashes are still missing (see the baseline report).
+
+## Observed results
+
+Filled in from the regression run at the end of this document's commit (see below).

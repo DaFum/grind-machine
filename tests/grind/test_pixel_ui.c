@@ -1398,6 +1398,63 @@ static void fx_song(void)
     check("fx SONG: the playing row's edge in the palette, the other rows and a stopped song without it, nothing else changes", ok);
 }
 
+/* ---- T17: coverage gaps found while writing the matrix: the other SOUND page, the other FX pages, and the LOCKS pulse for a
+ * layer commit (not a lock toggle) */
+static void layer_setup(void) { go_page(GR_LAYER); }
+static void insert_on_setup(void) { go_page(GR_INSERT); trk[song.sel].p[P_IMIX] = 64; }
+static void insert_off_setup(void) { go_page(GR_INSERT); trk[song.sel].p[P_IMIX] = 0; }
+static void reson_on_setup(void) { go_page(GR_RESON); trk[song.sel].p[P_RMODEL] = 1; }
+static void reson_off_setup(void) { go_page(GR_RESON); trk[song.sel].p[P_RMODEL] = 0; }
+static void slicer_on_setup(void) { go_page(GR_SLCR); trk[song.sel].p[P_SLCR] = 1; }
+static void slicer_off_setup(void) { go_page(GR_SLCR); trk[song.sel].p[P_SLCR] = 0; }
+static void fxsend_on_setup(void) { go_page(GR_FX); trk[song.sel].p[P_CHOR] = 0; trk[song.sel].p[P_REV] = 0; trk[song.sel].p[P_DLY] = 40; }
+static void fxsend_off_setup(void) { go_page(GR_FX); trk[song.sel].p[P_CHOR] = 0; trk[song.sel].p[P_REV] = 0; trk[song.sel].p[P_DLY] = 0; }
+static void layer_commit_cause(void)
+{
+    if (!fx_once_flag) {
+        fx_once_flag = 1;
+        (void)submit_style_idx(9);
+        settle();
+        (void)be_submit_cfg(2, BE_RHY, &gmrt.ctl.active_config);
+        settle();
+    }
+}
+static void layer_locks_setup(void) { go_page(GR_GLOCK); fx_once_flag = 0; }
+static void fx_matrix_gaps(void)
+{
+    static const struct { const char *name; void (*on)(void); void (*off)(void); } FXP[] = {
+        {"INSERT", insert_on_setup, insert_off_setup}, {"RESON", reson_on_setup, reson_off_setup},
+        {"SLICER", slicer_on_setup, slicer_off_setup}, {"FX sends", fxsend_on_setup, fxsend_off_setup}};
+    uint32_t ok = 1, i, outside;
+    char msg[96];
+    fx_view(PF_FULL, layer_setup, peak_strip_cause, 6, fxa);          /* the SOUND layer page has the strip too */
+    fx_view(PF_OFF, layer_setup, peak_strip_cause, 6, fxb);
+    CK(fx_diff(fxa, fxb, in_strip, &outside) > 0u && outside == 0u);
+    check("fx SOUND (layer page): the same peak strip as the model page", ok);
+    for (i = 0; i < 4u; i++) {                                         /* every FX page: a strip only while its effect is on */
+        ok = 1;
+        fx_view(PF_FULL, FXP[i].on, peak_strip_cause, 6, fxa);
+        fx_view(PF_OFF, FXP[i].on, peak_strip_cause, 6, fxb);
+        CK(fx_diff(fxa, fxb, in_strip, &outside) > 0u && outside == 0u);
+        fx_view(PF_FULL, FXP[i].off, peak_strip_cause, 6, fxa);
+        fx_view(PF_OFF, FXP[i].off, peak_strip_cause, 6, fxb);
+        CK(total_diff(fxa, fxb) == 0u);
+        snprintf(msg, sizeof msg, "fx FX (%s page): a flow strip only while the effect is on", FXP[i].name);
+        check(msg, ok);
+    }
+    ok = 1;                                                            /* LOCKS: a layer commit marks its cell, no lock was toggled */
+    fx_view(PF_FULL, layer_locks_setup, layer_commit_cause, 2, fxa);
+    fx_view(PF_OFF, layer_locks_setup, layer_commit_cause, 2, fxb);
+    for (i = 0; i < NTRK; i++) {
+        uint32_t l;
+        for (l = 0; l < 3u; l++) {
+            uint32_t d = rect_diff(fxa, fxb, 36u + l * 64u + 4u, Y_GRAPH + G_OY + 11u + i * 10u + 3u, 48u, 2u);
+            CK((i == 2u && l == 0u) ? d == 96u : d == 0u);             /* exactly the layer that really changed, on its track */
+        }
+    }
+    check("fx LOCKS: an accepted layer commit marks exactly its track's layer cell", ok);
+}
+
 #endif
 
 int main(void)
@@ -1432,6 +1489,7 @@ int main(void)
     profile_follows();
     fx_sound_fx_lfo();
     fx_song();
+    fx_matrix_gaps();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);
