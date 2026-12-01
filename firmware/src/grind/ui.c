@@ -299,8 +299,15 @@ static void gm_master_set(uint32_t sink, uint32_t swell)
 /* B3: CUT, a performance stop through the ordinary paths: STOP (a queued cue is dropped, the notes end), every track's voices
  * cut, a staged or waiting Grind change cancelled. Nothing is written to a pattern or a setting; a later PLAY is an ordinary
  * PLAY (transport_req is a request the sequencer consumes, a CUT leaves nothing behind). The delay and reverb tails ring out. */
+static uint16_t gm_cut_id;                              /* CUTs that stopped something (PIXEL FORGE's LIVE mark reads it) */
 static void gm_master_cut(void)
 {
+    uint32_t k, i, was = song.playing || gmrt.ctl.has_pending || gmrt.ctl.stage_state != GM_STAGE_FREE;
+    for (k = 0; k < NTRK && !was; k++)                  /* ... or a voice sounding: only a CUT that had something to stop is a mark */
+        for (i = 0; i < NDV; i++)
+            was |= trk[k].v[i].active || trk[k].lv[i].active;
+    if (was)
+        gm_cut_id++;
     fm1_irq_off();                                      /* one coherent request at the next audio block */
     gm_runtime_stop();
     transport_req = 2;

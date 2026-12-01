@@ -324,6 +324,7 @@ static void pf_fx_sample(uint32_t now)
     if (g == GR_GMACRO) {
         cur[0] = (uint16_t)gm_v[GU_SINK];
         cur[1] = (uint16_t)gm_v[GU_SWELL];
+        cur[2] = gm_cut_id;                              /* a CUT that stopped something */
     }
     if (!pfx.init || pfx.page != (uint8_t)g) {
         for (r = 0; r < PF_ROLES; r++) {
@@ -367,6 +368,10 @@ static int pf_fx_macro(uint32_t which)
 {
     return pf_fx_on() && pfx.on && cur_page()->graph == GR_GMACRO && which < 2u && pfx.diff[which] != 0u;
 }
+static int pf_fx_cut(void)
+{
+    return pf_fx_on() && pfx.on && cur_page()->graph == GR_GMACRO && pfx.diff[2] != 0u;
+}
 /* the page signature's share: changes when a mark starts and when it ends, not every frame */
 static uint32_t pf_fx_sig(void)
 {
@@ -397,6 +402,14 @@ static struct {
     uint32_t sig, seen;
     uint8_t shown, level;       /* level: the smoothed peak 0..100 (a hit decays over a few frames, as the meters do) */
 } pfs;
+static uint32_t pf_bus_peak_tracks(uint32_t send_param)   /* the tracks that send into a bus (mask); the bus' energy is theirs */
+{
+    uint32_t k, m = 0;
+    for (k = 0; k < NTRK; k++)
+        if (trk[k].p[send_param] > 0)
+            m |= 1u << k;
+    return m;
+}
 static int pf_strip_kind(void)                           /* 0 none, 1 SOUND (wave), 2 FX (flow) */
 {
     const track_t *t = TSEL;
@@ -416,6 +429,12 @@ static int pf_strip_kind(void)                           /* 0 none, 1 SOUND (wav
         return t->p[P_RMODEL] ? 2 : 0;
     case GR_FX:
         return (t->p[P_CHOR] || t->p[P_DLY] || t->p[P_REV]) ? 2 : 0;
+    case GR_DLY:                                         /* the buses: on while a track sends into them and the bus is open */
+        return pf_bus_peak_tracks(P_DLY) && song.g[G_DMIX] ? 2 : 0;
+    case GR_REV:
+        return pf_bus_peak_tracks(P_REV) ? 2 : 0;
+    case GR_CHO:
+        return pf_bus_peak_tracks(P_CHOR) && song.g[G_CDEPTH] ? 2 : 0;
     default:
         return 0;
     }
@@ -426,7 +445,8 @@ static int pf_strip_page(void)                            /* the pages whose pea
     if (ui.home || ui.menu || ui.layer)
         return 0;
     g = cur_page()->graph;
-    return g == GR_MODEL || g == GR_LAYER || g == GR_FILTER || g == GR_INSERT || g == GR_SLCR || g == GR_RESON || g == GR_FX;
+    return g == GR_MODEL || g == GR_LAYER || g == GR_FILTER || g == GR_INSERT || g == GR_SLCR || g == GR_RESON || g == GR_FX ||
+           g == GR_DLY || g == GR_REV || g == GR_CHO;
 }
 static void pf_strip_clear(void)
 {
@@ -453,7 +473,16 @@ static void pf_strip_frame(void)
         return;
     }
     {
-        uint32_t pk = pfu.peak[song.sel < PF_ROLES ? song.sel : 0u], fall = pfs.level > 12u ? pfs.level - 12u : 0u;
+        uint32_t g = cur_page()->graph, pk, fall = pfs.level > 12u ? pfs.level - 12u : 0u, mask = 0, k;
+        if (g == GR_DLY || g == GR_REV || g == GR_CHO)   /* a bus: the loudest of the tracks that send into it */
+            mask = pf_bus_peak_tracks(g == GR_DLY ? P_DLY : g == GR_REV ? P_REV : P_CHOR);
+        if (mask) {
+            for (pk = 0, k = 0; k < PF_ROLES; k++)
+                if (((mask >> k) & 1u) && pfu.peak[k] > pk)
+                    pk = pfu.peak[k];
+        } else {
+            pk = pfu.peak[song.sel < PF_ROLES ? song.sel : 0u];
+        }
         pfs.level = (uint8_t)(pk > fall ? pk : fall);    /* up at once, down 12 a frame */
     }
     lit = ((uint32_t)pfs.level * 8u + 50u) / 100u;

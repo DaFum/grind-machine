@@ -1026,6 +1026,10 @@ static void graph_grind_macros(void)
     if (pf_fx_macro(1) && gm_v[GU_SWELL] > 0)
         cv_rect(clamp(6 + gm_v[GU_SWELL] * 224 / 100 - 3, 6, 238), 40 + 18, 3, pf_fx_reduced() ? 4 : 8, pf_fx_color(5));
     md_text(4, 84, &MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  CUT STOPS", C_INK);
+#if GRIND_NATIVE
+    if (pf_fx_cut())                                         /* PIXEL FORGE: a CUT that stopped something, "CUT STOPS" underlined */
+        cv_rect(4 + md_text_w(&MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  "), 84 + 7, md_text_w(&MD_F3, 1, "CUT STOPS"), 1, pf_fx_color(5));
+#endif
 }
 #endif
 
@@ -2000,8 +2004,14 @@ static void graph_ldest(void)
         str_cpy(v + str_len(v), u, sizeof v - str_len(v));
         md_text(186 - md_text_w(&MD_F3, 2, v), y, &MD_F3, 2, v, pen);
         cv_rect(214, y, 1, 11, pen);                  /* the meter's middle; the modulation from it */
-        if (w)
+        if (w) {
+#if GRIND_NATIVE
+            if (pf_fx_on())                               /* PIXEL FORGE: a slot that modulates now, its meter in the style's palette */
+                cv_rect(w > 0 ? 215 : 214 + w, y + 2, w > 0 ? w : -w, 7, pf_fx_color(5));
+            else
+#endif
             cv_rect(w > 0 ? 215 : 214 + w, y + 2, w > 0 ? w : -w, 7, pen);
+        }
     }
     cv_vdot(22, 3, 97, C_INK);                        /* the column rules: slot | source | dest, depth | meter */
     cv_vdot(70, 3, 97, C_INK);
@@ -2343,7 +2353,7 @@ static uint32_t graph_signature(void)
     h ^= (uint32_t)pg->graph * 131u + song.sel * 7777u + ui.bank * 104729u;
 #if GRIND_NATIVE
     if (pg->graph == GR_STEPS || pg->graph == GR_GLIVE || pg->graph == GR_GRINDPV || pg->graph == GR_GKEEP ||
-        pg->graph == GR_GLOCK || pg->graph == GR_GMACRO)
+        pg->graph == GR_GLOCK || pg->graph == GR_GMACRO || pg->graph == GR_LDEST)
         h = (h ^ pf_fx_sig()) * 16777619u;               /* PIXEL FORGE: a mark starts or ends: one redraw each, not every frame */
 #endif
     for (i = 0; i < P_COUNT; i++)

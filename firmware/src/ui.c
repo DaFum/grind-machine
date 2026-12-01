@@ -246,6 +246,7 @@ static int pf_fx_keep(uint32_t track, uint32_t step);  /* KEEP: this step's keep
 static int pf_fx_lock(uint32_t track, uint32_t layer);  /* LOCKS: this cell has just changed, or a commit changed this layer */
 static void pf_fx_layer_mark(int32_t x, int32_t y, uint32_t layer, int32_t w);   /* the layer's own shape (RHY burst, TIME line, TMBR contour) */
 static int pf_fx_macro(uint32_t which);                 /* LIVE: SINK (0) / SWELL (1) has just moved */
+static int pf_fx_cut(void);                             /* LIVE: a CUT has just stopped something */
 static uint32_t pf_fx_sig(void);                        /* what the marks above are, for the page's signature */
 static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level);   /* a browsed style's palette */
 static uint32_t pf_ui_dissolve_steps(void);            /* the page dissolve's steps for the effective profile: FULL 7, REDUCED 2, OFF 0 */

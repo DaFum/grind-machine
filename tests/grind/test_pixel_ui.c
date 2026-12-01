@@ -1459,6 +1459,91 @@ static void fx_matrix_gaps(void)
     check("fx LOCKS: an accepted layer commit marks exactly its track's layer cell", ok);
 }
 
+/* ---- P2: the global effect pages, DEST and CUT */
+static void dly_on_setup(void) { go_page(GR_DLY); song.g[G_DMIX] = 90; trk[0].p[P_DLY] = 40; }
+static void dly_off_setup(void) { go_page(GR_DLY); song.g[G_DMIX] = 90; trk[0].p[P_DLY] = 0; }
+static void rev_on_setup(void) { go_page(GR_REV); trk[0].p[P_REV] = 40; }
+static void rev_off_setup(void) { go_page(GR_REV); trk[0].p[P_REV] = 0; }
+static void cho_on_setup(void) { go_page(GR_CHO); song.g[G_CDEPTH] = 60; trk[0].p[P_CHOR] = 40; }
+static void cho_off_setup(void) { go_page(GR_CHO); song.g[G_CDEPTH] = 0; trk[0].p[P_CHOR] = 40; }   /* a send into a closed bus */
+static void dest_setup(void)
+{
+    trk[song.sel].p[LS_ID[0][LS_DEST]] = 1;                    /* slot 1 feeds a target from LFO 1 ... */
+    trk[song.sel].p[LS_ID[0][LS_DEPTH]] = 40;
+    trk[song.sel].p[LS_ID[0][LS_SRC]] = 0;
+    trk[song.sel].lfo[0].out = 20000;                          /* ... which is at a value; slot 2 has no target */
+    go_page(GR_LDEST);
+}
+static void lfo_out_cause(void) { trk[song.sel].lfo[0].out = 20000; }   /* (the LFO engine would set it each block; the host has none running) */
+static void dest_idle_setup(void)
+{
+    trk[song.sel].lfo[0].out = 20000;                          /* an LFO with a value but no slot routed to it */
+    go_page(GR_LDEST);
+}
+static int in_dest_meters(uint32_t x, uint32_t y)
+{
+    uint32_t s, ly = y - (Y_GRAPH + G_OY);
+    if (y < Y_GRAPH + G_OY)
+        return 0;
+    for (s = 0; s < LS_N; s++)
+        if (ly >= 6u + s * 24u + 2u && ly < 6u + s * 24u + 9u && x >= 194u && x < 236u)
+            return 1;
+    return 0;
+}
+static void cut_setup_running(void) { go_page(GR_GMACRO); fx_once_flag = 0; tap(B_PLAY); }
+static void cut_setup_idle(void) { go_page(GR_GMACRO); fx_once_flag = 0; }
+static void cut_cause(void)
+{
+    if (!fx_once_flag) {
+        fx_once_flag = 1;
+        gm_v[GU_CUT] = 1;                                      /* the CUT knob, through the page's own handler */
+        gm_ui_changed(GU_CUT);
+    }
+}
+static int in_cut_underline(uint32_t x, uint32_t y)
+{
+    uint32_t x0 = 4u + (uint32_t)md_text_w(&MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  ");
+    return y == Y_GRAPH + G_OY + 84u + 7u && x >= x0 && x < x0 + (uint32_t)md_text_w(&MD_F3, 1, "CUT STOPS");
+}
+static void fx_p2(void)
+{
+    static const struct { const char *name; void (*on)(void); void (*off)(void); } BUS[] = {
+        {"DELAY", dly_on_setup, dly_off_setup}, {"REVERB", rev_on_setup, rev_off_setup}, {"CHORUS", cho_on_setup, cho_off_setup}};
+    uint32_t ok, i, outside, inside;
+    char msg[96];
+    for (i = 0; i < 3u; i++) {                                 /* a flow strip while a track sends into an open bus */
+        ok = 1;
+        fx_view(PF_FULL, BUS[i].on, peak_cause, 6, fxa);
+        fx_view(PF_OFF, BUS[i].on, peak_cause, 6, fxb);
+        CK(fx_diff(fxa, fxb, in_strip, &outside) > 0u && outside == 0u);
+        fx_view(PF_FULL, BUS[i].off, peak_cause, 6, fxa);
+        fx_view(PF_OFF, BUS[i].off, peak_cause, 6, fxb);
+        CK(total_diff(fxa, fxb) == 0u);                        /* no send, or a closed bus: neutral */
+        snprintf(msg, sizeof msg, "fx %s page: a flow strip only while a track sends into an open bus", BUS[i].name);
+        check(msg, ok);
+    }
+    ok = 1;                                                    /* DEST: a modulating slot's meter in the palette */
+    fx_view(PF_FULL, dest_setup, lfo_out_cause, 6, fxa);
+    fx_view(PF_OFF, dest_setup, lfo_out_cause, 6, fxb);
+    inside = fx_diff(fxa, fxb, in_dest_meters, &outside);
+    CK(inside > 0u && outside == 0u);
+    CK(rect_diff(fxa, fxb, 194u, Y_GRAPH + G_OY + 6u + 24u, 42u, 18u) == 0u);   /* slot 2 has no target: its row is as it was */
+    fx_view(PF_FULL, dest_idle_setup, lfo_out_cause, 6, fxa);
+    fx_view(PF_OFF, dest_idle_setup, lfo_out_cause, 6, fxb);
+    CK(total_diff(fxa, fxb) == 0u);                            /* an LFO with a value but no routed slot: nothing */
+    check("fx DEST: a modulating slot's meter in the palette, an unrouted LFO stays plain", ok);
+    ok = 1;                                                    /* CUT: only a CUT that stopped something */
+    fx_view(PF_FULL, cut_setup_running, cut_cause, 2, fxa);
+    CK(song.playing == 0u);                                    /* it did stop the transport */
+    fx_view(PF_OFF, cut_setup_running, cut_cause, 2, fxb);
+    inside = fx_diff(fxa, fxb, in_cut_underline, &outside);
+    CK(inside > 0u && outside == 0u);
+    fx_view(PF_FULL, cut_setup_idle, cut_cause, 2, fxa);       /* nothing playing, nothing pending, no voice: no mark */
+    fx_view(PF_OFF, cut_setup_idle, cut_cause, 2, fxb);
+    CK(total_diff(fxa, fxb) == 0u);
+    check("fx LIVE CUT: \"CUT STOPS\" underlined only after a CUT that really stopped something", ok);
+}
+
 #endif
 
 int main(void)
@@ -1494,6 +1579,7 @@ int main(void)
     fx_sound_fx_lfo();
     fx_song();
     fx_matrix_gaps();
+    fx_p2();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);
