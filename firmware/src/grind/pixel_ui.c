@@ -191,8 +191,6 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
     ok = gm_note.valid && gm_note.commits == c && gm_note.native_revision == gmrt.ctl.native_revision &&
          gm_note.undo_id == gmrt.undo_id && gmrt.undo_ok;
     fm1_irq_on();
-    (void)rev;
-    (void)uid;
     if (!ok || !any)
         return;                                          /* nothing really changed, or it is stale: no pulse */
     if (kind == GM_REQUEST_BE_LAYER)
@@ -201,8 +199,8 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
         return;
     for (k = 0; k < PF_ROLES; k++)
         pfn.mask[k] = mask[k];
-    pfn.rev = gm_note.native_revision;
-    pfn.uid = gm_note.undo_id;
+    pfn.rev = rev;                                       /* (the identity this mark was checked against, read in the guard) */
+    pfn.uid = uid;
     pfn.kind = kind;
     pfn.track = kind == GM_REQUEST_BE_LAYER ? track : 0xFFu;
     pfn.layers = (uint8_t)layers;
@@ -224,6 +222,7 @@ static uint32_t pf_ui_dissolve_steps(void)
  * already redraws, take their data from what the view already shows (its meter, its marks), and are drawn only when the
  * effective profile is not OFF. Nothing here is a second consumer of a peak and nothing writes to the music */
 static int pf_fx_on(void) { return pfu.bud.effective != PF_OFF; }
+static int pf_fx_reduced(void) { return pfu.bud.effective == PF_REDUCED; }
 static uint16_t pf_fx_color(uint32_t level)
 {
     uint8_t form, pal;
@@ -240,6 +239,12 @@ static void pf_fx_home(int32_t meter)
     int32_t i, n = meter < 0 ? 0 : meter > 35 ? 35 : meter;
     if (!pf_fx_on())
         return;
+    if (pf_fx_reduced()) {                               /* REDUCED: half the cells, one colour */
+        n = (n * 4 + 17) / 35;
+        for (i = 0; i < n && i < 4; i++)
+            cv_rect(164 + i * 8, 2, 7, 3, pf_fx_color(3));
+        return;
+    }
     n = (n * 8 + 17) / 35;
     for (i = 0; i < n && i < 8; i++)
         cv_rect(164 + i * 8, 2, 7, 3, pf_fx_color(1u + (uint32_t)i * 5u / 8u));
@@ -260,18 +265,21 @@ static int pf_fx_commit_live(void)
 static int pf_fx_step_changed(uint32_t track, uint32_t step)
 {
     step_t a, b;
-    if (track >= NTRK || step >= NSTEP || !pf_fx_commit_live())
+    int live;
+    if (track >= NTRK || step >= NSTEP || !pf_fx_on() || !pfn.active || fm1_ms - pfn.t0 >= PF_PULSE_MS)
         return 0;
     if (pfn.kind == GM_REQUEST_BE_LAYER && pfn.track != track)
         return 0;                                        /* a track's layers touch that track only */
-    fm1_irq_off();
+    fm1_irq_off();                                       /* the identity and the two steps in one guard: a recorded hit between
+                                                          * them cannot be drawn as the commit's change */
+    live = gmrt.undo_ok && gmrt.undo_id == pfn.uid && gmrt.ctl.native_revision == pfn.rev;
     a = gmrt.undo.st[track][step];
     b = trk[track].step[step];
     fm1_irq_on();
-    return pf_step_diff(&a, &b) != 0u;
+    return live && pf_step_diff(&a, &b) != 0u;
 }
 
-/* KEEP / LOCKS / LIVE: what changed on the page being looked at, seen frame to frame (RAM, 32 B): the mask of KEEP's 16
+/* KEEP / LOCKS / LIVE: what changed on the page being looked at, seen frame to frame (RAM, 40 B): the mask of KEEP's 16
  * steps per track, LOCKS' layer bits, SINK and SWELL. A page entered starts from what it shows: no mark for the past. */
 static struct {
     uint16_t prev[PF_ROLES], diff[PF_ROLES];
@@ -345,7 +353,8 @@ static int pf_fx_macro(uint32_t which)
 /* the page signature's share: changes when a mark starts and when it ends, not every frame */
 static uint32_t pf_fx_sig(void)
 {
-    return pf_fx_on() ? (uint32_t)(pfx.on ? 1u + pfx.id * 3u : 0u) ^ (uint32_t)(pf_fx_commit_live() ? 0x8000u + pfn.id * 7u : 0u) : 0u;
+    return (uint32_t)pfu.bud.effective * 0x10000u ^      /* a profile change redraws the page once: marks and the style line follow it */
+           (pf_fx_on() ? (uint32_t)(pfx.on ? 1u + pfx.id * 3u : 0u) ^ (uint32_t)(pf_fx_commit_live() ? 0x8000u + pfn.id * 7u : 0u) : 0u);
 }
 /* a browsed style's colours (the style browser's preview only; the active palette is not touched) */
 static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level)
@@ -454,7 +463,7 @@ static void pf_ui_frame(void)
     int active;
     pf_ui_feedback_poll(fm1_ms);                        /* the last commit's mark, on any page */
     pf_fx_sample(fm1_ms);                               /* KEEP / LOCKS / LIVE: what just changed on the page */
-    if (ui.msg_t || ui.bpm_t) {                         /* a message holds the graph still: the marks start when it is gone */
+    if ((ui.msg_t || ui.bpm_t) && !pf_visualizer_active()) {   /* a message holds the graph still: the marks start when it is gone */
         if (pfn.active)
             pfn.t0 = fm1_ms;
         if (pfx.on)

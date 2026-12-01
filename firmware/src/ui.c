@@ -238,6 +238,7 @@ static void pf_ui_request(uint8_t profile);
 static void pf_ui_reset(uint32_t now_ms);
 static void pf_ui_frame(void);
 static int pf_fx_on(void);                              /* the optional motion accents of the views: not OFF */
+static int pf_fx_reduced(void);                         /* REDUCED: a simpler accent (fewer, smaller marks, one colour) */
 static uint16_t pf_fx_color(uint32_t level);           /* the live style's palette, level 1 .. 5 (REDUCED: at most 3) */
 static void pf_fx_home(int32_t meter);                 /* HOME's pulse field (ui_draw.c scope_paint): meter 0 .. 35 */
 static int pf_fx_step_changed(uint32_t track, uint32_t step);   /* the last commit changed this step (still its pulse) */

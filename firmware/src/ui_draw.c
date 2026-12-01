@@ -809,7 +809,7 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                 if (live && s < (uint32_t)trk[r].p[P_SLEN])
                     trail_frame(x, y, trail_d(r, s));         /* the playhead and its trail: the steps each track has just played */
                 if (live && pf_fx_step_changed(r, s))         /* PIXEL FORGE: a step the last commit changed, a mark in its corner */
-                    cv_rect(x + 8, y, 2, 2, pf_fx_color(5));
+                    cv_rect(x + 8, y, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
             }
         }
     if (!live && gm_pv.state == PV_READY && pf_fx_on())   /* PIXEL FORGE: the browsed style's palette, a line under the preview */
@@ -940,7 +940,7 @@ static void graph_grind_keep(void)
                 cv_rect(x + 9, y, 1, 8, C_INK);
             }
             if (pf_fx_keep(r, i))                               /* PIXEL FORGE: the step whose keep bit just changed */
-                cv_rect(x + 3, y + 2, 4, 4, pf_fx_color(5));
+                cv_rect(x + 3, y + 2, pf_fx_reduced() ? 2 : 4, pf_fx_reduced() ? 2 : 4, pf_fx_color(5));
             if (i < len && trail_d(r, i) == 0u)
                 cv_rect(x, y + 8, 10, 2, C_ROLE[r]);            /* the playhead: a bar under the step the track is on */
             else if (i < len && trail_d(r, i) == 1u)
@@ -978,7 +978,7 @@ static void graph_grind_locks(void)
                 cv_rect(x + 55, y, 1, 8, C_INK);
             }
             if (pf_fx_lock(r, l))                               /* PIXEL FORGE: a lock that just changed, a layer a commit changed */
-                cv_rect(x + 4, y + 3, 48, 2, pf_fx_color(5));
+                cv_rect(x + 4, y + 3, 48, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
         }
         if (r == song.sel)
             cv_rect(2, y + 9, 12, 1, C_INK);                 /* the selected track: an underline of its letter */
@@ -1013,9 +1013,9 @@ static void graph_grind_macros(void)
     macro_bar(4, "SINK", gm_v[GU_SINK], C_ROLE[5]);
     macro_bar(40, "SWELL", gm_v[GU_SWELL], C_ROLE[1]);
     if (pf_fx_macro(0) && gm_v[GU_SINK] > 0)                /* PIXEL FORGE: a value that just moved, a cap on its bar's end */
-        cv_rect(6 + gm_v[GU_SINK] * 224 / 100 - 3, 4 + 18, 3, 8, pf_fx_color(5));
+        cv_rect(clamp(6 + gm_v[GU_SINK] * 224 / 100 - 3, 6, 238), 4 + 18, 3, pf_fx_reduced() ? 4 : 8, pf_fx_color(5));
     if (pf_fx_macro(1) && gm_v[GU_SWELL] > 0)
-        cv_rect(6 + gm_v[GU_SWELL] * 224 / 100 - 3, 40 + 18, 3, 8, pf_fx_color(5));
+        cv_rect(clamp(6 + gm_v[GU_SWELL] * 224 / 100 - 3, 6, 238), 40 + 18, 3, pf_fx_reduced() ? 4 : 8, pf_fx_color(5));
     md_text(4, 84, &MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  CUT STOPS", C_INK);
 }
 #endif
@@ -1035,8 +1035,9 @@ static void graph_steps(const track_t *t, uint16_t c)
         if (song.playing && i == view_idx(t))
             cv_rect(x - 1, y + 16, 4, 3, C_INK);
 #if GRIND_NATIVE
-        if (pf_fx_step_changed((uint32_t)(t - trk), i))   /* PIXEL FORGE: a step the last commit changed, a dot above it */
-            cv_rect(x, y - 3, 2, 2, pf_fx_color(5));
+        if (!view_src(t) && pf_fx_step_changed((uint32_t)(t - trk), i))   /* PIXEL FORGE: a step the last commit changed, a dot above it
+                                                          * (a Grids source shows another pattern: no dot there) */
+            cv_rect(x, y - 3, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
 #endif
     }
 }
@@ -1603,8 +1604,8 @@ static void mix_row(uint32_t c, uint32_t bank, uint32_t ph)
         if (mx.meter[c]) {
             int32_t px = mx.meter[c] * (MX_LW - 2) / MX_LW;
 #if GRIND_NATIVE
-            if (pf_fx_on())                               /* PIXEL FORGE: the peak mark in the style's palette */
-                cv_rect(MX_LX + 1 + px, 2, 1, 9, pf_fx_color(2u + (uint32_t)mx.meter[c] * 3u / MX_LW));
+            if (pf_fx_on())                               /* PIXEL FORGE: the peak mark in the style's palette (REDUCED: one colour) */
+                cv_rect(MX_LX + 1 + px, 2, 1, 9, pf_fx_color(pf_fx_reduced() ? 3u : 2u + (uint32_t)mx.meter[c] * 3u / MX_LW));
             else
 #endif
             cv_rect(MX_LX + 1 + px, 2, 1, 9, px < lw ? C_BG : C_INK);
@@ -1748,8 +1749,9 @@ static void draw_pads(void)
             cv_frame(0, 0, PD_BAR_W, 6, pen);
             cv_rect(1, 1, (int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 4, pen);
 #if GRIND_NATIVE
-            if (pf_fx_on() && mx.meter[k])                 /* PIXEL FORGE: a burst at the meter's tip, in the style's palette */
-                cv_rect((int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 1, 2, 4, pf_fx_color(2u + (uint32_t)mx.meter[k] * 3u / MX_LW));
+            if (pf_fx_on() && mx.meter[k])                 /* PIXEL FORGE: a burst at the meter's tip, in the style's palette (REDUCED: 1 px, one colour) */
+                cv_rect((int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 1, pf_fx_reduced() ? 1 : 2, 4,
+                        pf_fx_color(pf_fx_reduced() ? 3u : 2u + (uint32_t)mx.meter[k] * 3u / MX_LW));
 #endif
             cv_blit(PD_X(k) + 3, PD_Y(k) + PD_BAR_Y);
         }

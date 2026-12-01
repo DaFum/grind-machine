@@ -805,7 +805,7 @@ static void dissolve_cancelled(void)
 /* ---- T15: the accents of the existing views. Each view is drawn twice from the same state, FULL and OFF: the pictures
  * may differ only inside the accent's own rectangle(s), and must differ there; REDUCED draws less; nothing is left once
  * the cause is gone */
-static uint16_t fxa[240 * 240], fxb[240 * 240];
+static uint16_t fxa[240 * 240], fxb[240 * 240], fxc[240 * 240];
 typedef int (*fx_rect_fn)(uint32_t x, uint32_t y);   /* 1: the pixel belongs to the accent's allowed area */
 static uint32_t fx_diff(const uint16_t *a, const uint16_t *b, fx_rect_fn in, uint32_t *outside)
 {
@@ -1060,6 +1060,248 @@ static void fx_style(void)
     check("fx STYLE browser: the browsed style's palette under a valid preview only, the live palette untouched", ok);
 }
 
+/* ---- T15, the exact marks (review): which cell, which colour, from which data; REDUCED drawing less; the cases that must
+ * draw nothing */
+static uint32_t rect_diff(const uint16_t *a, const uint16_t *b, uint32_t x0, uint32_t y0, uint32_t w, uint32_t h)
+{
+    uint32_t x, y, n = 0;
+    for (y = y0; y < y0 + h; y++)
+        for (x = x0; x < x0 + w; x++)
+            n += a[y * 240u + x] != b[y * 240u + x];
+    return n;
+}
+static uint32_t total_diff(const uint16_t *a, const uint16_t *b)
+{
+    uint32_t outside;
+    return fx_diff(a, b, in_home_bar, &outside) + outside;      /* everything but the frame's edge columns */
+}
+/* FULL then OFF then REDUCED of one scene; the data oracle `expect` is read in between (the state is the FULL run's) */
+static void exact_views(void)
+{
+    uint32_t ok = 1, i, r, k, sig0, want_cells, got_cells, col, nf, nr;
+    uint16_t colour5;
+
+    /* STEP: a dot exactly over each step the commit changed, in the style's palette */
+    fx_view(PF_FULL, steps_setup, commit_cause, 2, fxa);
+    colour5 = pf_fx_color(5);
+    {
+        uint8_t exp_[NSTEP];
+        for (i = 0; i < NSTEP; i++)
+            exp_[i] = pf_step_diff(&gmrt.undo.st[song.sel][i], &trk[song.sel].step[i]) != 0u;
+        fx_view(PF_OFF, steps_setup, commit_cause, 2, fxb);
+        fx_view(PF_REDUCED, steps_setup, commit_cause, 2, fxc);
+        for (i = 0; i < NSTEP; i++) {
+            uint32_t x = 6u + (i % 16u) * 14u + (i % 16u) / 4u * 4u, y = Y_GRAPH + G_OY + 6u + (i / 16u) * 24u - 3u;
+            uint32_t d = rect_diff(fxa, fxb, x, y, 2u, 2u);
+            CK(exp_[i] ? d == 4u : d == 0u);              /* a dot where it changed, never where it did not */
+            if (exp_[i]) {
+                CK(fxa[y * 240u + x] == colour5);
+                CK(rect_diff(fxc, fxb, x, y, 2u, 2u) < d);   /* REDUCED: a smaller dot */
+            }
+        }
+    }
+    check("fx STEP: a dot over exactly the steps the commit changed, in the style's colour, smaller in REDUCED", ok);
+
+    ok = 1;
+    /* GENERATE / HUMAN / MUT: a corner mark on exactly the changed steps of the preview */
+    fx_view(PF_FULL, glive_setup, commit_cause, 2, fxa);
+    {
+        uint8_t exp_[NTRK][16];
+        for (r = 0; r < NTRK; r++)
+            for (i = 0; i < 16u; i++)
+                exp_[r][i] = pf_step_diff(&gmrt.undo.st[r][i], &trk[r].step[i]) != 0u;
+        fx_view(PF_OFF, glive_setup, commit_cause, 2, fxb);
+        for (r = 0; r < NTRK; r++)
+            for (i = 0; i < 16u; i++) {
+                uint32_t x = 16u + i * 13u + i / 4u * 3u + 8u, y = Y_GRAPH + G_OY + 2u + r * 9u;
+                uint32_t d = rect_diff(fxa, fxb, x, y, 2u, 2u);
+                CK(exp_[r][i] ? d > 0u : d == 0u);
+            }
+    }
+    check("fx GENERATE / HUMAN / MUT: a mark on exactly the preview steps that changed", ok);
+
+    ok = 1;
+    /* KEEP: exactly the two toggled steps of the selected track */
+    fx_view(PF_FULL, keep_setup, keep_cause, 2, fxa);
+    colour5 = pf_fx_color(5);
+    fx_view(PF_OFF, keep_setup, keep_cause, 2, fxb);
+    nf = 0;
+    for (r = 0; r < NTRK; r++)
+        for (i = 0; i < 16u; i++) {
+            uint32_t x = 18u + i * 13u + i / 4u * 3u + 3u, y = Y_GRAPH + G_OY + 3u + r * 10u + 2u;
+            uint32_t d = rect_diff(fxa, fxb, x, y, 4u, 4u);
+            CK((r == song.sel && (i == 2u || i == 5u)) ? d > 0u : d == 0u);
+            if (d)
+                CK(fxa[y * 240u + x] == colour5);
+            nf += d;
+        }
+    fx_view(PF_REDUCED, keep_setup, keep_cause, 2, fxc);
+    CK(rect_diff(fxc, fxb, 0, 0, 240, 240) < nf + 1000000u && total_diff(fxc, fxb) < total_diff(fxa, fxb));
+    check("fx KEEP: a mark on exactly the toggled steps, smaller in REDUCED", ok);
+
+    ok = 1;
+    /* LOCKS: exactly the two cells whose locks changed */
+    fx_view(PF_FULL, locks_setup, lock_cause, 2, fxa);
+    colour5 = pf_fx_color(5);
+    fx_view(PF_OFF, locks_setup, lock_cause, 2, fxb);
+    for (r = 0; r < NTRK; r++)
+        for (k = 0; k < 3u; k++) {
+            uint32_t x = 36u + k * 64u + 4u, y = Y_GRAPH + G_OY + 11u + r * 10u + 3u;
+            uint32_t d = rect_diff(fxa, fxb, x, y, 48u, 2u);
+            CK(((r == 1u && k == 0u) || (r == 3u && k == 1u)) ? d == 96u : d == 0u);
+            if (d)
+                CK(fxa[y * 240u + x + 5u] == colour5);
+        }
+    fx_view(PF_REDUCED, locks_setup, lock_cause, 2, fxc);
+    CK(total_diff(fxc, fxb) < total_diff(fxa, fxb));
+    check("fx LOCKS: a bar in exactly the cells whose lock changed, thinner in REDUCED", ok);
+
+    ok = 1;
+    /* LIVE: a cap on each bar whose value moved, at the bar's end */
+    fx_view(PF_FULL, macros_setup, macro_cause, 2, fxa);
+    colour5 = pf_fx_color(5);
+    fx_view(PF_OFF, macros_setup, macro_cause, 2, fxb);
+    {
+        uint32_t x1 = 6u + 60u * 224u / 100u - 3u, x2 = 6u + 30u * 224u / 100u - 3u;
+        CK(rect_diff(fxa, fxb, x1, Y_GRAPH + G_OY + 22u, 3u, 8u) == 24u);
+        CK(rect_diff(fxa, fxb, x2, Y_GRAPH + G_OY + 58u, 3u, 8u) == 24u);
+        CK(fxa[(Y_GRAPH + G_OY + 22u) * 240u + x1] == colour5);
+        CK(total_diff(fxa, fxb) == 48u);                    /* and nothing else */
+    }
+    fx_view(PF_REDUCED, macros_setup, macro_cause, 2, fxc);
+    CK(total_diff(fxc, fxb) < total_diff(fxa, fxb));
+    check("fx LIVE: a cap at exactly the end of each bar that moved, shorter in REDUCED", ok);
+
+    ok = 1;
+    /* HOME: as many cells as the level meter says; REDUCED fewer pixels */
+    fx_view(PF_FULL, home_setup, peak_cause, 6, fxa);
+    want_cells = ((uint32_t)(ui.lev_m > 35u ? 35u : ui.lev_m) * 8u + 17u) / 35u;
+    fx_view(PF_OFF, home_setup, peak_cause, 6, fxb);
+    got_cells = 0;
+    for (i = 0; i < 8u; i++)
+        got_cells += rect_diff(fxa, fxb, 164u + i * 8u, 69u + 2u, 7u, 3u) > 0u;
+    CK(want_cells > 0u && got_cells == want_cells);
+    col = fxa[(69u + 3u) * 240u + 164u + 3u];
+    CK(col == pf_fx_color(1));
+    fx_view(PF_REDUCED, home_setup, peak_cause, 6, fxc);
+    CK(total_diff(fxc, fxb) < total_diff(fxa, fxb));
+    check("fx HOME: as many cells as the meter says, from the style's palette, fewer pixels in REDUCED", ok);
+
+    ok = 1;
+    /* PADS: REDUCED a narrower tip; TRACKS: REDUCED one colour (the gradient is gone) */
+    fx_view(PF_FULL, pads_setup, peak_cause, 6, fxa);
+    fx_view(PF_OFF, pads_setup, peak_cause, 6, fxb);
+    fx_view(PF_REDUCED, pads_setup, peak_cause, 6, fxc);
+    CK(total_diff(fxc, fxb) < total_diff(fxa, fxb));
+    fx_view(PF_FULL, tracks_setup, peak_cause, 6, fxa);
+    fx_view(PF_REDUCED, tracks_setup, peak_cause, 6, fxc);
+    CK(total_diff(fxc, fxa) > 0u);
+    check("fx PADS / TRACKS: REDUCED really draws something simpler", ok);
+
+    ok = 1;
+    sig0 = music_sig();                                 /* none of it writes to the music */
+    fx_view(PF_FULL, keep_setup, keep_cause, 2, fxa);
+    sig0 = music_sig();
+    fx_frames(20, 0);
+    CK(music_sig() == sig0);
+    check("fx: drawing the marks changes nothing musical", ok);
+}
+
+/* the cases that must draw nothing, and the ones that must clear */
+static void rejected_cause(void)
+{
+    if (!fx_once_flag) {
+        fx_once_flag = 1;
+        be_lock_set(2, BE_RHY, 1);
+        be_lock_set(2, BE_TIME, 1);
+        (void)be_submit_cfg(2, BE_RHY | BE_TIME, &gmrt.ctl.active_config);   /* every layer locked: GM_NO_CHANGE */
+        (void)be_submit_cfg(2, BE_TMBR, &gmrt.ctl.active_config);             /* TMBR alone: GM_UNSUPPORTED */
+        settle();
+    }
+}
+static void commit_then_edit_cause(void)
+{
+    if (!fx_once_flag) {
+        fx_once_flag = 1;
+        (void)submit_style_idx(9);
+        settle();
+        fm1_irq_off();
+        gm_touch();                                     /* a manual edit before the UI looks: the marks are not true */
+        fm1_irq_on();
+    }
+}
+static void commit_then_undo_cause(void)
+{
+    if (!fx_once_flag) {
+        fx_once_flag = 1;
+        (void)submit_style_idx(9);
+        settle();
+        (void)gm_runtime_undo();
+    }
+}
+static void switching_cause(void)                       /* a mark alive, the page changes and changes back */
+{
+    if (!fx_once_flag) {
+        fx_once_flag = 1;
+        be_lock_set(1, BE_RHY, 1);
+    }
+}
+static void muted_cause(void)
+{
+    trk[2].p[P_MUTE] = 1;
+    peak_cause();
+}
+static void nothing_cases(void)
+{
+    uint32_t ok = 1, x, y;
+    fx_view(PF_FULL, glive_setup, rejected_cause, 2, fxa);
+    fx_view(PF_OFF, glive_setup, rejected_cause, 2, fxb);
+    CK(total_diff(fxa, fxb) == 0u);                     /* a request that did not publish: no mark (rejected, locked, TMBR) */
+    fx_view(PF_FULL, steps_setup, commit_then_edit_cause, 2, fxa);
+    fx_view(PF_OFF, steps_setup, commit_then_edit_cause, 2, fxb);
+    CK(total_diff(fxa, fxb) == 0u);                     /* an edit before the look: no mark */
+    fx_view(PF_FULL, glive_setup, commit_then_undo_cause, 2, fxa);
+    fx_view(PF_OFF, glive_setup, commit_then_undo_cause, 2, fxb);
+    CK(total_diff(fxa, fxb) == 0u);                     /* an undo before the look: no mark */
+    fx_view(PF_FULL, tracks_setup, muted_cause, 6, fxa);
+    fx_view(PF_OFF, tracks_setup, muted_cause, 6, fxb);
+    for (y = MX_ROW_Y(2); y < MX_ROW_Y(2) + MX_RH; y++)  /* a muted track: its row keeps no accent, the others have it */
+        for (x = MX_LX; x < 240u; x++)
+            CK(fxa[y * 240u + x] == fxb[y * 240u + x]);
+    CK(rect_diff(fxa, fxb, MX_LX, MX_ROW_Y(0), 36u, MX_RH) > 0u);
+    check("fx: no mark for a request that did not publish, an edit or an undo before the look, or a muted track", ok);
+
+    ok = 1;
+    fx_view(PF_FULL, locks_setup, switching_cause, 2, fxa);   /* a mark alive on LOCKS ... */
+    go_page(GR_GKEEP);
+    fx_frames(3, 0);
+    go_page(GR_GLOCK);
+    fx_frames(40, 0);                                   /* ... a page away and back, the pulse long over */
+    memcpy(fxc, fb, sizeof fxc);
+    fx_view(PF_OFF, locks_setup, switching_cause, 2, fxb);
+    fx_frames(40, 0);
+    CK(total_diff(fxc, fb) == 0u);                      /* nothing stale: the same picture as a run that never had marks */
+    check("fx: a page change in the middle of a mark leaves nothing behind", ok);
+}
+
+/* a profile change redraws the page once: the style line (and a mark's colour) follow it */
+static void profile_follows(void)
+{
+    uint32_t ok = 1;
+    uint16_t c3;
+    fresh();
+    c3 = pf_fx_color(3);                                /* the live style's colour before any browsing */
+    fx_view(PF_FULL, style_setup, 0, 0, fxa);
+    CK(gm_pv.state == PV_READY && pf_fx_color(3) == c3);   /* browsing never touches the live palette */
+    pf_ui_request(PF_OFF);                              /* the shed: OFF, no other change on the page */
+    fx_frames(4, 0);
+    memcpy(fxc, fb, sizeof fxc);
+    fx_view(PF_OFF, style_setup, 0, 0, fxb);
+    CK(total_diff(fxc, fxb) == 0u);                     /* the line is gone */
+    pf_ui_request(PF_FULL);
+    check("fx STYLE: a drop to OFF removes the line at once, the live palette is the one it was", ok);
+}
+
 #endif
 
 int main(void)
@@ -1089,6 +1331,9 @@ int main(void)
     fx_home_tracks_pads();
     fx_rest();
     fx_style();
+    exact_views();
+    nothing_cases();
+    profile_follows();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);
