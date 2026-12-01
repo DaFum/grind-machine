@@ -96,3 +96,30 @@ Local host regression on `df0a841` (Linux x86-64, GCC, sandbox), commands of pla
 | `python tests/grind/test_edit_sites.py` | 0 |
 
 Not run in this environment: the WASM build and browser smoke, the performance lane's cost checks (instruction counter unavailable even where the job runs), a native build with the pinned toolchain; those are covered by CI only. Device lines of the design (timing, stack high-water, audio deadline) are NOT MEASURED.
+
+## PF05: parity and drawing work (2026-12-01, host)
+
+**Cross-target fixture (T21 step 1).** `tests/grind/test_pixel_core.c` hashes the whole portable matrix with one FNV-1a digest in a fixed
+byte order: 8 forms x 8 palettes x 3 qualities x 16 phases, the 23 style entries at three grids plus the unknown (neutral) style,
+and every palette colour. Pinned value `0x88e0c7ce`. The test runs in the host lane and, through `run_grind_tests.sh all`, in the
+WASM core lane, so the two must give the same number. It was recorded from this build (parity, not an independent oracle); a changed
+palette colour makes it fail. Two builds of one compiler family agreeing is not native pixel proof.
+
+**Negative probes (T21 step 4), restored afterwards.** Neutral fallback replaced by INFERNO: `pixel_core` fails. Budget tick no longer
+blocked by a modal: `pixel_ui` fails (two checks). Not probed this round: stale commit note, bypassed audition routing.
+
+**Host drawing work (T22 step 2).** `drawing_work_table` in `test_pixel_ui.c`: every one of the 45 pages, 30 frames of 70 ms with a
+peak on every track and no input, after the dissolve; counters of the host LCD model, not a draw time:
+
+| Profile | pixels | windows | worst page | worst frame |
+|---|---|---|---|---|
+| OFF | 72 | 8 | 72 | 72 |
+| REDUCED | 19,688 | 88 | 2,560 | 256 |
+| FULL | 44,840 | 290 | 25,056 | 960 |
+
+OFF <= REDUCED <= FULL holds, and no frame goes beyond the screen; the worst FULL frame (960 px) stays under the 1,024 px grant.
+The worst FULL page (25,056 px over 30 frames) is the PIXEL FORGE page itself (art sweep). This is not a frame rate.
+
+**Not done (needs an authorized device or the pinned toolchain).** Native0 byte comparison of `felucca.bin` against B0 (T21 step 3),
+native memory comparison on the final commit (T22 step 1; the last native run is on `6ab756a`), and all device measurements
+(T22 step 3): NOT MEASURED. No budget constant was changed, so T22 step 4 has nothing to adjust.

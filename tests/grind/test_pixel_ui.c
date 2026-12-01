@@ -2481,6 +2481,52 @@ static void tracks_row(void)
 
 #endif
 
+#if GRIND_NATIVE
+/* PF05 / T22 step 2: the host drawing work of every page under a fixed replay (a peak on every track each 70 ms frame, no
+ * input), per profile. Counters of the host LCD model, not a measured draw time. */
+static void drawing_work_table(void)
+{
+    static const char *const names[3] = {"OFF", "REDUCED", "FULL"};
+    static const uint8_t prof[3] = {PF_OFF, PF_REDUCED, PF_FULL};
+    uint32_t tot[3] = {0, 0, 0}, wins[3] = {0, 0, 0}, mx[3] = {0, 0, 0}, pix_page_mx[3] = {0, 0, 0}, ok = 1, p, i, k;
+    for (p = 0; p < 3u; p++)
+        for (i = 0; i < NPAGES; i++) {
+            uint32_t px0, w0, page_tot;
+            fresh();
+            ui.home = 0;
+            ui.menu = 0;
+            ui.page = (uint8_t)i;
+            ui.force = 1;
+            page_entered();
+            fm1_ms = 3000u;
+            pf_ui_request(prof[p]);
+            fx_frames(40, 0);
+            for (k = 0; k < 200u && gx_trans; k++)
+                fx_frames(1, 0);
+            fx_frames(2, 0);
+            px0 = lcd_px();
+            w0 = host_wins;
+            for (k = 0; k < 30u; k++) {
+                uint32_t b = lcd_px();
+                fx_frames(1, peak_cause);
+                if (lcd_px() - b > mx[p])
+                    mx[p] = lcd_px() - b;
+            }
+            page_tot = lcd_px() - px0;
+            tot[p] += page_tot;
+            wins[p] += host_wins - w0;
+            if (page_tot > pix_page_mx[p])
+                pix_page_mx[p] = page_tot;
+        }
+    for (p = 0; p < 3u; p++)
+        printf("drawing work, %u pages x 30 frames, %-7s: %u px in %u windows, worst page %u px, worst frame %u px\n",
+               (unsigned)NPAGES, names[p], (unsigned)tot[p], (unsigned)wins[p], (unsigned)pix_page_mx[p], (unsigned)mx[p]);
+    ok &= tot[PF_OFF] <= tot[PF_REDUCED] && tot[PF_REDUCED] <= tot[PF_FULL];       /* OFF <= REDUCED <= FULL */
+    ok &= mx[PF_FULL] <= 240u * 240u;                                           /* no frame beyond the screen */
+    check("drawing work per profile: OFF <= REDUCED <= FULL and no frame above the screen", ok);
+}
+#endif
+
 int main(void)
 {
 #if GRIND_NATIVE
@@ -2538,6 +2584,7 @@ int main(void)
     song_origin();
     grids_phase();
     drop_to_off_repaints();
+    drawing_work_table();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

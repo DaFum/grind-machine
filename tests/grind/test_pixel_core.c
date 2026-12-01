@@ -237,6 +237,56 @@ static void quiet(void)
     }
 }
 
+/* PF05 / T21: one fixed-width digest over the whole matrix - 8 forms x 8 palettes x 3 qualities x 16 phases, the 23 style
+ * entries plus the unknown (neutral) style, and the palette colours - so the host build and the WASM core lane can be
+ * compared by one number instead of by two builds agreeing with themselves. Bytes are hashed in a fixed order
+ * (never a struct). The expected value was recorded from this build; it pins parity, it is not an independent oracle. */
+#define MATRIX_SIG UINT32_C(0x88e0c7ce)
+static uint32_t matrix_sig(void)
+{
+    uint32_t h = UINT32_C(2166136261);
+    unsigned f, p, q, ph, a, n;
+#define FEED(b) (h = (h ^ (uint32_t)(b)) * UINT32_C(16777619))
+    for (f = 0; f < PF_FORM_COUNT; f++)
+        for (p = 0; p < PF_PAL_COUNT; p++)
+            for (q = 0; q < 3u; q++)
+                for (ph = 0; ph < 16u; ph++) {
+                    pf_scene s = {.visual_seed = 0x5eed0001u + f * 7u + p, .form = (uint8_t)f, .palette = (uint8_t)p,
+                                  .phase = (uint8_t)ph, .energy = (uint8_t)(ph * 6u), .density = 65, .chaos = 35,
+                                  .quality = (uint8_t)q, .accent_role = (uint8_t)(ph & 7u)};
+                    unsigned x, y;
+                    for (y = 0; y < PF_GRID; y++)
+                        for (x = 0; x < PF_GRID; x++)
+                            FEED(pf_cell(&s, (uint8_t)x, (uint8_t)y));
+                }
+    for (a = 0; a < 23u; a++)
+        for (n = 0; n < 3u; n++) {
+            uint8_t form, pal;
+            pf_style_map(1, (uint8_t)a, (uint8_t)(2u + n), (uint8_t)(3u + n), &form, &pal);
+            FEED(form); FEED(pal);
+        }
+    {
+        uint8_t form, pal;
+        pf_style_map(0, 0, 0, 0, &form, &pal);
+        FEED(form); FEED(pal);
+        assert(pal == PF_NEUTRAL);                      /* an unknown origin is the neutral palette */
+    }
+    for (p = 0; p < PF_PAL_COUNT; p++)
+        for (q = 0; q < PF_PALETTE_LEVELS; q++) {
+            uint16_t c = pf_palette_color((uint8_t)p, (uint8_t)q, 0x0841u);
+            FEED(c & 0xffu); FEED(c >> 8);
+        }
+#undef FEED
+    return h;
+}
+static void matrix_parity(void)
+{
+    uint32_t a = matrix_sig();
+    printf("pixel_core matrix signature 0x%08x\n", (unsigned)a);
+    assert(a == matrix_sig());                          /* deterministic replay */
+    assert(a == MATRIX_SIG);
+}
+
 int main(void)
 {
     mapping_and_colors();
@@ -245,6 +295,7 @@ int main(void)
     every_palette_entry();
     shapes();
     fixed_signatures();
+    matrix_parity();
     bounds();
     families();
     quiet();
