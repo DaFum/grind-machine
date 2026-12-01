@@ -905,10 +905,17 @@ static void dissolve_stops_on_automatic_off(void)      /* the quality control dr
     ui.page = (uint8_t)b;
     gx_tick();
     CK(gx_trans > 0u);                                  /* a dissolve is running (FULL) */
-    pfu.bud.effective = PF_OFF;                         /* what pf_budget_tick does on a shed or above 85 % load */
+    pfu.bud.effective = PF_REDUCED;                     /* what pf_budget_tick does above 70 % load */
     gx_tick();
-    CK(gx_trans == 0u);                                 /* ... the final graph now, not seven more repaints */
-    check("dissolve: a drop to OFF by the load control ends a running dissolve", ok);
+    CK(gx_trans == 0u);                                 /* ... the final graph now, not the rest of the seven repaints */
+    gx_page = 0xFFu;                                    /* and again: OFF (a shed, or above 85 % load) */
+    pfu.bud.effective = PF_FULL;
+    gx_tick();
+    CK(gx_trans > 0u);
+    pfu.bud.effective = PF_OFF;
+    gx_tick();
+    CK(gx_trans == 0u);
+    check("dissolve: a drop to REDUCED or OFF by the load control ends a running dissolve", ok);
 }
 
 static void dissolve_not_on_edit_frame(void)           /* SELECT opens a page and a knob edits it in the same frame: no mask over the edit */
@@ -1131,6 +1138,13 @@ static void commit_then_new_candidate_cause(void)      /* a new candidate (a kno
     }
     if (++phase == 3u)
         gm_v[GU_HUMAN] = (int16_t)(gm_v[GU_HUMAN] > 50 ? 5 : 95);   /* HUMAN moves timing, not the rhythm bits: another candidate */
+}
+static void commit_then_knob_before_first_candidate(void)   /* the knob moves in the frame of the commit: the first candidate is not the commit's */
+{
+    if (!fx_once_flag) {
+        commit_cause_knobs();
+        gm_v[GU_HUMAN] = (int16_t)(gm_v[GU_HUMAN] > 50 ? 5 : 95);
+    }
 }
 static void commit_then_knob_cause(void)                /* ... and a knob moved afterwards: the preview is another candidate */
 {
@@ -1355,6 +1369,18 @@ static void exact_views(void)
         fx_view(PF_OFF, glive_setup, commit_then_new_candidate_cause, 8, fxb);
         n1 = total_diff(fxa, fxb);
         CK(n0 > 0u && n1 == 0u);                        /* the same bits, another candidate: the marks (TIME included) go whole */
+    }
+    {
+        uint32_t n0, n1;
+        fx_view(PF_FULL, glive_setup, commit_cause_knobs, 8, fxa);
+        CK(pfn.pv_set && pfn.pv_sig == gm_pv.sig && gm_pv.rev == pfn.rev);   /* the candidate the marks belong to: made for the commit */
+        fx_view(PF_OFF, glive_setup, commit_cause_knobs, 8, fxb);
+        n0 = total_diff(fxa, fxb);
+        fx_view(PF_FULL, glive_setup, commit_then_knob_before_first_candidate, 8, fxa);
+        CK(!pfn.pv_set);                                /* never bound: that candidate was made from other knobs than the commit */
+        fx_view(PF_OFF, glive_setup, commit_then_knob_before_first_candidate, 8, fxb);
+        n1 = total_diff(fxa, fxb);
+        CK(n0 > 0u && n1 == 0u);
     }
     check("fx GENERATE: a commit's marks do not stay on a preview that is another candidate", ok);
 

@@ -2345,7 +2345,8 @@ static void gx_tick(void)
         gx_steps = cur_page()->scope == SC_GRIND && !ui.confirm && !pp_on() && !ui.hot_t ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
                                                          * dialog / popup up: the final graph at once) */
         gx_trans = gx_steps;
-    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || !pf_ui_dissolve_steps())) {
+    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || pf_ui_dissolve_steps() < gx_steps)) {   /* (a lower quality than the dissolve began with: the load
+                                                         * control stepped in, the final graph now) */
         gx_trans = 0;                                  /* a turn, a dialog or the PRESETS popup: the final graph now, no replay
                                                          * (a page's own name message holds the graph still, as before) */
     } else if (gx_trans && !(ui.frame & 1u)) {

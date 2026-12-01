@@ -272,9 +272,17 @@ static int pf_fx_commit_live(void)
 }
 /* the GENERATE preview's marks describe the candidate the preview showed right after the commit: a later candidate (a knob moved)
  * drops them whole, instead of keeping the timing of a step the preview no longer shows */
+static int pf_fx_pv_is_committed(void)                  /* the knobs still describe the config that was committed */
+{
+    gm_config c;
+    const gm_config *a = &gmrt.ctl.active_config;
+    return gm_ui_config(&c) == GM_OK && c.algorithm == a->algorithm && c.aggression == a->aggression && c.density == a->density &&
+           c.chaos == a->chaos && c.humanize == a->humanize && c.mutation == a->mutation && c.grid.num == a->grid.num &&
+           c.grid.den == a->grid.den && c.bpm == a->bpm;
+}
 static void pf_fx_pv_note(void)                          /* every UI frame: the first preview made for the committed pattern */
 {
-    if (pfn.active && !pfn.pv_set && gm_pv.state == PV_READY && gm_pv.live && gm_pv.rev == pfn.rev) {
+    if (pfn.active && !pfn.pv_set && gm_pv.state == PV_READY && gm_pv.live && gm_pv.rev == pfn.rev && pf_fx_pv_is_committed()) {
         pfn.pv_sig = gm_pv.sig;
         pfn.pv_set = 1;
     }
