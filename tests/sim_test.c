@@ -433,6 +433,40 @@ static void test_boot_preview(void)                 /* BLAST IGNITION's scene th
 #endif
 }
 
+#if GRIND_NATIVE
+static void test_theme_upgrade(void)
+{
+    persist_t saved = {0};
+    uint32_t demo_sum;
+    song.playing = 0;
+    transport_req = 0;
+    sim_init(1);
+    demo_sum = proj_slot[0].sum;
+    saved.magic = PERSIST_MAGIC;
+    saved.palette = THEME_TAG | 0u;                     /* old browser flash with the former default */
+    saved.zoom = 1u;
+    if (!check("returning simulator: install old settings fixture", st_save(OBJ_SETTINGS, &saved, sizeof saved) == 0))
+        return;
+    memcpy(image, sim_flash(), sizeof image);
+    power_cycle(image);
+    check("returning simulator: old RED becomes RED INV; projects and other settings survive",
+          settings.palette == (THEME_TAG | 1u) && settings.zoom == 1u && proj_slot[0].sum == demo_sum);
+
+    saved.palette = (saved.palette & ~0xffu) | THEME_TAG | 2u;
+    if (!check("returning simulator: install old BLUE fixture", st_save(OBJ_SETTINGS, &saved, sizeof saved) == 0))
+        return;
+    memcpy(image, sim_flash(), sizeof image);
+    power_cycle(image);
+    check("returning simulator: an older saved BLUE preference is kept", settings.palette == (THEME_TAG | 2u));
+
+    settings.palette = THEME_TAG | 0u;
+    settings_save();
+    memcpy(image, sim_flash(), sizeof image);
+    power_cycle(image);
+    check("returning simulator: RED explicitly saved after the update survives reboot", settings.palette == (THEME_TAG | 0u));
+}
+#endif
+
 int main(void)
 {
 #if GRIND_NATIVE
@@ -447,6 +481,9 @@ int main(void)
     test_drift();
     test_calibration_menu();
     test_frame_cost();
+#if GRIND_NATIVE
+    test_theme_upgrade();
+#endif
     printf(fails ? "sim_test: %d FAILED\n" : "sim_test: all ok\n", fails);
     return fails != 0;
 }

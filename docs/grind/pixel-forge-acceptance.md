@@ -4,7 +4,7 @@
 
 The 9/9 page uses a fixed charcoal field, a compact title and status band, and eight track peak indicators. The firmware header and footer retain BPM, transport, selected track, and page number. Art occupies 160 × 128 px, compared with 128 × 80 px before this refinement. Eight higher-contrast RGB565 ramps use geometry, musical phase and energy for their shading. Pattern provenance and the phase and peak sources are unchanged. The Visualizer pad route remains audition-only.
 
-The MANUAL rings and their track indicators use the violet VOID palette. A fresh GRIND build and RESET TO DEFAULT select RED INV. Stored themes take precedence at startup.
+The MANUAL rings and their track indicators use the violet VOID palette. A fresh GRIND build and RESET TO DEFAULT select RED INV. The GRIND browser simulator upgrades legacy RED settings records to RED INV at startup. Other stored colors and a RED choice saved after the upgrade take precedence.
 
 [LCD before PF03](pixel-forge/stop-before.png) · [LCD with VOID RINGS and RED INV](pixel-forge/stop-red-inv.png)
 

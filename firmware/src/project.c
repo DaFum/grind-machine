@@ -1818,6 +1818,9 @@ typedef struct {
 } persist_t;
 #define PERSIST_MAGIC 0x50455232u                  /* "PER2" */
 #if FELUCCA_FLASH
+#if GRIND_NATIVE && defined(SIM_HOST)
+#define SIM_THEME_SAVED (1u << 24)                   /* simulator flash written after the RED INV default change */
+#endif
 static persist_t persist_saved;
 #endif
 
@@ -2193,6 +2196,10 @@ static void persist_boot(void)                    /* before settings_init / pane
     if (st_load(OBJ_SETTINGS, &p, sizeof p) == (int)sizeof p && p.magic == PERSIST_MAGIC) {
         settings.magic = SETTINGS_MAGIC;
         settings.palette = p.palette & 0xFFu;       /* bits 0..7 the palette; bit 8 AUTOSTART (BLE: bt_page.c) */
+#if GRIND_NATIVE && defined(SIM_HOST)
+        if (!(p.palette & SIM_THEME_SAVED) && settings.palette == (THEME_TAG | 0u))
+            settings.palette = THEME_DEFAULT;       /* the previous browser default was saved with projects and settings */
+#endif
         btset.bt_auto = (p.palette >> 8) & 1u;
         midi_thru = (uint8_t)((p.palette >> 14) & 1u);   /* bit 14 = MIDI THRU (midi_out.c): older records read OFF */
 #if GRIND_NATIVE
@@ -2373,6 +2380,9 @@ static void settings_save(void)                    /* asked for while playing: w
     p.palette |= (uint32_t)(midi_thru & 1u) << 14 | (uint32_t)(solo_mom & 1u) << 15 | (uint32_t)(rec_quant & 3u) << 16;
 #if GRIND_NATIVE
     p.palette |= (gm_settings_pack() & 0x3Fu) << GM_SET_SHIFT;   /* 18..23: GRIND STYLE and WHEN (grind/ui.c) */
+#if defined(SIM_HOST)
+    p.palette |= SIM_THEME_SAVED;
+#endif
 #endif
     /* an older Hortator reads a palette out of range from bit 8: its display settings reset; 9..11 BACKLIGHT's level
      * (item 9: an older one reads lowcut's bit 7, ON); 12 USB AUDIO 10 CH (an older one ignores it); 14 MIDI THRU, 15 SOLO MOMENTARY, 16..17
