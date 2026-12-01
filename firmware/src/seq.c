@@ -634,11 +634,11 @@ static void keyboard_block(void)
     }
     if (kz.key && ((ch >> (kz.key - 1u)) & 1u) && !((cur >> (kz.key - 1u)) & 1u))
         keys_off();                                 /* KEYS: the sounding key let go, whoever has the keys now */
-    if (kz.rec
 #if GRIND_NATIVE
-        && song.seq_mode != PF_SEQ_AUDITION            /* PIXEL FORGE: no phrase keeps writing (a held key still ends) */
+    if (kz.rec && song.seq_mode != PF_SEQ_AUDITION)    /* PIXEL FORGE: no phrase keeps writing (a held key still ends) */
+#else
+    if (kz.rec)
 #endif
-        )
         keys_tie();                                 /* KEYS live record: the held note's TIEs (before this block's
                                                      * presses: a legato key in the block that passes a middle finds
                                                      * its TIE, the SLIDE goes there) */

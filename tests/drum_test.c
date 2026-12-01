@@ -747,7 +747,11 @@ static void test_layer_pin(void)
         pin_block(&trk[trkn], SECS(0.2));
     printf("layer pin: 0x%08x\n", pin_h);
     check("layer: sound pinned (RO01 reference)", pin_h == LAYER_PIN);
-    check("layer: the layer voice is a compact type", sizeof trk[0].lv[0] <= 96);
+#if GRIND_NATIVE
+    check("layer: the layer voice is a compact type", sizeof trk[0].lv[0] <= 96);   /* (GRIND_NATIVE only: the legacy build keeps its dvoice_t layers) */
+#else
+    check("layer: the legacy build keeps whole dvoice_t layer voices (Native0 stays as it was)", sizeof trk[0].lv[0] == sizeof(dvoice_t));
+#endif
 }
 
 static void test_extremes(void)
@@ -1395,7 +1399,11 @@ static void test_q24(void)
 static void test_heavy_cap(void)
 {
     track_t *ot;
+#if GRIND_NATIVE
     uint32_t ov;
+#else
+    dvoice_t *ov;
+#endif
     uint32_t i;
     host_init();
     for (i = 0; i < NTRK; i++) {

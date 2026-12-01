@@ -160,6 +160,7 @@ typedef struct {                 /* one drum voice; the fields' meaning is the m
     dm_state_t ms;               /* M1-C model state (dm_state.h) */
 } dvoice_t;
 
+#if GRIND_NATIVE
 typedef struct {                 /* a sample layer's voice (drum_core.c, dm_sample.c lay_render): what the SAMPLE decoder
                                   * needs of a dvoice_t (no model state, no LOOP) */
     uint8_t active, vel;
@@ -170,6 +171,7 @@ typedef struct {                 /* a sample layer's voice (drum_core.c, dm_samp
     voice_t sv;                  /* sample playback */
 } lvoice_t;
 
+#endif
 struct track;
 typedef struct {
     const char *name;            /* <= 5 chars (UI value) */
@@ -222,7 +224,11 @@ typedef struct track {
     int16_t p[P_COUNT];
     uint8_t model;               /* model the voices were started with (a change cuts them) */
     dvoice_t v[NDV];             /* model voices */
+#if GRIND_NATIVE
     lvoice_t lv[NDV];            /* sample-layer voices */
+#else
+    dvoice_t lv[NDV];            /* sample-layer voices */
+#endif
     int32_t dtail;               /* declick: last output of cut voices, decaying */
     /* sequencer */
     step_t step[NSTEP];

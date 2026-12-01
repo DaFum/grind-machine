@@ -7,7 +7,11 @@ enum { FAM_HOME, FAM_SND, FAM_LAY, FAM_FX, FAM_SEQ, FAM_GLO, FAM_SAVE, FAM_GRIDS
 enum { SC_TRACK, SC_GLOBAL, SC_GRID, SC_MIX, SC_GRIND };   /* knobs edit: the selected track, song.g, the STEP grid, the
                                                             * mixer, the GRIND screen state (grind/ui.c) */
 enum { GR_NONE, GR_MODEL, GR_FX, GR_SLCR, GR_GRID, GR_STEPS, GR_SLOTS, GR_MIX, GR_GRIDS, GR_COMP, GR_LFO, GR_RESON, GR_MOTION, GR_SONG, GR_FILTER,
-       GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV, GR_LAYER, GR_GLOBAL, GR_GKEEP, GR_GMACRO, GR_GLIVE, GR_GLOCK, GR_PIXEL };
+       GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV, GR_LAYER, GR_GLOBAL, GR_GKEEP, GR_GMACRO, GR_GLIVE, GR_GLOCK
+#if GRIND_NATIVE
+       , GR_PIXEL
+#endif
+};
 #if GRIND_NATIVE
 #define GR_LAYG GR_LAYER                          /* (GRIND: the LAYER and GLOBAL 1/7 bands draw; stock: empty) */
 #define GR_GLOG GR_GLOBAL

@@ -260,8 +260,13 @@ static uint32_t pf_ui_dissolve_steps(void);            /* the page dissolve's st
 #endif
 static int keys_mode(void)
 {
+#if GRIND_NATIVE
     return ui.keys && !ui.menu && !name_on() && !PF_PAGE() &&
            (ui.home || (cur_page()->scope != SC_MIX && cur_page()->graph != GR_COMP));
+#else
+    return ui.keys && !ui.menu && !name_on() &&
+           (ui.home || (cur_page()->scope != SC_MIX && cur_page()->graph != GR_COMP));
+#endif
 }
 /* the white keys are the selected track's steps (the bank's 16): every SEQ page while KEYS is off, and TRACKS while
  * nothing is armed (user, 2026-10-08) */
@@ -272,7 +277,11 @@ static int seq_keys(void)
 }
 /* ENV's STEPS mode (spec 2026-10-24 parameter locks): the white keys the selected track's steps on every page (HOME,
  * TRACKS armed, SOUND, FX, LFO, COMP ...); not in the menu or NAME */
+#if GRIND_NATIVE
 static int env_steps(void) { return ui.env && !ui.menu && !name_on() && !PF_PAGE(); }
+#else
+static int env_steps(void) { return ui.env && !ui.menu && !name_on(); }
+#endif
 static int step_keys(void) { return seq_keys() || env_steps(); }
 /* seq.c keyboard_block: whose the keys' presses are: 0 the drum keys (hits, MIDI), 1 the UI's (the STEP grid, COMP,
  * TRACKS, NAME), 2 TRACKS armed (hits and recording, as 0), 3 KEYS */
@@ -326,8 +335,10 @@ static int tracks_scl(void) { return !ui.home && !ui.menu && cur_page()->graph =
 /* ENV (its release): STEPS <-> TRACKS (KEYS off for STEPS: one key role at a time); a held key lets go of its step */
 static void env_toggle(void)
 {
+#if GRIND_NATIVE
     if (PF_PAGE())
         return;                                        /* PIXEL FORGE: nothing to step here; KEYS / STEPS stay as they were */
+#endif
     ui.env ^= 1u;
     if (ui.env)
         ui.keys = 0;

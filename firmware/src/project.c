@@ -354,17 +354,25 @@ typedef struct {
     char name[NAME_LEN];
     uint32_t sum;
 } project_v9_t;
+#if GRIND_NATIVE
 /* The old record formats' scratch (proj_fetch, one record at a time): storage.c's st_buf, the flash payload buffer, which
  * st_load has just filled with the record. Its other users (the staged cue, the USR header sector, the lock bank and
  * variation fetches) hold it only with no flash read through it, and proj_fetch is such a read: they are not live then;
  * the conversion calls no st_* routine, and proj_bank_fetch (FDRF) overwrites it after the conversion is done */
 typedef union {
+#else
+static union {
+#endif
     project_v1_t v1; project_v2_t v2; project_v3_t v3; project_v4_t v4; project_v5_t v5; project_v6_t v6; project_v7_t v7;
     project_v8_t v8; project_v9_t v9; project_va_t va; project_vb_t vb; project_vc_t vc; project_vd_t vd;
     project_ve_t ve; project_t vf;                   /* (vf: FDRF, FDRG's layout) */
+#if GRIND_NATIVE
 } proj_old_t;
 _Static_assert(sizeof(proj_old_t) <= sizeof st_buf, "the old record scratch fits st_buf");
 #define proj_old (*(proj_old_t *)(void *)st_buf)
+#else
+} proj_old;
+#endif
 
 /* a converted record's bank (b: its slot's): the old motion (none: m 0, or a broken one: dropped) as motion events,
  * the record linking it */

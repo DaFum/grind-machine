@@ -38,12 +38,12 @@ static const char *const MI_NAME[MI_COUNT] = {"COLOR", "SPEAKER EQ", "USB LEVEL"
 #define MENU_HY 196u
 #endif
 static uint8_t menu_def_t;                             /* RESET TO DEFAULT: frames left to confirm */
+#if GRIND_NATIVE
 #define MENU_ROWS 12u                               /* rows that fit above the hints (MENU_HY); the list scrolls past them */
 static uint32_t menu_first(void)                    /* the first row shown: the cursor's row is always the last or above */
 {
     return ui.menu_sel >= MENU_ROWS ? (uint32_t)ui.menu_sel - (MENU_ROWS - 1u) : 0u;
 }
-#if GRIND_NATIVE
 static const char *const PF_PROFILE_NAME[3] = {"OFF", "REDUCED", "FULL"};
 #endif
 #define MENU_Y0 40u                                 /* the first row (screen y), inside the MENU window */
@@ -259,8 +259,13 @@ static void draw_menu(void)
             draw_about();
         } else {                                    /* MENU: a window, the cursor an inverted bar */
             cv_popup(6, 30, 228, 184, "MENU", C_INK, C_BG);
+#if GRIND_NATIVE
             for (i = menu_first(); i < MI_COUNT && i < menu_first() + MENU_ROWS; i++) {
                 int32_t y = (int32_t)(MENU_Y0 + (i - menu_first()) * MENU_DY);
+#else
+            for (i = 0; i < MI_COUNT; i++) {
+                int32_t y = (int32_t)(MENU_Y0 + i * MENU_DY);
+#endif
                 int sel = i == ui.menu_sel;
                 const char *v = 0;
                 if (menu_onoff(i))
