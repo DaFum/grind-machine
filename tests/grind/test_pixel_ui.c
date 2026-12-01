@@ -672,6 +672,28 @@ static uint32_t art_until_done(uint32_t dt, uint32_t max_frames, uint32_t *maxd)
     }
     return 0;
 }
+
+static void menu_returns_to_pixel(void)
+{
+    uint32_t ok = 1, pattern;
+    fresh();
+    CK(open_pixel());
+    tap(B_PLAY);
+    art_settle(70u);
+    CK(song.playing && art_until_done(70u, 70u, 0) && roi_lit() > 0u);
+    pattern = music_sig();
+
+    hold(B_HOME);
+    CK(ui.menu == 1u);
+    press(B_OCTDN);
+    ui_frame();
+    CK(!ui.menu && pf_visualizer_active() && song.seq_mode == PF_SEQ_AUDITION);
+    release_all();
+    CK(art_until_done(70u, 70u, 0) && roi_lit() > 0u && roi_diff(&pfr.sweep) == 0u);
+    CK(song.playing && music_sig() == pattern);
+    check("page: menu BACK restores PIXEL FORGE and pad audition while playback and the pattern continue", ok);
+}
+
 /* (at STOP the scene moves on slowly with the UI time, so a sweep is never "the last": a finished sweep is checked at the
  * frame it finishes, before the next one starts) */
 static void art_sweep(void)
@@ -2480,6 +2502,7 @@ int main(void)
     motion_row();
     menu_window();
     art_sweep();
+    menu_returns_to_pixel();
     art_profiles();
     row_does_not_starve_sweep();
     row_does_not_starve_sweep_short_frames();

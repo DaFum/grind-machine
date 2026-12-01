@@ -348,6 +348,12 @@ static void menu_close(void)
     settings_save();                                   /* palette / panel table, if changed */
     ui.menu = 0;
     ui.force = 1;
+#if GRIND_NATIVE
+    if (PF_PAGE()) {
+        page_entered();                                /* restore the visualizer and its read-only pad route */
+        return;
+    }
+#endif
     go_home();                                         /* HOME in the mode last shown */
 }
 
