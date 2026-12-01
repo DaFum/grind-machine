@@ -3,18 +3,18 @@
 // The FM-1 simulator page: draws the panel (two layouts: the device's landscape, a stacked portrait for phones),
 // turns pointer and keyboard input into messages for the worklet (worklet.js runs the firmware), paints the
 // frames it sends back, and keeps the flash it writes in IndexedDB (store.js).
-import { BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js?v=0833a4d887';
-import { FlashStore, openFlashDb } from './store.js?v=0833a4d887';
-import { needsResume, playbackSession } from './audio.js?v=0833a4d887';
-import { parseReel } from './reel.js?v=0833a4d887';
-import { Fm1Sim } from './engine.js?v=0833a4d887';
-import { createBootPreview } from './boot-preview.js?v=0833a4d887';
-import { initFeatures } from './features.js?v=0833a4d887';
-import { initManual } from './manual.js?v=0833a4d887';
-import { buildMini } from './mini.js?v=0833a4d887';
-import { installCount, loadPageCounter } from './counter.js?v=0833a4d887';
-import { ditherBackground, initGlitch } from './dither.js?v=0833a4d887';
-import { LAYOUTS, DECO_CLASS, blend, heroPose, outline } from './layout.js?v=0833a4d887';
+import { B, BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js?v=168a79300a';
+import { FlashStore, openFlashDb } from './store.js?v=168a79300a';
+import { needsResume, playbackSession } from './audio.js?v=168a79300a';
+import { parseReel } from './reel.js?v=168a79300a';
+import { Fm1Sim } from './engine.js?v=168a79300a';
+import { createBootPreview } from './boot-preview.js?v=168a79300a';
+import { initFeatures } from './features.js?v=168a79300a';
+import { initManual } from './manual.js?v=168a79300a';
+import { buildMini } from './mini.js?v=168a79300a';
+import { installCount, loadPageCounter } from './counter.js?v=168a79300a';
+import { ditherBackground, initGlitch } from './dither.js?v=168a79300a';
+import { LAYOUTS, DECO_CLASS, blend, heroPose, outline } from './layout.js?v=168a79300a';
 
 // ---- the panel's elements (built once, placed per layout)
 const device = document.getElementById('device');
@@ -178,6 +178,7 @@ function toggleLatch(ctl) {
 
 function bindControls() {
   let lastPointerType;
+  const latchTimers = new Map();
   device.addEventListener('contextmenu', e => {          // right-click a button: hold it (combinations)
     const el = e.target.closest('[data-ctl]');
     e.preventDefault();
@@ -192,12 +193,17 @@ function bindControls() {
     el.setPointerCapture(e.pointerId);
     if (held.holds(ctl, 'latch')) { release(ctl, 'latch'); return; }   // a tap lets a held button go
     press(ctl, src);
-    if (el.classList.contains('btn') && e.pointerType !== 'mouse') {
-      const timer = setTimeout(() => { if (held.holds(ctl, src)) toggleLatch(ctl); }, 600);
-      el.addEventListener('pointerup', () => clearTimeout(timer), { once: true });
+    // HOME must release when the gesture ends: the firmware menu waits for that release.
+    if (el.classList.contains('btn') && e.pointerType !== 'mouse' && ctl !== `btn:${B.HOME}`) {
+      latchTimers.set(e.pointerId, setTimeout(() => {
+        latchTimers.delete(e.pointerId);
+        if (held.holds(ctl, src)) toggleLatch(ctl);
+      }, 600));
     }
   });
   const up = e => {
+    clearTimeout(latchTimers.get(e.pointerId));
+    latchTimers.delete(e.pointerId);
     const el = e.target.closest?.('[data-ctl]');
     if (el) release(el.dataset.ctl, `p${e.pointerId}`);
   };
@@ -347,7 +353,7 @@ function wake() {                                 // a tap or a key brings a sto
 }
 
 // ---- power on
-const wasmBytes = fetch('fm1sim.wasm?v=0833a4d887').then(r => {
+const wasmBytes = fetch('fm1sim.wasm?v=168a79300a').then(r => {
   if (!r.ok) throw new Error(`fm1sim.wasm: HTTP ${r.status}`);
   return r.arrayBuffer();
 });
@@ -384,7 +390,7 @@ async function powerOn() {
     playbackSession(navigator);
     ctx = new AudioContext({ sampleRate: 44100, latencyHint: 'interactive' });
     const resumed = ctx.resume();                         // inside the tap: browsers allow sound from here on
-    await ctx.audioWorklet.addModule('worklet.js?v=0833a4d887');
+    await ctx.audioWorklet.addModule('worklet.js?v=168a79300a');
     const [wasm, sectors] = await Promise.all([wasmBytes, store.load()]);
     node = new AudioWorkletNode(ctx, 'fm1', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, sectors } });
     node.port.onmessage = e => {
@@ -465,7 +471,7 @@ function bindPage() {
 let reel = null, reelPos = -1, reelT0 = 0, reelMeta = null, reelRefresh = false;
 const reelFb = new Uint16Array(240 * 240);
 if (window.DecompressionStream)
-  fetch('reel.bin.gz?v=0833a4d887')
+  fetch('reel.bin.gz?v=168a79300a')
     .then(r => r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : Promise.reject())
     .then(b => { reel = parseReel(b); reelT0 = performance.now(); })
     .catch(() => { /* no reel: the screen stays dark until Switch on */ });
@@ -564,7 +570,7 @@ installCount().then(n => {
   el.replaceChildren('Installed ', b, n === 1 ? ' time' : ' times');
   el.hidden = false;
 });
-fetch('version.json?v=0833a4d887').then(r => r.ok ? r.json() : Promise.reject()).then(v => {
+fetch('version.json?v=168a79300a').then(r => r.ok ? r.json() : Promise.reject()).then(v => {
   const grind = v.grind_native === true;
   document.getElementById('sim-build').textContent = grind ? 'GRIND build' : 'Base drum-machine build';
   if (grind) for (const el of document.querySelectorAll('[data-grind-only]')) el.hidden = false;

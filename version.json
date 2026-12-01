@@ -1,9 +1,13 @@
 {
  "version": "1.0.1",
- "commit": "ce8e8f8",
+ "commit": "7e409c8",
  "date": "2026-12-01",
  "grind_native": true,
  "since": [
+  {
+   "title": "PIXEL FORGE",
+   "text": "PIXEL FORGE (GRIND_NATIVE=1): ARP page 9/9 shows music-reactive RGB565 art on a dark field. MANUAL patterns show violet VOID RINGS, and the renderer sends only changed cells during animation. Fresh GRIND settings use RED INV. In the browser simulator, releasing a touch hold on HOME leaves the settings menu ready for SELECT and KNOB 1."
+  },
   {
    "title": "GRIND pages, polished",
    "text": "GRIND pages, polished (GRIND_NATIVE=1): SINK / SWELL (6/8) show name and value large over a full-width bar with a hint line; the KEEP footer (5/8) is larger; the LOCKS page (8/8), whose graph was empty, shows a matrix of the eight tracks by RHY / TIME / TMBR. KEEP, LOCKS and the macro bars use the roles' colours. While the song plays, the knobs' preview and the KEEP matrix show a playhead per track with a trail (the step just played dithered), and a GRIND page opens in a 4 x 4 Bayer dissolve (about 200 ms). Two bytes of state. See docs/grind/live-pages.md."
