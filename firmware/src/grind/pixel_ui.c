@@ -13,6 +13,12 @@ static int32_t meter_px(int32_t a);
 
 /* the whole PIXEL FORGE state: a motion envelope, the budget (which holds the requested and effective profile, RAM only),
  * the scene of this tick, the peaks latched for it and the session seed */
+/* the last commit's visible mark (compact, RAM only; set by pf_ui_feedback_poll) */
+static struct {
+    uint32_t seen, t0;
+    uint16_t mask[PF_ROLES];
+    uint8_t id, active, kind, track, layers, have;
+} pfn;
 static struct {
     pf_motion mo;
     pf_budget bud;
@@ -30,6 +36,7 @@ static void pf_ui_reset(uint32_t now_ms)
     for (i = 0; i < PF_ROLES; i++)
         pfu.peak[i] = 0;
     pfu.seed = now_ms;
+    memset(&pfn, 0, sizeof pfn);
     pfu.scene.visual_seed = 0;
     pfu.scene.form = PF_VOID_RINGS;
     pfu.scene.palette = PF_NEUTRAL;
@@ -101,6 +108,107 @@ static void pf_ui_snapshot(pf_snapshot *out, uint32_t now_ms)
         out->step_count[k] = cnt[k];
     }
 }
+
+/* the last commit's mark, once per UI look (the main loop). A new commit is seen by its counter (equality: it may wrap)
+ * and shown only when it is still the live pattern's: the notice, the controller's revision and the undo identity must
+ * all agree, else an edit, an undo or a reset came first and there is nothing true to show. The marks come from the real
+ * difference between the pattern before the commit (the undo copy) and the live one: the visible bank's changed steps,
+ * and the layers that really differ (RHY: on / accent / slide / tie / ratchet / condition; TIME: micro, length, division,
+ * swing, source). Several commits between two looks give the latest only. */
+#define PF_PULSE_MS 250u
+static uint32_t pf_step_diff(const step_t *a, const step_t *b)   /* bit 0 RHY, bit 1 TIME */
+{
+    uint32_t d = 0;
+    uint8_t x = ((const uint8_t *)a)[0] ^ ((const uint8_t *)b)[0];
+    if ((x & 0x3Fu) || a->cond != b->cond || a->nt != b->nt)
+        d |= BE_RHY;
+    if (a->micro != b->micro)
+        d |= BE_TIME;
+    return d;
+}
+static void pf_ui_feedback_poll(uint32_t now_ms)
+{
+    uint32_t c, rev, uid, k, i, lo, hi, layers = 0, any = 0, bank = ui.bank, ok = 1;
+    uint16_t mask[PF_ROLES];
+    uint8_t ok_undo, kind, track, req;
+    step_t before[NSTEP], after[NSTEP];
+    uint8_t timing_d[NTRK];
+    fm1_irq_off();
+    c = gm_note.commits;
+    rev = gm_note.valid ? gm_note.native_revision : 0u;
+    uid = gm_note.undo_id;
+    kind = gm_note.kind;
+    track = gm_note.track;
+    req = gm_note.layers;
+    ok_undo = (uint8_t)(gm_note.valid && gm_note.native_revision == gmrt.ctl.native_revision && gm_note.undo_id == gmrt.undo_id &&
+                        gmrt.undo_ok);
+    fm1_irq_on();
+    if (pfn.active && now_ms - pfn.t0 >= PF_PULSE_MS)
+        pfn.active = 0;                                  /* the mark has been shown its time */
+    if (!gm_note.valid) {                                /* nothing committed yet, or a reset: the counter starts over */
+        pfn.active = 0;
+        pfn.have = 0;
+        return;
+    }
+    if (pfn.have && c == pfn.seen)
+        return;                                          /* no new commit since the last look */
+    pfn.have = 1;
+    pfn.seen = c;
+    pfn.active = 0;
+    if (!ok_undo)
+        return;
+    lo = 0;
+    hi = NTRK;
+    if (kind == GM_REQUEST_BE_LAYER && track < NTRK) {   /* a track's layers touch that track */
+        lo = track;
+        hi = track + 1u;
+    }
+    for (k = 0; k < PF_ROLES; k++)
+        mask[k] = 0;
+    for (k = lo; k < hi && k < NTRK; k++) {
+        fm1_irq_off();                                   /* a bounded copy of two steps spans, compared outside */
+        memcpy(before, gmrt.undo.st[k], sizeof before);
+        memcpy(after, trk[k].step, sizeof after);
+        timing_d[k] = (uint8_t)(gmrt.undo.len[k] != (uint8_t)trk[k].p[P_SLEN] || gmrt.undo.div[k] != (uint8_t)trk[k].p[P_SDIV] ||
+                                gmrt.undo.swing[k] != (uint8_t)trk[k].p[P_SSWING] || gmrt.undo.src[k] != (uint8_t)trk[k].p[P_SRC]);
+        fm1_irq_on();
+        for (i = 0; i < NSTEP; i++) {
+            uint32_t d = pf_step_diff(&before[i], &after[i]);
+            if (!d)
+                continue;
+            layers |= d;
+            if (kind != GM_REQUEST_BE_LAYER ? (i >> 4) == bank : 1u)
+                mask[k] |= (uint16_t)(1u << (i & 15u));   /* (a layer commit: its whole track, folded to one bank's 16 cells) */
+            any = 1;
+        }
+        if (timing_d[k]) {
+            layers |= BE_TIME;
+            any = 1;
+        }
+    }
+    fm1_irq_off();                                       /* the identity again: a change meanwhile discards the marks */
+    ok = gm_note.valid && gm_note.commits == c && gm_note.native_revision == gmrt.ctl.native_revision &&
+         gm_note.undo_id == gmrt.undo_id && gmrt.undo_ok;
+    fm1_irq_on();
+    (void)rev;
+    (void)uid;
+    if (!ok || !any)
+        return;                                          /* nothing really changed, or it is stale: no pulse */
+    if (kind == GM_REQUEST_BE_LAYER)
+        layers &= req;                                   /* only the layers the request carried and that really differ */
+    if (!layers)
+        return;
+    for (k = 0; k < PF_ROLES; k++)
+        pfn.mask[k] = mask[k];
+    pfn.kind = kind;
+    pfn.track = kind == GM_REQUEST_BE_LAYER ? track : 0xFFu;
+    pfn.layers = (uint8_t)layers;
+    pfn.t0 = now_ms;
+    pfn.id++;
+    pfn.active = 1;
+}
+/* the mark is shown for PF_PULSE_MS of UI time after it was made */
+static int pf_ui_pulse(uint32_t now_ms) { return pfn.active && now_ms - pfn.t0 < PF_PULSE_MS; }
 
 /* once per ordinary UI update: the load and the sheds into the budget, then one scene. blocked: a modal view is up (no
  * optional budget, the scene is still kept current). No LCD work here */
@@ -194,6 +302,7 @@ static void pf_ui_frame(void)
     const pf_scene *sc;
     uint32_t id, t0;
     int active;
+    pf_ui_feedback_poll(fm1_ms);                        /* the last commit's mark, on any page */
     if (!pf_visualizer_active()) {
         pf_budget_tick(&pfu.bud, fm1_ms, (uint16_t)(song.cpu_q8 > 0xffffu ? 0xffffu : song.cpu_q8), song.sheds, 1u);
         pfr.stale = 1;

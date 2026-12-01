@@ -275,7 +275,7 @@ static void page_navigation(void)
     check("page: the ninth ARP page is PIXEL FORGE, no knob columns, ARP wraps, HOME leaves", ok);
 }
 
-#define CK(x) do { if (!(x)) printf("  line %d\n", __LINE__); ok &= (x) ? 1u : 0u; } while (0)
+#define CK(x) do { uint32_t c_ = (x) ? 1u : 0u; if (!c_) printf("  line %d\n", __LINE__); ok &= c_; } while (0)
 static void panel_is_read_only(void)
 {
     uint32_t ok = 1, sig0, rev0, age, rec0;

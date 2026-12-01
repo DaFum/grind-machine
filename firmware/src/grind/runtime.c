@@ -46,8 +46,17 @@ static struct {
     } u;
 } gmrt;
 
+/* What the last commit published, for the screen's feedback (PIXEL FORGE, pixel_ui.c): written once at the end of
+ * gm_runtime_commit in its guard (a few scalars: no loop, no compare), read by the main loop, which checks it against
+ * the live identity (native_revision, undo_id, undo_ok) before it believes it. RAM only; cleared with the recipes. */
+static struct {
+    uint32_t commits, native_revision, undo_id;
+    uint8_t kind, track, layers, valid;
+} gm_note;
+
 static void gm_runtime_reset(void)
 {
+    memset(&gm_note, 0, sizeof gm_note);
     gm_config c;
     memset(&gmrt, 0, sizeof gmrt);
     memset(&c, 0, sizeof c);
@@ -131,7 +140,7 @@ static int gm_runtime_commit(void)
     gmrt.undo_id++;                                       /* (a new snapshot: an undo that observed the old one must refuse) */
     gmrt.undo_was_undo = 0;
     gm_ctl_commit(&gmrt.ctl, rev);
-    be_post_commit();
+    be_post_commit();                                     /* (also writes gm_note: the commit's mark, be_runtime.c) */
     return 0;
 }
 
