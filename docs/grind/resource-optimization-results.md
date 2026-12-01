@@ -44,6 +44,8 @@ Compares against [B0](resource-optimization-baseline.md) (`1c5ab57`, CI run 4650
 
 **Effect:** -3,840 B of app RAM (`.bss`), pool unchanged; the combined CI figure is in the balance below.
 
+**Scope of the savings.** RO01 and RO02 are compiled for the GRIND build only (`GRIND_NATIVE=1`); the `GRIND_NATIVE=0` firmware keeps the base layout bit for bit (verified by whitespace-insensitive preprocessed-source identity against B0, not by an image hash). The figures below are therefore the GRIND build's.
+
 ## Net resource balance
 
 | Region | B0 | Derived | Result (CI `4e8cf64`) | Result minus B0 |
