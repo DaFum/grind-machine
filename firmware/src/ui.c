@@ -312,12 +312,11 @@ static void pf_audit_publish(int poll_end)
     if (pf_audit && !page) {
         if (!poll_end)
             return;                                    /* (a page change in the middle of a poll: the poll's end decides) */
-        if (!pf_audit_grace) {
-            pf_audit_grace = 1;                        /* left in this poll: a pad struck in it is still the page's */
-            return;
-        }
+        pf_audit_grace = 1;                            /* left: a pad edge still pending is the page's. Kept, whatever number of polls
+                                                        * run, until the audio block has handled the keys once (seq.c keyboard_block) */
+        return;
     }
-    pf_audit_grace = 0;
+    pf_audit_grace = 0;                                /* (first: a block that sees the grace must not clear a page just entered) */
     pf_audit = page;
 }
 #endif

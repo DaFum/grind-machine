@@ -411,8 +411,10 @@ static void pad_ownership_more(void)
     CK(ui.menu);
     for (k = 0; k < 4u; k++)
         ui_input();
-    CK(pf_audit == 0u);                                 /* the page is left and its grace is spent, menu polls and all */
-    check("page: the menu's polls advance the page's ownership of the pads (the grace does not stretch)", ok);
+    CK(pf_audit == 1u && pf_audit_grace == 1u);         /* left: held for the audio block, however many menu polls ran ... */
+    render_mix(0, 0, CTL);
+    CK(pf_audit == 0u && pf_audit_grace == 0u);         /* ... and spent by the first block that handled the keys */
+    check("page: the page's ownership of the pads ends with the audio block that handled them, not with a poll count", ok);
 
     ok = 1;                                             /* (2) KEYS on before the visit: a pad in the exit poll is the page's, not KEYS' */
     pad_prepare(&rev0, &sig0, 1);
@@ -462,6 +464,53 @@ static void pad_ownership_more(void)
     hm = 0;
     (void)hm;
     check("page: the header does not show KEYS or STEPS on PIXEL FORGE (the stored modes return with the page)", ok);
+}
+/* review: the lock on the pads lasts until the audio block has handled them (however many polls run first), and a knob turned in the poll
+ * that leaves the page edits nothing on the page that comes next */
+static void exit_poll_edges(void)
+{
+    uint32_t ok = 1, rev0, sig0, age, k, locks0, mut0;
+    pad_prepare(&rev0, &sig0, 1);                       /* a track armed, the transport running, on PIXEL FORGE */
+    age = dvage;
+    press(B_ARP);                                       /* leave the page ... */
+    keys(1u << KEY_TRK_KEY[0]);                         /* ... with a pad edge the audio block has not seen yet */
+    ui_input();
+    CK(cur_page()->graph != GR_PIXEL);
+    release_all();
+    for (k = 0; k < 4u; k++)
+        ui_input();                                     /* the main loop polls again before the next audio block */
+    CK(pf_audit == 1u);                                 /* still the page's */
+    render_mix(0, 0, CTL);
+    keys(0);
+    render_mix(0, 0, CTL);
+    CK(dvage > age);                                    /* it sounds ... */
+    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);   /* ... and writes nothing into the pattern */
+    CK(pf_audit == 0u);
+    check("page: a pad edge pending when several polls ran after leaving PIXEL FORGE is still an audition", ok);
+
+    ok = 1;
+    pad_prepare(&rev0, &sig0, 1);
+    keys(1u << KEY_TRK_KEY[0]);
+    ui_input();                                         /* on the page: the pad is the page's */
+    CK(pf_audit == 1u);
+    keys(0);
+    render_mix(0, 0, CTL);
+    CK(pf_audit == 1u && pf_audit_grace == 0u);         /* no grace is spent while the page is current */
+    check("page: the audio block does not end the ownership of a page that is still current", ok);
+
+    ok = 1;
+    pad_prepare(&rev0, &sig0, 1);
+    locks0 = be_act[song.sel % NTRK].locks;
+    mut0 = gm_v[GU_LMUT];
+    turn(EN_SELECT, -1);                                /* SELECT leaves for LOCKS ... */
+    turn(EN_K1, 3);                                     /* ... and KNOB 1 (RHY lock) and KNOB 4 (a mutation) were counted in the same poll */
+    turn(EN_K1 + 3, 3);
+    ui_input();
+    CK(cur_page()->graph == GR_GLK);                    /* (the page changed in that poll) */
+    ui_frame();
+    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);
+    CK(be_act[song.sel % NTRK].locks == locks0 && gm_v[GU_LMUT] == mut0);   /* no lock changed, no mutation asked for */
+    check("page: knob turns counted in the poll that leaves PIXEL FORGE are not applied on the page that follows", ok);
 }
 static void panel_is_read_only(void)
 {
@@ -2599,6 +2648,7 @@ int main(void)
     panel_is_read_only();
     pad_ownership();
     pad_ownership_more();
+    exit_poll_edges();
     fill_ends_on_release();
     keys_phrase_ends_on_the_page();
     rec_pressed_here_is_no_tap();

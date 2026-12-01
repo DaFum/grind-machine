@@ -690,6 +690,12 @@ static void keyboard_block(void)
 #endif
         }
     }
+#if GRIND_NATIVE
+    if (pf_audit_grace) {                               /* the page was left and this block has now handled every pad edge up to here */
+        pf_audit_grace = 0;
+        pf_audit = 0;
+    }
+#endif
 }
 
 #undef KB_MODE

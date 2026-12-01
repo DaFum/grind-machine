@@ -1647,7 +1647,8 @@ static void ui_input(void)
         if ((s = panel_enc(EN_K1 + k)) == 0)
             continue;
 #if GRIND_NATIVE
-        if (pf_visualizer_active())                     /* PIXEL FORGE: a read-only page, the turn is dropped */
+        if (pf_visualizer_active() || pf_was)           /* PIXEL FORGE: a read-only page, the turn is dropped (also one counted in the poll
+                                                         * that left it: SELECT changed the page before the knobs were read) */
             continue;
 #endif
         if (ui.srec) {                                  /* step record: STEP NOTE TIME FLAG */
