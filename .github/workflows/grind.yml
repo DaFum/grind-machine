@@ -242,6 +242,49 @@ jobs:
             build/grind-evidence/resources.json
             build/grind-evidence/T03/native.json
 
+  native0-identity:
+    # Diagnostic, not part of the Foundation gate: does GRIND_NATIVE=0 still build the same target images as the reference commit?
+    name: Native0 image identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare native Python environment
+        uses: ./.github/actions/pillow-venv
+      - id: vendor_cache
+        name: Restore the pinned vendor inputs
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            ${{ runner.temp }}/jieli-linux-toolchains-20260730.1.tar.xz
+            ${{ runner.temp }}/grind-ac79-sdk
+          key: grind-vendor-v2-${{ hashFiles('tools/grind/native_inputs.py') }}
+      - name: Download the pinned vendor inputs (cache miss only)
+        if: steps.vendor_cache.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 2 --max-time 150 -o "$RUNNER_TEMP/jieli-linux-toolchains-20260730.1.tar.xz"             https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20260730.1.tar.xz &&
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13             https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$RUNNER_TEMP/grind-ac79-sdk"
+      - name: Build the reference commit and HEAD with GRIND_NATIVE=0 and compare SHA-256
+        run: |
+          bash tools/grind/native0_identity.sh "$RUNNER_TEMP/jieli-linux-toolchains-20260730.1.tar.xz" "$RUNNER_TEMP/grind-ac79-sdk" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+          exit "${PIPESTATUS[0]}"
+      - name: Upload the hashes and build logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: grind-native0-identity-attempt-${{ github.run_attempt }}
+          if-no-files-found: ignore
+          path: |
+            build/grind-evidence/native0/native0-sha256.txt
+            build/grind-evidence/native0/inputs.log
+            build/grind-evidence/native0/head-build.log
+            build/grind-evidence/native0/ref-build.log
+
   license:
     name: Asset and license evidence
     runs-on: ubuntu-24.04
