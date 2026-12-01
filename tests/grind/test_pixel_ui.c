@@ -1020,10 +1020,12 @@ static void fx_check(const char *name, void (*setup)(void), void (*cause)(void),
     inside = fx_diff(fxa, fxb, in, &outside);
     CK(inside > 0u);                                    /* the accent is there ... */
     CK(outside == 0u);                                  /* ... and touches nothing else of the view */
-    fx_view(PF_REDUCED, setup, cause, 6, fxb);
-    inr = fx_diff(fxa, fxb, in, &outr);                 /* REDUCED: a simpler accent, in the same place */
+    fx_view(PF_REDUCED, setup, cause, 6, fxc);
+    inr = fx_diff(fxa, fxc, in, &outr);                 /* REDUCED: a simpler accent, in the same place */
     CK(outr == 0u);
     CK(inr > 0u);
+    CK(fx_diff(fxb, fxc, in, &outr) > 0u);              /* ... and not the OFF picture: the accent stays visible */
+    CK(outr == 0u);
     fx_view(PF_FULL, setup, 0, 0, fxa);                 /* no cause: FULL and OFF are the same picture */
     fx_view(PF_OFF, setup, 0, 0, fxb);
     inside = fx_diff(fxa, fxb, in, &outside);
@@ -1155,8 +1157,10 @@ static void fx_check_n(const char *name, void (*setup)(void), void (*cause)(void
     inside = fx_diff(fxa, fxb, in, &outside);
     CK(inside > 0u);
     CK(outside == 0u);
-    fx_view(PF_REDUCED, setup, cause, n, fxb);
-    fx_diff(fxa, fxb, in, &outr);
+    fx_view(PF_REDUCED, setup, cause, n, fxc);
+    fx_diff(fxa, fxc, in, &outr);
+    CK(outr == 0u);
+    CK(fx_diff(fxb, fxc, in, &outr) > 0u);              /* REDUCED still shows the mark: it is not the OFF picture */
     CK(outr == 0u);
     fx_view(PF_FULL, setup, cause, 40, fxa);            /* long after: the mark is gone, FULL and OFF are alike again */
     fx_view(PF_OFF, setup, cause, 40, fxb);
@@ -1168,7 +1172,7 @@ static void fx_check_n(const char *name, void (*setup)(void), void (*cause)(void
 static void fx_rest(void)
 {
     fx_check_n("STEP step pulse", steps_setup, commit_cause, 2, in_step_dots);
-    fx_check_n("GENERATE / HUMAN / MUT shape marks", glive_setup, commit_cause, 2, in_glive_marks);
+    fx_check_n("GENERATE / HUMAN / MUT shape marks", glive_setup, commit_cause_knobs, 2, in_glive_marks);
     fx_check_n("KEEP highlight", keep_setup, keep_cause, 2, in_keep_marks);
     fx_check_n("LOCKS layer pulse", locks_setup, lock_cause, 2, in_lock_marks);
     fx_check_n("LIVE macro cap", macros_setup, macro_cause, 2, in_macro_caps);
@@ -1363,9 +1367,15 @@ static void exact_views(void)
     check("fx PADS / TRACKS: REDUCED really draws something simpler", ok);
 
     ok = 1;
-    sig0 = music_sig();                                 /* none of it writes to the music */
-    fx_view(PF_FULL, keep_setup, keep_cause, 2, fxa);
+    fresh();                                            /* none of it writes to the music: the baseline is taken before the KEEP
+                                                         * change and the first mark are drawn */
+    keep_setup();
+    fm1_ms = 3000u;
+    pf_ui_request(PF_FULL);
+    fx_frames(40, 0);
     sig0 = music_sig();
+    fx_frames(2, keep_cause);                           /* the change, and the first paint of its mark */
+    CK(music_sig() == sig0);
     fx_frames(20, 0);
     CK(music_sig() == sig0);
     check("fx: drawing the marks changes nothing musical", ok);
@@ -1722,8 +1732,8 @@ static void page_home(void) { home_setup(); }
 static void page_sound(void) { go_page(GR_MODEL); }
 static uint32_t music_run(uint8_t profile, uint32_t seed, void (*page)(void))
 {
-    static int32_t l[4096], r[4096];
-    uint32_t i, h = 2166136261u, k;
+    static int32_t l[4096], r[4096], fl[CTL], fr[CTL];
+    uint32_t i, j, h = 2166136261u, k;
     fresh();
     pf_ui_reset(seed);                                  /* another session: another visual seed */
     pf_ui_request(profile);
@@ -1734,7 +1744,12 @@ static uint32_t music_run(uint8_t profile, uint32_t seed, void (*page)(void))
         fm1_ms += 70u;
         if (i % 7u == 0u)
             drum_hit(&trk[i % NTRK], 70u + i % 50u);
-        ui_frame();
+        ui_input();                                     /* a UI frame, its audio block kept (ui_frame renders to null outputs) */
+        ui_leds();
+        ui_draw();
+        render_mix(fl, fr, CTL);
+        for (j = 0; j < CTL; j++)
+            h = (h ^ (uint32_t)fl[j]) * 16777619u, h = (h ^ (uint32_t)fr[j]) * 16777619u;
     }
     render_mix(l, r, 4096);
     for (i = 0; i < 4096u; i++)

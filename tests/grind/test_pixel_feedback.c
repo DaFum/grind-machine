@@ -129,7 +129,7 @@ static void coalescing_and_reset(void)
     sample(20u);
     CK(pfn.id == id0 + 1u && pfn.active);        /* two commits before one look: the latest, once */
     be_context_reset();                                 /* a project load or a cue's pattern: the notice is gone */
-    CK(!pfn.active || sample(30u) == id0 + 1u);
+    CK(sample(30u) == id0 + 1u && !pfn.active);         /* the same event id, and the mark no longer active */
     pf_ui_feedback_poll(30u);
     CK(sample(40u) == id0 + 1u);
     gm_runtime_reset();                                 /* a whole reset */
