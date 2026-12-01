@@ -479,6 +479,7 @@ static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level)
 #define PF_STRIP_Y (Y_GRAPH + 14)
 static struct {
     uint32_t sig, seen;
+    uint32_t src;               /* what the level belongs to: the selected track, or a bus and its senders */
     uint8_t shown, level;       /* level: the smoothed peak 0..100 (a hit decays over a few frames, as the meters do) */
 } pfs;
 static uint32_t pf_bus_peak_tracks(uint32_t send_param)   /* the tracks that send into a bus (mask); the bus' energy is theirs */
@@ -541,10 +542,13 @@ static void pf_strip_frame(void)
 {
     uint32_t kind = pf_strip_kind(), lit, i, phase, sig, w, t0;
     int active = !ui.msg_t && !ui.bpm_t && !(ui.hot_t && settings.zoom) && !pp_on() && !gx_trans && pf_fx_on();
-    if (!pf_strip_page())
+    if (!pf_strip_page()) {
+        pfs.level = 0;                                  /* off the page: the smoothing keeps nothing for the way back */
         return;
+    }
     pf_ui_sample_peaks(1);                              /* the page's peaks: this strip is their one consumer */
     if (!kind || !active) {
+        pfs.level = 0;                                  /* inactive (a modal, OFF, no effect): an old peak must not come back */
         if (pfs.shown && !ui.msg_t && !ui.bpm_t)
             pf_strip_clear();
         if (!active)
@@ -552,7 +556,7 @@ static void pf_strip_frame(void)
         return;
     }
     {
-        uint32_t g = cur_page()->graph, pk, fall = pfs.level > 12u ? pfs.level - 12u : 0u, mask = 0, k;
+        uint32_t g = cur_page()->graph, pk, fall, mask = 0, k, src;
         if (g == GR_DLY || g == GR_REV || g == GR_CHO)   /* a bus: the loudest of the tracks that send into it */
             mask = pf_bus_peak_tracks(g == GR_DLY ? P_DLY : g == GR_REV ? P_REV : P_CHOR);
         if (mask) {
@@ -562,6 +566,12 @@ static void pf_strip_frame(void)
         } else {
             pk = pfu.peak[song.sel < PF_ROLES ? song.sel : 0u];
         }
+        src = mask ? 0x100u | mask : (uint32_t)song.sel;
+        if (src != pfs.src) {                            /* another track or bus: the old one's decay is not this one's level */
+            pfs.src = src;
+            pfs.level = 0;
+        }
+        fall = pfs.level > 12u ? pfs.level - 12u : 0u;
         pfs.level = (uint8_t)(pk > fall ? pk : fall);    /* up at once, down 12 a frame */
     }
     lit = ((uint32_t)pfs.level * 8u + 50u) / 100u;
@@ -636,6 +646,7 @@ static void pf_roles_frame(int active, int sweeping)
 {
     uint32_t k, sig = 2166136261u, w, t0;
     if (!active || !pf_fx_on()) {
+        memset(pfq.lv, 0, sizeof pfq.lv);                /* the smoothing is dropped with the row: no old peak comes back silently */
         if (pfq.shown) {                                 /* OFF (or a modal): the row goes once */
             rg_region(PF_ROLES_X, PF_ROLES_Y, PF_ROLES_W, 4);
             rg_whole();

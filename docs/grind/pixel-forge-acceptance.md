@@ -154,7 +154,7 @@ CI run on the final head is still needed before anything is claimed for it. All 
 | AC03 commit/cancel/undo, MATH, preview | PASS (host) | `test_pixel_feedback`, `test_pixel_ui` | timing-only commit has no cue (documented gap) |
 | AC04 pad audition | PASS (host) | `pad_ownership*`, `held_gestures`, `keys_phrase_ends_on_the_page` | real pad hardware |
 | AC05 menu, budget, hysteresis | PASS (host) | `test_pixel_budget`, `menu_window`, `overload_and_off`, `drawing_work_table` | no device load |
-| AC06 peaks, MUTE, stale | PASS (host) | `peaks`, `fx_*` | |
+| AC06 peaks, MUTE, stale | PASS (host) after a review finding | `peaks`, `fx_*`, `peak_state_is_not_stale`: the strip's and the row's smoothed peaks were stale (a silent track selected after a loud one showed the old decay; the row's levels came back after OFF or a modal); now keyed by source and dropped when inactive, each regression red without the fix | the earlier PASS was overstated; 4 bytes of state added (`pfs.src`), the native RAM figure is not re-measured |
 | AC07 layer commit, KEEP | PASS (host) | `layer_commit_binds_to_its_own_tempo`, KEEP/LOCKS cases | |
 | AC08 page rows, marks, dissolve | PASS (host), partly documented deviation | `fx_*`, `marks_are_banded`, `dissolve_*` | whole-graph Bayer dissolve is not charged to the budget (deviation) |
 | AC09 boot | PASS (host, CI WASM + browser smoke on `6b832c5`) | `boot_anim`, `boot_draw`, `boot_ui`, `boot_recovery`, `boot_restore`, `sim_boot_preview.mjs` | screenshot inspection at the eight times and device frame pacing: NOT DONE / NOT MEASURED |

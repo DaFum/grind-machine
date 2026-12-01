@@ -2482,6 +2482,63 @@ static void tracks_row(void)
 #endif
 
 #if GRIND_NATIVE
+/* Smoothed peaks belong to their source: a silent track selected after a loud one starts at zero, leaving the strip's page or
+ * a modal / OFF drops them, and the tracks' row coming back from OFF without new audio shows nothing. */
+static void peak_state_is_not_stale(void)
+{
+    uint32_t ok = 1, i;
+    fresh();
+    sound_setup();
+    song.sel = 0;
+    pf_ui_request(PF_FULL);
+    fx_frames(40, 0);
+    for (i = 0; i < 4u; i++)
+        fx_frames(1, peak_strip_cause);
+    ok &= pfs.level >= 50u;                             /* the loud track fills the strip */
+    song.sel = 1;                                       /* a silent one is selected: no peak of track 0 may be shown for it */
+    fx_frames(1, 0);
+    ok &= pfs.level == 0u;
+    check("strip: a silent track selected after a loud one starts at zero", ok);
+
+    ok = 1;
+    song.sel = 0;
+    for (i = 0; i < 4u; i++)
+        fx_frames(1, peak_strip_cause);
+    ok &= pfs.level >= 50u;
+    go_page(GR_FILTER);                                 /* another page: the strip's smoothing is dropped */
+    fx_frames(2, 0);
+    ok &= pfs.level == 0u;
+    go_page(GR_MODEL);                                  /* and back, without new audio */
+    fx_frames(3, 0);
+    ok &= pfs.level == 0u;
+    check("strip: leaving the page drops the level, it does not come back", ok);
+
+    ok = 1;
+    fresh();
+    for (i = 0; i < NPAGES && PAGES[i].graph != GR_PIXEL; i++)
+        ;
+    ui.home = 0;
+    ui.menu = 0;
+    ui.page = (uint8_t)i;
+    ui.force = 1;
+    page_entered();
+    pf_ui_request(PF_FULL);
+    fm1_ms = 3000u;
+    fx_frames(40, 0);
+    for (i = 0; i < 4u; i++)
+        fx_frames(1, peak_cause);
+    ok &= pfq.lv[1] > 40u;                              /* the row follows the loud tracks */
+    pf_ui_request(PF_OFF);
+    fx_frames(3, 0);
+    ok &= pfq.lv[1] == 0u;                              /* OFF: the smoothing goes with the row */
+    pf_ui_request(PF_FULL);
+    fx_frames(1, 0);                                    /* back, and no new audio */
+    ok &= pfq.lv[1] == 0u;
+    check("row: OFF then FULL without new audio shows no old peak", ok);
+}
+#endif
+
+#if GRIND_NATIVE
 /* PF05 / T22 step 2: the host drawing work of every page under a fixed replay (a peak on every track each 70 ms frame, no
  * input), per profile. Counters of the host LCD model, not a measured draw time. */
 static void drawing_work_table(void)
@@ -2585,6 +2642,7 @@ int main(void)
     grids_phase();
     drop_to_off_repaints();
     drawing_work_table();
+    peak_state_is_not_stale();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);
