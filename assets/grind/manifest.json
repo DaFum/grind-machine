@@ -687,6 +687,30 @@
       ]
     },
     {
+      "path": "docs/grind/pixel-forge/stop-before.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture of the PIXEL FORGE page (GRIND_NATIVE=1) for docs/grind/pixel-forge-acceptance.md. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "5ec2562a5f989e5c77149d9122e35172b578020dd3ab1abcf8d6b9e47f2d20ce",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/grind/pixel-forge/stop-red-inv.png",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE LCD capture of the PIXEL FORGE page (GRIND_NATIVE=1) for docs/grind/pixel-forge-acceptance.md. Firmware LCD glyphs use assets/fonts/md_font.txt (Copyright (C) 2026 DEADACTIVE).",
+      "license": "GPL-3.0-only",
+      "sha256": "2d0153840a8db047f36a3e0153d9f4d35ef4d8ddd00bda4562ac9566790e1f8f",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
       "path": "docs/panel.jpg",
       "kind": "tracked",
       "origin": "https://github.com/DeadActive/hortator/blob/44c9ad4aa57bebf63f412bd552e57143c30b4065/LICENSING.md",
