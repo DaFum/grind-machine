@@ -434,6 +434,9 @@ static int pf_fx_cut(void)
 static uint32_t pf_fx_sig(void);
 static int pf_mark_take(uint32_t pixels)                 /* the budget for one band of marks: more than a grant goes alone in a window */
 {
+    if (song.sheds != pfu.bud.last_sheds || song.cpu_q8 >= PF_CPU_OFF)
+        return 0;                                        /* the load control has not seen this overload yet (it ticks after the draw): no
+                                                          * decoration against it */
     return pf_budget_take_one(&pfu.bud, (uint16_t)(pixels > 0xFFFFu ? 0xFFFFu : pixels));
 }
 /* how the accents look now (profile and palette): a view that caches a mark by position adds it to its key, so a drop to OFF or a
@@ -785,6 +788,7 @@ static void pf_ui_frame(void)
     if (pfu.bud.effective == PF_OFF) {
         if (pfr.art || pfr.sweeping)
             pf_art_clear();
+        pf_roles_frame(0, 0);                           /* (and the tracks' row, once: it is drawn apart from the page) */
         pfr.art = pfr.sweeping = 0;
         pfr.stale = 0;
         return;

@@ -846,8 +846,8 @@ static void load_and_sheds(void)
     before = lcd_px();
     tick_frames(1, 70u);
     CK(pfu.bud.effective == PF_OFF && roi_lit() == 0u);
-    CK(lcd_px() - before <= (uint32_t)PF_ROI_W * PF_ROI_H + 240u * H_HEAD);   /* the one static clear of the art region, and the top
-                                                         * bar's CPU warning the shed raises: nothing optional */
+    CK(lcd_px() - before <= (uint32_t)PF_ROI_W * PF_ROI_H + 48u * 4u + 240u * H_HEAD);   /* the one static clear of the art region and of the tracks'
+                                                         * row, and the top bar's CPU warning the shed raises: nothing optional */
     tick_frames(2, 70u);                                /* (the page's status line says OFF a frame after the controller: one redraw) */
     before = lcd_px();
     tick_frames(6, 70u);
@@ -2365,6 +2365,51 @@ static void song_origin(void)                            /* a SONG plays its slo
     CK(c.origin_known && c.algorithm == local && !strcmp(pf_page_origin(), name));
     check("page: during SONG playback the origin is the neutral one, the local style again after it", ok);
 }
+/* an overload the load control has not ticked yet must not be answered with decoration; a drop to OFF takes the track row with it at once */
+static void overload_and_off(void)
+{
+    uint32_t ok = 1, k, x, y = Y_GRAPH + PF_ROI_Y + 1u;
+    fresh();
+    pf_ui_request(PF_FULL);
+    pf_ui_tick(3000u, 0);
+    CK(pf_mark_take(100u));                             /* a fresh window, no overload: the band is paid */
+    pf_ui_tick(3200u, 0);
+    song.sheds++;                                       /* a shed since the last tick (the audio ISR counted it) */
+    CK(!pf_mark_take(100u));
+    pf_ui_tick(3400u, 0);                               /* (the tick sees it: OFF) */
+    pf_ui_request(PF_FULL);
+    pf_ui_reset(5000u);
+    pf_ui_tick(5000u, 0);
+    pf_ui_tick(5200u, 0);
+    song.cpu_q8 = 230u;                                 /* above 85 % and not ticked yet */
+    CK(!pf_mark_take(100u));
+    song.cpu_q8 = 0u;
+    check("marks: no band is paid against an overload the load control has not seen yet", ok);
+
+    ok = 1;
+    fresh();
+    CK(open_pixel());
+    fm1_ms = 3000u;
+    fx_frames(40, 0);
+    {
+        uint32_t w;
+        for (w = 0; w < 300u && (ui.msg_t || ui.bpm_t || gx_trans); w++)
+            fx_frames(1, 0);
+    }
+    fx_frames(6, peak_cause);                           /* the row is lit */
+    for (k = 0; k < NTRK; k++) {
+        x = PF_ROLES_X + k * 6u + 1u;
+        CK(fb[y * 240u + x] != C_BG);
+    }
+    song.sheds++;                                       /* an overload: the quality goes to OFF in this frame's tick */
+    fx_frames(1, peak_cause);
+    CK(pfu.bud.effective == PF_OFF);
+    for (k = 0; k < NTRK; k++) {
+        x = PF_ROLES_X + k * 6u + 1u;
+        CK(fb[y * 240u + x] == C_BG);                   /* the row is gone in the same frame, not one later */
+    }
+    check("page: a drop to OFF by the load control clears the tracks' row in the same frame", ok);
+}
 static void tracks_row(void)
 {
     uint32_t ok = 1, k, lv, x, y = Y_GRAPH + PF_ROI_Y + 1u;
@@ -2440,6 +2485,7 @@ int main(void)
     audio_identity();
     page_text();
     tracks_row();
+    overload_and_off();
     song_origin();
     grids_phase();
     drop_to_off_repaints();
