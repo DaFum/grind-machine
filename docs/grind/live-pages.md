@@ -32,6 +32,14 @@ played is drawn dithered, the one before it (preview only) by its corners. Both 
 A GRIND page appears in a dissolve: drawn whole, kept only where a 4 x 4 Bayer matrix has reached, over seven redraws of two UI
 frames each (about 200 ms). It follows a page change or HOME to a page; two bytes of state (`gx_page`, `gx_trans`).
 
+### Walkthroughs (PIXEL FORGE, host-tested; not yet tried on a device)
+1. **Open it.** Press ARP (or turn SELECT) until the footer reads `9/9` PIXEL FORGE. Press PLAY: the picture and the eight track indicators move with the pattern. Change the style on page 1 (STYLE) or the STYLE browser: the form and palette follow the committed style, not a preview.
+2. **Pads.** Stop the transport and strike a pad: the track sounds and its indicator reacts. With a track armed and the transport running, nothing is recorded on this page; leaving it does not record a pad struck in the same moment.
+3. **Quality.** Hold HOME for the system menu, choose MOTION, then OFF, REDUCED or FULL. FULL is the default after every power-up; a power cycle or RESET TO DEFAULT returns to it, nothing is saved. A high audio load lowers the quality by itself (REDUCED at 70 %, OFF at a shed or 85 %); OFF removes the art and the track row, the page's text stays.
+4. **Preview versus live.** The STYLE browser (page 5) shows a preview of a style with its own eight-role picture; PIXEL FORGE shows the committed pattern only.
+5. **Mutations.** After a committed change the touched cells are marked on the KEEP and LOCKS pages (marks follow the page's own acceptance rows in `pixel-forge-acceptance.md`); a timing-only commit has no cue (a known gap).
+6. **Boot.** After SYSTEM WAKE the startup presentation runs about one second. Any key, encoder turn, dialog or recovery path ends it and acts as without it.
+
 ## STYLE browser (page 5)
 STYLE (browse) picks one of the 23 entries, BANK scrolls the 16-step view of longer patterns. The preview is made by the
 same path as a real request (`gm_runtime_make`: live pattern as base, KEEP respected) and shown as eight roles with

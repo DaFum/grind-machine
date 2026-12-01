@@ -197,7 +197,7 @@ This is **not** an audio transcription model or the planned GROOVE DNA / RIFF IN
   <img src="docs/superpowers/specs/assets/grind-blast-ignition-storyboard.svg" width="620" alt="Four 240-by-240 BLAST IGNITION design panels: SYSTEM WAKE, RHYTHM IGNITION, BLAST ATTACK and MACHINE READY">
 </p>
 
-**Design only:** a dark industrial title and an interruptible, silent sequencer pulse with existing pixel glyphs and canvas rendering. SYSTEM WAKE appears at the early title hook; the moving presentation uses a 400 ms target in the normal UI loop after the inherited boot sequence, without adding a blocking wait. Normal input, SAFE START, calibration, updates and error notices take priority. The storyboard is illustrative, not a real device screenshot or timing measurement.
+**Design only:** a dark industrial title and an interruptible, silent sequencer pulse with existing pixel glyphs and canvas rendering. SYSTEM WAKE appears at the early title hook; the moving presentation (a kernel that wakes, expands and fractures into seeded shards before the READY card) uses a one-second (1000 ms) target in the normal UI loop after the inherited boot sequence, without adding a blocking wait; the first key, encoder turn or other input ends it at once. Normal input, SAFE START, calibration, updates and error notices take priority. The storyboard is illustrative, not a real device screenshot or timing measurement.
 
 [Design specification](docs/superpowers/specs/2026-11-27-grind-blast-ignition-design.md) · [Implementation plan BA01–BA06](docs/superpowers/plans/2026-11-27-grind-blast-ignition-implementation.md)
 

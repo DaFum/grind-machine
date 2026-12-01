@@ -165,3 +165,13 @@ CI run on the final head is still needed before anything is claimed for it. All 
 
 Diff scope (T23 step 3) against `origin/main` (merge base `3226cf1d`): 69 files; `git diff --check` clean; no frozen path touched (`firmware/hal/`,
 `firmware/loader/`, `ota.c`, `usb*.c`, `crt0.S`, `app.ld`, `storage.c`, `main.c` all unchanged).
+
+## Handoff (T24, 2026-12-01)
+
+**Commits.** B0 `1c5ab57` (before the resource work), B1 `4e8cf64` (after RO), PF00 start `afe51b1`, PR #49 head `1df3153` (base `main`, open, not merged). No release has been cut from this head; the only release is the pre-release `grind-v0.1.0-preview.13` (built from `ce8e8f8`, before PF04 and the later fixes).
+
+**CI on `1df3153`** (run 46649877756): Foundation gate, Host Core, Host Upstream, WASM and web, Native firmware and packages, Asset and license evidence and Native0 image identity succeeded. The Performance job (macOS) was cancelled because no hosted macOS runner was acquired ("capacity constraints"); it produced no result and has not passed on the PF04-era commits.
+
+**Resources.** Native `GRIND_NATIVE=1`: RAM `.data+.bss` 86,236 B of 98,304 (12,068 B free; unchanged by the last two fixes), image 451,512 B, pool 322,580 of 344,064 B. `GRIND_NATIVE=0`: byte-identical images to B0.
+
+**Limits, stated plainly.** Target hardware compatibility is not established: no FM-1 run, so audio deadline, `song.sheds`, input latency, LCD time and stack high-water are NOT MEASURED. Deviations kept open: the whole-graph Bayer dissolve is not charged to the budget; a timing-only commit has no cue; the boot screenshots at the eight times were not inspected. Docs updated: README, CHANGELOG, `live-pages.md` (walkthroughs), simulator and manual text for the one-second startup; the generated PDF manuals still say 400 ms.
