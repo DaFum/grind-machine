@@ -259,13 +259,19 @@ static uint32_t pf_fx_look(void);                       /* the accents' profile 
 static uint32_t pf_fx_sig(void);                        /* what the marks above are, for the page's signature */
 static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level);   /* a browsed style's palette */
 static uint32_t pf_ui_dissolve_steps(void);            /* the page dissolve's steps for the effective profile: FULL 7, REDUCED 2, OFF 0 */
-/* the art's place: x on the screen, y from Y_GRAPH (the page's own drawing is G_OY lower: label above, hint below);
- * 128 x 80 = 16 x 16 logical cells of 8 x 5 px, 8 x 5 tiles of 16 x 16 px */
-#define PF_ROI_X 56
-#define PF_ROI_Y 32
-#define PF_ROI_W 128
-#define PF_ROI_H 80
-#define PF_ROLES_X 190                                 /* the tracks' row of cells right of the picture (pixel_ui.c), its letters (ui_draw.c) */
+#define PF_BG 0x0842u                                  /* near-black RGB565, independent of the system theme */
+#define PF_INK 0xc65bu
+#define PF_FIELD_Y 40
+#define PF_ROI_X 40
+#define PF_ROI_Y 42
+#define PF_CELL_W 10
+#define PF_CELL_H 8
+#define PF_ROI_W (16 * PF_CELL_W)
+#define PF_ROI_H (16 * PF_CELL_H)
+#define PF_ROLES_X 88
+#define PF_ROLES_Y 174
+#define PF_ROLE_W 8
+#define PF_ROLES_W (8 * PF_ROLE_W)
 #define PF_PAGE() (!ui.home && cur_page()->graph == GR_PIXEL)
 #else
 #define PF_PAGE() 0

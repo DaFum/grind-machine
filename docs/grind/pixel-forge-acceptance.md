@@ -1,5 +1,42 @@
 # PIXEL FORGE: acceptance coverage (PF03, in progress)
 
+## PF03 – Visual Refinement & Input Polish
+
+The 9/9 page uses a fixed charcoal field, a compact title and status band, and eight track peak indicators. The firmware header and footer retain BPM, transport, selected track, and page number. Art occupies 160 × 128 px, compared with 128 × 80 px before this refinement. Eight higher-contrast RGB565 ramps use geometry, musical phase and energy for their shading. Pattern provenance and the phase and peak sources are unchanged. The Visualizer pad route remains audition-only.
+
+The MANUAL rings and their track indicators use the violet VOID palette. A fresh GRIND build and RESET TO DEFAULT select RED INV. Stored themes take precedence at startup.
+
+[LCD before PF03](pixel-forge/stop-before.png) · [LCD with VOID RINGS and RED INV](pixel-forge/stop-red-inv.png)
+
+The renderer freezes a scene for each sweep and retains the two last-sent palette indices per tile in one byte. It transfers only changed cells in 80 or 160 px LCD windows, within the existing FULL and REDUCED pixel grants. Entering the page uses the existing Bayer order to reveal dirty tiles over its static field. Profile or style changes can start a fresh sweep against the recorded cells. Palette changes clear obsolete colors. Required background and popup repairs use the existing clipped regions. Buttons, pad edges and encoder detents waiting for processing take priority over optional windows.
+
+In the browser simulator, a touch hold on HOME releases at the end of the gesture, so SELECT and KNOB 1 can act as soon as the menu opens and HOME is released. The mobile Chromium smoke uses real touch for release and cancellation, and independently injects a capture-loss event into a real held touch. It verifies both menu controls via the firmware LCD and still checks FX touch latching.
+
+### Transfer measurements
+
+The Windows host harness counted pixels and windows issued to `lcd_fill` and `lcd_blit`. Both sides used the same MANUAL pattern and profile and the same virtual 70 ms step. The steady-state runs counted 160 UI frames following an 80-frame warm-up. These counts include normal header and footer updates. The first-appearance rows count the optional art and track row from an empty field until the first complete sweep. The baseline was `ce8e8f8`.
+
+| Workload | RGB565 pixels before → after | LCD windows before → after |
+|---|---:|---:|
+| FULL, STOP, first complete sweep | 10,432 → 4,736 | 41 → 41 |
+| REDUCED, STOP, first complete sweep | 10,432 → 4,736 | 41 → 29 |
+| FULL, STOP, steady state | 163,840 → 118,080 | 640 → 922 |
+| FULL, PLAY, steady state | 149,704 → 69,256 | 600 → 397 |
+| REDUCED, STOP, steady state | 13,568 → 8,480 | 53 → 53 |
+| REDUCED, PLAY, steady state | 13,576 → 9,448 | 55 → 55 |
+
+The first sweep completed in 11 → 6 harness calls in FULL and 121 → 85 in REDUCED. FULL/STOP delivered fewer pixels through more windows during continuous animation. Window setup time, UI input latency, audio deadlines and actual animation cadence need FM-1 measurements.
+
+### Resource and validation evidence
+
+The renderer adds 128 bytes of packed cell indices and removes one 4-byte signature. It reuses the existing canvas, pool and audio buffers. The pre-change merge revision `c8e0021` measured 86,116 B of app RAM, 322,580 B of pool, and 450,384 B of app flash. A fresh native link and target-image comparison require the pinned JieLi toolchain and AC79 SDK. Stack high-water, bus transfer time and audio deadlines require an FM-1. [Pre-change native CI run](https://github.com/DaFum/grind-machine/actions/runs/46578959123)
+
+The GRIND host suite passed in a checkout with the committed LF golden vectors. Boot, UI, editor-pattern and simulator host tests passed in both firmware variants. The edit-site audit passed. Both WASM glue runs and the simulator site and Playbook tests passed. Chromium smoke passed for standalone Native0, standalone Native1 and Native1 assembled with the test-only package.
+
+The local historical frozen-file check skipped because `frozen-base-11` is absent from the checkout. The PF03 diff touches no protected file.
+
+The local WASM builds used Zig with WASI because the Windows host lacks the pinned Emscripten Docker environment. The stripped Native0 WASM binaries before and after the firmware changes have the same SHA-256, `fa118e0873459f18c11a01d0d1ad9b6b337efb1c614b3cdc25f5bf11772b8493`. Browser LCD captures cover STOP, PLAY and a live pad hit. Host LCD captures cover all eight palettes, all eight forms and all six system themes. Evidence is under `build/pf03-evidence/`.
+
 Coverage of design section 7 ("Unified UI Motion", 15 rows including NAVIGATION) by code and test. Read it with [pixel-forge-baseline.md](pixel-forge-baseline.md) (resources) and [live-pages.md](live-pages.md) (what the pages do). Evidence here is host-test evidence on a Linux x86-64 build (`tests/grind/test_pixel_ui.c`, `test_pixel_feedback.c`); it is not device evidence. **No screenshots were taken**: the host tests compare framebuffer contents pixel by pixel instead, so there are no `build/ui_shots` files for PIXEL FORGE. Nothing here qualifies the firmware on hardware.
 
 How an accent is tested: the view is drawn twice from the same state, FULL and OFF, and (for REDUCED) a third time. The pictures may differ only inside the accent's own rectangle, must differ there, must match the expected cells (computed from the data, not from the accent code), and must not differ at all once the cause is gone or in OFF. The frame's two edge columns are ignored: their colour follows the UI clock.

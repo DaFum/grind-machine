@@ -18,14 +18,14 @@ static const uint8_t expected[22][2] = {
 
 /* the design's palettes (5.2) as sRGB hex, dark to light */
 static const uint32_t HEX[8][5] = {
-    {0x450A0A, 0x991B1B, 0xEF4444, 0xF97316, 0xFEF3C7},   /* INFERNO */
-    {0x200508, 0x650B16, 0x991B1B, 0xDC2626, 0xFCA5A5},   /* BLOOD */
-    {0x052E16, 0x166534, 0x22C55E, 0xA3E635, 0xECFCCB},   /* TOXIC */
-    {0x451A03, 0x92400E, 0xD97706, 0xFBBF24, 0xFEF9C3},   /* IMPACT */
-    {0x083344, 0x155E75, 0x0891B2, 0x22D3EE, 0xCFFAFE},   /* CIRCUIT */
-    {0x1E1B4B, 0x4C1D95, 0x7C3AED, 0xC084FC, 0xE9D5FF},   /* VOID */
-    {0x312E81, 0x86198F, 0xC026D3, 0x06B6D4, 0xA3E635},   /* GLITCH */
-    {0x171717, 0x404040, 0x737373, 0xA3A3A3, 0xE5E5E5},   /* NEUTRAL */
+    {0xA82828, 0xD83C28, 0xFB6030, 0xFF9E43, 0xFFE1A0},   /* INFERNO */
+    {0x9A2639, 0xC8344A, 0xEC4058, 0xFB7181, 0xFFD0D0},   /* BLOOD */
+    {0x367E36, 0x58AC38, 0x85D938, 0xB5EF50, 0xECFFC0},   /* TOXIC */
+    {0x925420, 0xC27B24, 0xEDA32C, 0xFFD151, 0xFFF0AC},   /* IMPACT */
+    {0x1D688E, 0x258EBC, 0x27BAE4, 0x6CE6FA, 0xCCFAFF},   /* CIRCUIT */
+    {0x6949A0, 0x865BCB, 0xAB74F2, 0xD096FF, 0xEFD7FF},   /* VOID */
+    {0x7751A6, 0xAC60D5, 0xED88F7, 0x50E2F5, 0xCCF861},   /* GLITCH */
+    {0x526172, 0x748699, 0x9CABBC, 0xC9D4DF, 0xF3F7FF},   /* NEUTRAL */
 };
 
 static void mapping_and_colors(void)
@@ -88,6 +88,10 @@ static void every_palette_entry(void)
             uint16_t want = (uint16_t)((((c >> 16) & 0xffu) >> 3) << 11 | (((c >> 8) & 0xffu) >> 2) << 5 |
                                        ((c & 0xffu) >> 3));
             assert(pf_palette_color((uint8_t)p, (uint8_t)i, 0x1234u) == want);
+            if (i == 1u) {
+                unsigned r = ((want >> 11) & 31u) * 8u, g = ((want >> 5) & 63u) * 4u, b = (want & 31u) * 8u;
+                assert(3u * r + 6u * g + b >= 380u);  /* the darkest cell is visible on the near-black field */
+            }
         }
 }
 
@@ -137,15 +141,13 @@ static void shapes(void)
     assert(pf_cell(0, 3, 3) == 0);
 }
 
-/* fixed signatures from an independent integer reference of the design's predicates (written separately in Python from
- * the plan's table, run once; reviewed against the table, not recorded from this implementation): seed 123, phase 4,
- * energy 80, density 65, chaos 35, accent role 0 */
+/* PF03 reference frames: seed 123, phase 4, energy 80, density 65, chaos 35, accent role 0. */
 static const uint32_t SIG_FULL[PF_FORM_COUNT] = {
-    UINT32_C(0xca3121e4), UINT32_C(0xc50c4838), UINT32_C(0x43913be5), UINT32_C(0x2980244f),
-    UINT32_C(0x70bed25d), UINT32_C(0x1a0232e0), UINT32_C(0xc1af2ccd), UINT32_C(0x19f804b2)};
+    UINT32_C(0x195afbe5), UINT32_C(0x9770748d), UINT32_C(0x06d577d6), UINT32_C(0x86436705),
+    UINT32_C(0xa5eab7ca), UINT32_C(0xc4f9299e), UINT32_C(0x64e36409), UINT32_C(0xbb4272f9)};
 static const uint32_t SIG_REDUCED[PF_FORM_COUNT] = {
-    UINT32_C(0x9c5bda25), UINT32_C(0x1187684d), UINT32_C(0xa77368f1), UINT32_C(0xc5995c7d),
-    UINT32_C(0x75d2c5c9), UINT32_C(0x4ab425a9), UINT32_C(0xe053a71d), UINT32_C(0x12431511)};
+    UINT32_C(0x2431cb7d), UINT32_C(0x72aab851), UINT32_C(0xb884e9c9), UINT32_C(0xa7517845),
+    UINT32_C(0x27ea63ed), UINT32_C(0x566a3ee5), UINT32_C(0x0814a4e1), UINT32_C(0x3c911ced)};
 
 static void fixed_signatures(void)
 {

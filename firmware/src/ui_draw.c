@@ -361,6 +361,10 @@ static void draw_head(void)
 static void draw_frame(void)
 {
     int32_t y;
+#if GRIND_NATIVE
+    if (pf_visualizer_active())
+        return;
+#endif
     lcd_fill(1, H_HEAD, 238, 1, C_BG);                /* (only what no region covers: nothing sent twice) */
     lcd_fill(0, H_HEAD, 1, 1, C_INK);
     lcd_fill(239, H_HEAD, 1, 1, C_INK);
@@ -1033,23 +1037,21 @@ static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
     if (w > 0)
         cv_rect(6, y + 18, w, 8, col);
 }
-/* PIXEL FORGE: the visualizer's page (the art is drawn into its reserved region by pixel_ui.c; here the static frame and
- * the label, which stay when the art is OFF) */
-static void graph_pixel(void)
+/* The title and status have their own damage region. Transport and profile text never invalidate the art. */
+static void draw_pixel(void)
 {
-    static const char ROLE[PF_ROLES] = {'K', 'S', 'H', 'R', 'C', 'X', 'T', 'L'};   /* the tracks' letters (as the GRIND pages' rows) */
-    char b[24], c[2] = {0, 0};
-    uint32_t k;
-    md_text(4, -18, &MD_F3, 1, pf_page_origin(), C_INK);          /* in the band above the graph: where the pattern comes from ... */
-    pf_page_status(b, sizeof b);
-    md_text(236 - md_text_w(&MD_F3, 1, b), -18, &MD_F3, 1, b, C_INK);   /* ... and what the motion is doing */
-    for (k = 0; k < PF_ROLES; k++) {                              /* under the tracks' row of cells (pixel_ui.c pf_roles_frame) */
-        c[0] = ROLE[k];
-        md_text(PF_ROLES_X + (int32_t)k * 6, PF_ROI_Y - G_OY + 6, &MD_F3, 1, c, C_INK);
+    char b[24];
+    uint32_t i, n = rg_plan(&ui.col_sig, pf_page_sig(), 0, H_HEAD, 240, PF_FIELD_Y - H_HEAD);
+    for (i = 0; i < n; i++) {
+        rg_win(i, H_HEAD, PF_BG);
+        cv_oy = 0;
+        md_text(12, 4, &MD_F3, 2, "PIXEL FORGE", PF_INK);
+        md_text(12, 17, &MD_F3, 1, pf_page_origin(), PF_INK);
+        pf_page_status(b, sizeof b);
+        md_text(228 - md_text_w(&MD_F3, 1, b), 17, &MD_F3, 1, b, PF_INK);
+        cv_blit(0, H_HEAD);
     }
-    md_text(4, 0, &MD_F3, 2, "PIXEL FORGE", C_INK);
-    cv_frame(PF_ROI_X - 1, PF_ROI_Y - G_OY - 1, PF_ROI_W + 2, PF_ROI_H + 2, C_INK);   /* (the art itself: pixel_ui.c, tile by tile) */
-    md_text(4, PF_ROI_Y - G_OY + PF_ROI_H + 3, &MD_F3, 1, "PADS PLAY  KNOBS AND REC ARE OFF HERE", C_INK);
+    rg_fill(0, PF_FIELD_Y, 240, Y_TRIG - PF_FIELD_Y, PF_BG);
 }
 static void graph_grind_macros(void)
 {
@@ -2348,6 +2350,7 @@ static void graph_insert(void)
  * now are kept (the rest stay background), over GX_FRAMES redraws (two UI frames each, about 200 ms). It follows a page
  * change (a different page, or HOME to a page) and costs two bytes of state. */
 #define GX_FRAMES 7u
+static const uint8_t GX_BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 static uint8_t gx_page = 0xFFu, gx_trans, gx_steps;   /* gx_steps: the steps this dissolve started with (a profile change midway keeps its own) */
 static void gx_tick(void)
 {
@@ -2358,10 +2361,11 @@ static void gx_tick(void)
     }
     if (ui.page != gx_page) {
         gx_page = ui.page;
-        gx_steps = cur_page()->scope == SC_GRIND && !ui.confirm && !pp_on() && !ui.hot_t ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
+        gx_steps = cur_page()->scope == SC_GRIND && !PF_PAGE() && !ui.confirm && !pp_on() && !ui.hot_t && !pf_input_pending()
+                       ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
                                                          * dialog / popup up: the final graph at once) */
         gx_trans = gx_steps;
-    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || pf_ui_dissolve_steps() < gx_steps)) {   /* (a lower quality than the dissolve began with: the load
+    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || pf_input_pending() || pf_ui_dissolve_steps() < gx_steps)) {   /* (a lower quality than the dissolve began with: the load
                                                          * control stepped in, the final graph now) */
         gx_trans = 0;                                  /* a turn, a dialog or the PRESETS popup: the final graph now, no replay
                                                          * (a page's own name message holds the graph still, as before) */
@@ -2371,12 +2375,11 @@ static void gx_tick(void)
 }
 static void gx_mask(void)                              /* the canvas's pixels the dissolve has not reached yet: background */
 {
-    static const uint8_t BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     uint32_t x, y, lim = ((uint32_t)gx_steps - gx_trans + 1u) * 16u / ((uint32_t)gx_steps + 1u);   /* 7 steps: 2, 4 .. 14 as ever */
     uint16_t bg = swap16(C_BG);
     for (y = 0; y < cv_h; y++)
         for (x = 0; x < cv_w; x++)
-            if (BAYER[(y & 3u) * 4u + (x & 3u)] >= lim)
+            if (GX_BAYER[(y & 3u) * 4u + (x & 3u)] >= lim)
                 cv_px[y * cv_w + x] = bg;
 }
 #endif
@@ -2400,8 +2403,6 @@ static uint32_t graph_signature(void)
     if (pg->graph == GR_STEPS || pg->graph == GR_GLIVE || pg->graph == GR_GRINDPV || pg->graph == GR_GKEEP ||
         pg->graph == GR_GLOCK || pg->graph == GR_GMACRO || pg->graph == GR_LDEST || pg->graph == GR_LFO)
         h = (h ^ pf_fx_sig()) * 16777619u;
-    if (pg->graph == GR_PIXEL)                             /* PIXEL FORGE's page: the origin label and the status line */
-        h = (h ^ pf_page_sig()) * 16777619u;               /* PIXEL FORGE: a mark starts or ends: one redraw each, not every frame */
 #endif
     for (i = 0; i < P_COUNT; i++)
         h = (h ^ (uint32_t)t->p[i]) * 16777619u;
@@ -2918,10 +2919,6 @@ static uint32_t graph_paint(int whole)
     case GR_GLOCK:
         graph_grind_locks();
         break;
-    case GR_PIXEL:
-        graph_pixel();
-        top = 1;                                           /* (the band above carries the origin and the status) */
-        break;
 #endif
     default:
         break;
@@ -3046,6 +3043,13 @@ static void draw_graph(void)
     const page_t *pg = cur_page();
     uint32_t sig, i, n, top;
     int whole;
+#if GRIND_NATIVE
+    if (pf_visualizer_active()) {
+        gx_tick();
+        draw_pixel();
+        return;
+    }
+#endif
     if (!ui.home && !ui.layer && pg->graph == GR_MODEL) {
         vg_step(TSEL);                                /* the engine view's rendered hit: a frame's share (under a popup
                                                        * too: MODEL's message) */
@@ -3616,6 +3620,10 @@ static void draw_columns(void)
     char val[12];
     const char *unit;
     const page_t *pg = cur_page();
+#if GRIND_NATIVE
+    if (pf_visualizer_active())
+        return;
+#endif
     if (ui.layer) {                                     /* PERFORM: the macros */
         perf_columns();
         return;

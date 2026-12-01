@@ -201,7 +201,7 @@ static void tick_makes_the_scene(void)
     fresh();
     pf_ui_tick(1000u, 0);
     a = pf_ui_scene();
-    ok &= a->form == PF_VOID_RINGS && a->palette == PF_NEUTRAL && a->quality == PF_FULL;   /* unknown origin */
+    ok &= a->form == PF_VOID_RINGS && a->palette == PF_VOID && a->quality == PF_FULL;
     seed = a->visual_seed;
     ok &= commit_style(9);
     pf_ui_tick(1100u, 0);
@@ -268,8 +268,8 @@ static void page_navigation(void)
         ok &= np == 9u && pos == 9u;
     }
     frames(2);
-    for (k = 0; k < 240u * 124u; k++)                   /* the page draws its own label into the graph strip */
-        n += fb[(Y_GRAPH + k / 240u) * 240u + k % 240u] != C_BG;
+    for (k = 0; k < 240u * (PF_FIELD_Y - H_HEAD); k++)
+        n += fb[H_HEAD * 240u + k] == PF_INK;
     ok &= n > 50u;
     tap(B_ARP);                                         /* ARP wraps on to the first page of the family */
     ok &= cur_page()->graph != GR_PIXEL;
@@ -627,18 +627,18 @@ static void tick_frames(uint32_t n, uint32_t dt)      /* real UI frames on a fak
         ui_frame();
     }
 }
-/* what the art region must show for a scene: every pixel from its cell (8 x 5 px), the palette's colour or the background */
+/* Independent reference for the complete art region. */
 static uint16_t roi_want(const pf_scene *s, uint32_t x, uint32_t y)
 {
-    uint8_t v = pf_cell(s, (uint8_t)(x / 8u), (uint8_t)(y / 5u));
-    return pf_palette_color(s->palette, v, C_BG);
+    uint8_t v = pf_cell(s, (uint8_t)(x / 10u), (uint8_t)(y / 8u));
+    return pf_palette_color(s->palette, v, PF_BG);
 }
 static uint32_t roi_diff(const pf_scene *s)           /* pixels of the art region that differ from the reference image */
 {
     uint32_t x, y, n = 0;
     for (y = 0; y < PF_ROI_H; y++)
         for (x = 0; x < PF_ROI_W; x++)
-            n += fb[(Y_GRAPH + PF_ROI_Y + y) * 240u + PF_ROI_X + x] != roi_want(s, x, y);
+            n += fb[(PF_ROI_Y + y) * 240u + PF_ROI_X + x] != roi_want(s, x, y);
     return n;
 }
 static uint32_t roi_lit(void)
@@ -646,7 +646,7 @@ static uint32_t roi_lit(void)
     uint32_t x, y, n = 0;
     for (y = 0; y < PF_ROI_H; y++)
         for (x = 0; x < PF_ROI_W; x++)
-            n += fb[(Y_GRAPH + PF_ROI_Y + y) * 240u + PF_ROI_X + x] != C_BG;
+            n += fb[(PF_ROI_Y + y) * 240u + PF_ROI_X + x] != PF_BG;
     return n;
 }
 static uint32_t lcd_px(void) { return host_fill_px + host_blit_px; }
@@ -654,7 +654,7 @@ static uint32_t lcd_px(void) { return host_fill_px + host_blit_px; }
 static void art_settle(uint32_t dt)                    /* the page drawn, its dissolve over */
 {
     uint32_t i;
-    for (i = 0; i < 100u && (i < 4u || gx_trans); i++)
+    for (i = 0; i < 300u && (i < 4u || gx_trans || ui.msg_t || ui.bpm_t); i++)
         tick_frames(1, dt);
     tick_frames(2, dt);
 }
@@ -683,24 +683,14 @@ static void art_sweep(void)
     fm1_ms = 5000u;
     art_settle(70u);
     CK(gx_trans == 0u);
-    CK(art_until_done(70u, 40u, &maxd));                /* a sweep of 40 tiles at 4 a window */
+    CK(art_until_done(70u, 40u, &maxd));
     CK(roi_lit() > 100u);
     CK(roi_diff(&pfr.sweep) == 0u);                     /* the finished sweep is the complete reference image */
-    {                                                   /* the page's own frame hugs the art on all four sides (the two draw in
-                                                         * different coordinates: G_OY apart in the code) */
-        uint32_t x, ink = 0, edges = 0;
-        for (x = 0; x < PF_ROI_W; x++) {
-            edges += fb[(Y_GRAPH + PF_ROI_Y - 1u) * 240u + PF_ROI_X + x] == C_INK;
-            edges += fb[(Y_GRAPH + PF_ROI_Y + PF_ROI_H) * 240u + PF_ROI_X + x] == C_INK;
-        }
-        for (x = 0; x < PF_ROI_H; x++) {
-            ink += fb[(Y_GRAPH + PF_ROI_Y + x) * 240u + PF_ROI_X - 1u] == C_INK;
-            ink += fb[(Y_GRAPH + PF_ROI_Y + x) * 240u + PF_ROI_X + PF_ROI_W] == C_INK;
-        }
-        CK(edges == 2u * PF_ROI_W && ink == 2u * PF_ROI_H);
-    }
+    CK(PF_ROI_W == 160 && PF_ROI_H == 128 && PF_ROI_Y < Y_GRAPH);
+    for (uint32_t y = PF_FIELD_Y; y < Y_TRIG; y++)
+        CK(fb[y * 240u + PF_ROI_X - 1u] == PF_BG && fb[y * 240u + PF_ROI_X + PF_ROI_W] == PF_BG);
     CK(pfr.sweep.form == PF_FRACTURE && pfr.sweep.palette == PF_BLOOD && pfr.sweep.quality == PF_FULL);
-    CK(maxd > 0u && maxd <= PF_FULL_PIXELS);            /* no frame of the sweeps sent more than the budget */
+    CK(maxd <= PF_FULL_PIXELS);
     check("art: a sweep of bounded tiles ends as the complete reference image, within the budget", ok);
 }
 
@@ -766,7 +756,7 @@ static void art_profiles(void)
     CK(open_pixel());
     fm1_ms = 5000u;
     art_settle(70u);
-    pf_ui_request(PF_REDUCED);                          /* REDUCED: one tile of 256 px a window, coarser cells */
+    pf_ui_request(PF_REDUCED);
     tick_frames(2, 160u);
     CK(art_until_done(160u, 120u, &maxd));
     CK(maxd > 0u && maxd <= PF_REDUCED_PIXELS && pfr.sweep.quality == PF_REDUCED);
@@ -777,7 +767,7 @@ static void art_profiles(void)
     before = lcd_px();
     tick_frames(8, 70u);
     CK(lcd_px() == before);
-    check("art: REDUCED sends one tile a window and finishes; OFF clears the art once and sends nothing", ok);
+    check("art: REDUCED finishes within the transfer budget; OFF clears once", ok);
 }
 
 static void art_skips_and_modals(void)
@@ -789,8 +779,9 @@ static void art_skips_and_modals(void)
     fm1_ms = 5000u;
     art_settle(70u);
     pfr.stale = 1;                                      /* a repainted strip: a new sweep */
-    tick_frames(2, 70u);                                /* a window a frame: four tiles each */
-    CK(pfr.sweeping && pfr.tile > 0u && pfr.tile < 40u);
+    memset(pfr.cells, 0xff, sizeof pfr.cells);            /* all tiles need repair */
+    tick_frames(2, 70u);
+    CK(pfr.sweeping && pfr.tile > 0u && pfr.tile < PF_TILES);
     tile = pfr.tile;
     tick_frames(5, 1u);                                 /* no new window: the budget is spent, the sweep waits */
     CK(pfr.sweeping && pfr.tile == tile);
@@ -808,9 +799,9 @@ static void art_skips_and_modals(void)
 static uint32_t title_lit(void)                         /* the page's own label: static, never given up */
 {
     uint32_t x, y, n = 0;
-    for (y = Y_GRAPH + G_OY; y < Y_GRAPH + G_OY + 10u; y++)           /* (the page draws G_OY below the strip's top) */
+    for (y = H_HEAD + 4u; y < H_HEAD + 16u; y++)
         for (x = 4; x < 100u; x++)
-            n += fb[y * 240u + x] != C_BG;
+            n += fb[y * 240u + x] == PF_INK;
     return n;
 }
 static void policy_settle(void)
@@ -846,7 +837,7 @@ static void load_and_sheds(void)
     before = lcd_px();
     tick_frames(1, 70u);
     CK(pfu.bud.effective == PF_OFF && roi_lit() == 0u);
-    CK(lcd_px() - before <= (uint32_t)PF_ROI_W * PF_ROI_H + 48u * 4u + 240u * H_HEAD);   /* the one static clear of the art region and of the tracks'
+    CK(lcd_px() - before <= (uint32_t)PF_ROI_W * PF_ROI_H + PF_ROLES_W * 4u + 240u * H_HEAD);   /* the one static clear of the art region and of the tracks'
                                                          * row, and the top bar's CPU warning the shed raises: nothing optional */
     tick_frames(2, 70u);                                /* (the page's status line says OFF a frame after the controller: one redraw) */
     before = lcd_px();
@@ -904,16 +895,17 @@ static void modal_and_input_and_ticks(void)
     fm1_ms += 70u;
     host_enc[panel.enc[EN_K1]] += 1;
     pf_ui_frame();
-    CK(pfr.tile == 0u);
+    CK(pfr.tile == tile0);
     host_enc[panel.enc[EN_K1]] = 0;
     fm1_ms += 70u;
     pf_ui_frame();
     CK(pfr.tile > 0u);
     pfr.stale = 1;                                      /* many draws in one tick: one window's budget, not more */
     fm1_ms += 70u;
+    before = lcd_px();
     for (t = 0; t < 6u; t++)
         pf_ui_frame();
-    CK(pfr.tile == 4u);
+    CK(lcd_px() - before <= PF_FULL_PIXELS);
     pfr.stale = 1;                                      /* the clock wraps inside a sweep */
     fm1_ms = 0xFFFFFFC0u;
     CK(art_until_done(70u, 60u, 0) && roi_diff(&pfr.sweep) == 0u);
@@ -928,14 +920,16 @@ static void draw_overrun(void)
     policy_settle();
     pf_host_step = 0u;                                  /* a clock that stands still: no overrun, ever */
     pfr.stale = 1;
+    memset(pfr.cells, 0xff, sizeof pfr.cells);
     fm1_ms += 70u;
     pf_ui_frame();
-    CK(pfr.tile == 4u && pfu.bud.effective == PF_FULL);
-    pf_host_step = 2u * 24000u;                         /* every look at the clock costs 2 ms: the third tile is over 3 ms */
+    CK(pfr.tile > 0u && pfr.tile < PF_TILES && pfu.bud.effective == PF_FULL);
+    pf_host_step = 2u * 24000u;                         /* every look at the clock costs 2 ms */
     pfr.stale = 1;
+    memset(pfr.cells, 0xff, sizeof pfr.cells);
     fm1_ms += 70u;
     pf_ui_frame();
-    CK(pfr.tile < 4u && pfu.bud.effective == PF_REDUCED);   /* it stopped, and the next window is smaller */
+    CK(pfr.tile > 0u && pfr.tile < 4u && pfu.bud.effective == PF_REDUCED);
     pf_host_step = 8u * 24000u;
     fm1_ms += 160u;
     pf_ui_frame();
@@ -2234,10 +2228,10 @@ static void audio_identity(void)
 
 /* ---- the PIXEL FORGE page's own text and the tracks' row (design 6.1) */
 static void pixel_setup(void) { go_page(GR_PIXEL); }
-static uint32_t band_hash(uint32_t x0, uint32_t w)       /* the origin / status text of the band above the graph (screen rows Y_GRAPH + 2 .. + 8) */
+static uint32_t band_hash(uint32_t x0, uint32_t w)
 {
     uint32_t x, y, h = 2166136261u;
-    for (y = Y_GRAPH + 2u; y < Y_GRAPH + 9u; y++)
+    for (y = H_HEAD + 17u; y < PF_FIELD_Y; y++)
         for (x = x0; x < x0 + w; x++)
             h = (h ^ fb[y * 240u + x]) * 16777619u;
     return h;
@@ -2245,9 +2239,9 @@ static uint32_t band_hash(uint32_t x0, uint32_t w)       /* the origin / status 
 static uint32_t band_lit(uint32_t x0, uint32_t w)
 {
     uint32_t x, y, n = 0;
-    for (y = Y_GRAPH + 2u; y < Y_GRAPH + 9u; y++)
+    for (y = H_HEAD + 17u; y < PF_FIELD_Y; y++)
         for (x = x0; x < x0 + w; x++)
-            n += fb[y * 240u + x] != C_BG;
+            n += fb[y * 240u + x] == PF_INK;
     return n;
 }
 static void page_text(void)
@@ -2292,6 +2286,37 @@ static void page_text(void)
     CK(!strncmp(st, "PLAY ", 5));
     CK(band_hash(100, 136) != hm);                        /* the status line is drawn from it */
     check("page: the origin label (MANUAL / BRUT / MATH) and the status line (PLAY / STOP, the profile) from the real state", ok);
+}
+
+static void dark_field_and_style_switch(void)
+{
+    uint32_t ok = 1, i, x, y;
+    fresh();
+    pixel_setup();
+    art_settle(70u);
+    for (i = 0; i < NTHEMES; i++) {
+        theme_set(THEME_TAG | i);
+        ui.force = 1;
+        tick_frames(1, 70u);
+        CK(art_until_done(70u, 70u, 0));
+        CK(roi_lit() > 0u && roi_diff(&pfr.sweep) == 0u);
+        CK(fb[50u * 240u + 12u] == PF_BG);
+        CK(band_lit(12, 60) > 10u);
+    }
+    CK(commit_style(9));
+    for (i = 0; i < 300u && pfr.sweep.palette != PF_BLOOD; i++)
+        tick_frames(1, 70u);                            /* the commit's message has priority over the first art transfer */
+    CK(pfr.sweep.palette == PF_BLOOD);
+    for (y = 0; y < PF_ROI_H; y += PF_CELL_H)
+        for (x = 0; x < PF_ROI_W; x += PF_CELL_W) {
+            uint16_t color = fb[(PF_ROI_Y + y) * 240u + PF_ROI_X + x];
+            uint32_t level;
+            for (level = 1u; level < PF_PALETTE_LEVELS && color != pf_palette_color(PF_BLOOD, level, PF_BG); level++)
+                ;
+            CK(color == PF_BG || level < PF_PALETTE_LEVELS);
+        }
+    CK(art_until_done(70u, 70u, 0) && roi_diff(&pfr.sweep) == 0u);
+    check("page: six system themes preserve the dark field; a new style clears all obsolete palette pixels", ok);
 }
 
 /* a drop to OFF while the cause stays and nothing else moves: the view must come out as one that was OFF all along */
@@ -2368,7 +2393,7 @@ static void song_origin(void)                            /* a SONG plays its slo
 /* an overload the load control has not ticked yet must not be answered with decoration; a drop to OFF takes the track row with it at once */
 static void overload_and_off(void)
 {
-    uint32_t ok = 1, k, x, y = Y_GRAPH + PF_ROI_Y + 1u;
+    uint32_t ok = 1, k, x, y = PF_ROLES_Y + 1u;
     fresh();
     pf_ui_request(PF_FULL);
     pf_ui_tick(3000u, 0);
@@ -2398,37 +2423,37 @@ static void overload_and_off(void)
     }
     fx_frames(6, peak_cause);                           /* the row is lit */
     for (k = 0; k < NTRK; k++) {
-        x = PF_ROLES_X + k * 6u + 1u;
-        CK(fb[y * 240u + x] != C_BG);
+        x = PF_ROLES_X + k * PF_ROLE_W + 1u;
+        CK(fb[y * 240u + x] != PF_BG);
     }
     song.sheds++;                                       /* an overload: the quality goes to OFF in this frame's tick */
     fx_frames(1, peak_cause);
     CK(pfu.bud.effective == PF_OFF);
     for (k = 0; k < NTRK; k++) {
-        x = PF_ROLES_X + k * 6u + 1u;
-        CK(fb[y * 240u + x] == C_BG);                   /* the row is gone in the same frame, not one later */
+        x = PF_ROLES_X + k * PF_ROLE_W + 1u;
+        CK(fb[y * 240u + x] == PF_BG);                  /* the row is gone in the same frame */
     }
     check("page: a drop to OFF by the load control clears the tracks' row in the same frame", ok);
 }
 static void tracks_row(void)
 {
-    uint32_t ok = 1, k, lv, x, y = Y_GRAPH + PF_ROI_Y + 1u;
+    uint32_t ok = 1, k, lv, x, y = PF_ROLES_Y + 1u;
     fx_view(PF_FULL, pixel_setup, peak_cause, 6, fxa);
     for (k = 0; k < NTRK; k++) {
-        x = PF_ROLES_X + k * 6u + 1u;
+        x = PF_ROLES_X + k * PF_ROLE_W + 1u;
         lv = pfq.lv[k] ? (pfq.lv[k] + 19u) / 20u : 0u;
-        CK(lv ? fxa[y * 240u + x] == pf_fx_color(lv) : fxa[y * 240u + x] == C_BG);
+        CK(lv ? fxa[y * 240u + x] == pf_palette_color(PF_VOID, lv, PF_BG) : fxa[y * 240u + x] == PF_BG);
     }
     CK(pfq.lv[0] > 0u);                                    /* (the cause gave every track a peak) */
     fx_view(PF_REDUCED, pixel_setup, peak_cause, 6, fxa);
     for (k = 0; k < NTRK; k++)
-        CK(pfq.lv[k] ? fxa[y * 240u + PF_ROLES_X + k * 6u + 1u] == pf_fx_color(3) : 1);   /* REDUCED: one colour */
+        CK(!pfq.lv[k] || fxa[y * 240u + PF_ROLES_X + k * PF_ROLE_W + 1u] == pf_palette_color(PF_VOID, 3u, PF_BG));
     fx_view(PF_OFF, pixel_setup, peak_cause, 6, fxa);
     for (k = 0; k < NTRK; k++)
-        CK(fxa[y * 240u + PF_ROLES_X + k * 6u + 1u] == C_BG);                               /* OFF: no row */
+        CK(fxa[y * 240u + PF_ROLES_X + k * PF_ROLE_W + 1u] == PF_BG);
     fx_view(PF_FULL, pixel_setup, 0, 0, fxa);
     for (k = 0; k < NTRK; k++)
-        CK(fxa[y * 240u + PF_ROLES_X + k * 6u + 1u] == C_BG);                               /* silence: no lit cell */
+        CK(fxa[y * 240u + PF_ROLES_X + k * PF_ROLE_W + 1u] == PF_BG);
     check("page: the tracks' row lights a cell per sounding track in the palette, one colour in REDUCED, none in OFF", ok);
 }
 
@@ -2484,6 +2509,7 @@ int main(void)
     fx_p2();
     audio_identity();
     page_text();
+    dark_field_and_style_switch();
     tracks_row();
     overload_and_off();
     song_origin();

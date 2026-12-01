@@ -5,6 +5,9 @@ released yet are listed under Unreleased.
 
 ## Unreleased
 
+- **PIXEL FORGE** (`GRIND_NATIVE=1`): ARP page 9/9 shows music-reactive RGB565 art on a dark field. MANUAL patterns show
+  violet VOID RINGS, and the renderer sends only changed cells during animation. Fresh GRIND settings use RED INV.
+  In the browser simulator, releasing a touch hold on HOME leaves the settings menu ready for SELECT and KNOB 1.
 - **GRIND pages, polished** (`GRIND_NATIVE=1`): SINK / SWELL (6/8) show name and value large over a full-width bar with a hint
   line; the KEEP footer (5/8) is larger; the LOCKS page (8/8), whose graph was empty, shows a matrix of the eight tracks by
   RHY / TIME / TMBR. KEEP, LOCKS and the macro bars use the roles' colours. While the song plays, the knobs' preview

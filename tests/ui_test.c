@@ -3613,8 +3613,9 @@ static void test_theme_stored(void)
 static void test_theme_menu(void)
 {
     uint32_t k, ok, seen = 0;
+    const uint32_t start = GRIND_NATIVE ? 1u : 0u;
     ui_host_init();
-    ok = settings.palette == (THEME_TAG | 0u);
+    ok = settings.palette == (THEME_TAG | start) && C_BG == THEMES[start].bg;
     ui.menu = 1;
     ui.menu_sel = MI_COLOR;
     ui.force = 1;
@@ -3623,23 +3624,24 @@ static void test_theme_menu(void)
         ui_frame();
         release_all();
         ui_frame();
-        ok &= str_eq(THEMES[theme_index(settings.palette)].name, THEME_SHOWN[k % NTHEMES]) &&
+        ok &= str_eq(THEMES[theme_index(settings.palette)].name, THEME_SHOWN[(start + k) % NTHEMES]) &&
               C_BG == THEMES[theme_index(settings.palette)].bg;
         seen |= 1u << theme_index(settings.palette);
     }
+    ok &= settings.palette == (THEME_TAG | start);
     turn(EN_K1, -1);
     ui_frame();
-    ok &= str_eq(THEMES[theme_index(settings.palette)].name, "GREEN INV");
+    ok &= str_eq(THEMES[theme_index(settings.palette)].name, THEME_SHOWN[(start + NTHEMES - 1u) % NTHEMES]);
     turn(EN_K1, -1);
     ui_frame();
-    ok &= str_eq(THEMES[theme_index(settings.palette)].name, "GREEN");
+    ok &= str_eq(THEMES[theme_index(settings.palette)].name, THEME_SHOWN[(start + NTHEMES - 2u) % NTHEMES]);
     turn(EN_K1, 1);
     ui_frame();
     turn(EN_K1, 1);
     ui_frame();
-    ok &= settings.palette == (THEME_TAG | 0u);
-    check("COLOR: a new device is RED; OCT+ steps RED > RED INV > BLUE > BLUE INV > GREEN > GREEN INV > RED (every "
-          "theme once); KNOB 1 left steps back, right on, both wrap", ok && seen == (1u << NTHEMES) - 1u);
+    ok &= settings.palette == (THEME_TAG | start);
+    check("COLOR: cold start uses the build's default, OCT+ visits all six themes, and KNOB 1 wraps in both directions",
+          ok && seen == (1u << NTHEMES) - 1u);
     menu_close();
     ui_frame();
 }
@@ -3697,6 +3699,8 @@ static void test_theme_repaint(void)
 {
     uint32_t i, stale = 0;
     ui_host_init();
+    settings.palette = THEME_TAG | 0u;
+    theme_set(settings.palette);
     tap(B_EDIT);
     ui_frame();
     ui_frame();

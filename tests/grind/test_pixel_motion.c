@@ -55,7 +55,7 @@ static void motion_contract(void)
     assert(y.energy > x.energy && y.accent_role == 1 && y.energy == 100);
     s.origin_known = 0;
     pf_scene_sample(&a, &s, 17, PF_FULL, &y);
-    assert(y.palette == PF_NEUTRAL && y.form == PF_VOID_RINGS && y.density == 50 && y.chaos == 20);
+    assert(y.palette == PF_VOID && y.form == PF_VOID_RINGS && y.density == 50 && y.chaos == 20);
 }
 
 static void seed_isolation(void)

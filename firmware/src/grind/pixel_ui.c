@@ -39,6 +39,14 @@ static struct {
 static int pf_input_pending(void)
 {
     uint32_t e;
+#if defined(SIM_HOST)
+    if (fm1_in.pressed || fm1_in.notes_pressed)
+#elif defined(DRUM_HOST)
+    if (host_btn_edges || host_note_edges)
+#else
+    if (fm1_in.pressed || fm1_in.released || fm1_in.notes_pressed)
+#endif
+        return 1;
     for (e = 0; e < 7u; e++)
         if (enc_pending(e))
             return 1;
@@ -65,7 +73,7 @@ static void pf_ui_reset(uint32_t now_ms)
     memset(&pfn, 0, sizeof pfn);
     pfu.scene.visual_seed = 0;
     pfu.scene.form = PF_VOID_RINGS;
-    pfu.scene.palette = PF_NEUTRAL;
+    pfu.scene.palette = PF_VOID;
     pfu.scene.phase = pfu.scene.energy = pfu.scene.density = pfu.scene.chaos = 0;
     pfu.scene.quality = PF_FULL;
     pfu.scene.accent_role = 0xffu;
@@ -618,11 +626,9 @@ static uint32_t pf_page_sig(void)
     return h;
 }
 
-/* the tracks' row: eight cells right of the picture, one per track, lit in the style's palette by the track's peak (the
- * visualizer owns the page's peaks). Optional (OFF: none), its own window and signature: 192 px, one budget unit */
-#define PF_ROLES_Y (Y_GRAPH + PF_ROI_Y)
+/* Eight peak indicators below the art. OFF removes the row. */
 static struct {
-    uint32_t sig, seen;
+    uint32_t sig;
     uint8_t lv[PF_ROLES];       /* the smoothed peaks (a hit falls over a few frames, as the meters do) */
     uint8_t shown, took;        /* took: the row drew in the last window it was due (a pending picture goes next) */
 } pfq;
@@ -631,12 +637,13 @@ static void pf_roles_frame(int active, int sweeping)
     uint32_t k, sig = 2166136261u, w, t0;
     if (!active || !pf_fx_on()) {
         if (pfq.shown) {                                 /* OFF (or a modal): the row goes once */
-            rg_region(PF_ROLES_X, PF_ROLES_Y, 48, 4);
+            rg_region(PF_ROLES_X, PF_ROLES_Y, PF_ROLES_W, 4);
             rg_whole();
             for (w = 0; w < rg.n; w++)
                 lcd_fill((uint32_t)(PF_ROLES_X + rg.win[w].x), (uint32_t)(PF_ROLES_Y + rg.win[w].y), (uint32_t)rg.win[w].w,
-                         (uint32_t)rg.win[w].h, C_BG);
+                         (uint32_t)rg.win[w].h, PF_BG);
             pfq.shown = 0;
+            pfq.took = 0;
         }
         return;
     }
@@ -645,8 +652,8 @@ static void pf_roles_frame(int active, int sweeping)
         pfq.lv[k] = (uint8_t)(pfu.peak[k] > fall ? pfu.peak[k] : fall);   /* up at once, down 20 a frame */
         sig = (sig ^ (pfu.bud.effective == PF_REDUCED && pfq.lv[k] ? 1u : (pfq.lv[k] + 19u) / 20u)) * 16777619u;
     }
-    sig ^= (uint32_t)pfu.bud.effective << 24;
-    if (!(ui.force || ui.graph_sig != pfq.seen || rg.dmg.w || !pfq.shown || sig != pfq.sig))
+    sig ^= (uint32_t)pfu.scene.palette << 24 | (uint32_t)pfu.bud.effective << 16;
+    if (!(ui.force || rg_meets(PF_ROLES_X, PF_ROLES_Y, PF_ROLES_W, 4) || !pfq.shown || sig != pfq.sig))
         return;
     if (sweeping && pfu.bud.effective == PF_REDUCED && pfq.took)
         return;                                          /* REDUCED has one tile of grant a window: the row and a pending picture
@@ -654,26 +661,25 @@ static void pf_roles_frame(int active, int sweeping)
                                                           * changes every window cannot stop the sweep */
     if (pf_input_pending())
         return;                                          /* an input waits: the row stays dirty for a later frame */
-    if (!pf_budget_take(&pfu.bud, 256u))
+    if (!pf_budget_take(&pfu.bud, PF_ROLES_W * 4u))
         return;
     pfq.took = 1;
     t0 = pf_clock();
-    rg_region(PF_ROLES_X, PF_ROLES_Y, 48, 4);
+    rg_region(PF_ROLES_X, PF_ROLES_Y, PF_ROLES_W, 4);
     rg_whole();
     for (w = 0; w < rg.n; w++) {
-        rg_win(w, PF_ROLES_Y, C_BG);
+        rg_win(w, PF_ROLES_Y, PF_BG);
         cv_oy = 0;
         for (k = 0; k < PF_ROLES; k++) {
             uint32_t lv = pfq.lv[k] ? (pfu.bud.effective == PF_REDUCED ? 3u : (pfq.lv[k] + 19u) / 20u) : 0u;
             if (lv)
-                cv_rect((int32_t)k * 6, 0, 5, 4, pf_fx_color(lv));
+                cv_rect((int32_t)k * PF_ROLE_W, 0, PF_ROLE_W - 1, 4, pf_palette_color(pfu.scene.palette, (uint8_t)lv, PF_BG));
             else
-                cv_rect((int32_t)k * 6 + 2, 2, 1, 1, C_INK);   /* silent: a dot, as the track's place */
+                cv_rect((int32_t)k * PF_ROLE_W + 2, 2, 3, 1, 0x3189u);
         }
         cv_blit(PF_ROLES_X, PF_ROLES_Y);
     }
     pfq.sig = sig;
-    pfq.seen = ui.graph_sig;
     pfq.shown = 1;
     pf_draw_done(t0);                                    /* (its time counts as the tiles' does) */
 }
@@ -693,18 +699,15 @@ static const pf_scene *pf_ui_scene(void) { return &pfu.scene; }
 static uint8_t pf_ui_profile(void) { return pfu.bud.requested; }
 static void pf_ui_request(uint8_t profile) { pf_budget_request(&pfu.bud, profile); }
 
-/* ---- the art: 128 x 80 px at (PF_ROI_X, PF_ROI_Y) of the graph strip, 16 x 16 logical cells of 8 x 5 px, drawn as 8 x 5
- * tiles of 16 x 16 px (256 px: the unit of the budget) through the existing LCD windows (rg_*, cv_*): no second frame
- * buffer, no queue. A sweep paints tile 0..39 of one scene, frozen when it starts, and a tile counts as done only after
- * its transfer; a spent budget leaves the sweep where it is. The page's static drawing (graph_pixel) comes first and is
- * never delayed; anything that repainted the strip, a popup, a modal or a quality change restarts the sweep from the
- * current scene (no old tiles are replayed). A still scene sends nothing. */
-#define PF_TILES 40u
+/* A tile holds two adjacent cells. Cache palette indices, two per byte, so animation sends only changed cells.
+ * The scene is frozen during a sweep. A retarget starts from the actual mix of completed cells on the LCD. */
+#define PF_TILE_COLS (PF_GRID / 2u)
+#define PF_TILES (PF_TILE_COLS * PF_GRID)
 static struct {
     pf_scene sweep;              /* the scene being painted (the last finished one once the sweep is done) */
-    uint32_t sig_seen;           /* the strip's signature as the art last saw it */
     uint32_t shown;              /* the scene identity the finished sweep shows */
-    uint8_t tile, sweeping, stale, art;
+    uint8_t cells[PF_TILES];      /* packed palette indices, 0xf marks damage */
+    uint8_t tile, sweeping, stale, art, reveal;
 } pfr;
 
 static uint32_t pf_scene_id(const pf_scene *s)
@@ -715,36 +718,45 @@ static uint32_t pf_scene_id(const pf_scene *s)
                                (uint32_t)s->accent_role << 24));
 }
 
-/* tile t of scene s: the cells under its 16 x 16 px, in the windows round whatever popup is up */
-static void pf_tile(const pf_scene *s, uint32_t t)
+/* Account for the exact LCD window, and update the shadow only after sending it. */
+static int pf_tile(const pf_scene *s, uint32_t t)
 {
-    uint32_t tx = (t % 8u) * 16u, ty = (t / 8u) * 16u, i, cx, cy;
-    int32_t px = (int32_t)(PF_ROI_X + tx), py = (int32_t)(Y_GRAPH + PF_ROI_Y + ty);
-    rg_region(px, py, 16, 16);
-    rg_whole();
-    for (i = 0; i < rg.n; i++) {
-        rg_win(i, (uint32_t)py, C_BG);
+    uint32_t x = t % PF_TILE_COLS * 2u, y = t / PF_TILE_COLS;
+    uint32_t px = PF_ROI_X + x * PF_CELL_W, py = PF_ROI_Y + y * PF_CELL_H;
+    uint8_t a = pf_cell(s, (uint8_t)x, (uint8_t)y), b = pf_cell(s, (uint8_t)(x + 1u), (uint8_t)y);
+    uint8_t next = (uint8_t)(a | b << 4), diff = (uint8_t)(next ^ pfr.cells[t]);
+    uint32_t w = (diff & 0x0fu) && (diff & 0xf0u) ? 2u * PF_CELL_W : PF_CELL_W;
+    if (!diff)
+        return 1;
+    if (!pf_budget_take(&pfu.bud, (uint16_t)(w * PF_CELL_H)))
+        return 0;
+    if (w == PF_CELL_W) {
+        if (!(diff & 0x0fu)) {
+            px += PF_CELL_W;
+            a = b;
+        }
+        lcd_fill(px, py, w, PF_CELL_H, pf_palette_color(s->palette, a, PF_BG));
+    } else {
+        cv_begin(w, PF_CELL_H, pf_palette_color(s->palette, a, PF_BG));
         cv_oy = 0;
-        for (cy = ty / 5u; cy <= (ty + 15u) / 5u && cy < PF_GRID; cy++)
-            for (cx = tx / 8u; cx <= (tx + 15u) / 8u && cx < PF_GRID; cx++) {
-                uint8_t v = pf_cell(s, (uint8_t)cx, (uint8_t)cy);
-                if (v)
-                    cv_rect((int32_t)(cx * 8u) - (int32_t)tx, (int32_t)(cy * 5u) - (int32_t)ty, 8, 5,
-                            pf_palette_color(s->palette, v, C_BG));
-            }
-        cv_blit((uint32_t)px, (uint32_t)py);
+        cv_rect(PF_CELL_W, 0, PF_CELL_W, PF_CELL_H, pf_palette_color(s->palette, b, PF_BG));
+        cv_blit(px, py);
     }
+    pfr.cells[t] = next;
+    pfq.took = 0;
+    return 1;
 }
 
 /* OFF: the art goes at once, once (a static repair, not an animation) */
 static void pf_art_clear(void)
 {
     uint32_t i;
-    rg_region(PF_ROI_X, Y_GRAPH + PF_ROI_Y, PF_ROI_W, PF_ROI_H);
+    rg_region(PF_ROI_X, PF_ROI_Y, PF_ROI_W, PF_ROI_H);
     rg_whole();
     for (i = 0; i < rg.n; i++)
-        lcd_fill((uint32_t)(PF_ROI_X + rg.win[i].x), (uint32_t)(Y_GRAPH + PF_ROI_Y + rg.win[i].y), (uint32_t)rg.win[i].w,
-                 (uint32_t)rg.win[i].h, C_BG);
+        lcd_fill((uint32_t)(PF_ROI_X + rg.win[i].x), (uint32_t)(PF_ROI_Y + rg.win[i].y), (uint32_t)rg.win[i].w,
+                 (uint32_t)rg.win[i].h, PF_BG);
+    memset(pfr.cells, 0, sizeof pfr.cells);
 }
 
 
@@ -753,7 +765,7 @@ static void pf_art_clear(void)
 static void pf_ui_frame(void)
 {
     const pf_scene *sc;
-    uint32_t id, t0;
+    uint32_t id, t0, i;
     int active;
     pf_ui_feedback_poll(fm1_ms);                        /* the last commit's mark, on any page */
     pf_fx_pv_note();
@@ -773,17 +785,21 @@ static void pf_ui_frame(void)
         return;
     }
     pf_ui_sample_peaks(1);                              /* the page owns the peaks: one take a frame */
-    active = !ui.msg_t && !ui.bpm_t && !(ui.hot_t && settings.zoom) && !pp_on() && !gx_trans;   /* (the page's dissolve repaints the
-                                                         * strip each step: the art waits for it) */
+    active = !ui.msg_t && !ui.bpm_t && !(ui.hot_t && settings.zoom) && !pp_on();
     pf_ui_tick(fm1_ms, !active);                        /* a popup or message over the page: no optional drawing */
-    if (!active) {
-        pfr.stale = 1;                                  /* (its repair repaints the strip: start again afterwards) */
-        pfq.shown = 0;                                  /* (and the row with it) */
-        return;
-    }
-    if (ui.force || ui.graph_sig != pfr.sig_seen || rg.dmg.w)
+    if (ui.force) {                                     /* the dark ground was painted by draw_pixel */
+        memset(pfr.cells, 0, sizeof pfr.cells);
+        pfr.art = pfr.sweeping = 0;
         pfr.stale = 1;
-    pfr.sig_seen = ui.graph_sig;
+        memset(&pfq, 0, sizeof pfq);
+    } else if (rg.dmg.w) {
+        for (i = 0; i < PF_TILES; i++) {
+            int32_t x = PF_ROI_X + (int32_t)(i % PF_TILE_COLS) * 2 * PF_CELL_W;
+            int32_t y = PF_ROI_Y + (int32_t)(i / PF_TILE_COLS) * PF_CELL_H;
+            if (rg_meets(x, y, 2 * PF_CELL_W, PF_CELL_H))
+                pfr.cells[i] = 0xffu;
+        }
+    }
     sc = pf_ui_scene();
     if (pfu.bud.effective == PF_OFF) {
         if (pfr.art || pfr.sweeping)
@@ -793,20 +809,37 @@ static void pf_ui_frame(void)
         pfr.stale = 0;
         return;
     }
+    if (!active || rg.dmg.w)
+        pfr.stale = 1;
+    if (!active)
+        return;
     id = pf_scene_id(sc);
-    if (pfr.stale || (pfr.sweeping && pfr.sweep.quality != sc->quality) || (!pfr.sweeping && id != pfr.shown)) {
+    if (pf_input_pending())
+        return;
+    if (pfr.sweep.palette != sc->palette && (pfr.art || pfr.sweeping)) {
+        pf_art_clear();                                 /* a new palette must never leave the old palette's pixels */
+        pfr.art = 0;
+    }
+    if (pfr.stale || pfr.sweep.quality != sc->quality || pfr.sweep.visual_seed != sc->visual_seed ||
+        (!pfr.sweeping && id != pfr.shown)) {
         pfr.stale = 0;
         pfr.sweeping = 1;
         pfr.tile = 0;
-        pfr.art = 0;
+        pfr.reveal = !pfr.art;
         pfr.sweep = *sc;                                /* frozen for the whole sweep */
     }
     t0 = PF_NOW_TICKS();
     pf_roles_frame(1, pfr.sweeping);                           /* the tracks' row beside the picture (its own budget unit) */
-    while (pfr.sweeping && pfr.tile < PF_TILES && !pf_input_pending() && pf_budget_take(&pfu.bud, 256u)) {
-        pf_tile(&pfr.sweep, pfr.tile);
+    while (pfr.sweeping && pfr.tile < PF_TILES && pfu.bud.due && !pf_input_pending()) {
+        uint32_t tile = pfr.tile;
+        if (pfr.reveal) {                               /* Bayer order across 4 x 4 groups, one transfer per changed tile */
+            uint32_t groups = PF_TILES / 16u, across = PF_TILE_COLS / 4u;
+            uint32_t b = GX_BAYER[tile / groups], group = tile % groups;
+            tile = (group / across * 4u + b / 4u) * PF_TILE_COLS + group % across * 4u + b % 4u;
+        }
+        if (!pf_tile(&pfr.sweep, tile))
+            break;
         pfr.tile++;
-        pfq.took = 0;                                   /* a tile went out: the row's turn again */
         if (PF_NOW_TICKS() - t0 > PF_DRAW_TICKS) {     /* the draw ran over its time: stop for this tick and ask the
                                                          * controller for a smaller budget (the same one the load uses) */
             pf_budget_overrun(&pfu.bud, fm1_ms);

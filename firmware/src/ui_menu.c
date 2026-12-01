@@ -312,7 +312,7 @@ static void enc_drop(void)                             /* knob turns nobody take
 static void mute_bar_set(uint32_t on);                 /* ui_input.c */
 static void menu_defaults(void)
 {
-    settings.palette = THEME_TAG | 0u;
+    settings.palette = THEME_DEFAULT;
     settings.lowcut = 0;
     settings.zoom = 0;
     settings.accel = 1;

@@ -170,7 +170,7 @@ static void set_up_a_changed_device(void)
 static int is_default(void)
 {
     uint32_t i;
-    int ok = (settings.palette & 0xFFu) == (THEME_TAG | 0u) && settings.lowcut == 0 && settings.zoom == 0 &&
+    int ok = (settings.palette & 0xFFu) == (THEME_TAG | 1u) && C_BG == THEMES[1].bg && settings.lowcut == 0 && settings.zoom == 0 &&
              settings.accel == 1 && settings.usbfix == 0 && settings.perfpage == 0 && settings.mutebar == 0 &&
              backlight == BL_OFF && midi_thru == 0 && solo_mom == 0 && rec_quant == 0 && gm_v[GU_STYLE] == 0 &&
              gm_v[GU_WHEN] == 1 && fx_lowcut == 0 && fx_usb_fixed == 0;

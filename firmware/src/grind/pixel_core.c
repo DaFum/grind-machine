@@ -55,8 +55,7 @@ static unsigned pf_abs_diff(unsigned a, unsigned b) { return a > b ? a - b : b -
 
 uint8_t pf_cell(const pf_scene *scene, uint8_t x, uint8_t y)
 {
-    unsigned xx, yy, ax, ay, m, d, r2, r, delta, energy, density, chaos, p, max_level, on = 0;
-    uint32_t h;
+    unsigned xx, yy, ax, ay, m, d, r2, r, delta, energy, density, chaos, p, level, on;
     if (!scene || x >= PF_GRID || y >= PF_GRID || scene->quality == PF_OFF || scene->quality > PF_FULL ||
         scene->form >= PF_FORM_COUNT)
         return 0;
@@ -70,44 +69,64 @@ uint8_t pf_cell(const pf_scene *scene, uint8_t x, uint8_t y)
     energy = pf_min(scene->energy, PF_LEVEL_MAX);
     density = pf_min(scene->density, PF_LEVEL_MAX);
     chaos = pf_min(scene->chaos, PF_LEVEL_MAX);
-    p = scene->phase & 15u;
-    r = p + 2u;
-    delta = pf_abs_diff(r2, r * r);
-    h = pf_visual_hash(scene->visual_seed ^ (xx * 257u + yy * 65537u) ^ (p * UINT32_C(0x9e3779b9)));
+    p = (scene->phase + ((scene->visual_seed >> 7) & 3u)) & 15u;   /* small, stable offset per pattern and mutation */
+    level = 1u + (30u - d + energy / 5u) / 11u;
     switch (scene->form) {
-    case PF_BLAST:                                       /* a quantised ring and a small core */
-        on = delta <= 3u + energy / 4u || d <= 1u + energy / 20u;
+    case PF_BLAST:                                       /* a bright core inside a moving circular shock front */
+        r = 5u + p / 2u + energy / 25u;
+        delta = pf_abs_diff(r2, r * r);
+        on = delta <= r * (3u + energy / 35u) || d <= 4u + energy / 20u;
+        if (d <= 4u)
+            level++;
         break;
-    case PF_FRACTURE:                                    /* mirrored diagonal splinters, the outer ones gated */
-        on = ((xx + 2u * yy + p + (h & 1u)) % 9u) < 1u + density / 35u && (d <= 8u || ((h >> 8) % 100u) < 25u + chaos / 2u);
+    case PF_FRACTURE:                                    /* four mirrored shards, split by a stepped fault */
+        r = (ax + ay / 3u + ((p + (scene->visual_seed & 7u)) & 7u)) % 12u;
+        on = r < 3u + density / 35u && ay + ax / 2u <= 13u + chaos / 20u;
+        level = 1u + (15u - ay + energy / 4u) / 8u;
         break;
-    case PF_CHAOTIC:                                       /* hashed cells inside hashed 4 x 4 clusters */
-        on = h % 100u < 5u + density / 2u &&
-             pf_visual_hash(scene->visual_seed ^ ((xx / 4u) * 257u + (yy / 4u) * 65537u) ^ ((p / 4u) * UINT32_C(0x85ebca6b))) %
-                     100u < 30u + chaos / 2u;
+    case PF_CHAOTIC: {                                   /* seeded 4 x 4 islands, each with a lit corner */
+        uint32_t h = pf_visual_hash(scene->visual_seed ^ (xx / 4u + yy / 4u * 4u) ^ ((p / 4u) * UINT32_C(0x85ebca6b)));
+        r = ((xx ^ (h & 3u)) & 3u) + ((yy ^ ((h >> 2) & 3u)) & 3u);
+        on = (d <= 8u || (h >> 8) % 100u < 25u + chaos / 2u) && r <= 2u + density / 30u;
+        level = 1u + (6u - r + energy / 10u) / 4u;
         break;
-    case PF_VOID_RINGS:                                  /* square ring contours, a narrow second one when loud */
-        on = ((m / 2u + p / 2u) % 4u) == 0u || (energy >= 70u && ((m + p) % 16u) == 7u);
+    }
+    case PF_VOID_RINGS:                                  /* concentric square contours with a slow inward drift */
+        r = (m + p / 4u * 2u) % 8u;
+        on = r <= 2u + energy / 35u;
+        level = 1u + (m + energy / 5u) / 8u;
         break;
-    case PF_MATH:                                        /* asymmetric modular lines */
-        on = ((3u * xx + 2u * yy + p) % 11u) < 1u + energy / 40u || (energy >= 60u && ((2u * xx + 3u * yy + 2u * p + 5u) % 13u) == 0u);
+    case PF_MATH:                                        /* asymmetric beams in repeating groups of three and two */
+        r = (xx + 2u * yy + (yy / 5u) * 3u + p) % 13u;
+        on = r < 2u + energy / 35u || (energy >= 55u && (2u * xx + yy + p) % 11u < 2u);
+        level = 1u + (xx + energy / 5u) / 8u;
         break;
-    case PF_GLITCH:                                      /* wandering blocks 4 wide, 2 high */
-        on = pf_visual_hash(scene->visual_seed ^ ((xx / 4u) * 61u + (yy / 2u) * 499u) ^ ((p / 2u) * UINT32_C(0xc2b2ae35))) %
-                 100u < 10u + chaos / 2u;
+    case PF_GLITCH: {                                    /* displaced scan blocks with an occasional neon seam */
+        uint32_t h = pf_visual_hash(scene->visual_seed ^ (yy / 2u) ^ ((p / 2u) * UINT32_C(0xc2b2ae35)));
+        r = (xx + (h & 7u) + p) % 13u;
+        on = (r < 4u && (d < 12u || (h >> 8) % 100u < 45u + chaos / 2u)) ||
+             (r >= 8u && r <= 9u + energy / 40u && (h & 0x80u));
+        level = (r >= 8u) ? 4u + ((h >> 6) & 1u) : 1u + (3u - pf_min(r, 3u) + energy / 8u) / 6u;
         break;
-    case PF_DOOM:                                        /* a slow square front */
-        on = pf_abs_diff(m, 1u + p) <= 1u + energy / 50u;
+    }
+    case PF_DOOM:                                        /* broad octagonal pressure front with a low central echo */
+        r = 6u + p / 2u;
+        delta = pf_abs_diff((m + d) / 2u, r);
+        on = delta <= 2u + energy / 27u || d <= 4u;
+        level = 1u + (4u + energy / 8u) / (1u + delta);
         break;
     default:                                             /* PF_SCAN: bars, across or down by the accent role's parity */
-        if (scene->accent_role != 0xffu && (scene->accent_role & 1u))
-            on = ((xx + p / 2u + yy / 4u) % 8u) < 1u + energy / 50u;
-        else
-            on = ((yy + p / 2u + xx / 4u) % 8u) < 1u + energy / 50u;
+        if (scene->accent_role != 0xffu && (scene->accent_role & 1u)) {
+            unsigned swap = xx;
+            xx = yy;
+            yy = swap;
+        }
+        r = (yy + p / 2u + xx / 4u) % 8u;
+        on = (r < 2u + energy / 35u) && xx >= yy / 4u && xx < 16u - yy / 4u;
+        level = 1u + (xx + energy / 5u) / 8u;
         break;
     }
     if (!on)
         return 0;
-    max_level = pf_min(1u + energy / 25u, scene->quality == PF_REDUCED ? 3u : 5u);
-    return (uint8_t)(1u + (h >> 16) % max_level);
+    return (uint8_t)pf_min(level, scene->quality == PF_REDUCED ? 3u : 5u);
 }

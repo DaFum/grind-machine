@@ -77,7 +77,7 @@ void pf_scene_sample(pf_motion *m, const pf_snapshot *s, uint32_t session_seed, 
 
     out->visual_seed = pf_visual_hash(seed);
     out->form = form;
-    out->palette = palette;
+    out->palette = palette == PF_NEUTRAL ? PF_VOID : palette;  /* MANUAL rings use violet; other views keep neutral accents */
     out->phase = (uint8_t)phase;
     out->quality = effective <= PF_FULL ? effective : (uint8_t)PF_OFF;
     out->energy = out->quality == PF_OFF ? 0u : (uint8_t)energy;     /* OFF: the status only, no optional motion */
