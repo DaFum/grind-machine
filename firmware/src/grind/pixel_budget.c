@@ -71,6 +71,8 @@ void pf_budget_tick(pf_budget *b, uint32_t now, uint16_t cpu_q8, uint32_t sheds,
                 if (diff >= PF_RECOVER_MS && diff < PF_BACKWARD) {
                     pf_requality(b, (uint8_t)(b->effective + 1u));   /* one step, the next needs its own quiet time */
                     b->low_valid = 0;
+                } else if (diff >= PF_BACKWARD) {
+                    b->low_since_ms = now;               /* the clock went back: the quiet time starts again here */
                 }
             }
         }

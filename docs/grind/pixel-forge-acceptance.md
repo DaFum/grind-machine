@@ -39,6 +39,7 @@ How an accent is tested: the view is drawn twice from the same state, FULL and O
 - A popup that covers an accent only in part has no dedicated test; the graph is held still under a message, and the marks start when it is gone (`fx_view` waits for that).
 - A KEEP, LOCKS or macro change costs two graph redraws (the change, and the mark starting a frame later); a commit mark costs one at its start and one at its end.
 - No device measurement exists for any of this (LCD window cost, UI loop time, CPU); the 3 ms draw limit, the 70 % / 85 % load thresholds and the 256 px tile are starting values.
+- A commit that changes only a track's timing (length, division, swing, source) starts the commit pulse but has no step to mark, so the step views show nothing for it; a track-level timing indicator is not built (review finding, deferred).
 - Native0 image hashes are still missing (see the baseline report).
 
 ## Observed results

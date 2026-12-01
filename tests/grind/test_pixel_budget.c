@@ -130,6 +130,15 @@ static void recovery(void)
     pf_budget_tick(&b, t + 8000u, 100u, 1u, 0);
     assert(b.effective == PF_FULL);
 
+    pf_budget_reset(&b, t, 0u);                         /* the clock goes back during the quiet time: it starts again */
+    pf_budget_tick(&b, t, 100u, 1u, 0);
+    pf_budget_tick(&b, t + 100u, 100u, 1u, 0);          /* the quiet time starts here */
+    pf_budget_tick(&b, t + 100u - 5000u, 100u, 1u, 0);  /* 5 s back: the timer restarts at this reading */
+    pf_budget_tick(&b, t + 100u - 5000u + 1999u, 100u, 1u, 0);
+    assert(b.effective == PF_OFF);
+    pf_budget_tick(&b, t + 100u - 5000u + 2000u, 100u, 1u, 0);
+    assert(b.effective == PF_REDUCED);                  /* 2 s after the jump, not 2 s after the old start */
+
     pf_budget_reset(&b, t, 0u);                         /* a requested REDUCED never reaches FULL */
     pf_budget_request(&b, PF_REDUCED);
     pf_budget_tick(&b, t, 100u, 0u, 0);
