@@ -263,6 +263,10 @@ static void page_navigation(void)
     for (k = 0; k < 4u; k++)
         ok &= page_desc(cur_page(), k, &hv) == 0;       /* no knob column: nothing to turn */
     ok &= !ui.home && !ui.menu;
+    {
+        uint32_t pos, np = fam_pages(cur_page()->fam, &pos);   /* the breadcrumb's "n/m": the ninth of nine */
+        ok &= np == 9u && pos == 9u;
+    }
     frames(2);
     for (k = 0; k < 240u * 124u; k++)                   /* the page draws its own label into the graph strip */
         n += fb[(Y_GRAPH + k / 240u) * 240u + k % 240u] != C_BG;
@@ -1544,6 +1548,46 @@ static void fx_p2(void)
     check("fx LIVE CUT: \"CUT STOPS\" underlined only after a CUT that really stopped something", ok);
 }
 
+/* ---- AC02: the visual seed, the profile and the page have no influence on the music: the same inputs give the same audio,
+ * the same random state and the same pattern whatever PIXEL FORGE shows */
+static void page_pixel(void) { go_page(GR_PIXEL); }
+static void page_home(void) { home_setup(); }
+static void page_sound(void) { go_page(GR_MODEL); }
+static uint32_t music_run(uint8_t profile, uint32_t seed, void (*page)(void))
+{
+    static int32_t l[4096], r[4096];
+    uint32_t i, h = 2166136261u, k;
+    fresh();
+    pf_ui_reset(seed);                                  /* another session: another visual seed */
+    pf_ui_request(profile);
+    (void)commit_style(9);
+    page();
+    fm1_ms = 4000u;
+    for (i = 0; i < 70u; i++) {
+        fm1_ms += 70u;
+        if (i % 7u == 0u)
+            drum_hit(&trk[i % NTRK], 70u + i % 50u);
+        ui_frame();
+    }
+    render_mix(l, r, 4096);
+    for (i = 0; i < 4096u; i++)
+        h = (h ^ (uint32_t)l[i]) * 16777619u, h = (h ^ (uint32_t)r[i]) * 16777619u;
+    h = (h ^ dvage) * 16777619u;
+    for (k = 0; k < NTRK; k++)
+        h = (h ^ (uint32_t)trk[k].rng ^ (uint32_t)trk[k].lrng) * 16777619u;
+    return (h ^ music_sig()) * 16777619u;
+}
+static void audio_identity(void)
+{
+    uint32_t ok = 1, a, b, c, d;
+    a = music_run(PF_FULL, 11u, page_pixel);
+    b = music_run(PF_OFF, 22u, page_home);
+    c = music_run(PF_REDUCED, 33u, page_sound);
+    d = music_run(PF_FULL, 11u, page_pixel);             /* and a run is repeatable */
+    CK(a == b && b == c && a == d);
+    check("AC02: audio, random state and pattern are the same for any profile, seed and page", ok);
+}
+
 #endif
 
 int main(void)
@@ -1580,6 +1624,7 @@ int main(void)
     fx_song();
     fx_matrix_gaps();
     fx_p2();
+    audio_identity();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

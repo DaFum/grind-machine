@@ -132,7 +132,7 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
     uint32_t c, rev, uid, k, i, lo, hi, layers = 0, any = 0, bank = ui.bank, ok = 1;
     uint16_t mask[PF_ROLES];
     uint8_t ok_undo, kind, track, req;
-    step_t before[NSTEP], after[NSTEP];
+    step_t before[16], after[16];
     uint8_t timing_d[NTRK];
     fm1_irq_off();
     c = gm_note.commits;
@@ -167,20 +167,26 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
     for (k = 0; k < PF_ROLES; k++)
         mask[k] = 0;
     for (k = lo; k < hi && k < NTRK; k++) {
-        fm1_irq_off();                                   /* a bounded copy of two steps spans, compared outside */
-        memcpy(before, gmrt.undo.st[k], sizeof before);
-        memcpy(after, trk[k].step, sizeof after);
+        uint32_t c;
+        fm1_irq_off();
         timing_d[k] = (uint8_t)(gmrt.undo.len[k] != (uint8_t)trk[k].p[P_SLEN] || gmrt.undo.div[k] != (uint8_t)trk[k].p[P_SDIV] ||
                                 gmrt.undo.swing[k] != (uint8_t)trk[k].p[P_SSWING] || gmrt.undo.src[k] != (uint8_t)trk[k].p[P_SRC]);
         fm1_irq_on();
-        for (i = 0; i < NSTEP; i++) {
-            uint32_t d = pf_step_diff(&before[i], &after[i]);
-            if (!d)
-                continue;
-            layers |= d;
-            if (kind != GM_REQUEST_BE_LAYER ? (i >> 4) == bank : 1u)
-                mask[k] |= (uint16_t)(1u << (i & 15u));   /* (a layer commit: its whole track, folded to one bank's 16 cells) */
-            any = 1;
+        for (c = 0; c < NSTEP / 16u; c++) {              /* 16 steps at a time: a bank under the guard, the compare outside (two
+                                                          * 64 B copies, not a track's 512 B) */
+            fm1_irq_off();
+            memcpy(before, &gmrt.undo.st[k][c * 16u], sizeof before);
+            memcpy(after, &trk[k].step[c * 16u], sizeof after);
+            fm1_irq_on();
+            for (i = 0; i < 16u; i++) {
+                uint32_t d = pf_step_diff(&before[i], &after[i]);
+                if (!d)
+                    continue;
+                layers |= d;
+                if (kind != GM_REQUEST_BE_LAYER ? c == bank : 1u)
+                    mask[k] |= (uint16_t)(1u << i);        /* (a layer commit: its whole track, folded to one bank's 16 cells) */
+                any = 1;
+            }
         }
         if (timing_d[k]) {
             layers |= BE_TIME;
