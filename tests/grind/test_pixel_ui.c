@@ -936,7 +936,7 @@ static gm_result submit_style_idx(uint32_t ui_idx)
     return r != GM_OK ? r : gm_runtime_submit(&c, GM_BOUNDARY_PATTERN, GM_REQUEST_STYLE);
 }
 static void keep_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; gm_keep_set(song.sel, 2, 1); gm_keep_set(song.sel, 5, 1); } }
-static void lock_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; be_lock_set(1, BE_RHY, 1); be_lock_set(3, BE_TIME, 1); } }
+static void lock_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; be_lock_set(1, BE_RHY, 1); be_lock_set(3, BE_TIME, 1); be_lock_set(5, BE_TMBR, 1); } }
 static void macro_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; gm_v[GU_SINK] = 60; gm_v[GU_SWELL] = 30; } }
 static void steps_setup(void) { go_page(GR_STEPS); fx_once_flag = 0; }
 static void glive_setup(void) { go_page(GR_GLIVE); fx_once_flag = 0; }
@@ -950,9 +950,9 @@ static int in_step_dots(uint32_t x, uint32_t y)         /* STEP: 2 x 2 above eac
     if (y < Y_GRAPH + G_OY)
         return 0;
     for (r = 0; r < 4u; r++)
-        if (ly >= 6u + r * 24u - 3u && ly < 6u + r * 24u - 1u)
+        if (ly >= 6u + r * 24u - 5u && ly < 6u + r * 24u - 1u)
             for (c = 0; c < 16u; c++)
-                if (x >= 6u + c * 14u + c / 4u * 4u && x < 6u + c * 14u + c / 4u * 4u + 2u)
+                if (x + 1u >= 6u + c * 14u + c / 4u * 4u && x < 6u + c * 14u + c / 4u * 4u + 2u)
                     return 1;
     return 0;
 }
@@ -962,9 +962,9 @@ static int in_glive_marks(uint32_t x, uint32_t y)       /* GENERATE / HUMAN / MU
     if (y < Y_GRAPH + G_OY)
         return 0;
     for (r = 0; r < 8u; r++)
-        if (ly >= 2u + r * 9u && ly < 2u + r * 9u + 2u)
+        if (ly >= 2u + r * 9u && ly < 2u + r * 9u + 4u)
             for (i = 0; i < 16u; i++)
-                if (x >= 16u + i * 13u + i / 4u * 3u + 8u && x < 16u + i * 13u + i / 4u * 3u + 10u)
+                if (x >= 16u + i * 13u + i / 4u * 3u + 6u && x < 16u + i * 13u + i / 4u * 3u + 10u)
                     return 1;
     return 0;
 }
@@ -986,7 +986,7 @@ static int in_lock_marks(uint32_t x, uint32_t y)
     if (y < Y_GRAPH + G_OY)
         return 0;
     for (r = 0; r < 8u; r++)
-        if (ly >= 11u + r * 10u + 3u && ly < 11u + r * 10u + 5u)
+        if (ly >= 11u + r * 10u + 2u && ly < 11u + r * 10u + 6u)
             for (l = 0; l < 3u; l++)
                 if (x >= 36u + l * 64u + 4u && x < 36u + l * 64u + 52u)
                     return 1;
@@ -1087,14 +1087,15 @@ static void exact_views(void)
     {
         uint8_t exp_[NSTEP];
         for (i = 0; i < NSTEP; i++)
-            exp_[i] = pf_step_diff(&gmrt.undo.st[song.sel][i], &trk[song.sel].step[i]) != 0u;
+            exp_[i] = (uint8_t)pf_step_diff(&gmrt.undo.st[song.sel][i], &trk[song.sel].step[i]);
         fx_view(PF_OFF, steps_setup, commit_cause, 2, fxb);
         fx_view(PF_REDUCED, steps_setup, commit_cause, 2, fxc);
         for (i = 0; i < NSTEP; i++) {
             uint32_t x = 6u + (i % 16u) * 14u + (i % 16u) / 4u * 4u, y = Y_GRAPH + G_OY + 6u + (i / 16u) * 24u - 3u;
-            uint32_t d = rect_diff(fxa, fxb, x, y, 2u, 2u);
-            CK(exp_[i] ? d == 4u : d == 0u);              /* a dot where it changed, never where it did not */
-            if (exp_[i]) {
+            uint32_t d = rect_diff(fxa, fxb, x, y, 2u, 2u), dt = rect_diff(fxa, fxb, x - 1u, y - 2u, 3u, 1u);
+            CK((exp_[i] & BE_RHY) ? d == 4u : d == 0u);      /* RHY: a burst (a 2 x 2 dot) where the rhythm changed, never elsewhere */
+            CK((exp_[i] & BE_TIME) ? dt == 2u : dt == 0u);   /* TIME: a dotted line (two pixels) where the timing changed */
+            if (exp_[i] & BE_RHY) {
                 CK(fxa[y * 240u + x] == colour5);
                 CK(rect_diff(fxc, fxb, x, y, 2u, 2u) < d);   /* REDUCED: a smaller dot */
             }
@@ -1109,13 +1110,14 @@ static void exact_views(void)
         uint8_t exp_[NTRK][16];
         for (r = 0; r < NTRK; r++)
             for (i = 0; i < 16u; i++)
-                exp_[r][i] = pf_step_diff(&gmrt.undo.st[r][i], &trk[r].step[i]) != 0u;
+                exp_[r][i] = (uint8_t)pf_step_diff(&gmrt.undo.st[r][i], &trk[r].step[i]);
         fx_view(PF_OFF, glive_setup, commit_cause, 2, fxb);
         for (r = 0; r < NTRK; r++)
             for (i = 0; i < 16u; i++) {
                 uint32_t x = 16u + i * 13u + i / 4u * 3u + 8u, y = Y_GRAPH + G_OY + 2u + r * 9u;
-                uint32_t d = rect_diff(fxa, fxb, x, y, 2u, 2u);
-                CK(exp_[r][i] ? d > 0u : d == 0u);
+                uint32_t d = rect_diff(fxa, fxb, x, y, 2u, 2u), dt = rect_diff(fxa, fxb, x - 2u, y + 3u, 3u, 1u);
+                CK((exp_[r][i] & BE_RHY) ? d > 0u : d == 0u);
+                CK((exp_[r][i] & BE_TIME) ? dt > 0u : dt == 0u);
             }
     }
     check("fx GENERATE / HUMAN / MUT: a mark on exactly the preview steps that changed", ok);
@@ -1146,11 +1148,13 @@ static void exact_views(void)
     fx_view(PF_OFF, locks_setup, lock_cause, 2, fxb);
     for (r = 0; r < NTRK; r++)
         for (k = 0; k < 3u; k++) {
-            uint32_t x = 36u + k * 64u + 4u, y = Y_GRAPH + G_OY + 11u + r * 10u + 3u;
-            uint32_t d = rect_diff(fxa, fxb, x, y, 48u, 2u);
-            CK(((r == 1u && k == 0u) || (r == 3u && k == 1u)) ? d == 96u : d == 0u);
-            if (d)
-                CK(fxa[y * 240u + x + 5u] == colour5);
+            uint32_t x = 36u + k * 64u + 4u, y = Y_GRAPH + G_OY + 11u + r * 10u + 2u;
+            uint32_t d = rect_diff(fxa, fxb, x, y, 48u, 4u);
+            /* each layer has its own form: RHY a solid bar (2 rows), TIME a dotted line (every other pixel), TMBR a contour (two
+             * lines round the bar's place) */
+            CK((r == 1u && k == 0u) ? d == 96u : (r == 3u && k == 1u) ? d == 24u : (r == 5u && k == 2u) ? d == 96u : d == 0u);
+            if (r == 1u && k == 0u)
+                CK(fxa[(y + 1u) * 240u + x + 5u] == colour5);
         }
     fx_view(PF_REDUCED, locks_setup, lock_cause, 2, fxc);
     CK(total_diff(fxc, fxb) < total_diff(fxa, fxb));
@@ -1448,7 +1452,7 @@ static void fx_matrix_gaps(void)
     for (i = 0; i < NTRK; i++) {
         uint32_t l;
         for (l = 0; l < 3u; l++) {
-            uint32_t d = rect_diff(fxa, fxb, 36u + l * 64u + 4u, Y_GRAPH + G_OY + 11u + i * 10u + 3u, 48u, 2u);
+            uint32_t d = rect_diff(fxa, fxb, 36u + l * 64u + 4u, Y_GRAPH + G_OY + 11u + i * 10u + 2u, 48u, 4u);
             CK((i == 2u && l == 0u) ? d == 96u : d == 0u);             /* exactly the layer that really changed, on its track */
         }
     }

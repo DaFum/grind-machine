@@ -808,8 +808,16 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                     cv_rect(x, y + 8, 10, 1, C_INK);
                 if (live && s < (uint32_t)trk[r].p[P_SLEN])
                     trail_frame(x, y, trail_d(r, s));         /* the playhead and its trail: the steps each track has just played */
-                if (live && pf_fx_step_changed(r, s))         /* PIXEL FORGE: a step the last commit changed, a mark in its corner */
-                    cv_rect(x + 8, y, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
+                if (live) {                                   /* PIXEL FORGE: what the last commit changed in this step, in its corner: RHY a
+                                                              * burst, TIME a dotted line */
+                    uint32_t pl = pf_fx_step_changed(r, s);
+                    if (pl & BE_RHY)
+                        cv_rect(x + 8, y, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
+                    if (pl & BE_TIME) {
+                        cv_rect(x + 6, y + 3, 1, 1, pf_fx_color(5));
+                        cv_rect(x + 8, y + 3, 1, 1, pf_fx_color(5));
+                    }
+                }
             }
         }
     if (!live && gm_pv.state == PV_READY && pf_fx_on())   /* PIXEL FORGE: the browsed style's palette, a line under the preview */
@@ -977,8 +985,9 @@ static void graph_grind_locks(void)
                 cv_rect(x, y, 1, 8, C_INK);
                 cv_rect(x + 55, y, 1, 8, C_INK);
             }
-            if (pf_fx_lock(r, l))                               /* PIXEL FORGE: a lock that just changed, a layer a commit changed */
-                cv_rect(x + 4, y + 3, 48, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
+            if (pf_fx_lock(r, l))                               /* PIXEL FORGE: a lock that just changed, a layer a commit changed: the layer's own
+                                                                 * shape (RHY solid, TIME dotted, TMBR contour) */
+                pf_fx_layer_mark(x + 4, y + 3, l, 48);
         }
         if (r == song.sel)
             cv_rect(2, y + 9, 12, 1, C_INK);                 /* the selected track: an underline of its letter */
@@ -1035,9 +1044,16 @@ static void graph_steps(const track_t *t, uint16_t c)
         if (song.playing && i == view_idx(t))
             cv_rect(x - 1, y + 16, 4, 3, C_INK);
 #if GRIND_NATIVE
-        if (!view_src(t) && pf_fx_step_changed((uint32_t)(t - trk), i))   /* PIXEL FORGE: a step the last commit changed, a dot above it
-                                                          * (a Grids source shows another pattern: no dot there) */
-            cv_rect(x, y - 3, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
+        if (!view_src(t)) {                           /* PIXEL FORGE: what the last commit changed in this step, over it: RHY a burst (a 2 x 2
+                                                          * dot), TIME a dotted line (a Grids source shows another pattern: none there) */
+            uint32_t pl = pf_fx_step_changed((uint32_t)(t - trk), i);
+            if (pl & BE_RHY)
+                cv_rect(x, y - 3, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
+            if (pl & BE_TIME) {
+                cv_rect(x - 1, y - 5, 1, 1, pf_fx_color(5));
+                cv_rect(x + 1, y - 5, 1, 1, pf_fx_color(5));
+            }
+        }
 #endif
     }
 }

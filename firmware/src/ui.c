@@ -241,9 +241,10 @@ static int pf_fx_on(void);                              /* the optional motion a
 static int pf_fx_reduced(void);                         /* REDUCED: a simpler accent (fewer, smaller marks, one colour) */
 static uint16_t pf_fx_color(uint32_t level);           /* the live style's palette, level 1 .. 5 (REDUCED: at most 3) */
 static void pf_fx_home(int32_t meter);                 /* HOME's pulse field (ui_draw.c scope_paint): meter 0 .. 35 */
-static int pf_fx_step_changed(uint32_t track, uint32_t step);   /* the last commit changed this step (still its pulse) */
+static uint32_t pf_fx_step_changed(uint32_t track, uint32_t step);   /* BE_RHY / BE_TIME bits the last commit changed in this step (its pulse) */
 static int pf_fx_keep(uint32_t track, uint32_t step);  /* KEEP: this step's keep bit has just been toggled */
 static int pf_fx_lock(uint32_t track, uint32_t layer);  /* LOCKS: this cell has just changed, or a commit changed this layer */
+static void pf_fx_layer_mark(int32_t x, int32_t y, uint32_t layer, int32_t w);   /* the layer's own shape (RHY burst, TIME line, TMBR contour) */
 static int pf_fx_macro(uint32_t which);                 /* LIVE: SINK (0) / SWELL (1) has just moved */
 static uint32_t pf_fx_sig(void);                        /* what the marks above are, for the page's signature */
 static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level);   /* a browsed style's palette */

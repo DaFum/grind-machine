@@ -262,12 +262,12 @@ static int pf_fx_commit_live(void)
     fm1_irq_on();
     return ok;
 }
-static int pf_fx_step_changed(uint32_t track, uint32_t step)
+static uint32_t pf_fx_step_changed(uint32_t track, uint32_t step)
 {
     step_t a, b;
     int live;
     if (track >= NTRK || step >= NSTEP || !pf_fx_on() || !pfn.active || fm1_ms - pfn.t0 >= PF_PULSE_MS)
-        return 0;
+        return 0u;
     if (pfn.kind == GM_REQUEST_BE_LAYER && pfn.track != track)
         return 0;                                        /* a track's layers touch that track only */
     fm1_irq_off();                                       /* the identity and the two steps in one guard: a recorded hit between
@@ -276,7 +276,24 @@ static int pf_fx_step_changed(uint32_t track, uint32_t step)
     a = gmrt.undo.st[track][step];
     b = trk[track].step[step];
     fm1_irq_on();
-    return live && pf_step_diff(&a, &b) != 0u;
+    return live ? pf_step_diff(&a, &b) : 0u;               /* which layers changed: BE_RHY, BE_TIME */
+}
+
+/* a layer's own shape (Q33: RHY, TIME and TMBR are told apart by form, not colour): RHY a solid burst, TIME a dotted line,
+ * TMBR a contour. (x, y) the top left, w the width the shape may use; REDUCED draws them thinner */
+static void pf_fx_layer_mark(int32_t x, int32_t y, uint32_t layer, int32_t w)
+{
+    uint16_t c = pf_fx_color(5);
+    int32_t i, t = pf_fx_reduced() ? 1 : 2;
+    if (layer == 0u)
+        cv_rect(x, y, w, t, c);
+    else if (layer == 1u)
+        for (i = 0; i < w; i += 2)
+            cv_rect(x + i, y, 1, 1, c);
+    else {
+        cv_rect(x, y - 1, w, 1, c);
+        cv_rect(x, y + 2, w, 1, c);
+    }
 }
 
 /* KEEP / LOCKS / LIVE: what changed on the page being looked at, seen frame to frame (RAM, 40 B): the mask of KEEP's 16
