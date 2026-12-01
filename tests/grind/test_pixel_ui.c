@@ -1451,6 +1451,80 @@ static void marks_are_banded(void)
         }
     }
 }
+/* ---- every optional window yields to a waiting input and counts against the time limit: the row, the strip, a band of marks */
+static uint32_t optional_px_with_pending(void (*setup)(void), void (*make_dirty)(void), int pending)
+{
+    uint32_t before, d;
+    fresh();
+    setup();
+    fm1_ms = 3000u;
+    pf_ui_request(PF_FULL);
+    fx_frames(40, 0);
+    {
+        uint32_t w;
+        for (w = 0; w < 300u && (ui.msg_t || ui.bpm_t || gx_trans); w++)
+            fx_frames(1, 0);                            /* (the page's name message and its dissolve are over) */
+    }
+    fx_frames(4, make_dirty);                           /* the cause moves; settled drawing */
+    make_dirty();
+    fm1_ms += 200u;                                     /* (a fresh budget window) */
+    if (pending)
+        turn(EN_K1, 1);                                 /* an encoder detent is waiting when the frame is drawn */
+    before = lcd_px();
+    ui_draw();
+    d = lcd_px() - before;
+    release_all();
+    return d;
+}
+static void row_cause(void)
+{
+    static uint8_t flip;
+    uint32_t k;
+    flip ^= 1u;
+    for (k = 0; k < NTRK; k++)
+        trk[k].peak = flip ? 30000 : 0;
+}
+static void pixel_page(void) { go_page(GR_PIXEL); }
+static void sound_page(void) { go_page(GR_MODEL); }
+static void optional_windows_yield(void)
+{
+    uint32_t ok = 1, free_px, held_px;
+    free_px = optional_px_with_pending(pixel_page, row_cause, 0);
+    held_px = optional_px_with_pending(pixel_page, row_cause, 1);
+    CK(free_px > 0u);                                   /* (the row, or a tile, goes out when nothing waits) */
+    CK(held_px == 0u);                                  /* the tracks' row and the art wait for the input */
+    free_px = optional_px_with_pending(sound_page, row_cause, 0);
+    held_px = optional_px_with_pending(sound_page, row_cause, 1);
+    CK(free_px > 0u);                                   /* the SOUND strip draws ... */
+    CK(held_px == 0u);                                  /* ... unless an input waits (it stays dirty) */
+    check("policy: the track row, the art tiles and the SOUND strip hold while an input waits", ok);
+
+    ok = 1;                                             /* an overrun in the row / strip lowers the quality like a tile's */
+    {
+        uint32_t p;
+        for (p = 0; p < 2u; p++) {
+            fresh();
+            (p ? sound_page : pixel_page)();
+            fm1_ms = 3000u;
+            pf_ui_request(PF_FULL);
+            fx_frames(40, 0);
+            {
+                uint32_t w;
+                for (w = 0; w < 300u && (ui.msg_t || ui.bpm_t || gx_trans); w++)
+                    fx_frames(1, 0);
+            }
+            CK(pfu.bud.effective == PF_FULL);
+            pf_host_step = 0u;
+            row_cause();
+            fm1_ms += 200u;
+            pf_host_step = 4u * 24000u;                 /* every look at the clock costs 4 ms: the window is over 3 ms */
+            ui_draw();
+            pf_host_step = 0u;
+            CK(pfu.bud.effective == PF_REDUCED);        /* one step lower, through the shared controller */
+        }
+    }
+    check("policy: an overrun of the track row or the SOUND strip lowers the quality like a tile's", ok);
+}
 static void fx_rest(void)
 {
     fx_check_n("STEP step pulse", steps_setup, commit_cause, 2, in_step_dots);
@@ -2279,6 +2353,7 @@ int main(void)
     fx_home_tracks_pads();
     fx_rest();
     marks_are_banded();
+    optional_windows_yield();
     layer_commit_binds_to_its_own_tempo();
     scl_keeps_the_mode_on_the_page();
     held_gestures();

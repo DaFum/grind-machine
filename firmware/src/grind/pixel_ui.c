@@ -29,6 +29,29 @@ static struct {
     uint8_t peak[PF_ROLES];
     uint32_t seed;
 } pfu;
+/* optional drawing yields to the user: any encoder detent waiting at the draw (the input of this frame comes first) holds the
+ * tiles, and a tick whose tiles took more than PF_DRAW_TICKS (3 ms of the 24 MHz tick) lowers the quality. The clock is the UI
+ * loop's own (fm1_ticks); a host fixture injects its own (PF_NOW_TICKS), never a wall clock */
+#ifndef PF_NOW_TICKS
+#define PF_NOW_TICKS() fm1_ticks()
+#endif
+#define PF_DRAW_TICKS (3u * 1000u * FM1_TICKS_PER_US)
+static int pf_input_pending(void)
+{
+    uint32_t e;
+    for (e = 0; e < 7u; e++)
+        if (enc_pending(e))
+            return 1;
+    return 0;
+}
+/* every optional window (the row, the strip, a band of marks, a tile) yields to input waiting at the draw and is timed against the same
+ * limit: pf_clock() before, pf_draw_done(t0) after; a window that ran over lowers the quality through the same controller */
+static uint32_t pf_clock(void) { return PF_NOW_TICKS(); }
+static void pf_draw_done(uint32_t t0)
+{
+    if (PF_NOW_TICKS() - t0 > PF_DRAW_TICKS)
+        pf_budget_overrun(&pfu.bud, fm1_ms);
+}
 
 /* power-on / cold reset: FULL requested, a fresh motion, the session seed from the UI time read once */
 static void pf_ui_reset(uint32_t now_ms)
@@ -505,7 +528,7 @@ static void pf_strip_clear(void)
 }
 static void pf_strip_frame(void)
 {
-    uint32_t kind = pf_strip_kind(), lit, i, phase, sig, w;
+    uint32_t kind = pf_strip_kind(), lit, i, phase, sig, w, t0;
     int active = !ui.msg_t && !ui.bpm_t && !(ui.hot_t && settings.zoom) && !pp_on() && !gx_trans && pf_fx_on();
     if (!pf_strip_page())
         return;
@@ -537,8 +560,11 @@ static void pf_strip_frame(void)
     sig = lit | (uint32_t)kind << 4 | phase << 8 | (uint32_t)pfu.bud.effective << 12 | (uint32_t)song.sel << 16;
     if (!(ui.force || ui.graph_sig != pfs.seen || rg.dmg.w || !pfs.shown || sig != pfs.sig))
         return;
+    if (pf_input_pending())
+        return;                                         /* an input waits: the strip stays dirty for a later frame */
     if (!pf_budget_take(&pfu.bud, 256u))
         return;                                         /* no budget this tick: it waits, nothing is marked drawn */
+    t0 = pf_clock();
     rg_region(PF_STRIP_X, PF_STRIP_Y, 64, 4);
     rg_whole();
     for (w = 0; w < rg.n; w++) {
@@ -554,6 +580,7 @@ static void pf_strip_frame(void)
     pfs.sig = sig;
     pfs.seen = ui.graph_sig;
     pfs.shown = 1;
+    pf_draw_done(t0);
 }
 
 /* ---- the PIXEL FORGE page's own text (design 6.1): where the pattern comes from and what the motion is doing. A style
@@ -598,7 +625,7 @@ static struct {
 } pfq;
 static void pf_roles_frame(int active, int sweeping)
 {
-    uint32_t k, sig = 2166136261u, w;
+    uint32_t k, sig = 2166136261u, w, t0;
     if (!active || !pf_fx_on()) {
         if (pfq.shown) {                                 /* OFF (or a modal): the row goes once */
             rg_region(PF_ROLES_X, PF_ROLES_Y, 48, 4);
@@ -622,9 +649,12 @@ static void pf_roles_frame(int active, int sweeping)
         return;                                          /* REDUCED has one tile of grant a window: the row and a pending picture
                                                           * take turns (the turn passes when a tile was really sent), so a row that
                                                           * changes every window cannot stop the sweep */
+    if (pf_input_pending())
+        return;                                          /* an input waits: the row stays dirty for a later frame */
     if (!pf_budget_take(&pfu.bud, 256u))
         return;
     pfq.took = 1;
+    t0 = pf_clock();
     rg_region(PF_ROLES_X, PF_ROLES_Y, 48, 4);
     rg_whole();
     for (w = 0; w < rg.n; w++) {
@@ -642,6 +672,7 @@ static void pf_roles_frame(int active, int sweeping)
     pfq.sig = sig;
     pfq.seen = ui.graph_sig;
     pfq.shown = 1;
+    pf_draw_done(t0);                                    /* (its time counts as the tiles' does) */
 }
 
 /* once per ordinary UI update: the load and the sheds into the budget, then one scene. blocked: a modal view is up (no
@@ -713,21 +744,6 @@ static void pf_art_clear(void)
                  (uint32_t)rg.win[i].h, C_BG);
 }
 
-/* optional drawing yields to the user: any encoder detent waiting at the draw (the input of this frame comes first) holds the
- * tiles, and a tick whose tiles took more than PF_DRAW_TICKS (3 ms of the 24 MHz tick) lowers the quality. The clock is the UI
- * loop's own (fm1_ticks); a host fixture injects its own (PF_NOW_TICKS), never a wall clock */
-#ifndef PF_NOW_TICKS
-#define PF_NOW_TICKS() fm1_ticks()
-#endif
-#define PF_DRAW_TICKS (3u * 1000u * FM1_TICKS_PER_US)
-static int pf_input_pending(void)
-{
-    uint32_t e;
-    for (e = 0; e < 7u; e++)
-        if (enc_pending(e))
-            return 1;
-    return 0;
-}
 
 /* once per drawn frame, after the page (ui_draw.c). On any other page only the load and the sheds are kept current for the
  * budget, so a return finds no stale count */

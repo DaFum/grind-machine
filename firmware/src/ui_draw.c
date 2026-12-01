@@ -3009,12 +3009,14 @@ static void pfb_sync(void)                              /* the page was painted 
         pfb.sig[b] = pfb_band(g, b, &x, &y, &w, &h);
 }
 /* the bands whose marks changed since the last paint, as many as the budget pays: planned as windows in the graph's region */
+static uint32_t pfb_t0;
+static uint8_t pfb_timed;
 static uint32_t pfb_pass(uint32_t n)
 {
     uint32_t g = cur_page()->graph, nb = ui.home ? 0u : pfb_count(g), b;
     int32_t x, y, w, h;
-    if (!nb || pfb.g != g)
-        return n;
+    if (!nb || pfb.g != g || pf_input_pending())
+        return n;                                       /* (an input waits: the marks stay dirty for a later frame) */
     for (b = 0; b < nb; b++) {
         uint32_t s = pfb_band(g, b, &x, &y, &w, &h);
         if (s == pfb.sig[b])
@@ -3022,6 +3024,10 @@ static uint32_t pfb_pass(uint32_t n)
         if (!pf_mark_take((uint32_t)(w * h)))
             break;                                      /* spent (or a modal view): this band and the next wait for a later frame */
         pfb.sig[b] = s;
+        if (!pfb_timed) {
+            pfb_timed = 1;
+            pfb_t0 = pf_clock();                        /* the windows are drawn next: their time counts as any optional window's */
+        }
         rg_add(x, G_OY + y, w, h);
     }
     return rg.n;
@@ -3116,6 +3122,12 @@ static void draw_graph(void)
         cv_blit(0, Y_GRAPH);
         ui.graph_top |= (uint8_t)top;
     }
+#if GRIND_NATIVE
+    if (pfb_timed) {
+        pfb_timed = 0;
+        pf_draw_done(pfb_t0);                         /* a band of marks that took too long lowers the quality */
+    }
+#endif
 }
 
 /* the footer's note (spec §7): step record's cursor step, else the step held on the grid, in the steps the roll and
