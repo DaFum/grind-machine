@@ -16,7 +16,7 @@ released yet are listed under Unreleased.
   line; the KEEP footer (5/8) is larger; the LOCKS page (8/8), whose graph was empty, shows a matrix of the eight tracks by
   RHY / TIME / TMBR. KEEP, LOCKS and the macro bars use the roles' colours. While the song plays, the knobs' preview
   and the KEEP matrix show a playhead per track with a trail (the step just played dithered), and a GRIND page opens in a
-  4 x 4 Bayer dissolve (about 200 ms). Two bytes of state. See docs/grind/live-pages.md.
+  4 x 4 Bayer dissolve (painted in strips within the optional pixel budget, about a second in FULL). Two bytes of state. See docs/grind/live-pages.md.
 - **Playbook page**: `playbook.html`, a third page next to the simulator and the editor. The real firmware panel and screen
   beside the seven step-by-step workflows (31 steps) of the FM-1 playbook, in German and English: a step outlines its
   controls on the panel, a key legend prints what the 27 keys do while ENV, SEQ, FX, GLO or SAVE is held, and the
