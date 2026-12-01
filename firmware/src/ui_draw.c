@@ -2351,7 +2351,7 @@ static void graph_insert(void)
  * change (a different page, or HOME to a page) and costs two bytes of state. */
 #define GX_FRAMES 7u
 static const uint8_t GX_BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-static uint8_t gx_page = 0xFFu, gx_trans, gx_steps;   /* gx_steps: the steps this dissolve started with (a profile change midway keeps its own) */
+static uint8_t gx_page = 0xFFu, gx_trans, gx_steps, gx_wait;   /* gx_steps: the steps this dissolve started with (a profile change midway keeps its own) */
 static void gx_tick(void)
 {
     if (ui.home || ui.menu || ui.layer) {
@@ -2365,12 +2365,23 @@ static void gx_tick(void)
                        ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
                                                          * dialog / popup up: the final graph at once) */
         gx_trans = gx_steps;
+        gx_wait = 0;
     } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || pf_input_pending() || pf_ui_dissolve_steps() < gx_steps)) {   /* (a lower quality than the dissolve began with: the load
                                                          * control stepped in, the final graph now) */
         gx_trans = 0;                                  /* a turn, a dialog or the PRESETS popup: the final graph now, no replay
                                                          * (a page's own name message holds the graph still, as before) */
     } else if (gx_trans && !(ui.frame & 1u)) {
-        gx_trans--;
+        /* every picture before the final one is a whole extra repaint of the graph (240 x H_GRAPH px): it is paid from the optional
+         * budget like a band of marks (more than a grant goes alone in a free window). No budget: the final graph now, the dissolve
+         * is not replayed later. The first picture replaces the page's own repaint and the last one is the page: both are free */
+        int paid = gx_trans > 1u ? pf_dissolve_take(240u * H_GRAPH) : 1;
+        if (paid > 0) {
+            gx_trans--;
+            gx_wait = 0;
+        } else if (paid < 0 || ++gx_wait > 3u) {       /* refused, or no free window for three tries: the final graph, no replay */
+            gx_trans = 0;
+            gx_wait = 0;
+        }                                              /* (else: this window is spent, the step waits for the next one) */
     }
 }
 static void gx_mask(void)                              /* the canvas's pixels the dissolve has not reached yet: background */

@@ -447,6 +447,14 @@ static int pf_mark_take(uint32_t pixels)                 /* the budget for one b
                                                           * decoration against it */
     return pf_budget_take_one(&pfu.bud, (uint16_t)(pixels > 0xFFFFu ? 0xFFFFu : pixels));
 }
+/* the dissolve's next whole-graph picture: 1 paid (a window nothing else was taken from), 0 this window is already spent (the next one
+ * may do), -1 refused for good: the load control has not seen an overload yet, or no optional budget at all (OFF, a popup) */
+static int pf_dissolve_take(uint32_t pixels)
+{
+    if (song.sheds != pfu.bud.last_sheds || song.cpu_q8 >= PF_CPU_OFF || !pfu.bud.due)
+        return -1;
+    return pf_budget_take_one(&pfu.bud, (uint16_t)(pixels > 0xFFFFu ? 0xFFFFu : pixels)) ? 1 : 0;
+}
 /* how the accents look now (profile and palette): a view that caches a mark by position adds it to its key, so a drop to OFF or a
  * new style repaints a mark that has not moved */
 static uint32_t pf_fx_look(void)
@@ -789,8 +797,8 @@ static void pf_ui_frame(void)
     }
     if (!pf_visualizer_active()) {
         pf_budget_tick(&pfu.bud, fm1_ms, (uint16_t)(song.cpu_q8 > 0xffffu ? 0xffffu : song.cpu_q8), song.sheds,
-                       (pf_strip_page() || (!ui.home && pfb_count(cur_page()->graph))) && !ui.msg_t && !ui.bpm_t ? 0u : 1u);   /* (a strip page and a page
-                                                         * with timed marks have optional budget unless a popup is up) */
+                       (pf_strip_page() || (!ui.home && pfb_count(cur_page()->graph)) || gx_trans) && !ui.msg_t && !ui.bpm_t ? 0u : 1u);   /* (a strip page,
+                                                         * a page with timed marks and a running dissolve have optional budget unless a popup is up) */
         pfr.stale = 1;
         pf_strip_frame();                               /* SOUND / FX pages: the peak strip above the graph (its own budget unit) */
         return;
@@ -827,12 +835,11 @@ static void pf_ui_frame(void)
     id = pf_scene_id(sc);
     if (pf_input_pending())
         return;
-    if (pfr.sweep.palette != sc->palette && (pfr.art || pfr.sweeping)) {
-        pf_art_clear();                                 /* a new palette must never leave the old palette's pixels */
-        pfr.art = 0;
-    }
+    /* a new palette: no clear of the whole 160 x 128 px field (20,480 px outside the budget); the sweep that follows repaints every
+     * tile, in order and within the grant, so no pixel of the old palette stays once it has finished. It also restarts a sweep
+     * that was running with the old one */
     if (pfr.stale || pfr.sweep.quality != sc->quality || pfr.sweep.visual_seed != sc->visual_seed ||
-        (!pfr.sweeping && id != pfr.shown)) {
+        ((pfr.art || pfr.sweeping) && pfr.sweep.palette != sc->palette) || (!pfr.sweeping && id != pfr.shown)) {
         pfr.stale = 0;
         pfr.sweeping = 1;
         pfr.tile = 0;

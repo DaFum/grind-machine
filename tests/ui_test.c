@@ -11260,6 +11260,7 @@ static void test_grind_dissolve_and_trail(void)     /* a GRIND page dissolves in
         open_page_of(FAM_GRIDS, j - page_first(FAM_GRIDS));   /* .. then one: it dissolves in */
     }
     for (k = 0; k < 16u; k++) {
+        fm1_ms += 35u;                               /* the UI clock runs: the dissolve's pictures are paid from the budget's windows */
         ui_frame();
         lit[k] = band_lit();
         if (k == 0u || k == 2u || k == 4u)
@@ -11282,6 +11283,7 @@ static void test_grind_dissolve_and_trail(void)     /* a GRIND page dissolves in
             ;
         open_page_of(FAM_GRIDS, j - page_first(FAM_GRIDS));
     }
+    fm1_ms += 35u;
     ui_frame();
     check("GRIND dissolve: HOME, then the same page again: it dissolves again", band_lit() < steady);
     for (k = 0; k < 24u; k++)

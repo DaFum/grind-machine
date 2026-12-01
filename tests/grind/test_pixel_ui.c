@@ -1111,6 +1111,7 @@ static void dissolve_of(uint8_t profile, uint32_t *levels, uint32_t *first, uint
         }
         if (i == 0u)
             *first = strip_hash();
+        fm1_ms += 35u;                                  /* the UI clock runs: the budget's windows come round */
         ui_frame();
     }
     *levels = n;
@@ -1130,6 +1131,67 @@ static void dissolve_profiles(void)
     CK(ff != sf && fr != sr);                           /* FULL and REDUCED start with a part of it */
     CK(sf == sr && sr == so);                           /* every profile settles on the same picture */
     check("dissolve: FULL keeps its seven levels, REDUCED has two, OFF shows the final graph at once; all settle alike", ok);
+}
+
+/* review: a dissolve picture is a whole extra repaint of the graph (28,800 px against grants of 256 / 1,024): it is paid from the
+ * optional budget, one picture per free window, and the final graph comes at once when there is none */
+static void dissolve_is_paid(void)
+{
+    uint32_t ok = 1, a, b;
+    fresh();
+    ui.home = 0;
+    ui.hmode = 0;
+    for (a = 0; a < NPAGES && PAGES[a].graph != GR_GKEEP; a++)
+        ;
+    for (b = 0; b < NPAGES && PAGES[b].graph != GR_GLOCK; b++)
+        ;
+    ui.page = (uint8_t)a;
+    gx_tick();
+    ui.page = (uint8_t)b;
+    gx_tick();
+    CK(gx_trans == 7u);                                 /* the dissolve began: its first picture is the page's own repaint, free */
+    ui.frame = 100;                                     /* an even frame: a step is due */
+    pfu.bud.due = 1;
+    pfu.bud.pixels_left = 0;                            /* the window is spent (a mark band, a tile ...) */
+    gx_tick();
+    CK(gx_trans == 7u);                                 /* no repaint on credit: the step waits for the next window ... */
+    ui.frame = 102;
+    gx_tick();
+    ui.frame = 104;
+    gx_tick();
+    CK(gx_trans == 7u);
+    ui.frame = 106;
+    gx_tick();
+    CK(gx_trans == 0u);                                 /* ... but not for ever: three windows without one, the final graph */
+    gx_page = 0xFFu;
+    ui.page = (uint8_t)b;
+    gx_tick();
+    CK(gx_trans == 7u);
+    ui.frame = 108;
+    pfu.bud.due = 1;
+    pfu.bud.pixels_left = PF_FULL_PIXELS;               /* a fresh FULL window */
+    gx_tick();
+    CK(gx_trans == 6u && pfu.bud.pixels_left == 0u);    /* one picture, and it spent the whole window */
+    ui.frame = 110;
+    gx_tick();
+    CK(gx_trans == 6u);                                 /* the same window cannot pay a second one: it waits */
+    gx_page = 0xFFu;
+    ui.page = (uint8_t)b;
+    gx_tick();
+    ui.frame = 112;
+    pfu.bud.due = 0;                                    /* a popup / message: no optional budget at all */
+    gx_tick();
+    CK(gx_trans == 0u);
+    gx_page = 0xFFu;
+    ui.page = (uint8_t)b;
+    gx_tick();
+    ui.frame = 114;
+    pfu.bud.due = 1;
+    pfu.bud.pixels_left = PF_FULL_PIXELS;
+    song.sheds++;                                       /* an overload the load control has not seen yet: no decoration against it */
+    gx_tick();
+    CK(gx_trans == 0u);
+    check("dissolve: every picture before the last is paid from the optional budget; none, the final graph at once", ok);
 }
 
 static void dissolve_stops_on_automatic_off(void)      /* the quality control drops to OFF under load while a dissolve runs */
@@ -2428,10 +2490,22 @@ static void dark_field_and_style_switch(void)
         CK(band_lit(12, 60) > 10u);
     }
     CK(commit_style(9));
-    for (i = 0; i < 300u && pfr.sweep.palette != PF_BLOOD; i++)
-        tick_frames(1, 70u);                            /* the commit's message has priority over the first art transfer */
-    CK(pfr.sweep.palette == PF_BLOOD);
-    for (y = 0; y < PF_ROI_H; y += PF_CELL_H)
+    {
+        uint32_t before, worst = 0, d, flipped = 0;
+        for (i = 0; i < 400u && !(flipped && !pfr.sweeping); i++) {   /* from the commit to the end of the new palette's sweep */
+            before = lcd_px();
+            tick_frames(1, 70u);
+            d = lcd_px() - before;
+            if (pfr.sweep.palette == PF_BLOOD)
+                flipped = 1;
+            if (flipped && d > worst)                   /* (the commit's message is over by the time the sweep has its palette) */
+                worst = d;
+        }
+        CK(flipped);
+        CK(worst <= PF_FULL_PIXELS + PF_ROLES_W * 4u + 240u * H_HEAD);   /* no clear of the 160 x 128 field outside the grant */
+    }
+    CK(art_until_done(70u, 70u, 0) && roi_diff(&pfr.sweep) == 0u);
+    for (y = 0; y < PF_ROI_H; y += PF_CELL_H)           /* finished: not a pixel of the old palette is left */
         for (x = 0; x < PF_ROI_W; x += PF_CELL_W) {
             uint16_t color = fb[(PF_ROI_Y + y) * 240u + PF_ROI_X + x];
             uint32_t level;
@@ -2439,7 +2513,6 @@ static void dark_field_and_style_switch(void)
                 ;
             CK(color == PF_BG || level < PF_PALETTE_LEVELS);
         }
-    CK(art_until_done(70u, 70u, 0) && roi_diff(&pfr.sweep) == 0u);
     check("page: six system themes preserve the dark field; a new style clears all obsolete palette pixels", ok);
 }
 
@@ -2721,6 +2794,7 @@ int main(void)
     dissolve_cancelled();
     dissolve_not_on_edit_frame();
     dissolve_stops_on_automatic_off();
+    dissolve_is_paid();
     fx_home_tracks_pads();
     fx_rest();
     marks_are_banded();
