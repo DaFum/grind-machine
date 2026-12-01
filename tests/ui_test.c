@@ -1195,7 +1195,11 @@ static void test_lfo_trail(void)
     check("LFO 2 (RWALK) has its own full trail", ui.tr_n[1] == LTR_N);
     y = (uint32_t)(Y_GRAPH + G_OY + LG_CY - lfo_out(TSEL, 0) * LG_A / 32767);
     check("LFO S&H: the dot at the right edge of LFO 1's half at the live value",
-          fb[y * 240u + LG_X0 + LTR_N - 1u] == C_INK);
+          fb[y * 240u + LG_X0 + LTR_N - 1u] == C_INK
+#if GRIND_NATIVE
+              || fb[y * 240u + LG_X0 + LTR_N - 1u] == pf_fx_color(5)   /* (PIXEL FORGE: a running LFO's marker is in the style's palette) */
+#endif
+          );
     check("LFO 1/4 shows TRIG and the routing too (the line under the pictures)",
           ui.page == page_first(FAM_LFO) && fb_lit(Y_GRAPH + G_OY + 84u, Y_GRAPH + G_OY + 96u) > 40u);
     snap_page("lfo/trail_SnH");
@@ -9342,6 +9346,9 @@ static void test_vg_deterministic(void)
         const param_desc_t *d = &DMODELS[M[i]].edit[1];
         int16_t old;
         ui_host_init();
+#if GRIND_NATIVE
+        pf_ui_request(PF_OFF);                         /* (the engine view's own pixels: PIXEL FORGE's peak strip above it is not the subject) */
+#endif
         song.sel = 0;
         tap(B_EDIT);
         old_set_model(TSEL, M[i]);
