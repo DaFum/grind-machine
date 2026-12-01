@@ -808,8 +808,13 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                     cv_rect(x, y + 8, 10, 1, C_INK);
                 if (live && s < (uint32_t)trk[r].p[P_SLEN])
                     trail_frame(x, y, trail_d(r, s));         /* the playhead and its trail: the steps each track has just played */
+                if (live && pf_fx_step_changed(r, s))         /* PIXEL FORGE: a step the last commit changed, a mark in its corner */
+                    cv_rect(x + 8, y, 2, 2, pf_fx_color(5));
             }
         }
+    if (!live && gm_pv.state == PV_READY && pf_fx_on())   /* PIXEL FORGE: the browsed style's palette, a line under the preview */
+        for (i = 0; i < 5u; i++)
+            cv_rect(16 + (int32_t)i * 43, 74, 42, 1, pf_fx_color_of(gm_pv.idx, i + 1u));
     b[0] = 0;
     if (gm_pv.state == PV_READY) {
         str_cpy(b, gm_ui_style_name(gm_pv.idx), sizeof b);
@@ -934,6 +939,8 @@ static void graph_grind_keep(void)
                 cv_rect(x, y, 1, 8, C_INK);
                 cv_rect(x + 9, y, 1, 8, C_INK);
             }
+            if (pf_fx_keep(r, i))                               /* PIXEL FORGE: the step whose keep bit just changed */
+                cv_rect(x + 3, y + 2, 4, 4, pf_fx_color(5));
             if (i < len && trail_d(r, i) == 0u)
                 cv_rect(x, y + 8, 10, 2, C_ROLE[r]);            /* the playhead: a bar under the step the track is on */
             else if (i < len && trail_d(r, i) == 1u)
@@ -970,6 +977,8 @@ static void graph_grind_locks(void)
                 cv_rect(x, y, 1, 8, C_INK);
                 cv_rect(x + 55, y, 1, 8, C_INK);
             }
+            if (pf_fx_lock(r, l))                               /* PIXEL FORGE: a lock that just changed, a layer a commit changed */
+                cv_rect(x + 4, y + 3, 48, 2, pf_fx_color(5));
         }
         if (r == song.sel)
             cv_rect(2, y + 9, 12, 1, C_INK);                 /* the selected track: an underline of its letter */
@@ -1003,6 +1012,10 @@ static void graph_grind_macros(void)
 {
     macro_bar(4, "SINK", gm_v[GU_SINK], C_ROLE[5]);
     macro_bar(40, "SWELL", gm_v[GU_SWELL], C_ROLE[1]);
+    if (pf_fx_macro(0) && gm_v[GU_SINK] > 0)                /* PIXEL FORGE: a value that just moved, a cap on its bar's end */
+        cv_rect(6 + gm_v[GU_SINK] * 224 / 100 - 3, 4 + 18, 3, 8, pf_fx_color(5));
+    if (pf_fx_macro(1) && gm_v[GU_SWELL] > 0)
+        cv_rect(6 + gm_v[GU_SWELL] * 224 / 100 - 3, 40 + 18, 3, 8, pf_fx_color(5));
     md_text(4, 84, &MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  CUT STOPS", C_INK);
 }
 #endif
@@ -1021,6 +1034,10 @@ static void graph_steps(const track_t *t, uint16_t c)
             cv_rect(x, y + 13, 2, 1, C_INK);
         if (song.playing && i == view_idx(t))
             cv_rect(x - 1, y + 16, 4, 3, C_INK);
+#if GRIND_NATIVE
+        if (pf_fx_step_changed((uint32_t)(t - trk), i))   /* PIXEL FORGE: a step the last commit changed, a dot above it */
+            cv_rect(x, y - 3, 2, 2, pf_fx_color(5));
+#endif
     }
 }
 
@@ -2300,6 +2317,11 @@ static uint32_t graph_signature(void)
     h ^= (uint32_t)gx_trans * 40503u;                   /* the dissolve: one picture per step of it */
 #endif
     h ^= (uint32_t)pg->graph * 131u + song.sel * 7777u + ui.bank * 104729u;
+#if GRIND_NATIVE
+    if (pg->graph == GR_STEPS || pg->graph == GR_GLIVE || pg->graph == GR_GRINDPV || pg->graph == GR_GKEEP ||
+        pg->graph == GR_GLOCK || pg->graph == GR_GMACRO)
+        h = (h ^ pf_fx_sig()) * 16777619u;               /* PIXEL FORGE: a mark starts or ends: one redraw each, not every frame */
+#endif
     for (i = 0; i < P_COUNT; i++)
         h = (h ^ (uint32_t)t->p[i]) * 16777619u;
     h ^= (uint32_t)song.g[G_SLOT] * 13u;

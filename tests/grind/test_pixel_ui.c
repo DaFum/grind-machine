@@ -812,7 +812,7 @@ static uint32_t fx_diff(const uint16_t *a, const uint16_t *b, fx_rect_fn in, uin
     uint32_t i, n = 0;
     *outside = 0;
     for (i = 0; i < 240u * 240u; i++)
-        if (a[i] != b[i]) {
+        if (a[i] != b[i] && i % 240u != 0u && i % 240u != 239u) {   /* (the frame's edge columns follow the UI clock) */
             if (in(i % 240u, i / 240u))
                 n++;
             else
@@ -858,7 +858,19 @@ static void fx_view(uint8_t profile, void (*setup)(void), void (*cause)(void), u
     fm1_ms = 3000u;
     pf_ui_request(profile);
     fx_frames(40, 0);                                   /* (the page, its dissolve, no cause) */
+    {
+        uint32_t w;
+        for (w = 0; w < 200u && gx_trans; w++)
+            fx_frames(1, 0);
+        fx_frames(2, 0);
+    }
     fx_frames(n, cause);
+    if (cause && n < 20u) {                             /* (a message holds the graph still: the marks come when it is gone) */
+        uint32_t w;
+        for (w = 0; w < 300u && (ui.msg_t || ui.bpm_t); w++)
+            fx_frames(1, 0);
+        fx_frames(2, 0);
+    }
     memcpy(out, fb, sizeof fxa);
 }
 static int in_home_bar(uint32_t x, uint32_t y) { return x >= 164u && x < 228u && y >= 69u + 2u && y < 69u + 5u; }
@@ -905,6 +917,149 @@ static void fx_home_tracks_pads(void)
     fx_check("PADS pixel burst", pads_setup, peak_cause, in_pad_bars);
 }
 
+/* ---- T15, the views a commit, a keep toggle, a lock or a macro moves */
+static uint32_t fx_once_flag;
+static gm_result submit_style_idx(uint32_t ui_idx);
+static void commit_cause(void)                          /* one real commit (stopped: published at once) */
+{
+    if (!fx_once_flag) {
+        fx_once_flag = 1;
+        if (submit_style_idx(9) != GM_OK)
+            printf("  (submit failed)\n");
+        settle();
+    }
+}
+static gm_result submit_style_idx(uint32_t ui_idx)
+{
+    gm_config c;
+    gm_result r = gm_ui_style_config(ui_idx, &c);
+    return r != GM_OK ? r : gm_runtime_submit(&c, GM_BOUNDARY_PATTERN, GM_REQUEST_STYLE);
+}
+static void keep_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; gm_keep_set(song.sel, 2, 1); gm_keep_set(song.sel, 5, 1); } }
+static void lock_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; be_lock_set(1, BE_RHY, 1); be_lock_set(3, BE_TIME, 1); } }
+static void macro_cause(void) { if (!fx_once_flag) { fx_once_flag = 1; gm_v[GU_SINK] = 60; gm_v[GU_SWELL] = 30; } }
+static void steps_setup(void) { go_page(GR_STEPS); fx_once_flag = 0; }
+static void glive_setup(void) { go_page(GR_GLIVE); fx_once_flag = 0; }
+static void keep_setup(void) { go_page(GR_GKEEP); fx_once_flag = 0; }
+static void locks_setup(void) { go_page(GR_GLOCK); fx_once_flag = 0; }
+static void macros_setup(void) { go_page(GR_GMACRO); fx_once_flag = 0; gm_v[GU_SINK] = 10; gm_v[GU_SWELL] = 10; }
+
+static int in_step_dots(uint32_t x, uint32_t y)         /* STEP: 2 x 2 above each step of the 4 x 16 grid */
+{
+    uint32_t c, r, ly = y - (Y_GRAPH + G_OY);
+    if (y < Y_GRAPH + G_OY)
+        return 0;
+    for (r = 0; r < 4u; r++)
+        if (ly >= 6u + r * 24u - 3u && ly < 6u + r * 24u - 1u)
+            for (c = 0; c < 16u; c++)
+                if (x >= 6u + c * 14u + c / 4u * 4u && x < 6u + c * 14u + c / 4u * 4u + 2u)
+                    return 1;
+    return 0;
+}
+static int in_glive_marks(uint32_t x, uint32_t y)       /* GENERATE / HUMAN / MUT: a corner of each preview step */
+{
+    uint32_t r, i, ly = y - (Y_GRAPH + G_OY);
+    if (y < Y_GRAPH + G_OY)
+        return 0;
+    for (r = 0; r < 8u; r++)
+        if (ly >= 2u + r * 9u && ly < 2u + r * 9u + 2u)
+            for (i = 0; i < 16u; i++)
+                if (x >= 16u + i * 13u + i / 4u * 3u + 8u && x < 16u + i * 13u + i / 4u * 3u + 10u)
+                    return 1;
+    return 0;
+}
+static int in_keep_marks(uint32_t x, uint32_t y)
+{
+    uint32_t r, i, ly = y - (Y_GRAPH + G_OY);
+    if (y < Y_GRAPH + G_OY)
+        return 0;
+    for (r = 0; r < 8u; r++)
+        if (ly >= 3u + r * 10u + 2u && ly < 3u + r * 10u + 6u)
+            for (i = 0; i < 16u; i++)
+                if (x >= 18u + i * 13u + i / 4u * 3u + 3u && x < 18u + i * 13u + i / 4u * 3u + 7u)
+                    return 1;
+    return 0;
+}
+static int in_lock_marks(uint32_t x, uint32_t y)
+{
+    uint32_t r, l, ly = y - (Y_GRAPH + G_OY);
+    if (y < Y_GRAPH + G_OY)
+        return 0;
+    for (r = 0; r < 8u; r++)
+        if (ly >= 11u + r * 10u + 3u && ly < 11u + r * 10u + 5u)
+            for (l = 0; l < 3u; l++)
+                if (x >= 36u + l * 64u + 4u && x < 36u + l * 64u + 52u)
+                    return 1;
+    return 0;
+}
+static int in_macro_caps(uint32_t x, uint32_t y)
+{
+    uint32_t ly = y - (Y_GRAPH + G_OY);
+    if (y < Y_GRAPH + G_OY)
+        return 0;
+    return ((ly >= 22u && ly < 30u) || (ly >= 58u && ly < 66u)) && x >= 6u && x < 232u;
+}
+static void fx_check_n(const char *name, void (*setup)(void), void (*cause)(void), uint32_t n, fx_rect_fn in)
+{
+    uint32_t ok = 1, inside, outside, outr;
+    char msg[160];
+    fx_view(PF_FULL, setup, cause, n, fxa);
+    fx_view(PF_OFF, setup, cause, n, fxb);
+    inside = fx_diff(fxa, fxb, in, &outside);
+    CK(inside > 0u);
+    CK(outside == 0u);
+    fx_view(PF_REDUCED, setup, cause, n, fxb);
+    fx_diff(fxa, fxb, in, &outr);
+    CK(outr == 0u);
+    fx_view(PF_FULL, setup, cause, 40, fxa);            /* long after: the mark is gone, FULL and OFF are alike again */
+    fx_view(PF_OFF, setup, cause, 40, fxb);
+    inside = fx_diff(fxa, fxb, in, &outside);
+    CK(inside == 0u && outside == 0u);
+    snprintf(msg, sizeof msg, "fx %s: a mark only in its own rectangle, none in OFF, none once its pulse is over", name);
+    check(msg, ok);
+}
+static void fx_rest(void)
+{
+    fx_check_n("STEP step pulse", steps_setup, commit_cause, 2, in_step_dots);
+    fx_check_n("GENERATE / HUMAN / MUT shape marks", glive_setup, commit_cause, 2, in_glive_marks);
+    fx_check_n("KEEP highlight", keep_setup, keep_cause, 2, in_keep_marks);
+    fx_check_n("LOCKS layer pulse", locks_setup, lock_cause, 2, in_lock_marks);
+    fx_check_n("LIVE macro cap", macros_setup, macro_cause, 2, in_macro_caps);
+}
+
+/* the style browser: the browsed style's palette as a line under the preview; only while the preview is valid, and only
+ * a look: the live style's palette is not touched */
+static void style_setup(void) { go_page(GR_GRINDPV); gm_v[GU_BROWSE] = 9; }
+static int in_style_line(uint32_t x, uint32_t y) { return y == Y_GRAPH + G_OY + 74u && x >= 16u && x < 16u + 5u * 43u; }
+static void fx_style(void)
+{
+    uint32_t ok = 1, inside, outside, i, y = Y_GRAPH + G_OY + 74u;
+    uint8_t form, pal;
+    gm_config c;
+    fx_view(PF_FULL, style_setup, 0, 0, fxa);
+    CK(gm_pv.state == PV_READY);
+    fx_view(PF_OFF, style_setup, 0, 0, fxb);
+    inside = fx_diff(fxa, fxb, in_style_line, &outside);
+    CK(inside > 100u && outside == 0u);                 /* a line in the preview's gap, nothing else */
+    CK(gm_ui_style_config(gm_pv.idx, &c) == GM_OK);
+    pf_style_map(1u, c.algorithm, c.grid.num, c.grid.den, &form, &pal);
+    for (i = 0; i < 5u; i++)                            /* its five steps are the browsed style's palette */
+        CK(fxa[y * 240u + 16u + i * 43u + 20u] == pf_palette_color(pal, i + 1u, C_BG));
+    fx_view(PF_FULL, style_setup, 0, 0, fxa);
+    gm_pv.state = PV_FAIL;                              /* no valid preview: no line, and nothing else changes */
+    ui.force = 1;
+    fx_frames(3, 0);
+    memcpy(fxa, fb, sizeof fxa);
+    fx_view(PF_OFF, style_setup, 0, 0, fxb);
+    gm_pv.state = PV_FAIL;
+    ui.force = 1;
+    fx_frames(3, 0);
+    memcpy(fxb, fb, sizeof fxb);
+    inside = fx_diff(fxa, fxb, in_style_line, &outside);
+    CK(inside == 0u && outside == 0u);
+    check("fx STYLE browser: the browsed style's palette under a valid preview only, the live palette untouched", ok);
+}
+
 #endif
 
 int main(void)
@@ -932,6 +1087,8 @@ int main(void)
     dissolve_profiles();
     dissolve_cancelled();
     fx_home_tracks_pads();
+    fx_rest();
+    fx_style();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

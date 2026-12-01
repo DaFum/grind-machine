@@ -17,6 +17,7 @@ static int32_t meter_px(int32_t a);
 static struct {
     uint32_t seen, t0;
     uint16_t mask[PF_ROLES];
+    uint32_t rev, uid;           /* the identity the mark was made for (an edit or undo since: the marks go) */
     uint8_t id, active, kind, track, layers, have;
 } pfn;
 static struct {
@@ -200,6 +201,8 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
         return;
     for (k = 0; k < PF_ROLES; k++)
         pfn.mask[k] = mask[k];
+    pfn.rev = gm_note.native_revision;
+    pfn.uid = gm_note.undo_id;
     pfn.kind = kind;
     pfn.track = kind == GM_REQUEST_BE_LAYER ? track : 0xFFu;
     pfn.layers = (uint8_t)layers;
@@ -240,6 +243,121 @@ static void pf_fx_home(int32_t meter)
     n = (n * 8 + 17) / 35;
     for (i = 0; i < n && i < 8; i++)
         cv_rect(164 + i * 8, 2, 7, 3, pf_fx_color(1u + (uint32_t)i * 5u / 8u));
+}
+
+/* the last commit's marks are still true: shown within its pulse, and only while the pattern is the one it made (an edit
+ * or an undo since drops them) */
+static int pf_fx_commit_live(void)
+{
+    int ok;
+    if (!pf_fx_on() || !pfn.active || fm1_ms - pfn.t0 >= PF_PULSE_MS)
+        return 0;
+    fm1_irq_off();
+    ok = gmrt.undo_ok && gmrt.undo_id == pfn.uid && gmrt.ctl.native_revision == pfn.rev;
+    fm1_irq_on();
+    return ok;
+}
+static int pf_fx_step_changed(uint32_t track, uint32_t step)
+{
+    step_t a, b;
+    if (track >= NTRK || step >= NSTEP || !pf_fx_commit_live())
+        return 0;
+    if (pfn.kind == GM_REQUEST_BE_LAYER && pfn.track != track)
+        return 0;                                        /* a track's layers touch that track only */
+    fm1_irq_off();
+    a = gmrt.undo.st[track][step];
+    b = trk[track].step[step];
+    fm1_irq_on();
+    return pf_step_diff(&a, &b) != 0u;
+}
+
+/* KEEP / LOCKS / LIVE: what changed on the page being looked at, seen frame to frame (RAM, 32 B): the mask of KEEP's 16
+ * steps per track, LOCKS' layer bits, SINK and SWELL. A page entered starts from what it shows: no mark for the past. */
+static struct {
+    uint16_t prev[PF_ROLES], diff[PF_ROLES];
+    uint32_t t0;
+    uint8_t page, id, on, init;
+} pfx;
+static void pf_fx_sample(uint32_t now)
+{
+    const page_t *pg = cur_page();
+    uint32_t g = (ui.home || ui.menu) ? 0xFFu : pg->graph, r, i, changed = 0;
+    uint16_t cur[PF_ROLES];
+    if (g != GR_GKEEP && g != GR_GLOCK && g != GR_GMACRO) {
+        pfx.init = 0;
+        pfx.on = 0;
+        return;
+    }
+    for (r = 0; r < PF_ROLES; r++) {
+        cur[r] = 0;
+        if (g == GR_GKEEP)
+            for (i = 0; i < 16u; i++)
+                cur[r] |= (uint16_t)((gm_keep_get(r, i) ? 1u : 0u) << i);
+        else if (g == GR_GLOCK)
+            cur[r] = be_act[r].locks;
+    }
+    if (g == GR_GMACRO) {
+        cur[0] = (uint16_t)gm_v[GU_SINK];
+        cur[1] = (uint16_t)gm_v[GU_SWELL];
+    }
+    if (!pfx.init || pfx.page != (uint8_t)g) {
+        for (r = 0; r < PF_ROLES; r++) {
+            pfx.prev[r] = cur[r];
+            pfx.diff[r] = 0;
+        }
+        pfx.init = 1;
+        pfx.page = (uint8_t)g;
+        pfx.on = 0;
+        return;
+    }
+    for (r = 0; r < PF_ROLES; r++)
+        changed |= (uint32_t)(pfx.prev[r] ^ cur[r]);
+    if (changed) {
+        for (r = 0; r < PF_ROLES; r++)
+            pfx.diff[r] = (uint16_t)(pfx.prev[r] ^ cur[r]);   /* only the latest change is marked */
+        pfx.t0 = now;
+        pfx.on = 1;
+        pfx.id++;
+    }
+    for (r = 0; r < PF_ROLES; r++)
+        pfx.prev[r] = cur[r];
+    if (pfx.on && now - pfx.t0 >= PF_PULSE_MS)
+        pfx.on = 0;
+}
+static int pf_fx_keep(uint32_t track, uint32_t step)
+{
+    return pf_fx_on() && pfx.on && cur_page()->graph == GR_GKEEP && track < PF_ROLES && step < 16u && ((pfx.diff[track] >> step) & 1u);
+}
+static int pf_fx_lock(uint32_t track, uint32_t layer)
+{
+    int hit;
+    if (!pf_fx_on() || track >= PF_ROLES || layer > 2u)
+        return 0;
+    hit = pfx.on && cur_page()->graph == GR_GLOCK && ((pfx.diff[track] >> layer) & 1u);
+    if (!hit && layer < 2u && pf_fx_commit_live() && pfn.kind == GM_REQUEST_BE_LAYER && pfn.track == track)
+        hit = (pfn.layers >> layer) & 1u;                /* an accepted mutation: the layers that really changed */
+    return hit;
+}
+static int pf_fx_macro(uint32_t which)
+{
+    return pf_fx_on() && pfx.on && cur_page()->graph == GR_GMACRO && which < 2u && pfx.diff[which] != 0u;
+}
+/* the page signature's share: changes when a mark starts and when it ends, not every frame */
+static uint32_t pf_fx_sig(void)
+{
+    return pf_fx_on() ? (uint32_t)(pfx.on ? 1u + pfx.id * 3u : 0u) ^ (uint32_t)(pf_fx_commit_live() ? 0x8000u + pfn.id * 7u : 0u) : 0u;
+}
+/* a browsed style's colours (the style browser's preview only; the active palette is not touched) */
+static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level)
+{
+    gm_config c;
+    uint8_t form, pal;
+    if (gm_ui_style_config(style_idx, &c) != GM_OK)
+        return C_INK;
+    pf_style_map(1u, c.algorithm, c.grid.num, c.grid.den, &form, &pal);
+    if (level > (pfu.bud.effective == PF_REDUCED ? 3u : 5u))
+        level = pfu.bud.effective == PF_REDUCED ? 3u : 5u;
+    return pf_palette_color(pal, level ? level : 1u, C_BG);
 }
 
 /* once per ordinary UI update: the load and the sheds into the budget, then one scene. blocked: a modal view is up (no
@@ -335,6 +453,13 @@ static void pf_ui_frame(void)
     uint32_t id, t0;
     int active;
     pf_ui_feedback_poll(fm1_ms);                        /* the last commit's mark, on any page */
+    pf_fx_sample(fm1_ms);                               /* KEEP / LOCKS / LIVE: what just changed on the page */
+    if (ui.msg_t || ui.bpm_t) {                         /* a message holds the graph still: the marks start when it is gone */
+        if (pfn.active)
+            pfn.t0 = fm1_ms;
+        if (pfx.on)
+            pfx.t0 = fm1_ms;
+    }
     if (!pf_visualizer_active()) {
         pf_budget_tick(&pfu.bud, fm1_ms, (uint16_t)(song.cpu_q8 > 0xffffu ? 0xffffu : song.cpu_q8), song.sheds, 1u);
         pfr.stale = 1;
