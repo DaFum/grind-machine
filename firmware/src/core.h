@@ -160,6 +160,18 @@ typedef struct {                 /* one drum voice; the fields' meaning is the m
     dm_state_t ms;               /* M1-C model state (dm_state.h) */
 } dvoice_t;
 
+#if GRIND_NATIVE
+typedef struct {                 /* a sample layer's voice (drum_core.c, dm_sample.c lay_render): what the SAMPLE decoder
+                                  * needs of a dvoice_t (no model state, no LOOP) */
+    uint8_t active, vel;
+    uint32_t age;                /* hit order (voice stealing) */
+    uint32_t k;                  /* the envelope's per-sample factor, Q16 (DECAY_K) */
+    int32_t env;                 /* its envelope, Q24 */
+    int32_t last;                /* last sample added to the output (declick when cut) */
+    voice_t sv;                  /* sample playback */
+} lvoice_t;
+
+#endif
 struct track;
 typedef struct {
     const char *name;            /* <= 5 chars (UI value) */
@@ -212,7 +224,11 @@ typedef struct track {
     int16_t p[P_COUNT];
     uint8_t model;               /* model the voices were started with (a change cuts them) */
     dvoice_t v[NDV];             /* model voices */
+#if GRIND_NATIVE
+    lvoice_t lv[NDV];            /* sample-layer voices */
+#else
     dvoice_t lv[NDV];            /* sample-layer voices */
+#endif
     int32_t dtail;               /* declick: last output of cut voices, decaying */
     /* sequencer */
     step_t step[NSTEP];
@@ -275,6 +291,15 @@ typedef struct {
     uint8_t lfo_in;              /* lfo.c: inside an audio block, between lfo_apply and lfo_restore */
     uint8_t lslot;               /* the LFO DEST page's slot 0..3 (KNOB 1): screen state, never stored */
 } song_t;
+#if GRIND_NATIVE
+#define PF_SEQ_AUDITION 4u     /* song.seq_mode on the PIXEL FORGE page (ui.c seq_mode_now): the pads sound, record nothing */
+/* PIXEL FORGE owns the plain pads: published by the UI with the page itself (not with the transient PERFORM overlay), so the audio
+ * block that sees FX already let go still treats a pad as an audition; leaving the page takes effect when the audio block has handled the
+ * keys once (a pad edge still pending is the page's: nothing is recorded, however many polls ran before that block) */
+static volatile uint8_t pf_audit, pf_audit_grace;
+static volatile uint32_t pf_ui_late;                     /* pad edges still pending for the UI when PIXEL FORGE was left: the page's, not the next page's */
+static volatile uint32_t pf_audit_notes;                 /* the keys as the poll that left PIXEL FORGE saw them: a pad edge on top of them is new */
+#endif
 
 static track_t trk[NTRK];
 static song_t song;

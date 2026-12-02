@@ -33,6 +33,16 @@ static void dv_cut(track_t *t, dvoice_t *v)
     v->last = 0;
 }
 
+#if GRIND_NATIVE
+static void lv_cut(track_t *t, lvoice_t *v)                  /* a layer voice: as dv_cut */
+{
+    if (v->active)
+        t->dtail += v->last;
+    v->active = 0;
+    v->last = 0;
+}
+
+#endif
 static void drum_cut(track_t *t)                         /* every voice of t, with the declick tail */
 {
     uint32_t i;
@@ -41,7 +51,11 @@ static void drum_cut(track_t *t)                         /* every voice of t, wi
     t->rs.hold = 1;                                      /* ... and the cut voices' declick tail starts no new one */
     for (i = 0; i < NDV; i++) {
         dv_cut(t, &t->v[i]);
+#if GRIND_NATIVE
+        lv_cut(t, &t->lv[i]);
+#else
         dv_cut(t, &t->lv[i]);
+#endif
     }
     t->gate_n = 0;                                       /* ACID: no gate left to close, nothing slides on */
     t->slide_in = 0;
@@ -62,9 +76,17 @@ static void model_follow(track_t *t)                     /* the model changed: t
 #endif
 
 /* what a sounding voice counts toward DRUM_MAXV: a layer voice 1, a model voice its model's weight */
+#if GRIND_NATIVE
+static uint32_t dv_weight(const track_t *t)               /* (a model voice: a layer voice counts 1) */
+#else
 static uint32_t dv_weight(const track_t *t, const dvoice_t *v)
+#endif
 {
+#if GRIND_NATIVE
+    uint32_t w = DMODELS[t->model % NMODELS].weight;
+#else
     uint32_t w = v >= t->lv && v < t->lv + NDV ? 1u : DMODELS[t->model % NMODELS].weight;
+#endif
     return w ? w : 1u;
 }
 
@@ -72,35 +94,87 @@ static uint32_t dv_weight(const track_t *t, const dvoice_t *v)
  * voice (ACID) with its gate open goes last: a TIE or a slide keeps the voice and its age, so a held note would be
  * the oldest and any drum hit would cut it; it is taken only when nothing else sounds. Then a LOW track's voice before
  * a HIGH one's (P_PRIO), then the oldest */
+#if GRIND_NATIVE
+#define DV_NONE 0xFFFFu                                  /* dv_oldest: no voice sounds */
+static uint32_t dv_oldest(track_t **ot, uint32_t *ok)    /* *ok: the voice's index in its track, k < NDV model, else layer */
+#else
 static uint32_t dv_oldest(track_t **ot, dvoice_t **ov)
+#endif
 {
+#if GRIND_NATIVE
+    uint32_t i, k, n = 0, key, best = 0, age = 0, act, a, g;
+#else
     uint32_t i, k, n = 0, key, best = 0;
+#endif
     *ot = 0;
+#if GRIND_NATIVE
+    *ok = DV_NONE;
+#else
     *ov = 0;
+#endif
     for (i = 0; i < NTRK; i++)
         for (k = 0; k < 2u * NDV; k++) {
+#if GRIND_NATIVE
+            const track_t *t = &trk[i];
+            if (k < NDV) {
+                act = t->v[k].active;
+                a = t->v[k].age;
+                g = (DMODELS[t->model % NMODELS].gate && (t->v[k].x[2] & 1)) * 2u;
+            } else {
+                act = t->lv[k - NDV].active;
+                a = t->lv[k - NDV].age;
+                g = 0;
+            }
+            if (!act)
+#else
             dvoice_t *v = k < NDV ? &trk[i].v[k] : &trk[i].lv[k - NDV];
             if (!v->active)
+#endif
                 continue;
+#if GRIND_NATIVE
+            n += k < NDV ? dv_weight(t) : 1u;
+            key = g + !t->p[P_PRIO];
+            if (*ok == DV_NONE || key < best || (key == best && a < age)) {
+                *ok = k;
+#else
             n += dv_weight(&trk[i], v);
             key = (k < NDV && DMODELS[trk[i].model % NMODELS].gate && (v->x[2] & 1)) * 2u + !trk[i].p[P_PRIO];
             if (!*ov || key < best || (key == best && v->age < (*ov)->age)) {
                 *ov = v;
+#endif
                 *ot = &trk[i];
                 best = key;
+#if GRIND_NATIVE
+                age = a;
+#endif
             }
         }
     return n;
 }
+#if GRIND_NATIVE
+static void dv_cut_k(track_t *t, uint32_t k)             /* dv_oldest's voice */
+{
+    if (k < NDV)
+        dv_cut(t, &t->v[k]);
+    else
+        lv_cut(t, &t->lv[k - NDV]);
+}
+#endif
 
 /* a voice of weight w is about to start: sounding voices stop (declick tail; dv_oldest's order: a held ACID note last,
  * a LOW track's first, the oldest) until it fits the cap */
 static void dv_make_room(uint32_t w)
 {
     track_t *ot;
+#if GRIND_NATIVE
+    uint32_t ok;
+    while (dv_oldest(&ot, &ok) + w > DRUM_MAXV && ok != DV_NONE)
+        dv_cut_k(ot, ok);
+#else
     dvoice_t *ov;
     while (dv_oldest(&ot, &ov) + w > DRUM_MAXV && ov)
         dv_cut(ot, ov);
+#endif
 }
 
 /* audio overload (audio.c, > 85 % of a half): one voice stops (dv_oldest's order: a held ACID note last, a LOW
@@ -108,9 +182,15 @@ static void dv_make_room(uint32_t w)
 static void drum_shed(void)
 {
     track_t *ot;
+#if GRIND_NATIVE
+    uint32_t ok;
+    if (dv_oldest(&ot, &ok) && ok != DV_NONE)
+        dv_cut_k(ot, ok);
+#else
     dvoice_t *ov;
     if (dv_oldest(&ot, &ov) && ov)
         dv_cut(ot, ov);
+#endif
 }
 
 static dvoice_t *dv_alloc(track_t *t, dvoice_t *pool, uint32_t nv, uint32_t w)   /* free, else the oldest */
@@ -129,6 +209,24 @@ static dvoice_t *dv_alloc(track_t *t, dvoice_t *pool, uint32_t nv, uint32_t w)  
     return v;
 }
 
+#if GRIND_NATIVE
+static lvoice_t *lv_alloc(track_t *t, uint32_t nv)       /* dv_alloc for the layer: free, else the oldest */
+{
+    uint32_t i;
+    lvoice_t *v = &t->lv[0];
+    for (i = 0; i < nv; i++) {
+        if (!t->lv[i].active) {
+            dv_make_room(1u);
+            return &t->lv[i];
+        }
+        if (t->lv[i].age < v->age)
+            v = &t->lv[i];
+    }
+    lv_cut(t, v);
+    return v;
+}
+
+#endif
 static void dv_init(dvoice_t *v, uint32_t vel)
 {
     memset(v, 0, sizeof *v);
@@ -179,11 +277,22 @@ static void drum_play(track_t *t, uint32_t vel, int32_t nt)
         int32_t o16;
         uint32_t zi = smp_slot_zone((uint32_t)t->p[P_LSET], t->p[P_LKEY], &o16);   /* (dm_sample.c: SLOT, or a KEY) */
         if (zi != 0xFFFFu && smp_zone(zi)->n) {
+#if GRIND_NATIVE
+            lvoice_t *lv = lv_alloc(t, nv);
+            memset(lv, 0, sizeof *lv);
+            lv->active = 1;
+            lv->vel = (uint8_t)(vel > 127u ? 127u : vel < 1u ? 1u : vel);
+            lv->age = ++dvage;
+            smp_go(&lv->sv, zi, o16, t->p[P_LTUNE] + clamp(t->nt, -24, 24), 0, 127);   /* as dm_tune; the whole sample */
+            lv->env = ENV1;
+            lv->k = dk(t->p[P_LDEC]);
+#else
             v = dv_alloc(t, t->lv, nv, 1u);
             dv_init(v, vel);
             smp_go(v, zi, o16, t->p[P_LTUNE] + clamp(t->nt, -24, 24), 0, 127);   /* as dm_tune; the whole sample */
             v->env[0] = ENV1;
             v->k[0] = dk(t->p[P_LDEC]);
+#endif
         }
     }
 }
@@ -290,7 +399,11 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         }
     for (i = 0; i < NDV; i++)
         if (t->lv[i].active) {
+#if GRIND_NATIVE
+            lay_render(&t->lv[i], out, n, mulq15(t->p[P_LLEVEL] * 258, t->lv[i].vel * 258));
+#else
             smp_render(&t->lv[i], out, n, mulq15(t->p[P_LLEVEL] * 258, vel_gain(&t->lv[i])), 32767, 0, 0);
+#endif
             nr++;
         }
     if (t->dtail) {

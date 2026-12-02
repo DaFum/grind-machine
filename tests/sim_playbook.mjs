@@ -197,3 +197,14 @@ test('keyboard: panel buttons are focusable and hold, Space on a page button sta
   assert.match(JS, /if \(k && held\.holds\(k\.ctl, 'kbd'\)\) \{ e\.preventDefault\(\)/, 'keyup only claims a key that owns a control');
   assert.match(readFileSync('web/sim/app.js', 'utf8'), /if \(poweredOff\) \{ releaseAll\(\); cancelBoot\(\);/);
 });
+
+// the shared scene lasts 1,000 ms (GM_BOOT_DURATION_MS): both pages play it at the firmware's pace, end it 50 ms after it was held,
+// and the 3 s fallback only covers a load that never finished, not a scene that is already on screen
+test('the playbook and the simulator end the boot scene alike: 1,000 ms, the fallback only before the scene owns the screen', () => {
+  for (const [name, src] of [['playbook.js', JS], ['app.js', read('app.js')]]) {
+    assert.match(src, /const BOOT_SLOW = 1;/, `${name}: the scene is played at the firmware's pace`);
+    const tick = src.match(/function introTick\(now, owns\) \{[\s\S]*?\n\}/)[0];
+    assert.match(tick, /now - intro\.t0 >= 1000 \* BOOT_SLOW \+ 50/, `${name}: the end is the scene's one second`);
+    assert.match(tick, /intro\.t0 === null && now - intro\.start > 3000/, `${name}: the fallback does not cut a scene that has started`);
+  }
+});

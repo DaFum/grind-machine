@@ -19,7 +19,7 @@ const harness = (sim) => {
   return { c, emitted, d, sim };
 };
 
-// 0 -> 60 -> 400 holds READY (399)
+// 0 -> 60 -> 1000 holds READY (999)
 {
   const sim = fakeSim();
   const { c, emitted, d } = harness(sim);
@@ -30,14 +30,14 @@ const harness = (sim) => {
   assert.equal(c.tick(1000), true);                 // start
   assert.equal(c.tick(1060), true);
   assert.equal(sim.calls.at(-1), 60);
-  assert.equal(c.tick(1400), true);
-  assert.equal(sim.calls.at(-1), 399);              // the hold
+  assert.equal(c.tick(2000), true);
+  assert.equal(sim.calls.at(-1), 999);              // the hold
   const n = sim.calls.length;
-  assert.equal(c.tick(2000), true);                 // held: nothing more is drawn
+  assert.equal(c.tick(3000), true);                 // held: nothing more is drawn
   assert.equal(sim.calls.length, n);
   assert.ok(emitted.length >= 3);
 }
-// slow 2 (the pages' power-on): the same scene over 800 ms, READY held only after that
+// slow 2: the same scene over 2000 ms, READY held only after that
 {
   const sim = fakeSim();
   const d = deferred();
@@ -49,12 +49,12 @@ const harness = (sim) => {
   assert.equal(c.tick(1120), true);
   assert.equal(sim.calls.at(-1), 60);               // 120 ms in: where 1x is at 60 after 60
   assert.equal(c.tick(1400), true);
-  assert.equal(sim.calls.at(-1), 200);              // 400 ms in: half way, not READY yet
-  assert.equal(c.tick(1799), true);
-  assert.equal(sim.calls.at(-1), 399);
+  assert.equal(sim.calls.at(-1), 200);              // 400 ms in: 200 of 1000 ms, not READY yet
+  assert.equal(c.tick(2999), true);
+  assert.equal(sim.calls.at(-1), 999);
   const n = sim.calls.length;
   assert.equal(c.tick(3000), true);
-  assert.equal(sim.calls.length, n, 'held after 800 ms');
+  assert.equal(sim.calls.length, n, 'held after 2000 ms');
 }
 // reduced motion: READY once
 {
@@ -63,10 +63,10 @@ const harness = (sim) => {
   const p = c.begin(true);
   d.resolve(sim);
   await p;
-  assert.deepEqual(sim.calls, [399]);
+  assert.deepEqual(sim.calls, [999]);
   assert.equal(emitted.length, 1);
   c.tick(5000); c.tick(6000);
-  assert.deepEqual(sim.calls, [399]);
+  assert.deepEqual(sim.calls, [999]);
 }
 // cancelled while the load is pending: no late frame
 {
@@ -113,7 +113,7 @@ const harness = (sim) => {
   await p;
   c.tick(0); c.tick(100);
   c.reduce();
-  assert.equal(sim.calls.at(-1), 399);
+  assert.equal(sim.calls.at(-1), 999);
   const n = sim.calls.length;
   c.tick(300);
   assert.equal(sim.calls.length, n);
@@ -126,7 +126,7 @@ const harness = (sim) => {
   c.reduce();                                       // nothing loaded yet
   d.resolve(sim);
   await p;
-  assert.equal(sim.calls[0], 399);
+  assert.equal(sim.calls[0], 999);
   const n = sim.calls.length;
   c.tick(10); c.tick(500);
   assert.equal(sim.calls.length, n);

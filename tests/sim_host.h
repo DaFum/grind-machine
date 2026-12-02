@@ -159,6 +159,11 @@ static void sim_mark(uint32_t off, uint32_t n)
 #include "../firmware/src/ui_draw.c"
 #include "../firmware/src/ui_menu.c"
 #include "../firmware/src/ui_input.c"
+#if GRIND_NATIVE
+static uint32_t pf_host_now(void) { return 0u; }      /* PIXEL FORGE's draw timing: the simulator has no UI clock to measure */
+#define PF_NOW_TICKS() pf_host_now()
+#include "../firmware/src/grind/pixel_ui.c"
+#endif
 
 /* the flash glue felucca.c gives storage.c and persist_boot (as tests/flash_host.h, plus the dirty sectors) */
 static uint8_t flash_ok;

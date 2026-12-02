@@ -88,7 +88,7 @@ try {
   const supported = await page.evaluate(async () => {
     const { Fm1Sim } = await import('/engine.js');
     const sim = await Fm1Sim.create(await (await fetch('/fm1sim.wasm')).arrayBuffer());
-    return typeof sim.x.sim_boot_preview === 'function' ? sim.bootPreview(399) : null;
+    return typeof sim.x.sim_boot_preview === 'function' ? sim.bootPreview(999) : null;
   });
   assert.notEqual(supported, null, 'the served WASM must export sim_boot_preview in both modes');
   assert.equal(supported, native, 'sim_boot_preview supported only when GRIND_NATIVE=1');
@@ -96,6 +96,73 @@ try {
     const c = document.querySelector('canvas.lcd').getContext('2d').getImageData(x0, y0, 1, 1).data;
     return [c[0], c[1], c[2], c[3]];
   }, [x, y]);
+  // Real touch holds cross both the browser's latch threshold and the firmware's menu threshold.
+  const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true,
+    hasTouch: true, reducedMotion: 'reduce' });
+  phone.on('pageerror', error => errors.push(error.message));
+  await phone.goto(`${base}/#play`);
+  await phone.getByRole('switch', { name: 'Power' }).tap();
+  await phone.waitForFunction(() => document.documentElement.dataset.lcdOwner === 'live');
+  const panel = phone.locator('#device');
+  const touch = await phone.context().newCDPSession(phone);
+  const dispatch = (type, touchPoints = []) => touch.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const center = async control => {
+    const { x, y, width, height } = await control.boundingBox();
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+  const dragKnob = async (name, dy) => {
+    const pt = await center(panel.getByRole('slider', { name, exact: true }));
+    await dispatch('touchStart', [pt]);
+    await dispatch('touchMove', [{ ...pt, y: pt.y + dy }]);
+    await dispatch('touchEnd');
+  };
+  const lcdBand = async (y, h) => {
+    return phone.locator('canvas.lcd').evaluate((canvas, [y, h]) => {
+      let hash = 2166136261;
+      for (const byte of canvas.getContext('2d').getImageData(0, y, 240, h).data)
+        hash = Math.imul(hash ^ byte, 16777619);
+      return hash;
+    }, [y, h]);
+  };
+  const home = panel.getByRole('button', { name: 'HOME', exact: true });
+  const fx = panel.getByRole('button', { name: 'FX', exact: true });
+  await dispatch('touchStart', [await center(fx)]);
+  await phone.waitForFunction(() => document.querySelector('#device [aria-label="FX"]').classList.contains('latched'));
+  await dispatch('touchEnd');
+  assert.match(await fx.getAttribute('class'), /\blatched\b/, 'FX still latches for touch combinations');
+  await fx.tap();
+  for (const end of ['touchEnd', 'touchCancel', 'lostpointercapture']) {
+    const before = await lcdBand(40, 26);
+    if (end === 'lostpointercapture')
+      await home.evaluate(el => el.addEventListener('pointerdown',
+        e => { el.dataset.smokePointer = e.pointerId; }, { once: true }));
+    await dispatch('touchStart', [await center(home)]);
+    await phone.waitForTimeout(1000);
+    const menu = await lcdBand(40, 26);
+    assert.notEqual(menu, before, 'holding HOME opens the firmware menu');
+    if (end === 'lostpointercapture') {
+      // Exercise the standalone capture-loss handler before the real touch is released.
+      await home.evaluate(el => {
+        const pointerId = Number(el.dataset.smokePointer);
+        if (!el.hasPointerCapture(pointerId)) throw new Error('HOME has no active pointer capture');
+        el.dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId, pointerType: 'touch' }));
+      });
+    } else await dispatch(end);
+    assert.doesNotMatch(await home.getAttribute('class'), /\b(?:down|latched)\b/, end);
+    if (end === 'lostpointercapture') await dispatch('touchEnd');
+    await dragKnob('SELECT', -20);
+    await phone.waitForTimeout(140);
+    assert.notEqual(await lcdBand(40, 26), menu, `SELECT moves immediately after ${end}`);
+    await dragKnob('SELECT', 20);
+    await phone.waitForTimeout(140);
+    assert.equal(await lcdBand(40, 26), menu, 'SELECT returns to COLOR');
+    await dragKnob('KNOB1', -20);
+    await phone.waitForTimeout(140);
+    assert.notEqual(await lcdBand(40, 26), menu, `KNOB1 changes COLOR after ${end}`);
+    await panel.getByRole('button', { name: 'OCT-', exact: true }).tap();
+    await phone.waitForTimeout(140);
+  }
+  await phone.close();
   const assertReadOnly = async previewPage => {
     assert.ok(await previewPage.getByRole('switch', { name: 'Power' }).isDisabled());
     assert.ok(await previewPage.getByRole('button', { name: 'Reset to demos' }).isDisabled());

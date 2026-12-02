@@ -397,7 +397,7 @@ static void test_frame_cost(void)                    /* informational: a UI fram
 static void test_boot_preview(void)                 /* BLAST IGNITION's scene through the export (GRIND_NATIVE only) */
 {
 #if GRIND_NATIVE
-    static const uint32_t at[] = {0u, 60u, 120u, 200u, 340u, 399u};
+    static const uint32_t at[] = {0u, 100u, 199u, 200u, 449u, 450u, 749u, 750u, 999u};
     uint32_t i, ok = 1, st0, play0, sm0, dirty0, ui0;
     uint16_t want[240 * 240];
     sim_init(1);
@@ -418,7 +418,7 @@ static void test_boot_preview(void)                 /* BLAST IGNITION's scene th
     }
     memset(fb, 0, sizeof fb);
     sim_boot_preview(5000u);                            /* past the end: the READY hold */
-    gm_boot_draw_full(gm_boot_sample(399u));
+    gm_boot_draw_full(gm_boot_sample(999u));
     memcpy(want, fb, sizeof want);
     memset(fb, 0, sizeof fb);
     sim_boot_preview(5000u);
@@ -432,6 +432,40 @@ static void test_boot_preview(void)                 /* BLAST IGNITION's scene th
     check("BLAST IGNITION preview: unsupported (GRIND_NATIVE=0), returns 0", sim_boot_preview(0) == 0);
 #endif
 }
+
+#if GRIND_NATIVE
+static void test_theme_upgrade(void)
+{
+    persist_t saved = {0};
+    uint32_t demo_sum;
+    song.playing = 0;
+    transport_req = 0;
+    sim_init(1);
+    demo_sum = proj_slot[0].sum;
+    saved.magic = PERSIST_MAGIC;
+    saved.palette = THEME_TAG | 0u;                     /* old browser flash with the former default */
+    saved.zoom = 1u;
+    if (!check("returning simulator: install old settings fixture", st_save(OBJ_SETTINGS, &saved, sizeof saved) == 0))
+        return;
+    memcpy(image, sim_flash(), sizeof image);
+    power_cycle(image);
+    check("returning simulator: old RED becomes RED INV; projects and other settings survive",
+          settings.palette == (THEME_TAG | 1u) && settings.zoom == 1u && proj_slot[0].sum == demo_sum);
+
+    saved.palette = (saved.palette & ~0xffu) | THEME_TAG | 2u;
+    if (!check("returning simulator: install old BLUE fixture", st_save(OBJ_SETTINGS, &saved, sizeof saved) == 0))
+        return;
+    memcpy(image, sim_flash(), sizeof image);
+    power_cycle(image);
+    check("returning simulator: an older saved BLUE preference is kept", settings.palette == (THEME_TAG | 2u));
+
+    settings.palette = THEME_TAG | 0u;
+    settings_save();
+    memcpy(image, sim_flash(), sizeof image);
+    power_cycle(image);
+    check("returning simulator: RED explicitly saved after the update survives reboot", settings.palette == (THEME_TAG | 0u));
+}
+#endif
 
 int main(void)
 {
@@ -447,6 +481,9 @@ int main(void)
     test_drift();
     test_calibration_menu();
     test_frame_cost();
+#if GRIND_NATIVE
+    test_theme_upgrade();
+#endif
     printf(fails ? "sim_test: %d FAILED\n" : "sim_test: all ok\n", fails);
     return fails != 0;
 }

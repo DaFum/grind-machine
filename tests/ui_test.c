@@ -1195,7 +1195,11 @@ static void test_lfo_trail(void)
     check("LFO 2 (RWALK) has its own full trail", ui.tr_n[1] == LTR_N);
     y = (uint32_t)(Y_GRAPH + G_OY + LG_CY - lfo_out(TSEL, 0) * LG_A / 32767);
     check("LFO S&H: the dot at the right edge of LFO 1's half at the live value",
-          fb[y * 240u + LG_X0 + LTR_N - 1u] == C_INK);
+          fb[y * 240u + LG_X0 + LTR_N - 1u] == C_INK
+#if GRIND_NATIVE
+              || fb[y * 240u + LG_X0 + LTR_N - 1u] == pf_fx_color(5)   /* (PIXEL FORGE: a running LFO's marker is in the style's palette) */
+#endif
+          );
     check("LFO 1/4 shows TRIG and the routing too (the line under the pictures)",
           ui.page == page_first(FAM_LFO) && fb_lit(Y_GRAPH + G_OY + 84u, Y_GRAPH + G_OY + 96u) > 40u);
     snap_page("lfo/trail_SnH");
@@ -3609,8 +3613,9 @@ static void test_theme_stored(void)
 static void test_theme_menu(void)
 {
     uint32_t k, ok, seen = 0;
+    const uint32_t start = GRIND_NATIVE ? 1u : 0u;
     ui_host_init();
-    ok = settings.palette == (THEME_TAG | 0u);
+    ok = settings.palette == (THEME_TAG | start) && C_BG == THEMES[start].bg;
     ui.menu = 1;
     ui.menu_sel = MI_COLOR;
     ui.force = 1;
@@ -3619,23 +3624,24 @@ static void test_theme_menu(void)
         ui_frame();
         release_all();
         ui_frame();
-        ok &= str_eq(THEMES[theme_index(settings.palette)].name, THEME_SHOWN[k % NTHEMES]) &&
+        ok &= str_eq(THEMES[theme_index(settings.palette)].name, THEME_SHOWN[(start + k) % NTHEMES]) &&
               C_BG == THEMES[theme_index(settings.palette)].bg;
         seen |= 1u << theme_index(settings.palette);
     }
+    ok &= settings.palette == (THEME_TAG | start);
     turn(EN_K1, -1);
     ui_frame();
-    ok &= str_eq(THEMES[theme_index(settings.palette)].name, "GREEN INV");
+    ok &= str_eq(THEMES[theme_index(settings.palette)].name, THEME_SHOWN[(start + NTHEMES - 1u) % NTHEMES]);
     turn(EN_K1, -1);
     ui_frame();
-    ok &= str_eq(THEMES[theme_index(settings.palette)].name, "GREEN");
+    ok &= str_eq(THEMES[theme_index(settings.palette)].name, THEME_SHOWN[(start + NTHEMES - 2u) % NTHEMES]);
     turn(EN_K1, 1);
     ui_frame();
     turn(EN_K1, 1);
     ui_frame();
-    ok &= settings.palette == (THEME_TAG | 0u);
-    check("COLOR: a new device is RED; OCT+ steps RED > RED INV > BLUE > BLUE INV > GREEN > GREEN INV > RED (every "
-          "theme once); KNOB 1 left steps back, right on, both wrap", ok && seen == (1u << NTHEMES) - 1u);
+    ok &= settings.palette == (THEME_TAG | start);
+    check("COLOR: cold start uses the build's default, OCT+ visits all six themes, and KNOB 1 wraps in both directions",
+          ok && seen == (1u << NTHEMES) - 1u);
     menu_close();
     ui_frame();
 }
@@ -3693,6 +3699,8 @@ static void test_theme_repaint(void)
 {
     uint32_t i, stale = 0;
     ui_host_init();
+    settings.palette = THEME_TAG | 0u;
+    theme_set(settings.palette);
     tap(B_EDIT);
     ui_frame();
     ui_frame();
@@ -9342,6 +9350,9 @@ static void test_vg_deterministic(void)
         const param_desc_t *d = &DMODELS[M[i]].edit[1];
         int16_t old;
         ui_host_init();
+#if GRIND_NATIVE
+        pf_ui_request(PF_OFF);                         /* (the engine view's own pixels: PIXEL FORGE's peak strip above it is not the subject) */
+#endif
         song.sel = 0;
         tap(B_EDIT);
         old_set_model(TSEL, M[i]);
@@ -11249,6 +11260,7 @@ static void test_grind_dissolve_and_trail(void)     /* a GRIND page dissolves in
         open_page_of(FAM_GRIDS, j - page_first(FAM_GRIDS));   /* .. then one: it dissolves in */
     }
     for (k = 0; k < 16u; k++) {
+        fm1_ms += 35u;                               /* the UI clock runs: the dissolve's pictures are paid from the budget's windows */
         ui_frame();
         lit[k] = band_lit();
         if (k == 0u || k == 2u || k == 4u)
@@ -11256,12 +11268,15 @@ static void test_grind_dissolve_and_trail(void)     /* a GRIND page dissolves in
         if (k && lit[k] > lit[k - 1])
             rising++;
     }
-    for (k = 0; k < 24u; k++)
+    for (k = 0; k < 100u; k++) {                      /* each picture is painted in strips on consecutive frames, one picture per budget window:
+                                                       * the dissolve takes about a second of frames */
+        fm1_ms += 35u;
         ui_frame();
+    }
     steady = band_lit();
     check("GRIND dissolve: the first picture of a page is only part of it", lit[0] < steady);
     check("GRIND dissolve: it fills in over several redraws", rising >= 3u);
-    check("GRIND dissolve: and settles on the whole page", lit[15] == steady && band_lit() == steady);
+    check("GRIND dissolve: and settles on the whole page", lit[15] < steady && band_lit() == steady && gx_trans == 0u);
     ui.home = 1;                                     /* HOME forgets the page: reopening the same one dissolves again */
     for (k = 0; k < 24u; k++)
         ui_frame();
@@ -11271,6 +11286,7 @@ static void test_grind_dissolve_and_trail(void)     /* a GRIND page dissolves in
             ;
         open_page_of(FAM_GRIDS, j - page_first(FAM_GRIDS));
     }
+    fm1_ms += 35u;
     ui_frame();
     check("GRIND dissolve: HOME, then the same page again: it dissolves again", band_lit() < steady);
     for (k = 0; k < 24u; k++)

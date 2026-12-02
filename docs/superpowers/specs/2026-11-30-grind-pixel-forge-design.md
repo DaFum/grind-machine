@@ -198,16 +198,16 @@ Referenzfarben sRGB-Hex als Designvorgabe; Implementierung kompakte RGB565-Tabel
 
 | Palette | Farben (dunkel -> hell) |
 |---|---|
-| INFERNO | `#450A0A #991B1B #EF4444 #F97316 #FEF3C7` |
-| BLOOD | `#200508 #650B16 #991B1B #DC2626 #FCA5A5` |
-| TOXIC | `#052E16 #166534 #22C55E #A3E635 #ECFCCB` |
-| IMPACT | `#451A03 #92400E #D97706 #FBBF24 #FEF9C3` |
-| CIRCUIT | `#083344 #155E75 #0891B2 #22D3EE #CFFAFE` |
-| VOID | `#1E1B4B #4C1D95 #7C3AED #C084FC #E9D5FF` |
-| GLITCH | `#312E81 #86198F #C026D3 #06B6D4 #A3E635` |
-| NEUTRAL | `#171717 #404040 #737373 #A3A3A3 #E5E5E5` |
+| INFERNO | `#A82828 #D83C28 #FB6030 #FF9E43 #FFE1A0` |
+| BLOOD | `#9A2639 #C8344A #EC4058 #FB7181 #FFD0D0` |
+| TOXIC | `#367E36 #58AC38 #85D938 #B5EF50 #ECFFC0` |
+| IMPACT | `#925420 #C27B24 #EDA32C #FFD151 #FFF0AC` |
+| CIRCUIT | `#1D688E #258EBC #27BAE4 #6CE6FA #CCFAFF` |
+| VOID | `#6949A0 #865BCB #AB74F2 #D096FF #EFD7FF` |
+| GLITCH | `#7751A6 #AC60D5 #ED88F7 #50E2F5 #CCF861` |
+| NEUTRAL | `#526172 #748699 #9CABBC #C9D4DF #F3F7FF` |
 
-Form- und Palettenauswahl wird getrennt, kein Verwechseln mit der bestehenden globalen `settings.palette`/`C_ROLE`. Hintergrund `C_BG`, Text `C_INK`, wichtige Status- und Warnfarben sowie Rahmen beibehalten; Paletten nur in reservierten dekorativen Regionen. Bei gewähltem Theme mit geringem Kontrast wird im Effektbereich ein geeigneter Hintergrund verwendet, ohne das Theme global zu ändern. Zustand nicht nur anhand der Farbe kommunizieren.
+Form und Palette werden getrennt von `settings.palette` und `C_ROLE` gewählt. PIXEL FORGE verwendet einen festen anthrazitfarbenen Hintergrund mit heller Schrift. Status- und Warnfarben in der nativen Kopf- und Fußzeile folgen dem System-Theme. Die Helligkeitsstufen der Formen ergeben sich aus ihrer Geometrie, der Phase und der Energie. GLITCH darf punktuell Cyan und Gelbgrün einsetzen.
 
 ### 5.3 Vollständige Style-Zuordnung (Startdesign)
 
@@ -236,7 +236,7 @@ Form- und Palettenauswahl wird getrennt, kein Verwechseln mit der bestehenden gl
 | 21 | FUNR | VOID RINGS | VOID |
 | 22 | STNR | DOOM PULSE | VOID |
 | 9, Grid 7/4 (UI-Entry 23) | MATH | MATH FRACTURE | CIRCUIT |
-| unbekannt / ungültig | MANUAL / UNKNOWN | VOID RINGS | NEUTRAL |
+| unbekannt / ungültig | MANUAL / UNKNOWN | VOID RINGS | VOID im Visualizer, NEUTRAL für Akzente anderer Seiten |
 
 Core-IDs, gespeicherte Style-IDs und Golden-Vektoren bleiben unverändert. TECH und MATH nutzen dieselbe Formfamilie, aber MATH berücksichtigt das 3+2+2-Meter; der Label- und Phasenunterschied ist explizit. Neue Styles erhalten einen sicheren Neutral-Fallback statt eines Arrays außerhalb seiner Grenzen.
 
@@ -270,7 +270,7 @@ An die bestehende UI-Geometrie anpassen. Der folgende Aufriss ist ein Designziel
 240 +----------------------------------+
 ```
 
-Keine Modifikation der Statusleiste durch den Effekt. Die vier leeren Parameter-Spalten werden als nicht editierbar dargestellt; keine falschen Knob-Werte. Die Grafik nutzt einen klar abgegrenzten Teil des vorhandenen Graphbereichs. Vorschlags-ROI für bewegte Kunst: 128x80 Pixel, in 16x16-Fenster unterteilt; genaue Platzierung nach bestehenden Graph-/Footer-Grenzen. Der volle Graph darf statisch gerendert werden, aber nicht pauschal bei jedem Animationsframe transferiert werden.
+Die native Statusleiste bleibt außerhalb des Effekts. PIXEL FORGE nutzt die frei gewordene Reglerzeile und den Graphbereich für seinen Kopf, ein 160 × 128 Pixel großes Feld und acht Trackanzeigen. Der Kopf enthält Herkunft, Transport und Bewegungsprofil. Das Feld behält 16 × 16 logische Zellen. Pro LCD-Fenster gehen nur eine oder zwei benachbarte, geänderte Zellen zum Display. Beim Öffnen ordnet die gemeinsame 4 × 4 Bayer-Matrix den Aufbau der Grafik. Die statische Fläche wird beim Öffnen einmal aufgebaut und bei Popups über die vorhandenen Damage-Regionen repariert.
 
 ### 6.2 Bedienelemente
 

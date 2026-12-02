@@ -38,6 +38,7 @@ static void be_context_reset(void)
     for (k = 0; k < NTRK; k++)
         lk[k] = be_act[k].locks;
     be_reset();
+    gm_note.valid = 0;                                    /* the pattern the notice speaks of is gone */
     for (k = 0; k < NTRK; k++)
         be_act[k].locks = be_undo[k].locks = lk[k];
 }
@@ -270,6 +271,14 @@ static void be_commit_hook(void)
 /* After gm_ctl_commit (same guard): a layer mutation does not change which generator made the pattern. */
 static void be_post_commit(void)
 {
+    gm_note.commits = gmrt.ctl.commits;                   /* the commit just made: its identity after the revision bump */
+    gm_note.native_revision = gmrt.ctl.native_revision;
+    gm_note.undo_id = gmrt.undo_id;
+    gm_note.kind = (uint8_t)gmrt.ctl.stage_req.kind;
+    gm_note.bpm = gmrt.ctl.stage_req.config.bpm;         /* (before a layer commit restores be_undo_cfg below) */
+    gm_note.track = be_last_was_be && be_stage.track < NTRK ? be_stage.track : 0xFFu;
+    gm_note.layers = be_last_was_be ? be_stage.layers : (uint8_t)(BE_RHY | BE_TIME);
+    gm_note.valid = 1;
     if (be_commit_was_be) {
         gmrt.ctl.active_config = be_undo_cfg;
         be_commit_was_be = 0;

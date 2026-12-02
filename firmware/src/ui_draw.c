@@ -186,6 +186,14 @@ static int32_t batt_shown(void)
     return batt_level();
 }
 
+#if GRIND_NATIVE
+/* the modes the header shows: PIXEL FORGE masks KEYS and STEPS (the stored modes come back when the page is left) */
+#define UI_KEYS_SHOWN (ui.keys && !pf_visualizer_active())
+#define UI_ENV_SHOWN (ui.env && !pf_visualizer_active())
+#else
+#define UI_KEYS_SHOWN ui.keys
+#define UI_ENV_SHOWN ui.env
+#endif
 /* the top bar's mode (spec §7): "STEP REC 05" (step record, the cursor's step), else KEYS and its lowest key's note
  * ("KEYS F3"); 0 (b "") when neither */
 static int head_mode(char *b)
@@ -231,7 +239,7 @@ static int head_mode(char *b)
         b[11] = 0;
         return 1;
     }
-    if (!ui.keys)
+    if (!UI_KEYS_SHOWN)
         return 0;
     str_cpy(b, "KEYS ", 16);
     note_text(b + 5, 53 + 12 * song.octave);
@@ -279,9 +287,9 @@ static void draw_head(void)
     uint32_t blink = cpu;                             /* steady for its 2 s (cpu_alert) */
     uint32_t sig = (uint32_t)song.playing * 3u + rec * 5u + song.sel * 13131u + (uint32_t)song.g[G_BPM] * 101u +
                    (uint32_t)batt_shown() * 7777u + (usb.config && !usb.suspended) * 99991u +
-                   (chain.running ? (chain.row + 1u) * 104729u : 0u) + ui.keys * 7919u +
+                   (chain.running ? (chain.row + 1u) * 104729u : 0u) + UI_KEYS_SHOWN * 7919u +
                    (uint32_t)(song.octave + 2) * 1009u + ui.srec * 3571u + ui.sr_cur * 211u + pfx * 6151u +
-                   (lock_view_step() + 1u) * 92821u + ui.env * 15485863u + fill_on * 7907u + ui.tools * 1299709u +
+                   (lock_view_step() + 1u) * 92821u + UI_ENV_SHOWN * 15485863u + fill_on * 7907u + ui.tools * 1299709u +
                    (ui.cue_map ? (1u + cue.q_slot + cue.q_var * 7u + var_cur * 61u +
                                   (uint32_t)(proj_loaded() + 1) * 503u +
                                   (proj_loaded() >= 0 && slot_dirty((uint32_t)proj_loaded())) * 4099u) * 2654435761u
@@ -331,7 +339,7 @@ static void draw_head(void)
 #endif
     if (usb.config && !usb.suspended)
         md_text(196, 3, &MD_ICON, 2, "u", C_BG);
-    if (ui.env) {                                     /* STEPS (parameter locks): a padlock, the icons' 5 x 5 at 2x,
+    if (UI_ENV_SHOWN) {                               /* STEPS (parameter locks): a padlock, the icons' 5 x 5 at 2x,
                                                        * between USB and the battery */
         static const uint8_t PADLOCK[5] = {0x0E, 0x11, 0x1F, 0x1B, 0x1F};   /* .###. #...# ##### ##.## ##### */
         uint32_t r, c;
@@ -353,6 +361,10 @@ static void draw_head(void)
 static void draw_frame(void)
 {
     int32_t y;
+#if GRIND_NATIVE
+    if (pf_visualizer_active())
+        return;
+#endif
     lcd_fill(1, H_HEAD, 238, 1, C_BG);                /* (only what no region covers: nothing sent twice) */
     lcd_fill(0, H_HEAD, 1, 1, C_INK);
     lcd_fill(239, H_HEAD, 1, 1, C_INK);
@@ -780,6 +792,22 @@ static uint32_t trail_d(uint32_t r, uint32_t s)         /* steps behind track r'
     return (view_idx(&trk[r]) % len + len - s % len) % len;
 }
 
+#if GRIND_NATIVE
+/* what the last commit changed in preview step s of role r (BE_RHY / BE_TIME bits), only where the picture still shows what the commit
+ * made (a knob moved meanwhile: the preview is another candidate, the mark would lie) */
+static uint32_t pf_pv_mark(uint32_t r, uint32_t s)
+{
+    uint32_t pl = pf_fx_pv_ok() ? pf_fx_step_changed(r, s) : 0u;
+    if (pl) {
+        step_t ls = trk[r].step[s];
+        uint32_t pon = gm_pv.on[r][s >> 3] >> (s & 7u) & 1u, pacc = gm_pv.acc[r][s >> 3] >> (s & 7u) & 1u,
+                 prat = gm_pv.rat[r][s >> 3] >> (s & 7u) & 1u;
+        if (ls.on != pon || (pon && (ls.acc != pacc || (ls.rat != 0u) != prat)))
+            pl = 0;
+    }
+    return pl;
+}
+#endif
 /* GRIND STYLE BROWSER: the eight roles over one bank of 16 steps (x on, a taller bar an accent, a bar above it a ratchet,
  * a line under it a KEEP), and under them the style, its meter, grid, length and its own tempo (a label). */
 static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 (the knobs' pattern, first 16 steps) */
@@ -808,8 +836,21 @@ static void graph_grind_preview(int live)               /* live: GRIND 1/5, 2/5 
                     cv_rect(x, y + 8, 10, 1, C_INK);
                 if (live && s < (uint32_t)trk[r].p[P_SLEN])
                     trail_frame(x, y, trail_d(r, s));         /* the playhead and its trail: the steps each track has just played */
+                if (live) {                                   /* PIXEL FORGE: what the last commit changed in this step, in its corner: RHY a
+                                                              * burst, TIME a dotted line */
+                    uint32_t pl = pf_pv_mark(r, s);
+                    if (pl & BE_RHY)
+                        cv_rect(x + 8, y, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
+                    if (pl & BE_TIME) {
+                        cv_rect(x + 6, y + 3, 1, 1, pf_fx_color(5));
+                        cv_rect(x + 8, y + 3, 1, 1, pf_fx_color(5));
+                    }
+                }
             }
         }
+    if (!live && gm_pv.state == PV_READY && pf_fx_on())   /* PIXEL FORGE: the browsed style's palette, a line under the preview */
+        for (i = 0; i < 5u; i++)
+            cv_rect(16 + (int32_t)i * 43, 74, 42, 1, pf_fx_color_of(gm_pv.idx, i + 1u));
     b[0] = 0;
     if (gm_pv.state == PV_READY) {
         str_cpy(b, gm_ui_style_name(gm_pv.idx), sizeof b);
@@ -934,6 +975,8 @@ static void graph_grind_keep(void)
                 cv_rect(x, y, 1, 8, C_INK);
                 cv_rect(x + 9, y, 1, 8, C_INK);
             }
+            if (pf_fx_keep(r, i))                               /* PIXEL FORGE: the step whose keep bit just changed */
+                cv_rect(x + 3, y + 2, pf_fx_reduced() ? 2 : 4, pf_fx_reduced() ? 2 : 4, pf_fx_color(5));
             if (i < len && trail_d(r, i) == 0u)
                 cv_rect(x, y + 8, 10, 2, C_ROLE[r]);            /* the playhead: a bar under the step the track is on */
             else if (i < len && trail_d(r, i) == 1u)
@@ -970,6 +1013,9 @@ static void graph_grind_locks(void)
                 cv_rect(x, y, 1, 8, C_INK);
                 cv_rect(x + 55, y, 1, 8, C_INK);
             }
+            if (pf_fx_lock(r, l))                               /* PIXEL FORGE: a lock that just changed, a layer a commit changed: the layer's own
+                                                                 * shape (RHY solid, TIME dotted, TMBR contour) */
+                pf_fx_layer_mark(x + 4, y + 3, l, 48);
         }
         if (r == song.sel)
             cv_rect(2, y + 9, 12, 1, C_INK);                 /* the selected track: an underline of its letter */
@@ -991,11 +1037,35 @@ static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
     if (w > 0)
         cv_rect(6, y + 18, w, 8, col);
 }
+/* The title and status have their own damage region. Transport and profile text never invalidate the art. */
+static void draw_pixel(void)
+{
+    char b[24];
+    uint32_t i, n = rg_plan(&ui.col_sig, pf_page_sig(), 0, H_HEAD, 240, PF_FIELD_Y - H_HEAD);
+    for (i = 0; i < n; i++) {
+        rg_win(i, H_HEAD, PF_BG);
+        cv_oy = 0;
+        md_text(12, 4, &MD_F3, 2, "PIXEL FORGE", PF_INK);
+        md_text(12, 17, &MD_F3, 1, pf_page_origin(), PF_INK);
+        pf_page_status(b, sizeof b);
+        md_text(228 - md_text_w(&MD_F3, 1, b), 17, &MD_F3, 1, b, PF_INK);
+        cv_blit(0, H_HEAD);
+    }
+    rg_fill(0, PF_FIELD_Y, 240, Y_TRIG - PF_FIELD_Y, PF_BG);
+}
 static void graph_grind_macros(void)
 {
     macro_bar(4, "SINK", gm_v[GU_SINK], C_ROLE[5]);
     macro_bar(40, "SWELL", gm_v[GU_SWELL], C_ROLE[1]);
+    if (pf_fx_macro(0) && gm_v[GU_SINK] > 0)                /* PIXEL FORGE: a value that just moved, a cap on its bar's end */
+        cv_rect(clamp(6 + gm_v[GU_SINK] * 224 / 100 - 3, 6, 238), 4 + 18, 3, pf_fx_reduced() ? 4 : 8, pf_fx_color(5));
+    if (pf_fx_macro(1) && gm_v[GU_SWELL] > 0)
+        cv_rect(clamp(6 + gm_v[GU_SWELL] * 224 / 100 - 3, 6, 238), 40 + 18, 3, pf_fx_reduced() ? 4 : 8, pf_fx_color(5));
     md_text(4, 84, &MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  CUT STOPS", C_INK);
+#if GRIND_NATIVE
+    if (pf_fx_cut())                                         /* PIXEL FORGE: a CUT that stopped something, "CUT STOPS" underlined */
+        cv_rect(4 + md_text_w(&MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  "), 84 + 7, md_text_w(&MD_F3, 1, "CUT STOPS"), 1, pf_fx_color(5));
+#endif
 }
 #endif
 
@@ -1013,6 +1083,18 @@ static void graph_steps(const track_t *t, uint16_t c)
             cv_rect(x, y + 13, 2, 1, C_INK);
         if (song.playing && i == view_idx(t))
             cv_rect(x - 1, y + 16, 4, 3, C_INK);
+#if GRIND_NATIVE
+        if (!view_src(t)) {                           /* PIXEL FORGE: what the last commit changed in this step, over it: RHY a burst (a 2 x 2
+                                                          * dot), TIME a dotted line (a Grids source shows another pattern: none there) */
+            uint32_t pl = pf_fx_step_changed((uint32_t)(t - trk), i);
+            if (pl & BE_RHY)
+                cv_rect(x, y - 3, pf_fx_reduced() ? 1 : 2, pf_fx_reduced() ? 1 : 2, pf_fx_color(5));
+            if (pl & BE_TIME) {
+                cv_rect(x - 1, y - 5, 1, 1, pf_fx_color(5));
+                cv_rect(x + 1, y - 5, 1, 1, pf_fx_color(5));
+            }
+        }
+#endif
     }
 }
 
@@ -1513,6 +1595,9 @@ static struct {
     uint8_t lvl[NTRK];           /* the level cell shown: the level + 1, 0 MUTE */
     uint8_t mk[NTRK];            /* the meter's mark shown: its x in the fader + 1, 0 none */
     uint8_t ph[NTRK];            /* the playhead's cell shown + 1, 0 none */
+#if GRIND_NATIVE
+    uint32_t look;               /* the accents' look the marks were drawn with (pixel_ui.c pf_fx_look) */
+#endif
 } mx;
 
 static int32_t meter_px(int32_t a)                   /* |sample| (Q15) -> px, 6 dB = MX_LW / 10 */
@@ -1577,6 +1662,11 @@ static void mix_row(uint32_t c, uint32_t bank, uint32_t ph)
         cv_rect(MX_LX + 1, 2, lw, 9, C_INK);
         if (mx.meter[c]) {
             int32_t px = mx.meter[c] * (MX_LW - 2) / MX_LW;
+#if GRIND_NATIVE
+            if (pf_fx_on())                               /* PIXEL FORGE: the peak mark in the style's palette (REDUCED: one colour) */
+                cv_rect(MX_LX + 1 + px, 2, 1, 9, pf_fx_color(pf_fx_reduced() ? 3u : 2u + (uint32_t)mx.meter[c] * 3u / MX_LW));
+            else
+#endif
             cv_rect(MX_LX + 1 + px, 2, 1, 9, px < lw ? C_BG : C_INK);
         }
     }
@@ -1615,7 +1705,11 @@ static void draw_mix(void)
         if (ui.force || sig != mx.sig[c]) {
             rg_whole();
         } else {
+#if GRIND_NATIVE
+            if (lv != mx.lvl[c] || pf_fx_look() != mx.look)   /* (a mark that has not moved but changed colour or went: OFF, a new style) */
+#else
             if (lv != mx.lvl[c])                       /* the level cell (the fader, MUTE) */
+#endif
                 rg_add(MX_LX, 1, 239 - MX_LX, 11);
             else if (mk != mx.mk[c]) {                /* the mark alone: from its old place to the new */
                 int32_t a = (int32_t)(mk ? mk : mx.mk[c]), z = (int32_t)(mx.mk[c] ? mx.mk[c] : mk);
@@ -1639,6 +1733,9 @@ static void draw_mix(void)
             cv_blit(0, MX_ROW_Y(c));
         }
     }
+#if GRIND_NATIVE
+    mx.look = pf_fx_look();
+#endif
 }
 
 #if GRIND_NATIVE
@@ -1711,12 +1808,17 @@ static void draw_pads(void)
         }
         if (mute)
             continue;
-        rg_plan(&pd.bar[k], 1u + mx.meter[k], (int32_t)PD_X(k) + 3, (int32_t)PD_Y(k) + PD_BAR_Y, PD_BAR_W, 6);
+        rg_plan(&pd.bar[k], 1u + mx.meter[k] + pf_fx_look() * 256u, (int32_t)PD_X(k) + 3, (int32_t)PD_Y(k) + PD_BAR_Y, PD_BAR_W, 6);
         for (i = 0; i < rg.n; i++) {                     /* the bar alone: a falling meter sends 50 x 6 px, not a pad */
             uint16_t pen = sel ? C_BG : C_ROLE[k];
             rg_win(i, PD_Y(k) + PD_BAR_Y, sel ? C_ROLE[k] : C_BG);
             cv_frame(0, 0, PD_BAR_W, 6, pen);
             cv_rect(1, 1, (int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 4, pen);
+#if GRIND_NATIVE
+            if (pf_fx_on() && mx.meter[k])                 /* PIXEL FORGE: a burst at the meter's tip, in the style's palette (REDUCED: 1 px, one colour) */
+                cv_rect((int32_t)mx.meter[k] * (PD_BAR_W - 2) / MX_LW, 1, pf_fx_reduced() ? 1 : 2, 4,
+                        pf_fx_color(pf_fx_reduced() ? 3u : 2u + (uint32_t)mx.meter[k] * 3u / MX_LW));
+#endif
             cv_blit(PD_X(k) + 3, PD_Y(k) + PD_BAR_Y);
         }
     }
@@ -1897,6 +1999,12 @@ static void graph_lfo_half(const track_t *t, uint32_t l)
     }
     dy = LG_CY - lfo_out(t, l) * LG_A / 32767;
     cv_rect(dx - 3, dy - 3, 7, 7, C_BG);             /* the live value: 5x5 solid, a clear ring round it */
+#if GRIND_NATIVE
+    if (pf_fx_on() && ((t->lon >> l) & 1u))          /* PIXEL FORGE: the running LFO's marker in the style's palette (an LFO that is
+                                                      * off keeps its plain mark) */
+        cv_rect(dx - 2, dy - 2, 5, 5, pf_fx_color(5));
+    else
+#endif
     cv_rect(dx - 2, dy - 2, 5, 5, C_INK);
     md_text(x0 + 6, 86, &MD_F3, 2, trig, C_INK);
     lfo_route_text(t, l, b, sizeof b);
@@ -1942,8 +2050,14 @@ static void graph_ldest(void)
         str_cpy(v + str_len(v), u, sizeof v - str_len(v));
         md_text(186 - md_text_w(&MD_F3, 2, v), y, &MD_F3, 2, v, pen);
         cv_rect(214, y, 1, 11, pen);                  /* the meter's middle; the modulation from it */
-        if (w)
+        if (w) {
+#if GRIND_NATIVE
+            if (pf_fx_on())                               /* PIXEL FORGE: a slot that modulates now, its meter in the style's palette */
+                cv_rect(w > 0 ? 215 : 214 + w, y + 2, w > 0 ? w : -w, 7, pf_fx_color(5));
+            else
+#endif
             cv_rect(w > 0 ? 215 : 214 + w, y + 2, w > 0 ? w : -w, 7, pen);
+        }
     }
     cv_vdot(22, 3, 97, C_INK);                        /* the column rules: slot | source | dest, depth | meter */
     cv_vdot(70, 3, 97, C_INK);
@@ -2236,7 +2350,10 @@ static void graph_insert(void)
  * now are kept (the rest stay background), over GX_FRAMES redraws (two UI frames each, about 200 ms). It follows a page
  * change (a different page, or HOME to a page) and costs two bytes of state. */
 #define GX_FRAMES 7u
-static uint8_t gx_page = 0xFFu, gx_trans;
+static const uint8_t GX_BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+#define GX_STRIPS 3u                                    /* a dissolve picture is painted in 3 strips of 40 rows (9,600 px) on consecutive frames */
+#define GX_STRIP_H 40
+static uint8_t gx_page = 0xFFu, gx_trans, gx_steps, gx_wait, gx_pend;   /* gx_pend: the strips of the current picture still to paint */   /* gx_steps: the steps this dissolve started with (a profile change midway keeps its own) */
 static void gx_tick(void)
 {
     if (ui.home || ui.menu || ui.layer) {
@@ -2246,18 +2363,41 @@ static void gx_tick(void)
     }
     if (ui.page != gx_page) {
         gx_page = ui.page;
-        gx_trans = cur_page()->scope == SC_GRIND ? (uint8_t)GX_FRAMES : 0u;
-    } else if (gx_trans && !(ui.frame & 1u))
-        gx_trans--;
+        gx_steps = cur_page()->scope == SC_GRIND && !PF_PAGE() && !ui.confirm && !pp_on() && !ui.hot_t && !pf_input_pending()
+                       ? (uint8_t)pf_ui_dissolve_steps() : 0u;   /* (OFF, or a
+                                                         * dialog / popup up: the final graph at once) */
+        gx_trans = gx_steps;
+        gx_wait = 0;
+        gx_pend = 0;
+    } else if (gx_trans && (ui.hot_t || ui.confirm || pp_on() || pf_input_pending() || pf_ui_dissolve_steps() < gx_steps ||
+                          pf_overloaded())) {   /* (a lower quality than the dissolve began with: the load
+                                                         * control stepped in, the final graph now) */
+        gx_trans = 0;                                  /* a turn, a dialog or the PRESETS popup: the final graph now, no replay
+                                                         * (a page's own name message holds the graph still, as before) */
+    } else if (gx_trans && !gx_pend && !(ui.frame & 1u)) {
+        /* every picture before the final one is a whole extra repaint of the graph (240 x H_GRAPH px): it is paid from the optional
+         * budget like a band of marks (more than a grant goes alone in a free window). No budget: the final graph now, the dissolve
+         * is not replayed later. The first picture replaces the page's own repaint and the last one is the page: both are free */
+        int paid = gx_trans > 1u ? pf_dissolve_take(240u * H_GRAPH) : 1;
+        if (paid > 0) {
+            gx_trans--;
+            gx_wait = 0;
+            gx_pend = gx_trans ? (uint8_t)GX_STRIPS : 0u;   /* the picture is painted strip by strip on the next frames (the last one, the page, whole) */
+        } else if (paid < 0 || ++gx_wait > 3u) {       /* refused, or no free window for three tries: the final graph, no replay */
+            gx_trans = 0;
+            gx_wait = 0;
+        }                                              /* (else: this window is spent, the step waits for the next one) */
+    }
+    if (!gx_trans)
+        gx_pend = 0;
 }
 static void gx_mask(void)                              /* the canvas's pixels the dissolve has not reached yet: background */
 {
-    static const uint8_t BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-    uint32_t x, y, lim = (GX_FRAMES - gx_trans + 1u) * 2u;
+    uint32_t x, y, lim = ((uint32_t)gx_steps - gx_trans + 1u) * 16u / ((uint32_t)gx_steps + 1u);   /* 7 steps: 2, 4 .. 14 as ever */
     uint16_t bg = swap16(C_BG);
     for (y = 0; y < cv_h; y++)
         for (x = 0; x < cv_w; x++)
-            if (BAYER[(y & 3u) * 4u + (x & 3u)] >= lim)
+            if (GX_BAYER[(y & 3u) * 4u + (x & 3u)] >= lim)
                 cv_px[y * cv_w + x] = bg;
 }
 #endif
@@ -2277,6 +2417,11 @@ static uint32_t graph_signature(void)
     h ^= (uint32_t)gx_trans * 40503u;                   /* the dissolve: one picture per step of it */
 #endif
     h ^= (uint32_t)pg->graph * 131u + song.sel * 7777u + ui.bank * 104729u;
+#if GRIND_NATIVE
+    if (pg->graph == GR_STEPS || pg->graph == GR_GLIVE || pg->graph == GR_GRINDPV || pg->graph == GR_GKEEP ||
+        pg->graph == GR_GLOCK || pg->graph == GR_GMACRO || pg->graph == GR_LDEST || pg->graph == GR_LFO)
+        h = (h ^ pf_fx_sig()) * 16777619u;
+#endif
     for (i = 0; i < P_COUNT; i++)
         h = (h ^ (uint32_t)t->p[i]) * 16777619u;
     h ^= (uint32_t)song.g[G_SLOT] * 13u;
@@ -2601,6 +2746,9 @@ static void graph_song(void)
         project_name(i, nm);
         sig = str_hash(sig, nm) + (uint32_t)project_used(i) * (i + 3u);
     }
+#if GRIND_NATIVE
+    sig += pf_fx_sig();                                /* the profile: a drop to OFF redraws the rows once */
+#endif
     sig += c->count * 7u + sel * 1009u + c->loop * 13u +
            (chain.running ? (chain.row + 1u) * 104729u + chain.left * 65537u : 0u);
     for (nw = rg_plan(&ui.graph_sig, sig, 0, Y_GRAPH, 240, H_GRAPH), wi = 0; wi < nw; wi++) {
@@ -2614,6 +2762,11 @@ static void graph_song(void)
             uint16_t pen = s ? C_BG : C_INK;
             if (s)
                 cv_rect(1, y - 3, 238, 16, C_INK);
+#if GRIND_NATIVE
+            if (play && pf_fx_on())                       /* PIXEL FORGE: the playing row's edge in the style's palette (only the row
+                                                           * that plays, never the queued next one; STOP leaves none) */
+                cv_rect(1, y - 3, pf_fx_reduced() ? 1 : 2, 16, pf_fx_color(4));
+#endif
             if (play)
                 md_text(4, y, &MD_ICON, 2, "p", pen);
             if (i >= c->count) {
@@ -2679,6 +2832,9 @@ static void scope_paint(int fresh)
     cv_oy = 0;
     cv_tab(1, 0, "SCOPE", C_INK, C_BG);
     graph_scope(62, 46, fresh);
+#if GRIND_NATIVE
+    pf_fx_home((int32_t)ui.lev_m);                      /* PIXEL FORGE: the pulse field, top right of the band */
+#endif
     if (ui.hot_t && settings.zoom) {                   /* ZOOM: the touched value large, under the tab */
         int32_t x;
         cv_popup(4, 16, 150, 50, "", C_INK, C_BG);
@@ -2799,11 +2955,159 @@ static uint32_t graph_paint(int whole)
     return top;
 }
 
+#if GRIND_NATIVE
+/* PIXEL FORGE's marks that start and end by time (a commit's, KEEP's, LOCKS', the macros' and CUT's; design 7 and 8.2): a mark that starts
+ * or ends repaints only its band (a row of the view, a few pixels high), one band per grant of the optional pixel budget, instead of the
+ * whole graph. pfb.sig[b] is what band b of the page shows on the screen, pfb_band() what its marks are now; when the page itself is
+ * painted whole the two are made equal again. A band the budget cannot pay stays as it is until a later frame. */
+#define PFB_MAX 8u
+static struct {
+    uint32_t sig[PFB_MAX];          /* what the band shows on the screen */
+    uint32_t tgt[PFB_MAX];          /* what the band is being repainted to (off[b] > 0) */
+    uint8_t off[PFB_MAX];           /* the rows of a band repainted so far (0: none, or the band is not under repair) */
+    uint8_t dirty;                  /* bit b: a piece of band b was sent and the band is not complete: its rows are not what sig[b] says */
+    uint8_t g;
+} pfb;
+static uint32_t pfb_count(uint32_t g)
+{
+    switch (g) {
+    case GR_STEPS:
+        return 4u;
+    case GR_GLIVE:
+    case GR_GKEEP:
+    case GR_GLOCK:
+        return GM_TRACKS;
+    case GR_GMACRO:
+        return 3u;
+    default:
+        return 0u;
+    }
+}
+/* band b of view g: its rectangle (the graph's own coordinates) and a signature of the marks it shows now (0: none) */
+static uint32_t pfb_band(uint32_t g, uint32_t b, int32_t *x, int32_t *y, int32_t *w, int32_t *h)
+{
+    uint32_t sig = 0, i, l;
+    const track_t *t = TSEL;
+    switch (g) {
+    case GR_STEPS: {
+        uint32_t len = view_len(t);
+        *x = 4, *y = 6 + (int32_t)b * 24 - 5, *w = 232, *h = 5;
+        if (!view_src(t))
+            for (i = 0; i < 16u && b * 16u + i < len; i++)
+                sig = sig << 2 | (pf_fx_step_changed((uint32_t)(t - trk), b * 16u + i) & 3u);
+        break;
+    }
+    case GR_GLIVE:
+        *x = 22, *y = 2 + (int32_t)b * 9, *w = 210, *h = 4;
+        for (i = 0; i < 16u && i < gm_pv.len && gm_pv.state == PV_READY; i++)
+            sig = sig << 2 | (pf_pv_mark(b, i) & 3u);
+        break;
+    case GR_GKEEP:
+        *x = 21, *y = 3 + (int32_t)b * 10 + 2, *w = 210, *h = 4;
+        for (i = 0; i < 16u; i++)
+            sig = sig << 1 | (uint32_t)(pf_fx_keep(b, i) != 0);
+        break;
+    case GR_GLOCK:
+        *x = 40, *y = 11 + (int32_t)b * 10 + 2, *w = 176, *h = 4;
+        for (l = 0; l < 3u; l++)
+            sig = sig << 1 | (uint32_t)(pf_fx_lock(b, l) != 0);
+        break;
+    default:                                              /* GR_GMACRO: the SINK cap, the SWELL cap, the CUT underline */
+        *x = 3, *w = 238, *h = 8;
+        if (b == 2u) {
+            *x = 4 + md_text_w(&MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  ");
+            *y = 84 + 7, *w = md_text_w(&MD_F3, 1, "CUT STOPS"), *h = 1;
+            sig = (uint32_t)(pf_fx_cut() != 0);
+        } else {
+            *y = b ? 40 + 18 : 4 + 18;
+            sig = pf_fx_macro(b) && gm_v[b ? GU_SWELL : GU_SINK] > 0 ? 1u + (uint32_t)gm_v[b ? GU_SWELL : GU_SINK] : 0u;
+        }
+        break;
+    }
+    return sig;
+}
+static void pfb_sync(void)                              /* the page was painted whole: what its marks show is what is on the screen */
+{
+    uint32_t g = cur_page()->graph, nb = ui.home ? 0u : pfb_count(g), b;
+    int32_t x, y, w, h;
+    pfb.g = (uint8_t)g;
+    for (b = 0; b < nb; b++) {
+        pfb.sig[b] = pfb_band(g, b, &x, &y, &w, &h);
+        pfb.off[b] = 0;
+    }
+    pfb.dirty = 0;
+}
+/* the bands whose marks changed since the last paint, as many as the budget pays: planned as windows in the graph's region */
+static uint32_t pfb_t0;
+static uint8_t pfb_timed;
+static uint32_t pfb_pass(uint32_t n)
+{
+    uint32_t g = cur_page()->graph, nb = ui.home ? 0u : pfb_count(g), b;
+    int32_t x, y, w, h;
+    if (!nb || pfb.g != g || pf_input_pending())
+        return n;                                       /* (an input waits: the marks stay dirty for a later frame) */
+    for (b = 0; b < nb; b++) {
+        uint32_t s = pfb_band(g, b, &x, &y, &w, &h), seg;
+        if (s == pfb.sig[b] && !pfb.off[b] && !(pfb.dirty >> b & 1u))
+            continue;                                   /* (a half repainted band is never "current": its rows may show an older mark) */
+        if (g == GR_GMACRO && b < 2u) {                 /* SINK / SWELL: the mark is a 3 x 8 px cap at the end of its bar: only its old and its new place
+                                                         * are repainted (80 px at most), not the 238 x 8 px band */
+            uint32_t old = pfb.sig[b], px = 0, k, v[2];
+            v[0] = old;
+            v[1] = s;
+            for (k = 0; k < 2u; k++)
+                px += v[k] ? 3u * 8u : 0u;
+            if (!pf_mark_take(px))
+                return rg.n;
+            if (!pfb_timed) {
+                pfb_timed = 1;
+                pfb_t0 = pf_clock();
+            }
+            for (k = 0; k < 2u; k++)
+                if (v[k])
+                    rg_add(clamp(6 + ((int32_t)v[k] - 1) * 224 / 100 - 3, 6, 238), G_OY + y, 3, 8);
+            pfb.sig[b] = s;
+            continue;
+        }
+        if (pfb.off[b] && s != pfb.tgt[b])
+            pfb.off[b] = 0;                             /* the marks changed again under a repair: it starts over */
+        seg = pf_band_grant() / (uint32_t)w;            /* the rows one take may paint: a piece never above the grant (full width: a mark
+                                                         * anywhere in the band shows with its first piece) */
+        if (seg < 1u)
+            seg = 1u;
+        pfb.tgt[b] = s;
+        while (pfb.off[b] < (uint32_t)h) {
+            uint32_t n = (uint32_t)h - pfb.off[b] < seg ? (uint32_t)h - pfb.off[b] : seg;
+            if (!pf_mark_take(n * (uint32_t)w))
+                return rg.n;                            /* spent (or a modal view): the rest of this band and the next wait for a later frame */
+            if (!pfb_timed) {
+                pfb_timed = 1;
+                pfb_t0 = pf_clock();                    /* the windows are drawn next: their time counts as any optional window's */
+            }
+            rg_add(x, G_OY + y + (int32_t)pfb.off[b], w, (int32_t)n);
+            pfb.off[b] = (uint8_t)(pfb.off[b] + n);
+            pfb.dirty |= (uint8_t)(1u << b);            /* from the first piece on, the band is repaired from the current state until it is complete */
+        }
+        pfb.sig[b] = s;                                 /* every piece is on its way: the band shows these marks */
+        pfb.off[b] = 0;
+        pfb.dirty &= (uint8_t)~(1u << b);
+    }
+    return rg.n;
+}
+#endif
 static void draw_graph(void)
 {
     const page_t *pg = cur_page();
     uint32_t sig, i, n, top;
     int whole;
+#if GRIND_NATIVE
+    int masked = 0;
+    if (pf_visualizer_active()) {
+        gx_tick();
+        draw_pixel();
+        return;
+    }
+#endif
     if (!ui.home && !ui.layer && pg->graph == GR_MODEL) {
         vg_step(TSEL);                                /* the engine view's rendered hit: a frame's share (under a popup
                                                        * too: MODEL's message) */
@@ -2855,7 +3159,26 @@ static void draw_graph(void)
         }
         return;
     }
+#if GRIND_NATIVE
+    if (gx_pend && !ui.force) {                       /* a dissolve picture, one strip of it (the budget paid for the picture when it began) */
+        ui.graph_sig = sig;
+        rg_region(0, Y_GRAPH, 240, H_GRAPH);
+        rg_add(0, (int32_t)(GX_STRIPS - gx_pend) * GX_STRIP_H, 240, GX_STRIP_H);
+        gx_pend--;
+        if (!pfb_timed) {
+            pfb_timed = 1;
+            pfb_t0 = pf_clock();                      /* a strip's time counts as any optional window's: over 3 ms lowers the quality */
+        }
+        n = rg.n;
+        whole = 0;
+        masked = 1;
+    } else
+#endif
     n = rg_plan(&ui.graph_sig, sig, 0, Y_GRAPH, 240, H_GRAPH);
+#if GRIND_NATIVE
+    if (!whole && !gx_trans)
+        n = pfb_pass(n);                              /* a mark that started or ended: its band, within the optional budget */
+#endif
     if (whole) {                                      /* (the band above the graph proper only when it holds
                                                        * something, or held something) */
         uint32_t r0;
@@ -2864,6 +3187,10 @@ static void draw_graph(void)
 #if GRIND_NATIVE
         if (gx_trans)
             gx_mask();
+        gx_pend = 0;                                  /* (a whole picture: no strip of it is left) */
+#endif
+#if GRIND_NATIVE
+        pfb_sync();                                   /* (the marks drawn whole are the screen's) */
 #endif
         r0 = top || ui.graph_top || ui.force || rg.dmg.w ? 0u : G_OY;
         ui.graph_top = (uint8_t)top;
@@ -2878,9 +3205,19 @@ static void draw_graph(void)
     for (i = 0; i < n; i++) {                         /* a popup's place */
         rg_win(i, Y_GRAPH, C_BG);
         top = graph_paint(0);
+#if GRIND_NATIVE
+        if (masked)
+            gx_mask();                                /* (the window's canvas starts at a multiple of 4 rows and column 0: the same Bayer phase) */
+#endif
         cv_blit(0, Y_GRAPH);
         ui.graph_top |= (uint8_t)top;
     }
+#if GRIND_NATIVE
+    if (pfb_timed) {
+        pfb_timed = 0;
+        pf_draw_done(pfb_t0);                         /* a band of marks that took too long lowers the quality */
+    }
+#endif
 }
 
 /* the footer's note (spec §7): step record's cursor step, else the step held on the grid, in the steps the roll and
@@ -3361,6 +3698,10 @@ static void draw_columns(void)
     char val[12];
     const char *unit;
     const page_t *pg = cur_page();
+#if GRIND_NATIVE
+    if (pf_visualizer_active())
+        return;
+#endif
     if (ui.layer) {                                     /* PERFORM: the macros */
         perf_columns();
         return;
@@ -3591,6 +3932,9 @@ __attribute__((always_inline)) static inline void ui_draw(void)
     else
         draw_graph();
     draw_msg(draw_tempo());                           /* (the message over TEMPO) */
+#if GRIND_NATIVE
+    pf_ui_frame();                                    /* PIXEL FORGE: the optional art, once a frame, after the page */
+#endif
     if (ui.msg_t)
         ui.msg_t--;
     if (ui.bpm_t)

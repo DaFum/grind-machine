@@ -1,6 +1,6 @@
 # GRIND pages (ARP, then ARP again)
 
-Six pages in the GRIDS family (numbered 1-6 here; on the screen they are 3/8 to 8/8, after the two GRIDS pages), `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
+Six knob pages (numbered 1-6 here; on the screen they are 3/8 to 8/8, after the two GRIDS pages) and a ninth page, PIXEL FORGE, without knobs (below), in the GRIDS family, `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
 all stored: only STYLE and WHEN are (the settings word).
 
 | # | Knobs 1..4 | Notes |
@@ -12,13 +12,34 @@ all stored: only STYLE and WHEN are (the settings word).
 | 5 | STYLE (browser), BANK, APPLY | looks at a style with a live preview; nothing changes until APPLY; leaving the page cancels |
 | 6 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
 
+| 7 | none | PIXEL FORGE: the visualizer, see below |
+
+## PIXEL FORGE (page 7, after LOCKS)
+
+A read-only page (`GR_PIXEL`, no knob column, `pixel_ui.c`, `pixel_*.c`): a 128 x 80 px picture below the label, drawn from the committed style (the form and palette of the live pattern's origin, NEUTRAL when no style made the pattern), the transport phase and the tracks' peaks. Nothing it does reaches the music.
+
+- **Panel.** K1..K4, PRESETS, REC and ENV do nothing here (KEYS and ENV keep their state for when the page is left). The pads play the tracks but never record, also with REC armed (`song.seq_mode` 4, `PF_SEQ_AUDITION`; a hit through `drum_hit`, not `input_hit`). FX, GLO, SEQ, SAVE, PLAY, the menu and navigation work as everywhere; HOME leaves.
+- **Drawing.** The picture is 16 x 16 cells of 8 x 5 px, drawn in 40 tiles of 16 x 16 px through the existing LCD windows. Each tile takes 256 px of a budget: up to 4 tiles about every 67 ms in FULL (1,024 px), 1 tile about every 150 ms in REDUCED (256 px). A sweep keeps one scene, so the picture changes tile by tile; a spent budget, a popup or message, the page's dissolve, a repaint of the strip or a quality change pauses or restarts it. The label, frame and hint are the page's own drawing and never wait.
+- **Quality.** MENU > MOTION (OFF, REDUCED, FULL; FULL at power-on and after RESET TO DEFAULT; RAM only, not saved). The effective quality can only be lower: 70 % audio load (`song.cpu_q8` 180) gives REDUCED, a shed or 85 % (218) gives OFF at once, one step back up after 2 s below 60 %, never above the chosen one. A draw that takes more than 3 ms of the UI loop also lowers it one step, and an encoder turn waiting at the draw holds the tiles. These are starting values, not measured limits. OFF clears the picture once and sends nothing more.
+- **Menu.** The system menu has 13 rows with GRIND_NATIVE: the list scrolls past 12 (the cursor row is always shown), the stock build keeps its 12.
+- **State.** Static RAM measured from the native build: +84 B at the renderer step (see `pixel-forge-baseline.md`).
+
 Colour and motion (GRIND_NATIVE only): the KEEP matrix, the LOCKS matrix and the macro bars use the roles' colours (the
 selected track's row on the step pages as before). While the song plays, pages 1, 2 and 3 show a playhead per track:
 a frame around the step on the knobs' preview, a bar under the step on the KEEP matrix, each with a trail: the step just
 played is drawn dithered, the one before it (preview only) by its corners. Both redraw only when a track steps.
 
-A GRIND page appears in a dissolve: drawn whole, kept only where a 4 x 4 Bayer matrix has reached, over seven redraws of two UI
-frames each (about 200 ms). It follows a page change or HOME to a page; two bytes of state (`gx_page`, `gx_trans`).
+A GRIND page appears in a dissolve: drawn whole, kept only where a 4 x 4 Bayer matrix has reached, over seven pictures. Each picture is painted in three strips of 40 rows on consecutive frames (at most 9,600 px a frame) and
+costs one window of the optional pixel budget; with no free window for three tries, or under load, the final graph comes at
+once. Painting is therefore slower than the old whole-graph redraws: about one second of frames in FULL (REDUCED: two pictures). It follows a page change or HOME to a page; two bytes of state (`gx_page`, `gx_trans`).
+
+### Walkthroughs (PIXEL FORGE, host-tested; not yet tried on a device)
+1. **Open it.** Press ARP (or turn SELECT) until the footer reads `9/9` PIXEL FORGE. Press PLAY: the picture and the eight track indicators move with the pattern. Change the style on page 1 (STYLE) or the STYLE browser: the form and palette follow the committed style, not a preview.
+2. **Pads.** Stop the transport and strike a pad: the track sounds and its indicator reacts. With a track armed and the transport running, nothing is recorded on this page; leaving it does not record a pad struck in the same moment.
+3. **Quality.** Hold HOME for the system menu, choose MOTION, then OFF, REDUCED or FULL. FULL is the default after every power-up; a power cycle or RESET TO DEFAULT returns to it, nothing is saved. A high audio load lowers the quality by itself (REDUCED at 70 %, OFF at a shed or 85 %); OFF removes the art and the track row, the page's text stays.
+4. **Preview versus live.** The STYLE browser (page 5) shows a preview of a style with its own eight-role picture; PIXEL FORGE shows the committed pattern only.
+5. **Mutations.** After a committed change the touched cells are marked on the KEEP and LOCKS pages (marks follow the page's own acceptance rows in `pixel-forge-acceptance.md`); a timing-only commit has no cue (a known gap).
+6. **Boot.** After SYSTEM WAKE the startup presentation runs about one second. Any key, encoder turn, dialog or recovery path ends it and acts as without it.
 
 ## STYLE browser (page 5)
 STYLE (browse) picks one of the 23 entries, BANK scrolls the 16-step view of longer patterns. The preview is made by the

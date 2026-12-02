@@ -5,11 +5,18 @@ released yet are listed under Unreleased.
 
 ## Unreleased
 
+- **BLAST IGNITION, one second** (`GRIND_NATIVE=1`): the startup presentation now runs about 1000 ms: a kernel wakes, expands and
+  fractures into shards (seeded, same five colours) before the READY card. Any input still ends it at once; SYSTEM WAKE,
+  recovery and the GRIND-off title are unchanged. The `?boot=1` preview shows the same scene for 1000 ms.
+
+- **PIXEL FORGE** (`GRIND_NATIVE=1`): ARP page 9/9 shows music-reactive RGB565 art on a dark field. MANUAL patterns show
+  violet VOID RINGS, and the renderer sends only changed cells during animation. Fresh GRIND settings use RED INV.
+  In the browser simulator, releasing a touch hold on HOME leaves the settings menu ready for SELECT and KNOB 1.
 - **GRIND pages, polished** (`GRIND_NATIVE=1`): SINK / SWELL (6/8) show name and value large over a full-width bar with a hint
   line; the KEEP footer (5/8) is larger; the LOCKS page (8/8), whose graph was empty, shows a matrix of the eight tracks by
   RHY / TIME / TMBR. KEEP, LOCKS and the macro bars use the roles' colours. While the song plays, the knobs' preview
   and the KEEP matrix show a playhead per track with a trail (the step just played dithered), and a GRIND page opens in a
-  4 x 4 Bayer dissolve (about 200 ms). Two bytes of state. See docs/grind/live-pages.md.
+  4 x 4 Bayer dissolve (painted in strips within the optional pixel budget, about a second in FULL). Two bytes of state. See docs/grind/live-pages.md.
 - **Playbook page**: `playbook.html`, a third page next to the simulator and the editor. The real firmware panel and screen
   beside the seven step-by-step workflows (31 steps) of the FM-1 playbook, in German and English: a step outlines its
   controls on the panel, a key legend prints what the 27 keys do while ENV, SEQ, FX, GLO or SAVE is held, and the

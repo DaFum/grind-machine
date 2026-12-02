@@ -354,11 +354,28 @@ typedef struct {
     char name[NAME_LEN];
     uint32_t sum;
 } project_v9_t;
+#if GRIND_NATIVE
+/* The old record formats' scratch (proj_fetch, one record at a time): storage.c's st_buf, the flash payload buffer, which
+ * st_load has just filled with the record. Its other users (the staged cue, the USR header sector, the lock bank and
+ * variation fetches) hold it only with no flash read through it, and proj_fetch is such a read: they are not live then;
+ * the conversion calls no st_* routine, and proj_bank_fetch (FDRF) overwrites it after the conversion is done */
+typedef union __attribute__((may_alias)) {   /* (the cast below reads a byte array as this union: may_alias keeps that defined under strict aliasing) */
+#else
 static union {
+#endif
     project_v1_t v1; project_v2_t v2; project_v3_t v3; project_v4_t v4; project_v5_t v5; project_v6_t v6; project_v7_t v7;
     project_v8_t v8; project_v9_t v9; project_va_t va; project_vb_t vb; project_vc_t vc; project_vd_t vd;
     project_ve_t ve; project_t vf;                   /* (vf: FDRF, FDRG's layout) */
+#if GRIND_NATIVE
+} proj_old_t;
+_Static_assert(sizeof(proj_old_t) <= sizeof st_buf, "the old record scratch fits st_buf");
+_Static_assert(_Alignof(uint64_t) > 4 || __alignof__(st_buf) >= __alignof__(proj_old_t),   /* (checked on the target: pi32v2 aligns uint64_t to 4, as st_buf; a target or a host build that aligns it to 8,
+                                                                                               * e.g. wasm32, is not what this guards and skips it) */
+               "st_buf is aligned for the old record scratch");
+#define proj_old (*(proj_old_t *)(void *)st_buf)
+#else
 } proj_old;
+#endif
 
 /* a converted record's bank (b: its slot's): the old motion (none: m 0, or a broken one: dropped) as motion events,
  * the record linking it */
@@ -1804,6 +1821,9 @@ typedef struct {
 } persist_t;
 #define PERSIST_MAGIC 0x50455232u                  /* "PER2" */
 #if FELUCCA_FLASH
+#if GRIND_NATIVE && defined(SIM_HOST)
+#define SIM_THEME_SAVED (1u << 24)                   /* simulator flash written after the RED INV default change */
+#endif
 static persist_t persist_saved;
 #endif
 
@@ -2179,6 +2199,10 @@ static void persist_boot(void)                    /* before settings_init / pane
     if (st_load(OBJ_SETTINGS, &p, sizeof p) == (int)sizeof p && p.magic == PERSIST_MAGIC) {
         settings.magic = SETTINGS_MAGIC;
         settings.palette = p.palette & 0xFFu;       /* bits 0..7 the palette; bit 8 AUTOSTART (BLE: bt_page.c) */
+#if GRIND_NATIVE && defined(SIM_HOST)
+        if (!(p.palette & SIM_THEME_SAVED) && settings.palette == (THEME_TAG | 0u))
+            settings.palette = THEME_DEFAULT;       /* the previous browser default was saved with projects and settings */
+#endif
         btset.bt_auto = (p.palette >> 8) & 1u;
         midi_thru = (uint8_t)((p.palette >> 14) & 1u);   /* bit 14 = MIDI THRU (midi_out.c): older records read OFF */
 #if GRIND_NATIVE
@@ -2359,6 +2383,9 @@ static void settings_save(void)                    /* asked for while playing: w
     p.palette |= (uint32_t)(midi_thru & 1u) << 14 | (uint32_t)(solo_mom & 1u) << 15 | (uint32_t)(rec_quant & 3u) << 16;
 #if GRIND_NATIVE
     p.palette |= (gm_settings_pack() & 0x3Fu) << GM_SET_SHIFT;   /* 18..23: GRIND STYLE and WHEN (grind/ui.c) */
+#if defined(SIM_HOST)
+    p.palette |= SIM_THEME_SAVED;
+#endif
 #endif
     /* an older Hortator reads a palette out of range from bit 8: its display settings reset; 9..11 BACKLIGHT's level
      * (item 9: an older one reads lowcut's bit 7, ON); 12 USB AUDIO 10 CH (an older one ignores it); 14 MIDI THRU, 15 SOLO MOMENTARY, 16..17

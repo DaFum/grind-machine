@@ -63,7 +63,16 @@ static void fm1__led_lines(uint32_t rowmask) { (void)rowmask; }   /* (hal/fm1_in
 static uint32_t host_btn_edges, host_note_edges, host_ticks;
 static int32_t host_enc[7];
 #define FM1_TICKS_PER_US 24u
-static uint32_t fm1_ticks(void) { return host_ticks += 24u * 1000u; }   /* 1 ms per call */
+static void (*host_ticks_hook)(void);                   /* a test's one-shot script, run at the next clock read of a poll (the panel's IRQ in the middle of it) */
+static uint32_t fm1_ticks(void)
+{
+    if (host_ticks_hook) {
+        void (*h)(void) = host_ticks_hook;
+        host_ticks_hook = 0;
+        h();
+    }
+    return host_ticks += 24u * 1000u;   /* 1 ms per call */
+}
 static int32_t host_enc_late[7];                      /* detents that come in after a pass's first read of the encoder
                                                        * (the scan ISR runs while ui_input does: the next read has them) */
 static void enc_frame(void) {}                         /* (enc.c: the scan's decoder) */
@@ -104,6 +113,12 @@ static void ui_draw(void) {}
 #endif
 #include "../firmware/src/ui_menu.c"
 #include "../firmware/src/ui_input.c"
+#if GRIND_NATIVE
+static uint32_t pf_host_ticks, pf_host_step;          /* PIXEL FORGE's draw timing on the host: a test's clock (step 0: it stands still) */
+static uint32_t pf_host_now(void) { return pf_host_ticks += pf_host_step; }
+#define PF_NOW_TICKS() pf_host_now()
+#include "../firmware/src/grind/pixel_ui.c"        /* PIXEL FORGE: the native adapter (after the UI it reads) */
+#endif
 #if FELUCCA_FLASH
 #include "flash_host.h"                               /* tests/boot_test.c: the boot path with flash */
 #endif
@@ -130,6 +145,9 @@ static void ui_host_init(void)
     panel = PANEL_DEFAULT;
     settings.magic = 0;
     settings_init();
+#if GRIND_NATIVE
+    pf_ui_reset(0);                                  /* a cold start: FULL requested */
+#endif
     host_ticks += 1000u * 1000u * FM1_TICKS_PER_US;   /* 1 s idle: the first turn of a test is not accelerated */
     ui.home = 1;                                     /* HOME's second mode (the HOME screen; power-on: TRACKS) */
     ui.hmode = 1;

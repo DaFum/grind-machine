@@ -269,10 +269,16 @@ static void smp_slots_sync(void)
 }
 
 /* zone zi from START st to END en (0..127; en < st: st), pitched off16 + tune * 16 (1/16 semitones) */
+#if GRIND_NATIVE
+static void smp_go(voice_t *s, uint32_t zi, int32_t off16, int32_t tune, uint32_t st, uint32_t en)
+#else
 static void smp_go(dvoice_t *v, uint32_t zi, int32_t off16, int32_t tune, uint32_t st, uint32_t en)
+#endif
 {
     const smp_zone_t *z = smp_zone(zi);
+#if !GRIND_NATIVE
     voice_t *s = &v->sv;
+#endif
     int32_t d16 = clamp(off16 + tune * 16, -1536, 576);   /* <= 3 octaves up */
     int32_t p, ix;
     s->ph[0] = s->ph[1] = 0;
@@ -452,29 +458,60 @@ static uint32_t spp_xfade(smpl_loop_t *l, voice_t *s, const smp_zone_t *z, const
 }
 /* smp_render's bound reached (decode loop; the IRQ's): 0 the sample ends (LOOP OFF, END; the slot being rewritten);
  * else the next bound << 1 (kept in ph[2] for the next block) | 1, s[3] the next source sample (made here) */
+#if GRIND_NATIVE
+static uint32_t smp_edge_at(voice_t *s, smpl_loop_t *l, const smp_zone_t *z);
+#else
 static uint32_t smp_edge_at(dvoice_t *v, const smp_zone_t *z);
+#endif
 #if defined(DRUM_HOST) || defined(SIM_HOST)
 #define SMP_COLD __attribute((noinline))            /* (the hosts define __attribute__ away: their cost checks then see
                                                      * the decode loop the firmware has, the edge a call out of it) */
 #else
 #define SMP_COLD __attribute__((noinline))
 #endif
+#if GRIND_NATIVE
+SMP_COLD static uint32_t smp_edge(voice_t *s, smpl_loop_t *l, const smp_zone_t *z)
+#else
 SMP_COLD static uint32_t smp_edge(dvoice_t *v, const smp_zone_t *z)
+#endif
 {
+#if GRIND_NATIVE
+    uint32_t r = smp_edge_at(s, l, z);
+#else
     uint32_t r = smp_edge_at(v, z);
+#endif
     if (r && !(r & 1u)) {                           /* (the next sample here too: the decode loop takes it as made) */
+#if GRIND_NATIVE
+        s->s[3] = sample_next(z, s, 0);
+#else
         v->sv.s[3] = sample_next(z, &v->sv, 0);
+#endif
         r |= 1u;
     }
+#if GRIND_NATIVE
+    s->ph[2] = r >> 1;
+#else
     v->sv.ph[2] = r >> 1;
+#endif
     return r;
 }
+#if GRIND_NATIVE
+/* (l: the voice's LOOP state; a layer voice has none: 0, it never loops) */
+static uint32_t smp_edge_at(voice_t *s, smpl_loop_t *l, const smp_zone_t *z)
+#else
 static uint32_t smp_edge_at(dvoice_t *v, const smp_zone_t *z)
+#endif
 {
+#if !GRIND_NATIVE
     smpl_loop_t *l = &v->ms.sl;
     voice_t *s = &v->sv;
+#endif
     const uint8_t *d = (const uint8_t *)((uintptr_t)SMP_DATA + z->off);
+#if GRIND_NATIVE
+    if (!l || !l->mode || l->le > z->n)
+#else
     if (!l->mode || l->le > z->n)
+#endif
         return 0;
     if (l->xf)
         return spp_xfade(l, s, z, d);
@@ -539,19 +576,34 @@ static void smp_loop_init(dvoice_t *v, uint32_t zi, uint32_t st, uint32_t mode)
 }
 
 /* one source step at the bound's side (smp_render's slow path): 0 the voice ended */
+#if GRIND_NATIVE
+SMP_COLD static int smp_step1(voice_t *s, smpl_loop_t *l, const smp_zone_t *z)
+#else
 SMP_COLD static int smp_step1(dvoice_t *v, const smp_zone_t *z)
+#endif
 {
+#if !GRIND_NATIVE
     voice_t *s = &v->sv;
+#endif
     s->s[2] = s->s[3];
     if (s->ph[0] >= (s->ph[2] < z->n ? s->ph[2] : z->n))
+#if GRIND_NATIVE
+        return smp_edge(s, l, z) != 0;
+#else
         return smp_edge(v, z) != 0;
+#endif
     s->s[3] = sample_next(z, s, 0);
     return 1;
 }
 /* an output sample's m source steps (1..32: TUNE 3 octaves up on a 4x zone at most), one at a time (written out: no
  * loop here, the decode loop stays smp_render's own); 0 the voice ended */
+#if GRIND_NATIVE
+#define SMP_S1 if (!smp_step1(s, l, z)) return 0   /* (falls through: each case one step more) */
+SMP_COLD static int smp_steps(voice_t *s, smpl_loop_t *l, const smp_zone_t *z, uint32_t m)
+#else
 #define SMP_S1 if (!smp_step1(v, z)) return 0   /* (falls through: each case one step more) */
 SMP_COLD static int smp_steps(dvoice_t *v, const smp_zone_t *z, uint32_t m)
+#endif
 {
     switch (m) {
     case 32: SMP_S1; /* fall through */ case 31: SMP_S1; /* fall through */ case 30: SMP_S1; /* fall through */
@@ -573,15 +625,32 @@ SMP_COLD static int smp_steps(dvoice_t *v, const smp_zone_t *z, uint32_t m)
 /* one block: amplitude env[0] (env * k[0] + c a sample), gain Q15, one-pole tone lp (Q15 coefficient), drive 0..127.
  * Returns 0 when the sample (to its END) or its envelope has ended (the voice is then off). An output sample whose
  * source steps reach the bound (ph[2]: END, or LOOP's next point) takes them one at a time (smp_steps, smp_edge) */
+#if GRIND_NATIVE
+#if defined(DRUM_HOST) || defined(SIM_HOST)
+#define SMP_INLINE static inline
+#else
+#define SMP_INLINE static inline __attribute__((always_inline))
+#endif
+SMP_INLINE int smp_render_core(voice_t *s, smpl_loop_t *l, uint32_t k, int32_t *envp, int32_t *lastp, int32_t *out,
+                               uint32_t n, int32_t gain, int32_t lp, int32_t drv, int32_t c)
+#else
 static int smp_render(dvoice_t *v, int32_t *out, uint32_t n, int32_t gain, int32_t lp, int32_t drv, int32_t c)
+#endif
 {
+#if !GRIND_NATIVE
     voice_t *s = &v->sv;
+#endif
     const smp_zone_t *z = smp_zone((uint32_t)s->s[4]);
     const uint8_t *d = (const uint8_t *)((uintptr_t)SMP_DATA + z->off);
     uint32_t i, frac = s->ph[1], stepq = (uint32_t)s->s[5], end = s->ph[2] < z->n ? s->ph[2] : z->n;   /* (a user
                                                      * slot being written: its zones' n 0, the voice ends) */
+#if GRIND_NATIVE
+    uint32_t pos = s->ph[0];
+    int32_t env = *envp, tone = s->s[6], last = *lastp;   /* (the block's state in registers, back after it) */
+#else
     uint32_t k = v->k[0], pos = s->ph[0];
     int32_t env = v->env[0], tone = s->s[6], last = v->last;   /* (the block's state in registers, back after it) */
+#endif
     int32_t pr = s->s[0], ix = s->s[1], s2 = s->s[2], s3 = s->s[3];
     for (i = 0; i < n; i++) {
         int32_t x;
@@ -595,8 +664,13 @@ static int smp_render(dvoice_t *v, int32_t *out, uint32_t n, int32_t gain, int32
             s->s[1] = ix;
             s->s[3] = s3;
             frac &= 0xFFFFu;
+#if GRIND_NATIVE
+            if (!smp_steps(s, l, z, m)) {
+                *lastp = 0;
+#else
             if (!smp_steps(v, z, m)) {
                 dm_end(v);
+#endif
                 return 0;
             }
             pos = s->ph[0];
@@ -642,14 +716,40 @@ static int smp_render(dvoice_t *v, int32_t *out, uint32_t n, int32_t gain, int32
     s->s[2] = s2;
     s->s[3] = s3;
     s->s[6] = tone;
+#if GRIND_NATIVE
+    *envp = env;
+    *lastp = last;
+#else
     v->env[0] = env;
     v->last = last;
+#endif
     if (env < ENV_END) {
+#if GRIND_NATIVE
+        *lastp = 0;
+#else
         dm_end(v);
+#endif
         return 0;
     }
     return 1;
 }
+#if GRIND_NATIVE
+SMP_COLD static int smp_render(dvoice_t *v, int32_t *out, uint32_t n, int32_t gain, int32_t lp, int32_t drv, int32_t c)
+{
+    int r = smp_render_core(&v->sv, &v->ms.sl, v->k[0], &v->env[0], &v->last, out, n, gain, lp, drv, c);
+    if (!r)
+        v->active = 0;                              /* (dm_end: its last sample 0 is set by the core) */
+    return r;
+}
+/* a sample layer's voice (lvoice_t): the same decoder, no LOOP */
+SMP_COLD static int lay_render(lvoice_t *v, int32_t *out, uint32_t n, int32_t gain)
+{
+    int r = smp_render_core(&v->sv, 0, v->k, &v->env, &v->last, out, n, gain, 32767, 0, 0);
+    if (!r)
+        v->active = 0;
+    return r;
+}
+#endif
 
 /* SAMPLE model: TUNE DECAY TONE DRIVE, SET SLOT START END; PLAY (KEY / CHOP), ATK SUS REL LOOP.
  * PLAY CHOP: a hit's note picks the set's sample, a chop: chop (note - C4) mod 16 + 1 (a step's NOTE, the keys' (the
@@ -757,7 +857,11 @@ static void smpl_trigger(track_t *t, dvoice_t *v)
         dm_end(v);
         return;
     }
+#if GRIND_NATIVE
+    smp_go(&v->sv, zi, o, smpl_chop(t) >= 0 ? p[0] : dm_tune(t), st, (uint32_t)clamp(en, 0, 127));   /* (a chop: TUNE alone) */
+#else
     smp_go(v, zi, o, smpl_chop(t) >= 0 ? p[0] : dm_tune(t), st, (uint32_t)clamp(en, 0, 127));   /* (a chop: TUNE alone) */
+#endif
     v->env[0] = ENV1;
     v->k[0] = dk(p[1]);
     v->x[0] = 4000 + p[2] * 28767 / 127;        /* tone lp coefficient */

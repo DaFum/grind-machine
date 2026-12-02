@@ -4,9 +4,17 @@
 /* ------------------------------------------------------------ menu --- */
 #if FELUCCA_BLE                                     /* the Bluetooth page's row (bt_page.c) before ABOUT */
 /* (no USB AUDIO row: 10 CH is the standard build's only, fx.c USB10_BUILD) */
-enum { MI_COLOR, MI_SPKEQ, MI_USB, MI_PERF, MI_ZOOM, MI_ACCEL, MI_BACKLIGHT, MI_PANEL, MI_DEFAULTS, MI_BT, MI_ABOUT, MI_BACK, MI_COUNT };
+enum { MI_COLOR, MI_SPKEQ, MI_USB, MI_PERF, MI_ZOOM, MI_ACCEL, MI_BACKLIGHT, MI_PANEL, MI_DEFAULTS, MI_BT,
+#if GRIND_NATIVE
+       MI_MOTION,                                   /* PIXEL FORGE's profile (session only): the 13th row, the list scrolls */
+#endif
+       MI_ABOUT, MI_BACK, MI_COUNT };
 static const char *const MI_NAME[MI_COUNT] = {"COLOR", "SPEAKER EQ", "USB LEVEL", "PERFORM", "ZOOM", "ACCEL",
-                                              "BACKLIGHT", "HARDWARE CALIBRATION", "RESET TO DEFAULT", "BLUETOOTH", "ABOUT", "BACK"};
+                                              "BACKLIGHT", "HARDWARE CALIBRATION", "RESET TO DEFAULT", "BLUETOOTH",
+#if GRIND_NATIVE
+                                              "MOTION",
+#endif
+                                              "ABOUT", "BACK"};
 #define MENU_DY 13u                                 /* twelve rows above the hints (screen y) */
 #define MENU_HY 196u
 static void bt_page_open(void);                     /* bt_page.c (after ble/ble_core.h): ui.menu 3 */
@@ -15,14 +23,29 @@ static void bt_page_draw(void);
 static void bt_page_input(uint32_t pressed);
 static void bt_autostart(void);                     /* AUTOSTART: once, 5 s after power-on (ui_input only, gate 3) */
 #else
-enum { MI_COLOR, MI_SPKEQ, MI_USB, MI_USBAUD, MI_PERF, MI_ZOOM, MI_ACCEL, MI_BACKLIGHT, MI_PANEL, MI_DEFAULTS, MI_ABOUT,
-       MI_BACK, MI_COUNT };
+enum { MI_COLOR, MI_SPKEQ, MI_USB, MI_USBAUD, MI_PERF, MI_ZOOM, MI_ACCEL, MI_BACKLIGHT, MI_PANEL, MI_DEFAULTS,
+#if GRIND_NATIVE
+       MI_MOTION,                                   /* PIXEL FORGE's profile (session only): the 13th row, the list scrolls */
+#endif
+       MI_ABOUT, MI_BACK, MI_COUNT };
 static const char *const MI_NAME[MI_COUNT] = {"COLOR", "SPEAKER EQ", "USB LEVEL", "USB AUDIO", "PERFORM", "ZOOM",
-                                              "ACCEL", "BACKLIGHT", "HARDWARE CALIBRATION", "RESET TO DEFAULT", "ABOUT", "BACK"};
+                                              "ACCEL", "BACKLIGHT", "HARDWARE CALIBRATION", "RESET TO DEFAULT",
+#if GRIND_NATIVE
+                                              "MOTION",
+#endif
+                                              "ABOUT", "BACK"};
 #define MENU_DY 13u                                 /* twelve rows above the hints (screen y) */
 #define MENU_HY 196u
 #endif
 static uint8_t menu_def_t;                             /* RESET TO DEFAULT: frames left to confirm */
+#if GRIND_NATIVE
+#define MENU_ROWS 12u                               /* rows that fit above the hints (MENU_HY); the list scrolls past them */
+static uint32_t menu_first(void)                    /* the first row shown: the cursor's row is always the last or above */
+{
+    return ui.menu_sel >= MENU_ROWS ? (uint32_t)ui.menu_sel - (MENU_ROWS - 1u) : 0u;
+}
+static const char *const PF_PROFILE_NAME[3] = {"OFF", "REDUCED", "FULL"};
+#endif
 #define MENU_Y0 40u                                 /* the first row (screen y), inside the MENU window */
 static const char *const SPK_EQ[3] = {"FLAT", "LOWCUT", "BASS+"};   /* settings.lowcut (fx_lowcut) */
 static uint32_t *menu_onoff(uint32_t i)            /* an ON / OFF row's setting, 0 if none */
@@ -192,7 +215,11 @@ static void draw_menu(void)
                       sig = ui.menu * 7u + ui.menu_sel * 131u + settings.palette * 1009u + settings.lowcut * 7919u +
                             settings.zoom * 104729u + settings.accel * 15485863u + settings.usbfix * 32452843u +
                             settings.perfpage * 49979687u + backlight * 67867967u + USBAUD_SIG +
-                            ui.about_top * 86028121u;
+                            ui.about_top * 86028121u
+#if GRIND_NATIVE
+                            + (uint32_t)pf_ui_profile() * 179424673u
+#endif
+                            ;
 #if FELUCCA_BLE
     if (ui.menu == 3u) {                            /* the Bluetooth page: its own drawing and signature */
         bt_page_draw();
@@ -232,8 +259,13 @@ static void draw_menu(void)
             draw_about();
         } else {                                    /* MENU: a window, the cursor an inverted bar */
             cv_popup(6, 30, 228, 184, "MENU", C_INK, C_BG);
+#if GRIND_NATIVE
+            for (i = menu_first(); i < MI_COUNT && i < menu_first() + MENU_ROWS; i++) {
+                int32_t y = (int32_t)(MENU_Y0 + (i - menu_first()) * MENU_DY);
+#else
             for (i = 0; i < MI_COUNT; i++) {
                 int32_t y = (int32_t)(MENU_Y0 + i * MENU_DY);
+#endif
                 int sel = i == ui.menu_sel;
                 const char *v = 0;
                 if (menu_onoff(i))
@@ -249,6 +281,10 @@ static void draw_menu(void)
                     v = BL_NAME[backlight % BL_COUNT];
                 if (i == MI_COLOR)                  /* the theme's name (owner 2026-10-23) */
                     v = THEMES[theme_index(settings.palette)].name;
+#if GRIND_NATIVE
+                if (i == MI_MOTION)
+                    v = PF_PROFILE_NAME[pf_ui_profile() % 3u];
+#endif
                 if (i == MI_DEFAULTS && menu_def_t)
                     v = "SURE?";                    /* OCT+ again within ~1.5 s */
                 list_row(10, 225, y, MI_NAME[i], v, sel);
@@ -276,7 +312,7 @@ static void enc_drop(void)                             /* knob turns nobody take
 static void mute_bar_set(uint32_t on);                 /* ui_input.c */
 static void menu_defaults(void)
 {
-    settings.palette = THEME_TAG | 0u;
+    settings.palette = THEME_DEFAULT;
     settings.lowcut = 0;
     settings.zoom = 0;
     settings.accel = 1;
@@ -291,6 +327,7 @@ static void menu_defaults(void)
     solo_mom = 0;
     rec_quant = 0;
 #if GRIND_NATIVE
+    pf_ui_request(PF_FULL);                            /* the session's motion profile: the derived default */
     gm_settings_unpack(0);                             /* STYLE 1, WHEN END, the style's factory controls */
 #endif
     panel = PANEL_DEFAULT;
@@ -311,6 +348,12 @@ static void menu_close(void)
     settings_save();                                   /* palette / panel table, if changed */
     ui.menu = 0;
     ui.force = 1;
+#if GRIND_NATIVE
+    if (PF_PAGE()) {
+        page_entered();                                /* restore the visualizer and its read-only pad route */
+        return;
+    }
+#endif
     go_home();                                         /* HOME in the mode last shown */
 }
 
@@ -398,6 +441,15 @@ static void menu_input(uint32_t pressed)
         ok = 0;
         s = 0;
     }
+#if GRIND_NATIVE
+    if ((s != 0 || ok) && ui.menu == 1 && ui.menu_sel == MI_MOTION) {
+        /* MOTION: KNOB 1 steps OFF REDUCED FULL and stops at the ends; OCT+ steps and wraps. Session only: no setting, no save */
+        uint8_t p = pf_ui_profile();
+        pf_ui_request(s > 0 ? (uint8_t)(p < 2u ? p + 1u : 2u) : s < 0 ? (uint8_t)(p ? p - 1u : 0u) : (uint8_t)((p + 1u) % 3u));
+        ok = 0;
+        s = 0;
+    }
+#endif
     if ((s != 0 || ok) && ui.menu == 1 && menu_onoff(ui.menu_sel)) {
         /* KNOB 1: right = ON, left = OFF; OCT+ toggles */
         uint32_t *v = menu_onoff(ui.menu_sel);

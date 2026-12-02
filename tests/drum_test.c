@@ -688,6 +688,106 @@ static void test_layer(void)
     check("layer: an empty user slot adds nothing", !trk[0].lv[0].active && trk[0].v[0].active);
 }
 
+/* RO01: the layer voices' sound is pinned (FNV-1a over the rendered samples and the voice counts of fixed hit
+ * sequences: layers solo and with a model, velocity / level / tune / decay, both layer slots, stealing, a cut, MUTE,
+ * the sample's end); the layer voice is a compact type, not a whole dvoice_t */
+#define LAYER_PIN 0xe00cfd8fu
+static uint32_t pin_h;
+static void pin_add(uint32_t x)
+{
+    pin_h = (pin_h ^ (x & 255u)) * 16777619u;
+    pin_h = (pin_h ^ ((x >> 8) & 255u)) * 16777619u;
+    pin_h = (pin_h ^ ((x >> 16) & 255u)) * 16777619u;
+    pin_h = (pin_h ^ (x >> 24)) * 16777619u;
+}
+static void pin_block(track_t *t, uint32_t frames)
+{
+    uint32_t i, n;
+    render_track(t, wl, frames);
+    for (i = 0; i < frames; i += 7)
+        pin_add((uint32_t)wl[i]);
+    for (i = n = 0; i < NDV; i++)
+        n += t->lv[i].active * 2u + t->v[i].active;
+    pin_add(n);
+    pin_add((uint32_t)t->dtail);
+}
+static void test_layer_pin(void)
+{
+    uint32_t k, trkn;
+    pin_h = 2166136261u;
+    for (k = 0; k < 6; k++) {
+        host_init();
+        old_set_model(&trk[0], k % 2 ? DM_K909 : DM_SDTRX);
+        trk[0].p[P_LLEVEL] = 40 + (int16_t)k * 20;
+        trk[0].p[P_LSET] = (int16_t)(k % 3);
+        trk[0].p[P_LKEY] = (int16_t)(36 + k * 2);
+        trk[0].p[P_LTUNE] = (int16_t)k * 3 - 6;
+        trk[0].p[P_LDEC] = (int16_t)(20 + k * 18);
+        drum_hit(&trk[0], 40 + k * 17);
+        pin_block(&trk[0], SECS(0.05));
+        drum_hit(&trk[0], 127);                          /* a second layer voice */
+        pin_block(&trk[0], SECS(0.05));
+        drum_hit(&trk[0], 90);                           /* both slots taken: the oldest goes */
+        pin_block(&trk[0], SECS(0.1));
+        if (k == 2)
+            drum_cut(&trk[0]);
+        if (k == 3)
+            trk[0].p[P_MUTE] = 1;
+        pin_block(&trk[0], SECS(3));
+    }
+    host_init();                                         /* the voice cap over tracks: layers count 1 each */
+    for (trkn = 0; trkn < NTRK; trkn++) {
+        old_set_model(&trk[trkn], DM_K909);
+        trk[trkn].p[P_LLEVEL] = 90;
+        trk[trkn].p[P_LKEY] = (int16_t)(36 + trkn);
+        drum_hit(&trk[trkn], 100);
+        drum_hit(&trk[trkn], 110);
+    }
+    for (trkn = 0; trkn < NTRK; trkn++)
+        pin_block(&trk[trkn], SECS(0.2));
+    printf("layer pin: 0x%08x\n", pin_h);
+    check("layer: sound pinned (RO01 reference)", pin_h == LAYER_PIN);
+#if GRIND_NATIVE
+    check("layer: the layer voice is a compact type", sizeof trk[0].lv[0] <= 96);   /* (GRIND_NATIVE only: the legacy build keeps its dvoice_t layers) */
+#else
+    check("layer: the legacy build keeps whole dvoice_t layer voices (Native0 stays as it was)", sizeof trk[0].lv[0] == sizeof(dvoice_t));
+#endif
+}
+
+/* the layer pin renders one track, below the mix: MUTE is applied by the hit and by the mix. Here a track with an active compact layer voice
+ * goes through the whole mix, muted and not: the muted hit starts nothing and the mix is silent, the unmuted one sounds (a control), and
+ * unmuting brings it back (no silence left behind); a voice that was already sounding is not what the mute decides, so none is asserted */
+static uint32_t mix_peak_of_hit(uint32_t mute_before, uint32_t *layers)
+{
+    uint32_t i, n;
+    int32_t pk = 0;
+    host_init();
+    old_set_model(&trk[0], DM_SDTRX);
+    trk[0].p[P_LLEVEL] = 100;                           /* (a layer the pin above also uses: SET 0, KEY 36) */
+    trk[0].p[P_LSET] = 0;
+    trk[0].p[P_LKEY] = 36;
+    trk[0].p[P_MUTE] = (int16_t)mute_before;
+    drum_hit(&trk[0], 120);
+    for (i = n = 0; i < NDV; i++)
+        n += trk[0].lv[i].active;
+    *layers = n;
+    render_mix(wl, wr, SECS(0.2));
+    for (i = 0; i < SECS(0.2); i++) {
+        if (abs(wl[i]) > pk)
+            pk = abs(wl[i]);
+        if (abs(wr[i]) > pk)
+            pk = abs(wr[i]);
+    }
+    return (uint32_t)pk;
+}
+static void test_layer_mute_mix(void)
+{
+    uint32_t on_layers, off_layers, again_layers, on = mix_peak_of_hit(0, &on_layers), off = mix_peak_of_hit(1, &off_layers), again = mix_peak_of_hit(0, &again_layers);
+    check("layer MUTE (through the mix): the unmuted layer hit sounds (control), a layer voice is active", on > 1000u && on_layers > 0u);
+    check("layer MUTE (through the mix): the muted hit starts no layer voice and the mix is silent", off_layers == 0u && off == 0u);
+    check("layer MUTE (through the mix): unmuting brings the layer back (no silence left behind)", again > 1000u && again_layers == on_layers);
+}
+
 static void test_extremes(void)
 {
     static const int16_t V[] = {-24, 0, 127};
@@ -1333,7 +1433,11 @@ static void test_q24(void)
 static void test_heavy_cap(void)
 {
     track_t *ot;
+#if GRIND_NATIVE
+    uint32_t ov;
+#else
     dvoice_t *ov;
+#endif
     uint32_t i;
     host_init();
     for (i = 0; i < NTRK; i++) {
@@ -3889,6 +3993,8 @@ int main(void)
     test_cowb_tune();
     test_perc();
     test_layer();
+    test_layer_pin();
+    test_layer_mute_mix();
     test_extremes();
     test_stress();
     test_cost();

@@ -634,16 +634,34 @@ static void keyboard_block(void)
     }
     if (kz.key && ((ch >> (kz.key - 1u)) & 1u) && !((cur >> (kz.key - 1u)) & 1u))
         keys_off();                                 /* KEYS: the sounding key let go, whoever has the keys now */
+#if GRIND_NATIVE
+    if (kz.rec && (pf_audit || song.seq_mode == PF_SEQ_AUDITION))   /* (either of the two published values: the ISR may run between the stores) */
+        kz.rec = 0;                                 /* PIXEL FORGE: a phrase ends here and does not resume after the visit (a held key still
+                                                     * ends the note as ever; a TIE a loop later would land outside its window) */
+#endif
     if (kz.rec)
         keys_tie();                                 /* KEYS live record: the held note's TIEs (before this block's
                                                      * presses: a legato key in the block that passes a middle finds
                                                      * its TIE, the SLIDE goes there) */
-    if (song.seq_mode == 3u) {                      /* KEYS: the presses play the selected track */
+#if GRIND_NATIVE
+    /* PIXEL FORGE owns the plain pads (whatever mode the poll has published since): while it is current, all of them; after it was left,
+     * the edges that were already there in the poll that left it (pf_audit_notes), not a pad that came later. The audition mode on its
+     * own counts as the same. The page's pads are dispatched first, then the others with the mode the page that came next published */
+    uint32_t smode, pass, ch_all = ch;
+    uint32_t own = !pf_audit ? 0u : pf_audit_grace ? ~(cur ^ pf_audit_notes) : ~0u;
+#define KB_MODE smode
+    for (pass = 0; pass < 2u; pass++) {
+    ch = pass ? ch_all & ~own : ch_all & own;
+    smode = !pass && pf_audit ? (uint32_t)PF_SEQ_AUDITION : (uint32_t)song.seq_mode;
+#else
+#define KB_MODE song.seq_mode
+#endif
+    if (KB_MODE == 3u) {                              /* KEYS: the presses play the selected track */
         for (key = 0; key < 27u; key++)
             if (((ch & cur) >> key) & 1u)
                 keys_on(key);
         ch &= ~cur;                                 /* (releases still send their note-off, as on the grid) */
-    } else if (song.seq_mode == 1u) {
+    } else if (KB_MODE == 1u) {
         ch &= ~cur;                                 /* the STEP grid / TRACKS / COMP ducks (ui_input.c) own presses; releases
                                                      * still send their note-off (no hung notes). TRACKS while armed
                                                      * (seq_mode 2): the keys play and record */
@@ -658,6 +676,11 @@ static void keyboard_block(void)
         }
         if ((cur >> k) & 1u) {
             uint32_t a = dvage;
+#if GRIND_NATIVE
+            if (KB_MODE == PF_SEQ_AUDITION)
+                drum_hit(&trk[i], 100u);                /* PIXEL FORGE: an audition, never rec_hit */
+            else
+#endif
             input_hit(&trk[i], 100u);
             smpl_hold(&trk[i], SH_PAD | i, a);          /* a SAMPLE note with SUS: held while the pad is */
             midi_out_event(0x09u | (0x90u | mc) << 8 | note << 16 | 100u << 24);
@@ -673,8 +696,16 @@ static void keyboard_block(void)
 #endif
         }
     }
+#if GRIND_NATIVE
+    }                                                   /* (the two dispatches) */
+    if (pf_audit_grace) {                               /* the page was left and this block has now handled every pad edge up to here */
+        pf_audit_grace = 0;
+        pf_audit = 0;
+    }
+#endif
 }
 
+#undef KB_MODE
 /* the MIDI ring emptied and open again (usb_app.c's overflow flag cleared) */
 static void midi_drop(void)
 {

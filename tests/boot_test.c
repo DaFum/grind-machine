@@ -446,7 +446,7 @@ static int settings_oversize_refused(void)
     memset(&settings, 0, sizeof settings);           /* power off */
     persist_boot();
     settings_init();
-    return settings.palette == (THEME_TAG | 0u);   /* the default: MD RED */
+    return settings.palette == (THEME_TAG | (GRIND_NATIVE ? 1u : 0u));
 }
 
 /* spec 2026-10-10 §8: an older record (no Bluetooth bits) loads exactly as before: SPEAKER EQ BASS+ stays, no device,
@@ -2800,12 +2800,12 @@ static int ignition_after_loaded_project(void)
     ok &= gm_boot_ui.clock.state == GM_BOOT_PENDING;
     ig_at(1000u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE && BX(25, 138) == 0x30C3 && ui.msg_t == 40u;
-    ig_at(1280u);
+    ig_at(1800u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE && ui.msg_t == 40u;       /* the note keeps its whole lifetime */
-    ig_at(1400u);
-    ig_at(1410u);
+    ig_at(2000u);
+    ig_at(2010u);
     t0 = ui.msg_t;
-    ig_at(1420u);
+    ig_at(2020u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_DONE && str_eq(ui.msg, "LOADED") && t0 <= 40u && ui.msg_t < 40u;
     return (int)ok;
 }
@@ -2829,10 +2829,10 @@ static int ignition_no_project_runs_once(void)
     ok = power_on_ignition(0) == 0u && !ui.msg_t && !ui.confirm && gm_boot_ui.clock.state == GM_BOOT_PENDING;
     ig_at(1000u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_ACTIVE;
-    ig_at(1400u);
-    ig_at(1410u);
+    ig_at(2000u);
+    ig_at(2010u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_DONE;
-    ig_at(1500u);
+    ig_at(2100u);
     ok &= gm_boot_ui.clock.state == GM_BOOT_DONE;    /* once */
     return (int)ok;
 }
@@ -2902,6 +2902,12 @@ int main(void)
     char what[96];
     host_jedec_keep = host_jedec;
     int k, s, seq;
+#if GRIND_NATIVE
+    check("project: the old-record scratch is the flash payload buffer (st_buf), no .bss of its own of 3840 B",
+          (void *)&proj_old == (void *)st_buf && sizeof proj_old <= sizeof st_buf);
+#else
+    check("project: the legacy build keeps its own old-record scratch (Native0 stays as it was)", (void *)&proj_old != (void *)st_buf);
+#endif
     check("project: an M1 record (FDR1) loads with PROB 100 %, 1 hit, SRC STEP, Grids defaults", fdr1_converts());
     check("project: an FDR1 step's on / acc of 2 load set (not their low bit)", fdr1_flags_nonzero());
     check("project: an M2 record (FDR2) loads with COMP off and DUCK off", fdr2_converts());

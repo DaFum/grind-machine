@@ -3,7 +3,7 @@
 // The FM-1 simulator page: draws the panel (two layouts: the device's landscape, a stacked portrait for phones),
 // turns pointer and keyboard input into messages for the worklet (worklet.js runs the firmware), paints the
 // frames it sends back, and keeps the flash it writes in IndexedDB (store.js).
-import { BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js';
+import { B, BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js';
 import { FlashStore, openFlashDb } from './store.js';
 import { needsResume, playbackSession } from './audio.js';
 import { parseReel } from './reel.js';
@@ -178,6 +178,7 @@ function toggleLatch(ctl) {
 
 function bindControls() {
   let lastPointerType;
+  const latchTimers = new Map();
   device.addEventListener('contextmenu', e => {          // right-click a button: hold it (combinations)
     const el = e.target.closest('[data-ctl]');
     e.preventDefault();
@@ -192,12 +193,17 @@ function bindControls() {
     el.setPointerCapture(e.pointerId);
     if (held.holds(ctl, 'latch')) { release(ctl, 'latch'); return; }   // a tap lets a held button go
     press(ctl, src);
-    if (el.classList.contains('btn') && e.pointerType !== 'mouse') {
-      const timer = setTimeout(() => { if (held.holds(ctl, src)) toggleLatch(ctl); }, 600);
-      el.addEventListener('pointerup', () => clearTimeout(timer), { once: true });
+    // HOME must release when the gesture ends: the firmware menu waits for that release.
+    if (el.classList.contains('btn') && e.pointerType !== 'mouse' && ctl !== `btn:${B.HOME}`) {
+      latchTimers.set(e.pointerId, setTimeout(() => {
+        latchTimers.delete(e.pointerId);
+        if (held.holds(ctl, src)) toggleLatch(ctl);
+      }, 600));
     }
   });
   const up = e => {
+    clearTimeout(latchTimers.get(e.pointerId));
+    latchTimers.delete(e.pointerId);
     const el = e.target.closest?.('[data-ctl]');
     if (el) release(el.dataset.ctl, `p${e.pointerId}`);
   };
@@ -316,10 +322,10 @@ function paint(now) {
   requestAnimationFrame(paint);
 }
 
-// ---- BLAST IGNITION at power-on: the 400 ms scene, played at half speed (BOOT_SLOW: 800 ms on screen) (boot-preview.js: a scene preview on its own instance, not the
+// ---- BLAST IGNITION at power-on: the one-second scene, played at the firmware's own pace (BOOT_SLOW 1: 1000 ms on screen) (boot-preview.js: a scene preview on its own instance, not the
 // device's timing) owns the screen first; the live frames wait for it. A build without it starts at once.
 let intro = null;
-const BOOT_SLOW = 2;
+const BOOT_SLOW = 1;
 function startIntro(load, still) {
   const bp = createBootPreview(load, fb => { frame = { fb, leds: 0, keyLeds: 0 }; frameOwner = 'boot'; }, BOOT_SLOW);
   intro = { bp, t0: null, start: performance.now() };
@@ -329,7 +335,7 @@ function startIntro(load, still) {
 function introTick(now, owns) {
   if (!intro) return;
   if (owns && intro.t0 === null) intro.t0 = now;
-  if ((intro.t0 !== null && now - intro.t0 >= 400 * BOOT_SLOW + 50) || now - intro.start > 3000) endIntro();
+  if ((intro.t0 !== null && now - intro.t0 >= 1000 * BOOT_SLOW + 50) || (intro.t0 === null && now - intro.start > 3000)) endIntro();
 }
 function endIntro() {
   if (!intro) return;

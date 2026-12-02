@@ -29,7 +29,7 @@ typedef struct {
     uint16_t bg, ink;
 } theme_t;
 static const theme_t THEMES[] = {
-    {"RED", RGB(0xe0, 0x47, 0x2b), RGB(0x38, 0x10, 0x0a)},          /* 0 MD RED (default) */
+    {"RED", RGB(0xe0, 0x47, 0x2b), RGB(0x38, 0x10, 0x0a)},          /* 0 MD RED */
     {"RED INV", RGB(0x17, 0x06, 0x05), RGB(0xf0, 0x53, 0x2f)},      /* 1 RED ON BLACK */
     {"BLUE", RGB(0x24, 0x45, 0xc8), RGB(0xea, 0xf1, 0xff)},         /* 2 WHITE ON BLUE */
     {"GREEN", RGB(0xa3, 0xbf, 0x3c), RGB(0x1c, 0x2a, 0x08)},        /* 3 BLACK ON GREEN */
@@ -38,6 +38,11 @@ static const theme_t THEMES[] = {
 };
 #define NTHEMES (sizeof(THEMES) / sizeof(THEMES[0]))
 #define THEME_TAG 0x10u
+#if GRIND_NATIVE
+#define THEME_DEFAULT (THEME_TAG | 1u)               /* RED INV */
+#else
+#define THEME_DEFAULT (THEME_TAG | 0u)               /* RED */
+#endif
 _Static_assert(NTHEMES <= 16u, "the theme index is 4 bits (THEME_TAG | index)");
 static const uint8_t THEME_ORDER[NTHEMES] = {0, 1, 2, 4, 3, 5};   /* RED RED INV BLUE BLUE INV GREEN GREEN INV */
 static uint16_t C_BG, C_INK;
@@ -508,7 +513,7 @@ static void draw_text_box(uint32_t x, uint32_t y, uint32_t w, const box_font_t *
 {
     int32_t tw, tx = 0;
     if (C_BG == C_INK)
-        theme_set(THEME_TAG | 0u);
+        theme_set(THEME_DEFAULT);
     tw = md_text_w(&MD_F3, f->sc, s);
     cv_begin(w, 5u * f->sc, c == C_INK ? C_BG : C_BLACK);
     if (align == 1)

@@ -225,10 +225,70 @@ static int mix_mode(void) { return !ui.home && !ui.menu && cur_page()->scope == 
 static int comp_mode(void) { return !ui.home && !ui.menu && cur_page()->graph == GR_COMP; }   /* COMP: keys DUCK */
 /* KEYS (spec §5): the keys a chromatic keyboard of the selected track on every page but TRACKS and COMP (their step /
  * duck keys); NAME and the menu keep theirs, and FX held takes its keys first (seq.c keyboard_block) */
+#if GRIND_NATIVE
+/* the PIXEL FORGE page is up and nothing else owns the panel: its keys are the pads' audition, its knobs and REC do
+ * nothing (ui_input.c). The earlier modes (KEYS, ENV's STEPS) are kept, not cleared: they are back when the page is left */
+static int pf_visualizer_active(void)
+{
+    return !ui.home && !ui.menu && cur_page()->graph == GR_PIXEL && !name_on() && !pl_on() && !ui.mute && !ui.tools &&
+           !ui.layer && !ui.confirm;
+}
+static uint8_t pf_ui_profile(void);                   /* pixel_ui.c (included after the UI files) */
+static void pf_ui_request(uint8_t profile);
+static void pf_ui_reset(uint32_t now_ms);
+static void pf_ui_frame(void);
+static int pf_fx_on(void);                              /* the optional motion accents of the views: not OFF */
+static int pf_fx_reduced(void);                         /* REDUCED: a simpler accent (fewer, smaller marks, one colour) */
+static uint16_t pf_fx_color(uint32_t level);           /* the live style's palette, level 1 .. 5 (REDUCED: at most 3) */
+static void pf_fx_home(int32_t meter);                 /* HOME's pulse field (ui_draw.c scope_paint): meter 0 .. 35 */
+static uint32_t pf_fx_pv_ok(void);                       /* the GENERATE preview is still the candidate the commit marks belong to */
+static uint32_t pf_fx_step_changed(uint32_t track, uint32_t step);   /* BE_RHY / BE_TIME bits the last commit changed in this step (its pulse) */
+static int pf_fx_keep(uint32_t track, uint32_t step);  /* KEEP: this step's keep bit has just been toggled */
+static int pf_fx_lock(uint32_t track, uint32_t layer);  /* LOCKS: this cell has just changed, or a commit changed this layer */
+static void pf_fx_layer_mark(int32_t x, int32_t y, uint32_t layer, int32_t w);   /* the layer's own shape (RHY burst, TIME line, TMBR contour) */
+static int pf_fx_macro(uint32_t which);                 /* LIVE: SINK (0) / SWELL (1) has just moved */
+static int pf_fx_cut(void);                             /* LIVE: a CUT has just stopped something */
+static const char *pf_page_origin(void);               /* the PIXEL FORGE page's origin label: a style's four letters, or MANUAL */
+static void pf_page_status(char *b, uint32_t n);        /* ... and its status line: PLAY / STOP, the profile (requested>effective) */
+static uint32_t pf_page_sig(void);                      /* what those two show, for the page's signature */
+static int pf_input_pending(void);                        /* an encoder detent waits: optional drawing yields (pixel_ui.c) */
+static uint32_t pf_clock(void);                           /* the draw clock, and the check of a window against its time limit */
+static void pf_draw_done(uint32_t t0);
+static int pf_mark_take(uint32_t pixels);                 /* the pixel budget for one band of marks (pixel_ui.c) */
+static uint32_t pf_band_grant(void);                      /* the optional pixels one window may take now (pixel_ui.c) */
+static uint32_t pf_note_edges_pending(void);              /* the pad edges the UI has not taken yet (pixel_ui.c) */
+static int pf_overloaded(void);                           /* an audio shed or a load the controller has not seen yet (pixel_ui.c) */
+static int pf_dissolve_take(uint32_t pixels);             /* the dissolve's next whole-graph picture: 1 paid, 0 this window is spent (wait), -1 refused (pixel_ui.c) */
+static uint32_t pf_fx_look(void);                       /* the accents' profile and palette, for views that cache a mark's position */
+static uint32_t pf_fx_sig(void);                        /* what the marks above are, for the page's signature */
+static uint16_t pf_fx_color_of(uint32_t style_idx, uint32_t level);   /* a browsed style's palette */
+static uint32_t pf_ui_dissolve_steps(void);            /* the page dissolve's steps for the effective profile: FULL 7, REDUCED 2, OFF 0 */
+#define PF_BG 0x0842u                                  /* near-black RGB565, independent of the system theme */
+#define PF_INK 0xc65bu
+#define PF_FIELD_Y 40
+#define PF_ROI_X 40
+#define PF_ROI_Y 42
+#define PF_CELL_W 10
+#define PF_CELL_H 8
+#define PF_ROI_W (16 * PF_CELL_W)
+#define PF_ROI_H (16 * PF_CELL_H)
+#define PF_ROLES_X 88
+#define PF_ROLES_Y 174
+#define PF_ROLE_W 8
+#define PF_ROLES_W (8 * PF_ROLE_W)
+#define PF_PAGE() (!ui.home && cur_page()->graph == GR_PIXEL)
+#else
+#define PF_PAGE() 0
+#endif
 static int keys_mode(void)
 {
+#if GRIND_NATIVE
+    return ui.keys && !ui.menu && !name_on() && !PF_PAGE() &&
+           (ui.home || (cur_page()->scope != SC_MIX && cur_page()->graph != GR_COMP));
+#else
     return ui.keys && !ui.menu && !name_on() &&
            (ui.home || (cur_page()->scope != SC_MIX && cur_page()->graph != GR_COMP));
+#endif
 }
 /* the white keys are the selected track's steps (the bank's 16): every SEQ page while KEYS is off, and TRACKS while
  * nothing is armed (user, 2026-10-08) */
@@ -239,16 +299,51 @@ static int seq_keys(void)
 }
 /* ENV's STEPS mode (spec 2026-10-24 parameter locks): the white keys the selected track's steps on every page (HOME,
  * TRACKS armed, SOUND, FX, LFO, COMP ...); not in the menu or NAME */
+#if GRIND_NATIVE
+static int env_steps(void) { return ui.env && !ui.menu && !name_on() && !PF_PAGE(); }
+#else
 static int env_steps(void) { return ui.env && !ui.menu && !name_on(); }
+#endif
 static int step_keys(void) { return seq_keys() || env_steps(); }
 /* seq.c keyboard_block: whose the keys' presses are: 0 the drum keys (hits, MIDI), 1 the UI's (the STEP grid, COMP,
  * TRACKS, NAME), 2 TRACKS armed (hits and recording, as 0), 3 KEYS */
+#if GRIND_NATIVE
+/* the page alone (no PERFORM overlay): who owns a plain pad. Published each poll, with a one-poll grace when the page is left */
+static void pf_audit_publish(int poll_end)
+{
+    uint8_t page = (uint8_t)(!ui.home && !ui.menu && cur_page()->graph == GR_PIXEL && !name_on() && !pl_on() && !ui.mute &&
+                             !ui.tools && !ui.confirm);
+    if (pf_audit && !page) {
+        if (!poll_end)
+            return;                                    /* (a page change in the middle of a poll: the poll's end decides) */
+        fm1_irq_off();                                 /* one step against the panel IRQ and the audio block: the checks, the two snapshots and the
+                                                        * grace are seen by them wholly before or wholly after (main loop context, as the other guards) */
+        if (pf_audit) {                                /* (still the page's: the audio block may have retired it since the first check) */
+            if (!pf_audit_grace) {                     /* (once: another poll must not take a pad that came later for the page's) */
+                pf_audit_notes = fm1_in.notes;         /* (the pad edges up to here are the page's; one that comes later is not) */
+                pf_ui_late = pf_note_edges_pending();  /* (an edge the UI has not taken: the next poll drops it, it is not a step) */
+            }
+            pf_audit_grace = 1;                        /* left: a pad edge still pending is the page's. Kept, whatever number of polls
+                                                        * run, until the audio block has handled the keys once (seq.c keyboard_block) */
+            fm1_irq_on();
+            return;
+        }
+        fm1_irq_on();                                  /* (retired meanwhile: nothing of the page is left to hand over) */
+    }
+    pf_audit_grace = 0;                                /* (first: a block that sees the grace must not clear a page just entered) */
+    pf_audit = page;
+}
+#endif
 static uint8_t seq_mode_now(void)
 {
     if (pl_on())                                       /* the PRESETS list: the keys play (and pick the track) */
         return 0u;
     if (keys_mode())
         return 3u;
+#if GRIND_NATIVE
+    if (pf_visualizer_active())
+        return PF_SEQ_AUDITION;                        /* PIXEL FORGE: the pads sound and record nothing (seq.c) */
+#endif
     return (uint8_t)(step_keys() || comp_mode() ? 1u : mix_mode() ? (song.rec ? 2u : 1u) : 0u);
 }
 
@@ -268,6 +363,9 @@ static void page_entered(void)
     ui.srec = 0;                                       /* step record ends (leaving the page, another track) */
     grid_drop_holds();
     song.seq_mode = seq_mode_now();                    /* seq.c: whose the keys are */
+#if GRIND_NATIVE
+    pf_audit_publish(0);
+#endif
     ui.hot_t = 0;
     ui.force = 1;
 }
@@ -275,6 +373,10 @@ static void page_entered(void)
 /* SCL: KEYS on / off (a key still held: its release still ends its note, seq.c keyboard_block) */
 static void keys_toggle(void)
 {
+#if GRIND_NATIVE
+    if (PF_PAGE())
+        return;                                        /* PIXEL FORGE: KEYS / STEPS stay as they were (the page masks both) */
+#endif
     ui.keys ^= 1u;
     if (ui.keys)
         ui.env = 0;                                    /* one key role at a time: STEPS off */
@@ -289,6 +391,10 @@ static int tracks_scl(void) { return !ui.home && !ui.menu && cur_page()->graph =
 /* ENV (its release): STEPS <-> TRACKS (KEYS off for STEPS: one key role at a time); a held key lets go of its step */
 static void env_toggle(void)
 {
+#if GRIND_NATIVE
+    if (PF_PAGE())
+        return;                                        /* PIXEL FORGE: nothing to step here; KEYS / STEPS stay as they were */
+#endif
     ui.env ^= 1u;
     if (ui.env)
         ui.keys = 0;
@@ -682,6 +788,7 @@ static void drum_boot_init(void)
 #endif
 #if GRIND_NATIVE
     gm_runtime_reset();                                /* the GRIND controller starts from style 1's config, as its recipes' keys do */
+    pf_ui_reset(fm1_ms);                               /* PIXEL FORGE: FULL requested, a fresh session */
 #endif
     drum_tracks_init();
     home_tracks();                                     /* HOME's TRACKS mode (spec §3) */

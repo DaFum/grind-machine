@@ -3,15 +3,20 @@
 gm_boot_frame gm_boot_sample(uint32_t t)
 {
     gm_boot_frame f = {GM_BOOT_FINISHED, 16, GM_BOOT_NO_COLUMN, 0};
-    if (t < 120u) {
+    if (t < 200u) {                              /* core wake */
         f.phase = GM_BOOT_IGNITION;
-        f.revealed = (uint8_t)(16u * t / 120u);
+        f.revealed = (uint8_t)(16u * t / 200u);
         f.cursor = f.revealed;
-    } else if (t < 280u) {
+    } else if (t < 450u) {                       /* ignition expansion */
+        f.phase = GM_BOOT_IGNITION;
+        f.revealed = 16;
+        f.cursor = (uint8_t)(16u * (t - 200u) / 250u);
+        f.impact = 1;
+    } else if (t < 750u) {                       /* fracture */
         f.phase = GM_BOOT_ATTACK;
-        f.cursor = (uint8_t)(16u * (t - 120u) / 160u);
-        f.impact = (uint8_t)(t < 200u ? 1u : 2u);
-    } else if (t < GM_BOOT_DURATION_MS) {
+        f.cursor = (uint8_t)(16u * (t - 450u) / 300u);
+        f.impact = (uint8_t)(t < 600u ? 1u : 2u);
+    } else if (t < GM_BOOT_DURATION_MS) {        /* ready */
         f.phase = GM_BOOT_READY;
     }
     return f;

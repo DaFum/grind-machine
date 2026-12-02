@@ -919,6 +919,9 @@ static void rec_fill(uint32_t now)
     }
     if (!fill_on && ui.rec_t0 && !(ui.rec_t0 & 2u) && cur_fam() != FAM_SEQ && !ui.menu && !ui.confirm &&
         !name_on() && !pl_on() && !ui.mute && !ui.tools && !ui.ml.on &&
+#if GRIND_NATIVE
+        !pf_visualizer_active() &&                      /* PIXEL FORGE: a held REC starts no FILL (a running one still ends on the release) */
+#endif
         now - (ui.rec_t0 & ~3u) >= FILL_HOLD_MS * 1000u * FM1_TICKS_PER_US) {
         fill_on = 1;
         ui.rec_t0 |= 2u;                                /* (no tap on the release) */
@@ -1169,6 +1172,12 @@ static void ocd_poll(uint32_t now)
 {
     if (!ui.ocd_t0)
         return;
+#if GRIND_NATIVE
+    if (pf_visualizer_active()) {
+        ui.ocd_t0 = 0;                                  /* PIXEL FORGE edits nothing: a clear begun elsewhere is cancelled, held or not */
+        return;
+    }
+#endif
     if ((fm1_in.buttons >> panel.btn[B_OCTDN]) & 1u) {
         if (!(ui.ocd_t0 & 2u) && now - (ui.ocd_t0 & ~3u) >= LOCK_CLR_MS * 1000u * FM1_TICKS_PER_US) {
             lock_clear_step(song.sel, ui.ocd_si, 0);
@@ -1192,6 +1201,9 @@ static void ocd_poll(uint32_t now)
 static void env_poll(uint32_t now, uint32_t pressed)
 {
     int busy = ui.menu || name_on() || pl_on() || ui.mute || ui.tools || ui.layer || fx_knobs || ui.confirm;
+#if GRIND_NATIVE
+    busy |= pf_visualizer_active();                     /* PIXEL FORGE: an ENV pressed here toggles nothing, wherever it is let go */
+#endif
     if ((pressed >> panel.btn[B_ENV]) & 1u)
         ui.env_t0 = ((now | 1u) & ~2u) | (busy ? 2u : 0u);   /* (the clock's own bit 1 cleared: it is the flag) */
     if (ui.env_t0 && !((fm1_in.buttons >> panel.btn[B_ENV]) & 1u)) {
@@ -1217,7 +1229,19 @@ static void keys_chop_say(void)
     fmt_int(b + n + 1u, (int32_t)smp_slot_count((uint32_t)TSEL->p[P_E4]));
     ui_message(b);
 }
+#if GRIND_NATIVE
+/* a poll of the panel; the page's ownership of the plain pads is advanced at the end of every poll, whichever way it returns (the menu,
+ * the PRESETS list, a dialog: their early returns do not extend the grace of a page that was left) */
+static void ui_input_core(void);
 static void ui_input(void)
+{
+    ui_input_core();
+    pf_audit_publish(1);
+}
+static void ui_input_core(void)
+#else
+static void ui_input(void)
+#endif
 {
     uint32_t pressed, notes, now, id, b, k, fam;
     smp_slots_sync();                                   /* dm_sample.c: a user slot changed (an upload): its lists,
@@ -1227,9 +1251,14 @@ static void ui_input(void)
     notes = fm1_input_note_edges();
     now = fm1_ticks();
 #if GRIND_NATIVE
+    notes &= ~pf_ui_late;                               /* edges that were pending when PIXEL FORGE was left are the page's: no step is grabbed by them */
+    pf_ui_late = 0;
     gm_boot_ui_input(pressed, notes);
 #endif
     fam = cur_fam();
+#if GRIND_NATIVE
+    uint8_t pf_was = (uint8_t)pf_visualizer_active();   /* the page this poll began on */
+#endif
     uint32_t home = btn_hold(&ui.home_t0, B_HOME, now, 1);
     uint32_t rec = btn_hold(&ui.rec_t0, B_REC, now, !ui.menu && fam == FAM_SEQ), acts;
 #if GRIND_NATIVE
@@ -1293,6 +1322,13 @@ static void ui_input(void)
         pressed |= 1u << panel.btn[B_PLAY];
     if ((acts & 2u) && rec == BT_NONE)
         rec = BT_TAP;
+#if GRIND_NATIVE
+    if (pf_visualizer_active() || pf_was) {             /* (the poll began on the page: fx_layer may have left it already) */
+        rec = BT_NONE;                                  /* PIXEL FORGE: REC neither arms nor clears here */
+        if (ui.rec_t0)
+            ui.rec_t0 |= 2u;                            /* (a REC pressed here gives no tap on its release, wherever that is) */
+    }
+#endif
     if (ui.mute) {                                      /* the MUTE screen owns the panel (its keys: glo_input), PLAY
                                                          * aside; a HOME / REC press under it is no tap or hold */
         if ((pressed >> panel.btn[B_PLAY]) & 1u)
@@ -1513,6 +1549,11 @@ static void ui_input(void)
     if (pl_on())
         return;
     song.seq_mode = seq_mode_now();                   /* seq.c: whose the keys are (KEYS may have changed) */
+#if GRIND_NATIVE
+    if (pf_was && !pf_visualizer_active())
+        notes = 0;                                      /* a key struck in the poll that leaves PIXEL FORGE is the page's: it edits
+                                                         * nothing on the page that comes next (the audio block auditions it) */
+#endif
     if (ui.srec && !srec_ok())
         ui.srec = 0;                                    /* KEYS off, another page, the transport started */
     if (ui.srec) {
@@ -1570,7 +1611,11 @@ static void ui_input(void)
         for (k = 0; k < 8u; k++)
             if (((notes >> CUE_BK[k]) & 1u) && !ui_locked())
                 (void)cue_var(k);
-    if ((s = panel_enc(EN_PRESET)) != 0 && (fx_knobs || ui.layer)) {
+    if ((s = panel_enc(EN_PRESET)) != 0 && (fx_knobs || ui.layer
+#if GRIND_NATIVE
+                                            || pf_visualizer_active() || pf_was   /* (also a turn counted in the poll that left the page) */
+#endif
+                                            )) {
         /* PERFORM up: no preset loaded under it (item 7; the turn dropped) */
     } else if (s) {                                     /* PRESETS: each detent the next / previous preset, loaded */
         for (; s; s += s > 0 ? -1 : 1)                  /* (ui_preset.c: the popup) */
@@ -1603,6 +1648,11 @@ static void ui_input(void)
         int16_t *hv;
         if ((s = panel_enc(EN_K1 + k)) == 0)
             continue;
+#if GRIND_NATIVE
+        if (pf_visualizer_active() || pf_was)           /* PIXEL FORGE: a read-only page, the turn is dropped (also one counted in the poll
+                                                         * that left it: SELECT changed the page before the knobs were read) */
+            continue;
+#endif
         if (ui.srec) {                                  /* step record: STEP NOTE TIME FLAG */
             srec_knob(k, s);
             ui.hot_col = (uint8_t)k;
