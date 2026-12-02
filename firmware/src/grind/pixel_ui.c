@@ -36,6 +36,16 @@ static struct {
 #define PF_NOW_TICKS() fm1_ticks()
 #endif
 #define PF_DRAW_TICKS (3u * 1000u * FM1_TICKS_PER_US)
+static uint32_t pf_note_edges_pending(void)              /* the pad edges the UI has not taken yet (a peek: they stay) */
+{
+#if defined(SIM_HOST)
+    return fm1_in.notes_pressed;
+#elif defined(DRUM_HOST)
+    return host_note_edges;
+#else
+    return fm1_in.notes_pressed;
+#endif
+}
 static int pf_input_pending(void)
 {
     uint32_t e;
@@ -809,6 +819,7 @@ static void pf_ui_frame(void)
         return;
     }
     pf_ui_sample_peaks(1);                              /* the page owns the peaks: one take a frame */
+    pfs.level = 0;                                      /* (the strip pages' smoothing ends here too: it is not frozen for the way back) */
     active = !ui.msg_t && !ui.bpm_t && !(ui.hot_t && settings.zoom) && !pp_on();
     pf_ui_tick(fm1_ms, !active);                        /* a popup or message over the page: no optional drawing */
     if (ui.force) {                                     /* the dark ground was painted by draw_pixel */
@@ -835,8 +846,11 @@ static void pf_ui_frame(void)
     }
     if (!active || rg.dmg.w)
         pfr.stale = 1;
-    if (!active)
+    if (!active) {
+        memset(pfq.lv, 0, sizeof pfq.lv);               /* the row's smoothing ends with its being seen (the peaks were taken above): no old level
+                                                         * comes back after a popup. Nothing is drawn or cleared here */
         return;
+    }
     id = pf_scene_id(sc);
     if (pf_input_pending())
         return;

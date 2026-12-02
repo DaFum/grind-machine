@@ -1251,6 +1251,8 @@ static void ui_input(void)
     notes = fm1_input_note_edges();
     now = fm1_ticks();
 #if GRIND_NATIVE
+    notes &= ~pf_ui_late;                               /* edges that were pending when PIXEL FORGE was left are the page's: no step is grabbed by them */
+    pf_ui_late = 0;
     gm_boot_ui_input(pressed, notes);
 #endif
     fam = cur_fam();

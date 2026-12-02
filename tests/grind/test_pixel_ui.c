@@ -512,24 +512,91 @@ static void pad_ownership_more(void)
 }
 /* review: the lock on the pads lasts until the audio block has handled them (however many polls run first), and a knob turned in the poll
  * that leaves the page edits nothing on the page that comes next */
-/* the hand-over covers the pad edges that were pending in the poll that left the page, not the ones that arrive after it */
+/* the hand-over covers the pad edges that were pending in the poll that left the page, not the ones that arrive after it, however many
+ * polls run before the audio block (the snapshot is taken once) */
 static void pad_after_exit_is_the_new_pages(void)
 {
-    uint32_t ok = 1, rev0, sig0, age;
-    pad_prepare(&rev0, &sig0, 1);                       /* a track armed, the transport running, on PIXEL FORGE */
-    age = dvage;
-    press(B_ARP);
-    ui_input();                                         /* the page is left, no pad is down */
-    CK(cur_page()->graph != GR_PIXEL && pf_audit == 1u && pf_audit_grace == 1u);
-    release_all();
-    keys(1u << KEY_TRK_KEY[0]);                         /* a pad struck after the exit poll, before the audio block */
-    render_mix(0, 0, CTL);
-    CK(dvage > age);                                    /* it sounds ... */
-    CK(gmrt.ctl.native_revision != rev0 || music_sig() != sig0);   /* ... and the armed, running track records it: no longer the page's */
-    keys(0);
-    render_mix(0, 0, CTL);
-    CK(pf_audit == 0u && pf_audit_grace == 0u);
-    check("page: a pad struck after the exit poll belongs to the page that comes next (and is recorded)", ok);
+    uint32_t ok = 1, rev0, sig0, age, polls, n;
+    for (polls = 0; polls < 3u; polls++) {
+        pad_prepare(&rev0, &sig0, 1);                   /* a track armed, the transport running, on PIXEL FORGE */
+        age = dvage;
+        press(B_ARP);
+        ui_input();                                     /* the page is left, no pad is down */
+        CK(cur_page()->graph != GR_PIXEL && pf_audit == 1u && pf_audit_grace == 1u);
+        release_all();
+        keys(1u << KEY_TRK_KEY[0]);                     /* a pad struck after the exit poll ... */
+        for (n = 0; n < polls; n++)
+            ui_input();                                 /* ... more polls ... */
+        render_mix(0, 0, CTL);                          /* ... before the audio block */
+        CK(dvage > age);                                /* it sounds ... */
+        CK(gmrt.ctl.native_revision != rev0 || music_sig() != sig0);   /* ... and the armed, running track records it: not the page's */
+        keys(0);
+        render_mix(0, 0, CTL);
+        CK(pf_audit == 0u && pf_audit_grace == 0u);
+    }
+    check("page: a pad struck after the exit poll belongs to the page that comes next (and is recorded), with any number of polls before the audio block", ok);
+
+    ok = 1;                                             /* KEYS was on before the visit: a key struck after the exit poll plays as KEYS (no phrase running) */
+    for (polls = 0; polls < 2u; polls++) {
+        pad_prepare(&rev0, &sig0, 1);
+        ui.keys = 1u;
+        ui.env = 0u;
+        song.seq_mode = seq_mode_now();
+        kz.key = 0;
+        press(B_ARP);
+        ui_input();
+        CK(cur_page()->graph != GR_PIXEL && song.seq_mode == 3u);
+        release_all();
+        keys(1u << 1);                                  /* a key that is no drum pad */
+        for (n = 0; n < polls; n++)
+            ui_input();
+        render_mix(0, 0, CTL);
+        CK(kz.key != 0u);                               /* the KEYS note sounded */
+        keys(0);
+        render_mix(0, 0, CTL);
+    }
+    check("page: a KEYS key struck after the exit poll plays as KEYS, with and without an extra poll before the audio block", ok);
+}
+static void late_pad_press(void) { keys(1u << STEP_KEY[4]); }   /* the panel's IRQ: a pad edge in the middle of a poll */
+/* a pad edge the UI had not taken when the page was left is the page's: it grabs and toggles no step on the next page (STEPS on), in both
+ * orders of the audio block and the next poll; a fresh press afterwards is an ordinary step key (positive control) */
+static void late_edge_is_not_a_step(void)
+{
+    uint32_t ok = 1, rev0, sig0, order, n, age;
+    for (order = 0; order < 2u; order++) {
+        pad_prepare(&rev0, &sig0, 1);
+        ui.env = 1u;                                    /* STEPS: the next page's grid takes the white keys as steps */
+        ui.keys = 0;
+        song.seq_mode = seq_mode_now();
+        sig0 = music_sig();
+        rev0 = gmrt.ctl.native_revision;
+        age = dvage;
+        press(B_ARP);
+        host_ticks_hook = late_pad_press;               /* after the poll took its edges, before the page changes */
+        ui_input();
+        CK(cur_page()->graph != GR_PIXEL);
+        CK(host_note_edges != 0u);                      /* (the edge is still pending for the UI) */
+        release_all();
+        if (order == 0u)
+            render_mix(0, 0, CTL);
+        for (n = 0; n < 3u; n++)
+            ui_input();
+        if (order == 1u)
+            render_mix(0, 0, CTL);
+        keys(0);
+        for (n = 0; n < 3u; n++)
+            ui_input();
+        render_mix(0, 0, CTL);
+        CK(dvage > age);                                /* it sounded (the audition) ... */
+        CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);   /* ... and edited nothing */
+        keys(1u << STEP_KEY[4]);                        /* a fresh press on the page that came next: a step key again */
+        ui_input();
+        keys(0);
+        ui_input();
+        ui_input();
+        CK(gmrt.ctl.native_revision != rev0 || music_sig() != sig0);
+    }
+    check("page: a pad edge pending when PIXEL FORGE was left edits no step, a fresh press does", ok);
 }
 static void exit_poll_edges(void)
 {
@@ -1875,40 +1942,57 @@ static void mark_expires_under_repair(void)
     CK(bad == 0u);                                        /* every row shows the mark: none was left painted without it */
     check("marks: a mark that comes back while its band is half repainted shows in every row", ok);
 }
-/* the bands of every marked view: no frame after the page's own repaint sends more than the FULL grant, in any profile, and the marks'
- * end leaves the screen showing the marks as they are (all pieces done) */
+/* the bands of every marked view: the largest transfer of a frame that did NOT change the page's content (its graph signature stayed the
+ * same, so it is optional work: a mark's end, a repair) in FULL or REDUCED; inject = 1 puts one oversized optional whole-graph repaint in
+ * the measured part (it is the largest transfer of all, and must be seen). The page's own repaint is named by its content change, not
+ * by its size. Returns the worst optional frame, and checks that the bands end clean */
+static uint32_t bands_worst_optional(void (*set)(void), void (*cause)(void), uint8_t prof, int inject, uint32_t *clean)
+{
+    uint32_t i, worst = 0, b, nb, mandatory = 0;
+    int32_t x, y, w, h;
+    fresh();
+    set();
+    fm1_ms = 3000u;
+    pf_ui_request(prof);
+    fx_frames(40, 0);
+    for (i = 0; i < 300u && (gx_trans || ui.msg_t || ui.bpm_t); i++)
+        fx_frames(1, 0);                                /* (the page's dissolve and its name message are over) */
+    fx_frames(2, 0);
+    for (i = 0; i < 40u; i++) {
+        uint32_t sig = ui.graph_sig, before = lcd_px(), d;
+        fx_frames(1, i == 0u ? cause : 0);
+        if (inject && i == 20u) {                       /* an optional repaint of the whole graph, outside any grant */
+            uint32_t keep = ui.graph_sig;
+            ui.force = 1;
+            draw_graph();
+            ui.force = 0;
+            ui.graph_sig = keep;
+        }
+        d = lcd_px() - before;
+        if (ui.graph_sig != sig && i != 20u)
+            mandatory++;                                /* the page's content changed: its own repaint, whatever its size */
+        else if (d > worst)
+            worst = d;
+    }
+    *clean = mandatory > 0u;                            /* (the cause really changed the page) */
+    nb = pfb_count(cur_page()->graph);
+    for (b = 0; b < nb; b++)
+        *clean &= pfb_band(cur_page()->graph, b, &x, &y, &w, &h) == pfb.sig[b] && pfb.off[b] == 0u;
+    return worst;
+}
 static void mark_bands_within_the_grant(void)
 {
     static void (*const SET[3])(void) = {keep_setup, locks_setup, macros_setup};
     static void (*const CAUSE[3])(void) = {keep_cause, lock_cause, macro_cause};
     static const uint8_t PROF[2] = {PF_FULL, PF_REDUCED};
-    uint32_t v, p, i, ok = 1;
+    uint32_t v, p, ok = 1, clean, worst;
     for (v = 0; v < 3u; v++)
         for (p = 0; p < 2u; p++) {
-            uint32_t d[40], m = 0, maxafter = 0, b, nb;
-            int32_t x, y, w, h;
-            fresh();
-            SET[v]();
-            fm1_ms = 3000u;
-            pf_ui_request(PROF[p]);
-            fx_frames(40, 0);
-            for (i = 0; i < 300u && (gx_trans || ui.msg_t || ui.bpm_t); i++)
-                fx_frames(1, 0);                        /* (the page's dissolve and its name message are over) */
-            fx_frames(2, 0);
-            for (i = 0; i < 40u; i++) {
-                uint32_t before = lcd_px();
-                fx_frames(1, i == 0u ? CAUSE[v] : 0);
-                d[i] = lcd_px() - before;
-                if (d[i] > d[m])
-                    m = i;
-            }
-            for (i = 0; i < 40u; i++)                   /* every frame but the one page repaint, whichever frame it is (none may repaint again later) */
-                if (i != m && d[i] > maxafter)
-                    maxafter = d[i];
-            CK(maxafter <= PF_FULL_PIXELS);
-            nb = pfb_count(cur_page()->graph);
-            for (b = 0; b < nb; b++)
-                CK(pfb_band(cur_page()->graph, b, &x, &y, &w, &h) == pfb.sig[b] && pfb.off[b] == 0u);
+            worst = bands_worst_optional(SET[v], CAUSE[v], PROF[p], 0, &clean);
+            CK(worst <= PF_FULL_PIXELS);                /* optional work: never above the FULL grant a frame (also in REDUCED: a one-item piece) */
+            CK(clean);
+            worst = bands_worst_optional(SET[v], CAUSE[v], PROF[p], 1, &clean);
+            CK(worst > PF_FULL_PIXELS);                 /* negative probe: an oversized optional repaint, even as the largest transfer, is seen */
         }
     check("marks: KEEP, LOCKS and LIVE bands send at most one grant a frame in FULL and REDUCED and end with nothing left dirty", ok);
 }
@@ -2897,6 +2981,54 @@ static void tracks_row(void)
 #endif
 
 #if GRIND_NATIVE
+/* smoothed levels end with the area that showed them: a popup / message over PIXEL FORGE and a visit to PIXEL FORGE from a strip page both
+ * leave no old level to come back after a silence (the real draw path, no new peak at all) */
+static void peak_levels_do_not_come_back(void)
+{
+    uint32_t ok = 1, i, k, lit = 0;
+    fresh();
+    CK(open_pixel());
+    pf_ui_request(PF_FULL);
+    fx_frames(40, 0);
+    for (i = 0; i < 4u; i++)
+        fx_frames(1, peak_cause);
+    for (k = 0; k < PF_ROLES; k++)
+        lit += pfq.lv[k];
+    CK(lit > 0u);                                         /* the row shows the hits */
+    ui.msg_t = 200;                                       /* a message over the page ... */
+    fx_frames(40, 0);                                     /* ... for 2.8 s of silence (no new peak) */
+    ui.msg_t = 0;
+    fx_frames(1, 0);                                      /* the first frame after it */
+    for (k = 0, lit = 0; k < PF_ROLES; k++)
+        lit += pfq.lv[k];
+    CK(lit == 0u);                                        /* nothing of the old hits is shown again */
+    for (i = 0; i < 2u; i++)
+        fx_frames(1, peak_cause);
+    for (k = 0, lit = 0; k < PF_ROLES; k++)
+        lit += pfq.lv[k];
+    CK(lit > 0u);                                         /* new peaks are shown as ever */
+    check("page: the tracks' levels do not come back after a message over the page", ok);
+
+    ok = 1;
+    fresh();
+    sound_setup();
+    song.sel = 0;
+    pf_ui_request(PF_FULL);
+    fx_frames(40, 0);
+    for (i = 0; i < 4u; i++)
+        fx_frames(1, peak_strip_cause);
+    CK(pfs.level >= 50u);
+    go_page(GR_PIXEL);                                    /* SOUND -> PIXEL FORGE directly (no page in between that would reset it) ... */
+    fx_frames(40, 0);                                     /* ... 2.8 s of silence ... */
+    go_page(GR_MODEL);                                    /* ... and back to SOUND */
+    fx_frames(1, 0);
+    CK(pfs.level == 0u);                                  /* the strip starts from nothing */
+    for (i = 0; i < 2u; i++)
+        fx_frames(1, peak_strip_cause);
+    CK(pfs.level >= 50u);                                 /* and shows a new hit */
+    check("strip: a visit to PIXEL FORGE drops the strip's level, it does not come back on SOUND", ok);
+}
+
 /* Smoothed peaks belong to their source: a silent track selected after a loud one starts at zero, leaving the strip's page or
  * a modal / OFF drops them, and the tracks' row coming back from OFF without new audio shows nothing. */
 static void peak_state_is_not_stale(void)
@@ -3018,6 +3150,7 @@ int main(void)
     pad_ownership_more();
     exit_poll_edges();
     pad_after_exit_is_the_new_pages();
+    late_edge_is_not_a_step();
     fill_ends_on_release();
     keys_phrase_ends_on_the_page();
     rec_pressed_here_is_no_tap();
@@ -3069,6 +3202,7 @@ int main(void)
     drop_to_off_repaints();
     drawing_work_table();
     peak_state_is_not_stale();
+    peak_levels_do_not_come_back();
 #else
     check("native off: no PIXEL FORGE page, the stock page list is unchanged (38)", NPAGES == 38u);
     check("native off: the stock menu keeps its 12 rows", MI_COUNT == 12u);

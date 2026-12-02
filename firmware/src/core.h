@@ -297,6 +297,7 @@ typedef struct {
  * block that sees FX already let go still treats a pad as an audition; leaving the page takes effect when the audio block has handled the
  * keys once (a pad edge still pending is the page's: nothing is recorded, however many polls ran before that block) */
 static volatile uint8_t pf_audit, pf_audit_grace;
+static volatile uint32_t pf_ui_late;                     /* pad edges still pending for the UI when PIXEL FORGE was left: the page's, not the next page's */
 static volatile uint32_t pf_audit_notes;                 /* the keys as the poll that left PIXEL FORGE saw them: a pad edge on top of them is new */
 #endif
 

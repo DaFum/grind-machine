@@ -94,15 +94,15 @@ void pf_budget_tick(pf_budget *b, uint32_t now, uint16_t cpu_q8, uint32_t sheds,
 
 int pf_budget_take(pf_budget *b, uint16_t pixels)
 {
-    if (!b->due || pixels == 0u || pixels > b->pixels_left)
-        return 0;
+    if (!b->due || b->effective == PF_OFF || pixels == 0u || pixels > b->pixels_left)
+        return 0;                                        /* (OFF grants nothing, whichever window was open when it was requested) */
     b->pixels_left = (uint16_t)(b->pixels_left - pixels);
     return 1;
 }
 
 int pf_budget_take_one(pf_budget *b, uint16_t pixels)
 {
-    if (!b->due || pixels == 0u)
+    if (!b->due || b->effective == PF_OFF || pixels == 0u)
         return 0;
     if (pixels <= b->pixels_left) {
         b->pixels_left = (uint16_t)(b->pixels_left - pixels);

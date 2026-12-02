@@ -63,7 +63,16 @@ static void fm1__led_lines(uint32_t rowmask) { (void)rowmask; }   /* (hal/fm1_in
 static uint32_t host_btn_edges, host_note_edges, host_ticks;
 static int32_t host_enc[7];
 #define FM1_TICKS_PER_US 24u
-static uint32_t fm1_ticks(void) { return host_ticks += 24u * 1000u; }   /* 1 ms per call */
+static void (*host_ticks_hook)(void);                   /* a test's one-shot script, run at the next clock read of a poll (the panel's IRQ in the middle of it) */
+static uint32_t fm1_ticks(void)
+{
+    if (host_ticks_hook) {
+        void (*h)(void) = host_ticks_hook;
+        host_ticks_hook = 0;
+        h();
+    }
+    return host_ticks += 24u * 1000u;   /* 1 ms per call */
+}
 static int32_t host_enc_late[7];                      /* detents that come in after a pass's first read of the encoder
                                                        * (the scan ISR runs while ui_input does: the next read has them) */
 static void enc_frame(void) {}                         /* (enc.c: the scan's decoder) */

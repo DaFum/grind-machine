@@ -754,6 +754,40 @@ static void test_layer_pin(void)
 #endif
 }
 
+/* the layer pin renders one track, below the mix: MUTE is applied by the hit and by the mix. Here a track with an active compact layer voice
+ * goes through the whole mix, muted and not: the muted hit starts nothing and the mix is silent, the unmuted one sounds (a control), and
+ * unmuting brings it back (no silence left behind); a voice that was already sounding is not what the mute decides, so none is asserted */
+static uint32_t mix_peak_of_hit(uint32_t mute_before, uint32_t *layers)
+{
+    uint32_t i, n;
+    int32_t pk = 0;
+    host_init();
+    old_set_model(&trk[0], DM_SDTRX);
+    trk[0].p[P_LLEVEL] = 100;                           /* (a layer the pin above also uses: SET 0, KEY 36) */
+    trk[0].p[P_LSET] = 0;
+    trk[0].p[P_LKEY] = 36;
+    trk[0].p[P_MUTE] = (int16_t)mute_before;
+    drum_hit(&trk[0], 120);
+    for (i = n = 0; i < NDV; i++)
+        n += trk[0].lv[i].active;
+    *layers = n;
+    render_mix(wl, wr, SECS(0.2));
+    for (i = 0; i < SECS(0.2); i++) {
+        if (abs(wl[i]) > pk)
+            pk = abs(wl[i]);
+        if (abs(wr[i]) > pk)
+            pk = abs(wr[i]);
+    }
+    return (uint32_t)pk;
+}
+static void test_layer_mute_mix(void)
+{
+    uint32_t on_layers, off_layers, again_layers, on = mix_peak_of_hit(0, &on_layers), off = mix_peak_of_hit(1, &off_layers), again = mix_peak_of_hit(0, &again_layers);
+    check("layer MUTE (through the mix): the unmuted layer hit sounds (control), a layer voice is active", on > 1000u && on_layers > 0u);
+    check("layer MUTE (through the mix): the muted hit starts no layer voice and the mix is silent", off_layers == 0u && off == 0u);
+    check("layer MUTE (through the mix): unmuting brings the layer back (no silence left behind)", again > 1000u && again_layers == on_layers);
+}
+
 static void test_extremes(void)
 {
     static const int16_t V[] = {-24, 0, 127};
@@ -3960,6 +3994,7 @@ int main(void)
     test_perc();
     test_layer();
     test_layer_pin();
+    test_layer_mute_mix();
     test_extremes();
     test_stress();
     test_cost();

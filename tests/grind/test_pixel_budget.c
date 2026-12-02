@@ -212,6 +212,25 @@ static void take_one_larger_than_a_grant(void)
     assert(!pf_budget_take_one(&b, 10u));
 }
 
+/* OFF grants nothing, also between the request and the next tick (a window opened before it must not be spent) */
+static void off_between_request_and_tick(void)
+{
+    pf_budget b;
+    pf_budget_reset(&b, 100u, 0u);
+    pf_budget_tick(&b, 100u, 0u, 0u, 0);                /* an unblocked FULL tick: a window is due */
+    assert(b.effective == PF_FULL && b.due);
+    pf_budget_request(&b, PF_OFF);                      /* OFF at once, no tick since */
+    assert(b.effective == PF_OFF);
+    assert(!pf_budget_take(&b, 1u));
+    assert(!pf_budget_take_one(&b, 1u));
+    assert(!pf_budget_take_one(&b, 5000u));
+    pf_budget_reset(&b, 100u, 0u);                      /* the one-item rule outside OFF is as before */
+    pf_budget_tick(&b, 100u, 0u, 0u, 0);
+    assert(pf_budget_take_one(&b, 5000u));
+    pf_budget_tick(&b, 400u, 0u, 0u, 0);
+    assert(pf_budget_take(&b, 256u) && !pf_budget_take_one(&b, 5000u));
+}
+
 int main(void)
 {
     budget_contract();
@@ -222,6 +241,7 @@ int main(void)
     counter_and_clock_wrap();
     overrun();
     take_one_larger_than_a_grant();
+    off_between_request_and_tick();
     puts("test_pixel_budget: all passed");
     return 0;
 }
