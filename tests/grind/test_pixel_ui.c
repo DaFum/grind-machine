@@ -557,6 +557,31 @@ static void pad_after_exit_is_the_new_pages(void)
     }
     check("page: a KEYS key struck after the exit poll plays as KEYS, with and without an extra poll before the audio block", ok);
 }
+static void exit_audio_hook(void) { render_mix(0, 0, CTL); }   /* the audio ISR, at the moment the main loop lets the IRQ back in */
+/* the page's ownership of the pads is handed over in one IRQ-off step: the audio block (the ISR) can run only before or after it, never
+ * between the checks and the two snapshots. The ISR is run exactly where the IRQ comes back on; a pad edge of the exit poll is audition */
+static void exit_handover_is_one_step(void)
+{
+    uint32_t ok = 1, rev0, sig0, age, irq0;
+    pad_prepare(&rev0, &sig0, 1);
+    age = dvage;
+    irq0 = host_irq_on;
+    press(B_ARP);
+    keys(1u << KEY_TRK_KEY[0]);                         /* a pad edge of the exit poll ... */
+    host_irq_hook = exit_audio_hook;                    /* ... and the audio block the moment the IRQ is back on */
+    ui_input();
+    host_irq_hook = 0;
+    CK(host_irq_on > irq0);                             /* the hand-over took the IRQ off and gave it back */
+    CK(cur_page()->graph != GR_PIXEL);
+    CK(pf_audit == 0u && pf_audit_grace == 0u);         /* the audio block ran after the hand-over and retired it */
+    CK(dvage > age);                                    /* the page's pad sounded ... */
+    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);   /* ... and edited nothing, nothing recorded */
+    keys(0);
+    release_all();
+    frames(3);
+    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);   /* no step either: the edge was the page's */
+    check("page: the pad hand-over is one IRQ-off step (the audio block runs after it and retires it, the exit edge stays the page's)", ok);
+}
 static void late_pad_press(void) { keys(1u << STEP_KEY[4]); }   /* the panel's IRQ: a pad edge in the middle of a poll */
 /* a pad edge the UI had not taken when the page was left is the page's: it grabs and toggles no step on the next page (STEPS on), in both
  * orders of the audio block and the next poll; a fresh press afterwards is an ordinary step key (positive control) */
@@ -1332,12 +1357,10 @@ static void dissolve_strip_guards(void)
     }
     CK(gx_pend == GX_STRIPS - 1u && pfu.bud.effective == PF_FULL);
     pf_host_step = 4u * 1000u * FM1_TICKS_PER_US;       /* every call of the draw clock is 4 ms later */
-    for (f = 0; f < 4u; f++) {
-        fm1_ms += 35u;
-        ui_frame();
-    }
+    fm1_ms += 35u;
+    ui_frame();                                         /* exactly the next frame: it paints the next strip, which must be the one that is timed */
     pf_host_step = 0u;
-    CK(pfu.bud.effective != PF_FULL);                   /* the strip's time was measured */
+    CK(pfu.bud.effective != PF_FULL);                   /* the strip's time was measured (not a later one's) */
     check("dissolve strips: a shed between two strips ends the dissolve, a strip over 3 ms lowers the quality", ok);
 }
 
@@ -3151,6 +3174,7 @@ int main(void)
     exit_poll_edges();
     pad_after_exit_is_the_new_pages();
     late_edge_is_not_a_step();
+    exit_handover_is_one_step();
     fill_ends_on_release();
     keys_phrase_ends_on_the_page();
     rec_pressed_here_is_no_tap();

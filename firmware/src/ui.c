@@ -316,13 +316,19 @@ static void pf_audit_publish(int poll_end)
     if (pf_audit && !page) {
         if (!poll_end)
             return;                                    /* (a page change in the middle of a poll: the poll's end decides) */
-        if (!pf_audit_grace) {                         /* (once: another poll must not take a pad that came later for the page's) */
-            pf_audit_notes = fm1_in.notes;             /* (the pad edges up to here are the page's; one that comes later is not) */
-            pf_ui_late = pf_note_edges_pending();      /* (an edge the UI has not taken: the next poll drops it, it is not a step) */
-        }
-        pf_audit_grace = 1;                            /* left: a pad edge still pending is the page's. Kept, whatever number of polls
+        fm1_irq_off();                                 /* one step against the panel IRQ and the audio block: the checks, the two snapshots and the
+                                                        * grace are seen by them wholly before or wholly after (main loop context, as the other guards) */
+        if (pf_audit) {                                /* (still the page's: the audio block may have retired it since the first check) */
+            if (!pf_audit_grace) {                     /* (once: another poll must not take a pad that came later for the page's) */
+                pf_audit_notes = fm1_in.notes;         /* (the pad edges up to here are the page's; one that comes later is not) */
+                pf_ui_late = pf_note_edges_pending();  /* (an edge the UI has not taken: the next poll drops it, it is not a step) */
+            }
+            pf_audit_grace = 1;                        /* left: a pad edge still pending is the page's. Kept, whatever number of polls
                                                         * run, until the audio block has handled the keys once (seq.c keyboard_block) */
-        return;
+            fm1_irq_on();
+            return;
+        }
+        fm1_irq_on();                                  /* (retired meanwhile: nothing of the page is left to hand over) */
     }
     pf_audit_grace = 0;                                /* (first: a block that sees the grace must not clear a page just entered) */
     pf_audit = page;
