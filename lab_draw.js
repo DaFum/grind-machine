@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Drum machine fork: 2026 DEADACTIVE
 // The lab pieces' traces, drawn like the FM-1's LEDs: a bright line with a glow on the plate's black.
-import { INK } from './lab_ui.js?v=d3c529cb2d';
-import { ditherPattern } from './dither.js?v=d3c529cb2d';
+import { INK } from './lab_ui.js?v=4cf1173b63';
+import { ditherPattern } from './dither.js?v=4cf1173b63';
 
 const LABEL = '16px "Hortator Terminus", monospace';
 
