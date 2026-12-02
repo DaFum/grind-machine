@@ -311,8 +311,12 @@ static void gm_runtime_poll(void)
         for (k = 0; k < NTRK; k++) {
             uint32_t s;
             uint8_t id;
-            for (s = 0; s < NSTEP; s++)
-                gm_to_native(&gmrt.u.n.st[k][s], gmrt.out.cell[k][s]);
+            for (s = 0; s < NSTEP; s++) {
+                if (s < gmrt.out.timing[k].length)
+                    gm_to_native(&gmrt.u.n.st[k][s], gmrt.out.cell[k][s]);
+                else                                      /* (dormant: past the new LEN the native bank keeps its bytes, as a layer request does; a native edit meanwhile bumps the revision and drops this stage) */
+                    gmrt.u.n.st[k][s] = trk[k].step[s];
+            }
             gm_native_division(gmrt.out.timing[k].division, &id);
             gmrt.u.n.len[k] = gmrt.out.timing[k].length;
             gmrt.u.n.div[k] = id;

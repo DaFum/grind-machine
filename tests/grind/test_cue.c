@@ -370,8 +370,32 @@ static void early_micro_blocked(void)
     check("cue: .. and is suppressed across a queued Grind replacement (seq_cut_ahead)", queued == 0u);
 }
 
+/* A whole-pattern request leaves the native steps past LEN (dormant) and the swing alone, as BRUTAL EVOLUTION does. */
+static void dormant_and_swing_kept(void)
+{
+    gm_config c;
+    gm_pattern p;
+    step_t hidden;
+    fresh();
+    gm_factory_config(1, &c);
+    assert(gm_factory_pattern(1, &p) == GM_OK && gm_native_publish(&p) == GM_OK);
+    assert(trk[0].p[P_SLEN] == 16);
+    memset(&trk[0].step[40], 0, sizeof trk[0].step[40]);
+    trk[0].step[40].on = 1;
+    trk[0].step[40].nt = 5;
+    hidden = trk[0].step[40];
+    trk[3].p[P_SSWING] = 40;
+    assert(submit(2, GM_BOUNDARY_STEP) == GM_OK);
+    gm_runtime_poll();
+    check("stop: the request published", gm_runtime_commits() == 1u);
+    check("dormant steps past LEN survive a STYLE commit", !memcmp(&trk[0].step[40], &hidden, sizeof hidden));
+    check("a track's SWG survives a STYLE commit", trk[3].p[P_SSWING] == 40);
+    check("the playable steps were regenerated", trk[0].p[P_SLEN] == 16);
+}
+
 int main(void)
 {
+    dormant_and_swing_kept();
     boundary_exact();
     seven_four_boundary();
     nothing_before_boundary();

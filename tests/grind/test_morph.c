@@ -33,8 +33,25 @@ static void test_aggression_monotonic(void)
         }
 }
 
+/* A regeneration keeps each track's swing: it is the player's setting, KEEP or not (it also scales the micro span). */
+static void test_swing_inherited(void)
+{
+    gm_config c;
+    gm_pattern base, next;
+    assert(gm_factory_config(2, &c) == GM_OK);
+    assert(gm_factory_pattern(2, &base) == GM_OK);
+    base.timing[3].swing = 40;
+    base.timing[5].swing = 100;
+    assert(gm_generate(&c, &base, &next) == GM_OK);        /* no KEEP anywhere */
+    assert(next.timing[3].swing == 40 && next.timing[5].swing == 100 && next.timing[0].swing == 0);
+    assert(gm_generate(&c, NULL, &next) == GM_OK);         /* no base: swing 0, as before */
+    for (unsigned t = 0; t < GM_TRACKS; ++t)
+        assert(next.timing[t].swing == 0);
+}
+
 int main(void)
 {
+    test_swing_inherited();
     test_aggression_monotonic();
     gm_config c;
     gm_pattern base, before, previous, next;

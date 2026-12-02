@@ -147,7 +147,8 @@ gm_result gm_generate(const gm_config *c, const gm_pattern *base, gm_pattern *ou
 
     gm_pattern next = {0};
     for (unsigned t = 0; t < GM_TRACKS; ++t) {
-        next.timing[t] = (gm_timing){rules.length[t], c->grid.division, 0, 0};
+        /* Swing is the player's setting for the track: it carries over from the base whether or not a cell is kept. */
+        next.timing[t] = (gm_timing){rules.length[t], c->grid.division, base ? base->timing[t].swing : 0u, 0};
         if (base) {
             for (unsigned s = 0; s < GM_STEPS; ++s) {
                 if (!gm_is_locked(base, t, s))
@@ -156,7 +157,6 @@ gm_result gm_generate(const gm_config *c, const gm_pattern *base, gm_pattern *ou
                 if (s >= rules.length[t] || s >= old.length ||
                     old.division != c->grid.division || old.source != 0u)
                     return GM_LOCK_CONFLICT;
-                next.timing[t].swing = old.swing;
                 next.cell[t][s] = base->cell[t][s];
                 (void)gm_set_lock(&next, t, s, 1);
             }
