@@ -369,6 +369,9 @@ static union {
 #if GRIND_NATIVE
 } proj_old_t;
 _Static_assert(sizeof(proj_old_t) <= sizeof st_buf, "the old record scratch fits st_buf");
+_Static_assert(_Alignof(uint64_t) > 4 || __alignof__(st_buf) >= __alignof__(proj_old_t),   /* (checked on the target: pi32v2 aligns uint64_t to 4, as st_buf; a target or a host build that aligns it to 8,
+                                                                                               * e.g. wasm32, is not what this guards and skips it) */
+               "st_buf is aligned for the old record scratch");
 #define proj_old (*(proj_old_t *)(void *)st_buf)
 #else
 } proj_old;

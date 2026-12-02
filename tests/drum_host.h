@@ -21,7 +21,15 @@
 #undef memcpy
 #undef memcmp
 static struct { volatile uint32_t notes, buttons; } fm1_in;
-static void fm1_irq_off(void) {}                    /* (the main loop's guard: nothing to guard on the host) */
+static void (*host_irq_off_hook)(void);             /* tests: what the audio ISR did just before the main loop masked the IRQ (one shot) */
+static void fm1_irq_off(void)                       /* (the main loop's guard: nothing to guard on the host) */
+{
+    if (host_irq_off_hook) {
+        void (*h)(void) = host_irq_off_hook;
+        host_irq_off_hook = 0;
+        h();
+    }
+}
 static uint32_t host_irq_on;                         /* fm1_irq_on calls (boot_test: none before main.c's) */
 static void (*host_irq_hook)(void);                 /* tests: what the audio ISR does when the IRQ comes back on */
 static void fm1_irq_on(void)

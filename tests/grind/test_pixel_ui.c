@@ -583,6 +583,33 @@ static void exit_handover_is_one_step(void)
     check("page: the pad hand-over is one IRQ-off step (the audio block runs after it and retires it, the exit edge stays the page's)", ok);
 }
 static void late_pad_press(void) { keys(1u << STEP_KEY[4]); }   /* the panel's IRQ: a pad edge in the middle of a poll */
+static void audio_retires_page(void)                   /* what keyboard_block does once it has handled the keys */
+{
+    if (cur_page()->graph == GR_PIXEL) {                /* (an earlier guard of the same poll: the page is not left yet; wait for the hand-over's) */
+        host_irq_off_hook = audio_retires_page;
+        return;
+    }
+    pf_audit_grace = 0;
+    pf_audit = 0;
+}
+/* the audio block retires the page between the first check of pf_audit_publish() and the IRQ being masked: the hand-over must notice (it
+ * re-checks pf_audit inside the masked step) and publish nothing, so no edge pending for the UI is later taken for the page's */
+static void handover_rechecks_after_retirement(void)
+{
+    uint32_t ok = 1, rev0, sig0;
+    pad_prepare(&rev0, &sig0, 1);
+    pf_ui_late = 0;
+    press(B_ARP);
+    host_ticks_hook = late_pad_press;                   /* a pad edge the UI has not taken when the page is left ... */
+    host_irq_off_hook = audio_retires_page;             /* ... and the audio block retired the page just before the IRQ was masked */
+    ui_input();
+    host_irq_off_hook = 0;
+    CK(cur_page()->graph != GR_PIXEL);
+    CK(host_note_edges != 0u);                          /* (the edge is still pending) */
+    CK(pf_audit == 0u && pf_audit_grace == 0u);         /* the page is retired, nothing was handed over after that ... */
+    CK(pf_ui_late == 0u);                               /* ... so the pending edge is not marked as the page's */
+    check("page: the pad hand-over re-checks the page inside the IRQ-off step (the audio block retired it just before)", ok);
+}
 /* a pad edge the UI had not taken when the page was left is the page's: it grabs and toggles no step on the next page (STEPS on), in both
  * orders of the audio block and the next poll; a fresh press afterwards is an ordinary step key (positive control) */
 static void late_edge_is_not_a_step(void)
@@ -1965,14 +1992,25 @@ static void mark_expires_under_repair(void)
     CK(bad == 0u);                                        /* every row shows the mark: none was left painted without it */
     check("marks: a mark that comes back while its band is half repainted shows in every row", ok);
 }
-/* the bands of every marked view: the largest transfer of a frame that did NOT change the page's content (its graph signature stayed the
- * same, so it is optional work: a mark's end, a repair) in FULL or REDUCED; inject = 1 puts one oversized optional whole-graph repaint in
- * the measured part (it is the largest transfer of all, and must be seen). The page's own repaint is named by its content change, not
- * by its size. Returns the worst optional frame, and checks that the bands end clean */
-static uint32_t bands_worst_optional(void (*set)(void), void (*cause)(void), uint8_t prof, int inject, uint32_t *clean)
+/* what one run of a marked view measured. A frame that changed the page's content (its graph signature) is the page's own repaint: it is
+ * NOT dropped from the check but bounded by what a repaint costs (the whole graph) plus one optional grant, so an optional repaint in the
+ * same frame shows. All other frames are optional work. The optional work of one budget window (frames that share pfu.bud.window_ms) is
+ * counted together: more than the grant means one oversized piece, which must then be the only optional LCD window of its budget window */
+typedef struct {
+    uint32_t opt_worst;        /* the largest transfer of a frame that did not change the page's content */
+    uint32_t mand_worst;       /* the largest transfer of a frame that did (the page's own repaint, with whatever shared the frame) */
+    uint32_t mand_frames;      /* how many such frames there were (the cause really changed the page) */
+    uint32_t win_px_worst;     /* the optional pixels of the busiest budget window */
+    uint32_t win_wins_worst;   /* the optional LCD windows of the busiest budget window that moved more than one grant */
+    uint32_t clean;            /* every band ended up showing the marks as they are */
+} band_run;
+enum { INJ_NONE, INJ_OPT_FRAME, INJ_MAND_FRAME, INJ_TWO_PIECES };
+static void bands_measure(void (*set)(void), void (*cause)(void), uint8_t prof, int inject, band_run *r)
 {
-    uint32_t i, worst = 0, b, nb, mandatory = 0;
+    uint32_t i, b, nb, grant = prof == PF_REDUCED ? PF_REDUCED_PIXELS : PF_FULL_PIXELS;
+    uint32_t win = 0, win_px = 0, win_wins = 0, have = 0, pieces = 0, inj_win = 0, prev_win = 0;
     int32_t x, y, w, h;
+    memset(r, 0, sizeof *r);
     fresh();
     set();
     fm1_ms = 3000u;
@@ -1982,42 +2020,82 @@ static uint32_t bands_worst_optional(void (*set)(void), void (*cause)(void), uin
         fx_frames(1, 0);                                /* (the page's dissolve and its name message are over) */
     fx_frames(2, 0);
     for (i = 0; i < 40u; i++) {
-        uint32_t sig = ui.graph_sig, before = lcd_px(), d;
+        uint32_t sig = ui.graph_sig, px0 = lcd_px(), w0 = host_wins, d, dw;
+        int mand;
         fx_frames(1, i == 0u ? cause : 0);
-        if (inject && i == 20u) {                       /* an optional repaint of the whole graph, outside any grant */
+        mand = ui.graph_sig != sig;
+        if ((inject == INJ_OPT_FRAME && i == 20u) || (inject == INJ_MAND_FRAME && i == 0u)) {   /* an optional whole-graph repaint, outside any grant */
             uint32_t keep = ui.graph_sig;
             ui.force = 1;
             draw_graph();
             ui.force = 0;
             ui.graph_sig = keep;
         }
-        d = lcd_px() - before;
-        if (ui.graph_sig != sig && i != 20u)
-            mandatory++;                                /* the page's content changed: its own repaint, whatever its size */
-        else if (d > worst)
-            worst = d;
+        if (inject == INJ_TWO_PIECES && i >= 20u && pieces < 2u &&
+            (pieces == 0u ? pfu.bud.window_ms != prev_win : pfu.bud.window_ms == inj_win)) {   /* the first one as a window opens (the next frame, 70 ms on, is still in it) */
+            lcd_fill(4, Y_GRAPH + G_OY + 6, 232, 4, C_BG);   /* a band-sized piece (928 px, more than a REDUCED grant); the second one in a later frame of the SAME budget window */
+            inj_win = pfu.bud.window_ms;
+            pieces++;
+        }
+        d = lcd_px() - px0;
+        dw = host_wins - w0;
+        prev_win = pfu.bud.window_ms;
+        if (mand && !(inject == INJ_OPT_FRAME && i == 20u)) {
+            r->mand_frames++;
+            if (d > r->mand_worst)
+                r->mand_worst = d;
+            continue;                                   /* (bounded below by the repaint's own size, not part of the optional windows) */
+        }
+        if (d > r->opt_worst)
+            r->opt_worst = d;
+        if (!have || pfu.bud.window_ms != win) {        /* a new budget window: close the one before */
+            if (have && win_px > r->win_px_worst)
+                r->win_px_worst = win_px;
+            if (have && win_px > grant && win_wins > r->win_wins_worst)
+                r->win_wins_worst = win_wins;
+            win = pfu.bud.window_ms;
+            win_px = win_wins = 0;
+            have = 1;
+        }
+        win_px += d;
+        win_wins += dw;
     }
-    *clean = mandatory > 0u;                            /* (the cause really changed the page) */
+    if (have && win_px > r->win_px_worst)
+        r->win_px_worst = win_px;
+    if (have && win_px > grant && win_wins > r->win_wins_worst)
+        r->win_wins_worst = win_wins;
+    r->clean = r->mand_frames > 0u;                     /* (the cause really changed the page) */
     nb = pfb_count(cur_page()->graph);
     for (b = 0; b < nb; b++)
-        *clean &= pfb_band(cur_page()->graph, b, &x, &y, &w, &h) == pfb.sig[b] && pfb.off[b] == 0u;
-    return worst;
+        r->clean &= pfb_band(cur_page()->graph, b, &x, &y, &w, &h) == pfb.sig[b] && pfb.off[b] == 0u && !(pfb.dirty >> b & 1u);
 }
 static void mark_bands_within_the_grant(void)
 {
     static void (*const SET[3])(void) = {keep_setup, locks_setup, macros_setup};
     static void (*const CAUSE[3])(void) = {keep_cause, lock_cause, macro_cause};
     static const uint8_t PROF[2] = {PF_FULL, PF_REDUCED};
-    uint32_t v, p, ok = 1, clean, worst;
+    uint32_t v, p, ok = 1, repaint = 240u * H_GRAPH;
+    band_run r;
     for (v = 0; v < 3u; v++)
         for (p = 0; p < 2u; p++) {
-            worst = bands_worst_optional(SET[v], CAUSE[v], PROF[p], 0, &clean);
-            CK(worst <= PF_FULL_PIXELS);                /* optional work: never above the FULL grant a frame (also in REDUCED: a one-item piece) */
-            CK(clean);
-            worst = bands_worst_optional(SET[v], CAUSE[v], PROF[p], 1, &clean);
-            CK(worst > PF_FULL_PIXELS);                 /* negative probe: an oversized optional repaint, even as the largest transfer, is seen */
+            uint32_t grant = PROF[p] == PF_REDUCED ? PF_REDUCED_PIXELS : PF_FULL_PIXELS;
+            bands_measure(SET[v], CAUSE[v], PROF[p], INJ_NONE, &r);
+            CK(r.opt_worst <= PF_FULL_PIXELS);          /* optional work: never above the FULL grant a frame (in REDUCED a one-item piece) */
+            CK(r.mand_worst <= repaint + PF_FULL_PIXELS);   /* the page's own repaint, and nothing optional beyond one grant in its frame */
+            CK(r.win_px_worst <= PF_FULL_PIXELS);       /* a budget window: one grant, or in REDUCED one oversized piece (up to the FULL grant) ... */
+            CK(r.win_wins_worst <= 1u);                 /* ... which is then the only optional LCD window of that budget window */
+            CK(r.clean);
+            (void)grant;
+            bands_measure(SET[v], CAUSE[v], PROF[p], INJ_OPT_FRAME, &r);
+            CK(r.opt_worst > PF_FULL_PIXELS);           /* negative probe 1: an oversized optional repaint as the largest transfer is seen */
+            bands_measure(SET[v], CAUSE[v], PROF[p], INJ_MAND_FRAME, &r);
+            CK(r.mand_worst > repaint + PF_FULL_PIXELS);   /* negative probe 2: one that shares a frame with the page's own repaint is seen too */
+            if (PROF[p] == PF_REDUCED) {
+                bands_measure(SET[v], CAUSE[v], PROF[p], INJ_TWO_PIECES, &r);
+                CK(r.win_px_worst > PF_FULL_PIXELS || r.win_wins_worst > 1u);   /* negative probe 3: two oversized pieces in one REDUCED window are seen */
+            }
         }
-    check("marks: KEEP, LOCKS and LIVE bands send at most one grant a frame in FULL and REDUCED and end with nothing left dirty", ok);
+    check("marks: KEEP, LOCKS and LIVE bands: optional work within the grant per frame and per budget window (one oversized piece alone in REDUCED), the page's own repaint bounded, probes seen", ok);
 }
 /* ---- every optional window yields to a waiting input and counts against the time limit: the row, the strip, a band of marks */
 static uint32_t optional_px_with_pending(void (*setup)(void), void (*make_dirty)(void), int pending)
@@ -3175,6 +3253,7 @@ int main(void)
     pad_after_exit_is_the_new_pages();
     late_edge_is_not_a_step();
     exit_handover_is_one_step();
+    handover_rechecks_after_retirement();
     fill_ends_on_release();
     keys_phrase_ends_on_the_page();
     rec_pressed_here_is_no_tap();
