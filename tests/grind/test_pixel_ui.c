@@ -2020,26 +2020,27 @@ static void bands_measure(void (*set)(void), void (*cause)(void), uint8_t prof, 
         fx_frames(1, 0);                                /* (the page's dissolve and its name message are over) */
     fx_frames(2, 0);
     for (i = 0; i < 40u; i++) {
-        uint32_t sig = ui.graph_sig, px0 = lcd_px(), w0 = host_wins, d, dw;
+        uint32_t sig = ui.graph_sig, px0 = lcd_px(), w0 = host_wins, d, dw, wnd = pfu.bud.window_ms;   /* (the budget tick runs after the draw: a frame's bands are paid from the window open at its start) */
         int mand;
         fx_frames(1, i == 0u ? cause : 0);
         mand = ui.graph_sig != sig;
-        if ((inject == INJ_OPT_FRAME && i == 20u) || (inject == INJ_MAND_FRAME && i == 0u)) {   /* an optional whole-graph repaint, outside any grant */
+        if (inject == INJ_MAND_FRAME && i == 0u)
+            lcd_fill(0, Y_GRAPH + G_OY, 240, 6, C_BG);  /* 1,440 px (more than one grant, far less than a repaint) inside the page's own repaint frame */
+        if (inject == INJ_OPT_FRAME && i == 20u) {      /* an optional whole-graph repaint, outside any grant */
             uint32_t keep = ui.graph_sig;
             ui.force = 1;
             draw_graph();
             ui.force = 0;
             ui.graph_sig = keep;
         }
-        if (inject == INJ_TWO_PIECES && i >= 20u && pieces < 2u &&
-            (pieces == 0u ? pfu.bud.window_ms != prev_win : pfu.bud.window_ms == inj_win)) {   /* the first one as a window opens (the next frame, 70 ms on, is still in it) */
+        if (inject == INJ_TWO_PIECES && i >= 20u && pieces < 2u && (pieces == 0u ? wnd != prev_win : wnd == inj_win)) {   /* the first one in the first frame of a window (the next frame, 70 ms on, is still in it) */
             lcd_fill(4, Y_GRAPH + G_OY + 6, 232, 4, C_BG);   /* a band-sized piece (928 px, more than a REDUCED grant); the second one in a later frame of the SAME budget window */
-            inj_win = pfu.bud.window_ms;
+            inj_win = wnd;
             pieces++;
         }
         d = lcd_px() - px0;
         dw = host_wins - w0;
-        prev_win = pfu.bud.window_ms;
+        prev_win = wnd;
         if (mand && !(inject == INJ_OPT_FRAME && i == 20u)) {
             r->mand_frames++;
             if (d > r->mand_worst)
@@ -2048,12 +2049,12 @@ static void bands_measure(void (*set)(void), void (*cause)(void), uint8_t prof, 
         }
         if (d > r->opt_worst)
             r->opt_worst = d;
-        if (!have || pfu.bud.window_ms != win) {        /* a new budget window: close the one before */
+        if (!have || wnd != win) {                      /* a new budget window: close the one before */
             if (have && win_px > r->win_px_worst)
                 r->win_px_worst = win_px;
             if (have && win_px > grant && win_wins > r->win_wins_worst)
                 r->win_wins_worst = win_wins;
-            win = pfu.bud.window_ms;
+            win = wnd;
             win_px = win_wins = 0;
             have = 1;
         }
@@ -2074,14 +2075,16 @@ static void mark_bands_within_the_grant(void)
     static void (*const SET[3])(void) = {keep_setup, locks_setup, macros_setup};
     static void (*const CAUSE[3])(void) = {keep_cause, lock_cause, macro_cause};
     static const uint8_t PROF[2] = {PF_FULL, PF_REDUCED};
-    uint32_t v, p, ok = 1, repaint = 240u * H_GRAPH;
-    band_run r;
+    uint32_t v, p, ok = 1;
+    band_run r, ref;
     for (v = 0; v < 3u; v++)
         for (p = 0; p < 2u; p++) {
             uint32_t grant = PROF[p] == PF_REDUCED ? PF_REDUCED_PIXELS : PF_FULL_PIXELS;
+            bands_measure(SET[v], CAUSE[v], PF_OFF, INJ_NONE, &ref);   /* the reference: the same cause with no optional drawing at all (the page's own repaint alone) */
+            CK(ref.mand_frames > 0u && ref.opt_worst == 0u);
             bands_measure(SET[v], CAUSE[v], PROF[p], INJ_NONE, &r);
             CK(r.opt_worst <= PF_FULL_PIXELS);          /* optional work: never above the FULL grant a frame (in REDUCED a one-item piece) */
-            CK(r.mand_worst <= repaint + PF_FULL_PIXELS);   /* the page's own repaint, and nothing optional beyond one grant in its frame */
+            CK(r.mand_worst <= ref.mand_worst + PF_FULL_PIXELS);   /* the page's own repaint frame: its reference size plus at most one optional grant */
             CK(r.win_px_worst <= PF_FULL_PIXELS);       /* a budget window: one grant, or in REDUCED one oversized piece (up to the FULL grant) ... */
             CK(r.win_wins_worst <= 1u);                 /* ... which is then the only optional LCD window of that budget window */
             CK(r.clean);
@@ -2089,7 +2092,7 @@ static void mark_bands_within_the_grant(void)
             bands_measure(SET[v], CAUSE[v], PROF[p], INJ_OPT_FRAME, &r);
             CK(r.opt_worst > PF_FULL_PIXELS);           /* negative probe 1: an oversized optional repaint as the largest transfer is seen */
             bands_measure(SET[v], CAUSE[v], PROF[p], INJ_MAND_FRAME, &r);
-            CK(r.mand_worst > repaint + PF_FULL_PIXELS);   /* negative probe 2: one that shares a frame with the page's own repaint is seen too */
+            CK(r.mand_worst > ref.mand_worst + PF_FULL_PIXELS);   /* negative probe 2: a 1,440 px piece (more than a grant) in the page's own repaint frame is seen too */
             if (PROF[p] == PF_REDUCED) {
                 bands_measure(SET[v], CAUSE[v], PROF[p], INJ_TWO_PIECES, &r);
                 CK(r.win_px_worst > PF_FULL_PIXELS || r.win_wins_worst > 1u);   /* negative probe 3: two oversized pieces in one REDUCED window are seen */
