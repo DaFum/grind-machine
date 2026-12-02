@@ -22,8 +22,8 @@
 - Host tests that fake a running song (`chain.running = 1`) must not run frames while it is faked.
 
 ## Gotchas
-- App RAM is at 95,160 of 98,304 B on the native build. Check CI's `RAM .data+.bss` line before adding static state. If a change would push it above 98,304 B, stop, report the measured total and ask the user; do not shrink the voice cap or pool floor. Features that need more than ~3 KB (ANCHOR, Tape) were deferred for that reason.
+- App RAM is at 86,284 of 98,304 B on the native build (CI, PR 49 head; it was 95,160 before that PR). Check CI's `RAM .data+.bss` line before adding static state. If a change would push it above 98,304 B, stop, report the measured total and ask the user; do not shrink the voice cap or pool floor. ANCHOR and Tape were deferred when only ~3 KB was free.
 - The native firmware build needs the pinned JieLi toolchain (`BUILDING.md`); CI's native lane is the reference for RAM figures. Host tests do not need it.
-- WASM and browser tests (`tools/build_sim.sh`, `browser_smoke.mjs`) need Docker/Emscripten, Node and Chromium; on a plain Windows setup they first run in CI. There, build `tests/sim_test.c` with `-DSIGALRM=14 '-Dalarm(x)=0'`.
+- WASM and browser tests (`tools/build_sim.sh`, `tests/grind/browser_smoke.mjs`) need Docker/Emscripten, Node and Chromium; on a plain Windows setup they first run in CI. There, build `tests/sim_test.c` with `-DSIGALRM=14 '-Dalarm(x)=0'`.
 - Before opening or merging a PR, check its base branch (`gh pr view N --json baseRefName`). A PR whose base is another feature branch merges into that branch, not main.
 - Do not merge, release, or write to a connected FM-1 without the user's explicit instruction.
