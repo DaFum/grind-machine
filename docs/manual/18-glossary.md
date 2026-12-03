@@ -36,7 +36,7 @@
 | **RATCH** | a step's ratchet repeats (1 to 4). |
 | **RESON** | the resonator insert (STRNG, PIPE, CHORD, MODAL). |
 | **ROUT** | MIDI-in routing: NOTE, SEL, TRACK. |
-| **SEL** | the button for KEYS. |
+| **SEL** / **SCL** | Two names for the KEYS button. The panel and GRIND calibration (`GRIND_NATIVE=1`) show **SEL**. Older firmware without GRIND and calibration in `GRIND_NATIVE=0` show **SCL**. |
 | **SLICER** | the GATE / STUT pattern insert. |
 | **SLIDE / TIE** | legato glide and held note on ACID steps. |
 | **SMC-Mixer** | M-VAVE's Bluetooth mixer, used in DAW mode. |

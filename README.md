@@ -116,7 +116,7 @@ The inherited [FM-1 panel diagram](docs/panel.jpg) shows the physical controls (
 | REC | Arm recording on TRACKS, REC ALL elsewhere, step record in KEYS |
 | GLO | Global settings/effects; hold for MUTE, SOLO and MIDI LEARN |
 | SAVE | Project and copy tools; hold for live cue and variations |
-| SEL, ENV | KEYS / STEPS modes and step locks |
+| SEL (shown as SCL in older firmware without GRIND), ENV | KEYS / STEPS modes and step locks |
 | ALGORITHM, SELECT, PRESETS | Track, page/menu or tempo, sound preset |
 
 PLAY controls transport; REC alone does not start it. OCT-/OCT+ navigate banks or octaves according to mode. The [quick start](docs/manual/02-quick-start.md) and [sequencer manual](docs/manual/04-sequencer.md) explain the existing key and hold gestures.

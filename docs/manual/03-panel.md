@@ -28,7 +28,7 @@ Pressing a section button opens its first page. Pressing it again (it wraps to t
 | **ARP** | Grids, the map of drum patterns. |
 | **LFO** | The track's two LFOs side by side, then DEST. |
 | **ENV** | STEPS / TRACKS mode and parameter locks (a padlock in the top bar while STEPS). ENV turns KEYS off and SEL turns STEPS off. |
-| **SEL** | KEYS: the keys play the selected track chromatically. |
+| **SEL** / **SCL** | The same KEYS button plays the selected track chromatically. The panel and GRIND calibration (`GRIND_NATIVE=1`) show **SEL**. Older firmware without GRIND and calibration in `GRIND_NATIVE=0` show **SCL**. |
 | **GLO** | A tap: GLOBAL, SYSTEM, GLOBAL, then DLY, DLY, REVERB and CHORUS (7 pages). **Hold GLO**: the MUTE screen (mutes, solo, MIDI LEARN on G4). |
 | **SAVE** | A tap (on the release): PROJECT, TOOLS and COPY (3 pages). **Hold SAVE**: the cue map. |
 | **PLAY** | Play and stop. On SONG, plays the song. |

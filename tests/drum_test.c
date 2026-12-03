@@ -2376,10 +2376,12 @@ static void test_lfo_sync_rate_grid(void)
 
 static void test_lfo_sync_phase(void)
 {
+    static const uint32_t bpm[] = {180u, 240u};
+    static const uint32_t samples[] = {FS * 60u + 735u, FS * 60u + 1575u};
     track_t *t = &trk[0];
-    const uint32_t samples = FS * 60u;
-    uint32_t segment, i;
-    int ok = 1;
+    const uint32_t minute = FS * 60u;
+    uint64_t cycle_numerator = 0;
+    uint32_t total_samples = 0, segment, i;
     host_init();
     t->p[P_LFO1 + LF_MODE] = LM_SYNC;
     t->p[P_LFO1 + LF_RATE] = 127;
@@ -2387,17 +2389,26 @@ static void test_lfo_sync_phase(void)
     t->p[P_LFO1 + LF_DEPTH] = 32;
     t->p[P_LSRC1] = 0;
     for (segment = 0; segment < 2u; segment++) {
-        song.g[G_BPM] = segment ? 240 : 180;
-        for (i = 0; i + CTL <= samples; i += CTL) {
+        uint32_t expected, tolerance;
+        song.g[G_BPM] = (int16_t)bpm[segment];
+        for (i = 0; i + CTL <= samples[segment]; i += CTL) {
             lfo_track(t, CTL);
             lfo_restore_track(t);
         }
-        lfo_track(t, samples - i);
+        lfo_track(t, samples[segment] - i);
         lfo_restore_track(t);
-        /* 2880 then another 3840 whole cycles; Q32 truncation loses at most one phase unit per sample. */
-        ok &= 0u - t->lfo[0].ph <= (segment + 1u) * samples;
+
+        /* A 1/64 period gives 16 cycles per beat. The fractional phase is 4/5 before the change and
+         * 3/35 after both segments. Compare against the ideal cumulative phase, independent of lfo_inc. */
+        cycle_numerator += (uint64_t)samples[segment] * bpm[segment] * 16u;
+        expected = (uint32_t)(((cycle_numerator % minute) << 32) / minute);
+        total_samples += samples[segment];
+        /* The firmware rounds down by less than one phase unit per sample and uses UINT32_MAX per cycle. */
+        tolerance = total_samples + (uint32_t)(cycle_numerator / minute) + 1u;
+        check(segment ? "LFO SYNC: nonzero phase after tempo change includes both segments"
+                      : "LFO SYNC: nonzero phase before the tempo change matches elapsed samples",
+              expected && expected - t->lfo[0].ph <= tolerance);
     }
-    check("LFO SYNC: bounded phase error over two minutes with a tempo change", ok);
 }
 #endif
 
