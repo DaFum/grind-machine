@@ -1,0 +1,193 @@
+# GRIND MACHINE — Development Roadmap
+
+> **Status snapshot: 2026-12-03.** Source of truth for implementation status at the audited main commit, not a substitute for the design specifications, acceptance reports, or existing release policy. This document distinguishes merged code, preview publication, test evidence, and real-device qualification. Proposed ordering below is not a new product-scope approval or release gate.
+
+## 1. Current baseline
+
+| Item | Evidence |
+| --- | --- |
+| Audited main | [`976019ecf26b5de5e4ef4c77d637bc434fd28eb9`](https://github.com/DaFum/grind-machine/commit/976019ecf26b5de5e4ef4c77d637bc434fd28eb9), merged 2026-12-02 |
+| Latest preview | [grind-v0.1.0-preview.17](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.17), published 2026-12-02 from the audited commit; hardware-unqualified |
+| Latest implementation merge | [#49 — RO00–RO06 and PF00–PF05](https://github.com/DaFum/grind-machine/pull/49); [#50](https://github.com/DaFum/grind-machine/pull/50) was stacked on the implementation branch before #49 |
+| Foundation CI | [46835038836](https://github.com/DaFum/grind-machine/actions/runs/46835038836): all eight jobs successful on the audited commit |
+| Preview build / publish | [46835071830](https://github.com/DaFum/grind-machine/actions/runs/46835071830): success on the same commit |
+| Open PRs | None returned at the snapshot (all states checked separately; no inference about unpublished/local work) |
+| Device qualification | BLOCKED / NOT MEASURED; no demonstrated physical FM-1 validation for this preview |
+| Build scope | GRIND_NATIVE=1, plain non-BLE preview; GRIND_NATIVE=0 stays the default and is byte-identical to B0 in the pinned comparison |
+
+**What is available now:** 22 portable algorithm IDs plus the selectable 7/4 MATH entry (23 style choices), eight tracks, native pattern generation and boundary publication, ROLE KIT, KEEP/UNDO/FREE/VARY, style browser, SINK/SWELL/CUT, RHY/TIME layer mutation and LOCKS, PADS, music-reactive PIXEL FORGE (ARP 9/9), MOTION OFF/REDUCED/FULL, one-second interruptible BLAST IGNITION, shared-source WASM simulator, USB web editor, preview installer and bilingual interactive playbook. These are source/preview capabilities, not a claim that every physical device works.
+
+### Status vocabulary
+
+| Status | Meaning |
+| --- | --- |
+| IMPLEMENTED | Merged functional code and relevant evidence exist; not synonymous with hardware qualification. |
+| IMPLEMENTED WITH GAPS | Main functional scope is merged, but named deviations or incomplete acceptance remain. |
+| PARTIAL | Subset of the approved scope is implemented. |
+| PLANNED | Design/plan exists; the described feature implementation was not found on audited main. |
+| OPEN / BLOCKED | Work, decision or evidence is outstanding; BLOCKED names a prerequisite that is absent. |
+| INHERITED | Existing upstream capability and/or regression evidence; original historical plan acceptance was not fully re-audited. |
+
+## 2. Resource budget and test evidence
+
+The baseline B0 is the firmware at 1c5ab57, B1 is the resource-optimization reference at 4e8cf64, and the final column is the current native CI measurement. B0/B1 are documented historical measurements, not current HEAD.
+
+| Region | B0 | B1 | Current main | Remaining |
+| --- | ---: | ---: | ---: | ---: |
+| App RAM (.data+.bss) | 95,724 B | 85,804 B | **86,284 B** | **12,020 B / 98,304 B limit** |
+| Pool | 323,340 B | 322,580 B | 322,580 B | 21,484 B raw; 13,292 B above the 8,192 B floor |
+| App image / flash | 436,784 B | 437,616 B | 452,896 B | 128,668 B against the documented 581,564 B ceiling |
+
+- RO saved 9,920 B app RAM (6,080 B compact sample-layer voices + 3,840 B shared conversion scratch); no features, voice cap or cache capacity removed. Pool saving: 760 B. RO03 DSP/LCD optimization candidates were not selected; RO04 feature removal was unnecessary.
+- PIXEL FORGE and subsequent changes consume 480 B of app RAM relative to B1 (93.75% of the 512 B planning target, not a hard allocation). Net app RAM improvement versus B0: 9,440 B. Re-measure every future build; do not treat the free reserve as a feature allocation.
+- [Native CI log](https://github.com/DaFum/grind-machine/actions/runs/46835038836/job/143301282099): image 452,896 B, app RAM 86,284 B, pool 322,580 B; hardware_status BLOCKED. [RO baseline](docs/grind/resource-optimization-baseline.md) · [RO results](docs/grind/resource-optimization-results.md) · [PF baseline](docs/grind/pixel-forge-baseline.md).
+
+| Verification lane | Current result | Qualification / caveat |
+| --- | --- | --- |
+| Host Core | PASS | Core and GRIND suites; not a physical target test. |
+| Host Upstream | PASS | Existing firmware regressions; Native0/1 host paths. |
+| WASM and web | PASS | Actual shared-source simulator and browser lane; not LCD bus timing. |
+| Native firmware and packages | PASS | Linked target resource evidence and existing static checks; hardware status BLOCKED. |
+| Native0 image identity (diagnostic) | PASS | felucca.bin and loader/ota.bin byte-identical to B0 in the pinned toolchain/environment. |
+| Performance | Job PASS; cost measurements partly SKIPPED | Host instruction counter unavailable; historical comparison unavailable. Do not infer measured CPU or device headroom. |
+| Asset and license evidence | PASS | Existing manifest/evidence checks; distribution limitations in LICENSING.md still apply. |
+| Foundation gate | PASS | Existing gate only; not a hardware release approval. |
+
+[Native0 comparison log](https://github.com/DaFum/grind-machine/actions/runs/46835038836/job/143301282024) · [Performance log](https://github.com/DaFum/grind-machine/actions/runs/46835038836/job/143301281988). Native0 identity is one pinned environment, not all toolchains. The historical frozen-base-11 object and the official V15 recovery fixture were unavailable in the current logs. These skipped checks are not PASS.
+
+## 3. GRIND-specific plan register (7 of 42 tracked implementation plans)
+
+| Plan | Status | Current scope / remainder |
+| --- | --- | --- |
+| [GRIND MACHINE foundation and product plan](docs/superpowers/plans/2026-11-27-grind-machine-implementation.md) | PARTIAL | P01–P04 implemented; P05 substantial; P06–P09 remaining product/integration work; P10–P11 device/release work open. |
+| [Community feature expansion](docs/superpowers/plans/2026-11-27-grind-community-feature-expansion.md) | PARTIAL | 4 of 9 selected features implemented; 5 deferred. |
+| [BLAST IGNITION](docs/superpowers/plans/2026-11-27-grind-blast-ignition-implementation.md) | IMPLEMENTED | Original startup presentation merged in #23; dirty-column improvements #42; superseded by the one-second generative PF04 presentation in #49. |
+| [GRIND DNA ENGINE](docs/superpowers/plans/2026-11-27-grind-dna-engine-implementation.md) | PLANNED | D01–D07 not implemented as a standalone DNA engine; existing rhythm core and song-pattern utility are prerequisites, not completion. |
+| [BRUTAL EVOLUTION](docs/superpowers/plans/2026-11-28-brutal-evolution-implementation-v2.md) | PARTIAL | BE00 static baseline and BE01 RHY/TIME locks and mutation implemented; BE02–BE06 open. |
+| [FM-1 UI spec adoption](docs/superpowers/plans/2026-11-29-fm1-ui-spec-adoption.md) | IMPLEMENTED | PADS 4×2 grid, meters and step counter (#39); subsequent live graphs, role colours and motion (#40, #41, #47, #49). |
+| [RESOURCE OPTIMIZATION + PIXEL FORGE v1.1](docs/superpowers/plans/2026-11-30-grind-pixel-forge-implementation.md) | IMPLEMENTED WITH GAPS | RO00–RO06 and PF00–PF05 merged in #49; host/native/WASM evidence available; documented deviations and all real-device timing remain open. |
+
+### 3.1 Original product plan P01–P11
+
+| Package | Status | Implemented / remaining |
+| --- | --- | --- |
+| P01 Foundation | IMPLEMENTED | Pinned upstream, architecture audit, existing CI and preview pipeline. Historical reference/physical evidence caveats remain. |
+| P02 Portable contracts | IMPLEMENTED | Portable C core, canonical codec, reference fixtures. |
+| P03 Rhythm engine | IMPLEMENTED | Styles, morph controls, rules, protection, deterministic tests and 7/4 extension. |
+| P04 Native adapter | IMPLEMENTED | Native controller, revision-bound stage/commit, WHEN STEP/END, cancellation and undo; existing audio scheduler authoritative. |
+| P05 UI and simulator | IMPLEMENTED (core scope) | GRIND UI, KEEP/UNDO, live preview, actual WASM, PADS and PIXEL FORGE; remaining P06/P07 product controls and device checks follow their own packages. |
+| P06 Sound design / kits | PARTIAL | ROLE KIT exists; independent BRUTAL DEATH, RAW GRIND, INDUSTRIAL HELL and DOOM ABYSS factory kits and their listening/headroom evidence remain open. |
+| P07 LIVE ASSAULT | PARTIAL | SINK/SWELL/CUT and inherited PERFORM/FILL exist; full six-action GRIND performance system (BLAST, DOUBLE, FILL, BREAK, MUTATE, CHOKE), shared ownership and held-action/undo contract still open. |
+| P08 Persistence | PARTIAL | Native projects and STYLE/WHEN settings persist; full GRIND recipe/provenance metadata and compatible versioned linked storage are not complete. KEEP and other transient state must not be described as saved. |
+| P09 Integration | PARTIAL | Shared WASM, GRIND-capable USB editor, preview publishing, manuals/playbook present; original end-to-end feature coverage and export/storage compatibility matrix remain incomplete. |
+| P10 Hardware beta | BLOCKED | Need exact device identity, backup/recovery prerequisites, approved test procedure and actual authorized device evidence. |
+| P11 Final release | OPEN | Preview.17 is published; qualified v1.0 not established. Existing release rules remain. |
+
+Evidence: [portable core](docs/grind/portable-core.md), [native runtime](firmware/src/grind/runtime.c), [live pages](docs/grind/live-pages.md), [storage layout](docs/grind/storage-layout.md), [simulator](docs/SIMULATOR.md), [editor protocol](web/EDITOR_PROTOCOL.md), [compatibility](docs/grind/compatibility.md), [changelog](CHANGELOG.md). Some of these documents include historical snapshots.
+
+### 3.2 Community extensions (4/9)
+
+| Selection | Status | Note |
+| --- | --- | --- |
+| A1 — STYLE BROWSER | IMPLEMENTED | Read-only candidate preview; APPLY uses normal STYLE request. |
+| A2 — Per-style kit and morph settings | PLANNED | Need capacity and compatible persistence audit; do not extend settings blindly. |
+| A3 — Natural hit variation | IMPLEMENTED | VARY, deterministic velocity variation; not persisted. |
+| A4 — MATHCORE 7/4 | IMPLEMENTED | TECH-based 23rd style entry, 3+2+2 grouping. |
+| B1 — ANCHOR / RETURN | PLANNED | Separate snapshot ownership and restore semantics; cannot alias active stage/undo. |
+| B2 — SCENE MORPH | PLANNED | Depends on ANCHOR and compatible scene ownership; distinguish from BE05 SOUND MORPH. |
+| B3 — SINK / CUT / SWELL | IMPLEMENTED | LIVE macros; CUT retains existing clock/transport limitations. |
+| B4 — COMPARE | PLANNED | Needs safe A/B state ownership; separate from BE05. |
+| B5 — UNDERGROUND FX (Tape, AM, Phone) | PLANNED | Re-evaluate DSP and pool ownership; no automatic allocation of the previously proposed 8 KiB ring. |
+
+The earlier ~3 KiB memory constraint is now historical. The new reserve makes these candidates worth re-measuring, but does not implement them or prove they fit. Evidence: [community plan](docs/superpowers/plans/2026-11-27-grind-community-feature-expansion.md), [GRIND live pages](docs/grind/live-pages.md).
+
+### 3.3 BRUTAL EVOLUTION
+
+| Package | Status | Scope / dependency |
+| --- | --- | --- |
+| BE00 Resource baseline | IMPLEMENTED (static) | Previous evidence exists; refresh against the post-PF main baseline before new work. Hardware evidence still absent. |
+| BE01 LAYER LOCKS | IMPLEMENTED | RHY/TIME mutations, per-layer locks, known-config provenance, undo and matrix UI; TMBR can be locked but its mutation is unsupported. |
+| BE02 TIMBRE DNA | PLANNED | Six contours, timbre-only mutation, hit/ratchet context and automation-safe FM path. Depends on BE01. |
+| BE03 BRUTAL PERC | PLANNED | Alternative FM percussion modes, latched DSP state and controls. Depends on BE02. |
+| BE04 SINE FOLDER | PLANNED | Fixed-point insert model and compatible type/dispatch; can be prepared independently of BE02 per plan. |
+| BE05 SOUND MORPH | PLANNED | A/B endpoints, hit-wise interpolation, scoped ownership, session export/import. Depends on BE02/BE03. |
+| BE06 MOVEMENT | PLANNED | Shared integration of motion, morph and applicable SINE targets; follows BE02/BE05. |
+
+Evidence: [PR #26](https://github.com/DaFum/grind-machine/pull/26), [BE runtime](firmware/src/grind/be_runtime.c), [BE layer core](firmware/src/grind/be_layers.c), [BE tests](tests/grind/test_be_runtime.c), [BE plan v2](docs/superpowers/plans/2026-11-28-brutal-evolution-implementation-v2.md). The runtime explicitly strips BE_TMBR and returns GM_UNSUPPORTED for a timbre-only request. Do not count TMBR lock UI as TIMBRE DNA.
+
+### 3.4 RESOURCE OPTIMIZATION and PIXEL FORGE
+
+| Package | Status | Evidence / remainder |
+| --- | --- | --- |
+| RO00–RO02 | IMPLEMENTED | B0 and B1 measured; compact layer voices and proj_old reuse, GRIND-only guards, may_alias and target alignment evidence. |
+| RO03 | EVALUATED / NOT SELECTED | No substantiated device-time gain from candidate DSP/idle shortcuts; retain existing behavior. |
+| RO04 | EVALUATED / NOT SELECTED | Existing feature scope retained. |
+| RO05–RO06 | IMPLEMENTED (static/CI) | Regression and resource comparison; Native0 image identity confirmed on current main. Physical timing remains unmeasured. |
+| PF00 | IMPLEMENTED | Post-optimization baseline and ownership audit. |
+| PF01 | IMPLEMENTED | Eight form families, eight RGB565 palettes, independent deterministic visual seed, motion and budget tests. |
+| PF02 | IMPLEMENTED | ARP 9/9 read-only pad-audition page, session-only MOTION profile, load adaptation, clipped renderer. |
+| PF03 | IMPLEMENTED WITH GAPS | All 15 integration areas have code/evidence, including global effects, DEST and CUT. Later owner refinements: 160×128 charcoal art, violet MANUAL rings, dirty-cell transfers and RED INV default; input ownership reviewed. See detailed limitations below. |
+| PF04 | IMPLEMENTED | 1,000 ms seeded BLAST IGNITION; same C sampler in browser; interruption/recovery tests. |
+| PF05 | IMPLEMENTED WITH GAPS | AC01–AC13 evidence table, host/WASM digest, drawing counts, Native0 identity and handoff. Device measurements and documented deviations remain open. |
+
+**Follow-up backlog (do not mark fully accepted solely because #49 merged):**
+
+- [ ] Track-level feedback for a timing-only commit (length/division/swing/source) is absent by documented decision; agree on a small budgeted hint before implementation.
+- [ ] Device-calibrate dirty-cell sweep, Bayer strips, mandatory redraw and boot transfer costs. The dissolve takes about one second of UI frames in FULL, vs the earlier ~200 ms; a strip can transfer 9,600 px and final mandatory repaint is not split. REDUCED permits one oversized mark piece (up to 1,024 px) per 150 ms window as a documented exception, not the normal 256 px tile grant.
+- [ ] Validate actual FM-1 input latency, audio deadline, shed counters, stack high-water and load under OFF/REDUCED/FULL, dense patterns/FX, external clock and rapid input. Host pixel counts are not device milliseconds.
+- [ ] Close remaining evidence gaps from the acceptance matrix: partial-popup overlap/dissolve cancellation, GRIDS-source step-mark skip, view-level MUT request and stale/leaving STYLE preview cases; inspect boot captures at specified boundaries. Confirm exact remaining scope against current fixtures before adding redundant tests.
+- [ ] Review approximation boundaries: FX flow follows track peak rather than actual effect envelope; DEST reflects LFO output rather than applied depth. Existing effects remain functional; any stricter behavior needs scoped implementation/acceptance.
+
+Current renderer supersedes older 128×80 / 40-tile full-sweep documentation. The current [acceptance report](docs/grind/pixel-forge-acceptance.md) records 160×128 art, 80/160 px dirty-cell windows, and host FULL/PLAY steady-state transfer reduction from 149,704 to 69,256 px in its 160-frame workload; FULL/STOP uses more windows despite fewer pixels. These counts are from the cited harness comparison, not head-specific hardware measurements. Boot details: [acceptance](docs/grind/acceptance.md), [boot duration constant](firmware/src/grind/boot_anim.h).
+
+### 3.5 GRIND DNA ENGINE
+
+| Package | Status | Remaining work / prerequisite |
+| --- | --- | --- |
+| D01 DNA Foundation | PLANNED | GDN1/GDR1 codecs and local groove extractor. P02/P03 foundation exists. |
+| D02 GENETIC BREEDING | PLANNED | Deterministic crossover and protected candidate scoring; D01. |
+| D03 DRUMMER BRAIN | PLANNED | Six profiles and limb allocation; D02. |
+| D04 RIFF INTELLIGENCE | PLANNED | Pure classifier and native MIDI capture/ownership; D01/P04. |
+| D05 Native integration | PLANNED | Candidate publication, metadata undo, CAPTURE/FOLLOW; D02–D04 and applicable P04/P07. |
+| D06 DNA Lab and controls | PLANNED | Local lab, native controls, capability-gated editor; D01/D05 and applicable P05/P09. |
+| D07 End-to-end | PLANNED | Parity, compatible project behavior and manual; D05/D06 and applicable P08/EA/EB/P09. |
+
+The existing song-pattern utility and rhythm engine are not DNA extraction, breeding, drummer intelligence or native RIFF FOLLOW. No dedicated dna_*.c or DNA test suite was found in the complete audited tree. [DNA plan](docs/superpowers/plans/2026-11-27-grind-dna-engine-implementation.md). Offline D01–D03 and pure classifier work may run independently as allowed by that plan; do not hold the original hardware alpha hostage to optional extensions.
+
+## 4. Inherited Hortator/Felucca plans (35)
+
+All historical plan files are indexed below for navigation. The functional areas are present in inherited source, documentation and/or current test suites; this is **not** a fresh line-by-line completion audit of each October plan. The Device Readiness plan remains partly open. BLE is experimental. See [history](CHANGELOG.md), [upstream](UPSTREAM.md), [tests](tests/) and [manuals](docs/manual/).
+
+| Area | Plans | Status / caveat |
+| --- | --- | --- |
+| Core and device UI (5) | [m1a-host-drum-core](docs/superpowers/plans/2026-10-05-m1a-host-drum-core.md), [m1b-device-ui-and-build](docs/superpowers/plans/2026-10-05-m1b-device-ui-and-build.md), [m1c-drum-models](docs/superpowers/plans/2026-10-05-m1c-drum-models.md), [m2-sequencer](docs/superpowers/plans/2026-10-05-m2-sequencer.md), [m3-compressor](docs/superpowers/plans/2026-10-05-m3-compressor.md) | INHERITED — Available as inherited core/UI; drum, UI and sequencer tests run in CI. |
+| Infrastructure and storage (4) | [frozen-baseline-stage2](docs/superpowers/plans/2026-10-06-frozen-baseline-stage2.md), [storage-hardening](docs/superpowers/plans/2026-10-06-storage-hardening.md), [trs-midi](docs/superpowers/plans/2026-10-06-trs-midi.md), [usb-midi-stage2](docs/superpowers/plans/2026-10-06-usb-midi-stage2.md) | INHERITED — Available as inherited infrastructure; historical reference comparison and stock recovery fixture remain skipped. |
+| Sound and modulation (9) | [lfo](docs/superpowers/plans/2026-10-06-lfo.md), [resonator](docs/superpowers/plans/2026-10-06-resonator.md), [sound-pack](docs/superpowers/plans/2026-10-06-sound-pack.md), [phys](docs/superpowers/plans/2026-10-07-phys.md), [filter](docs/superpowers/plans/2026-10-08-filter.md), [fm](docs/superpowers/plans/2026-10-08-fm.md), [acid-a-engine](docs/superpowers/plans/2026-10-09-acid-a-engine.md), [acid-b-ui](docs/superpowers/plans/2026-10-09-acid-b-ui.md), [presets](docs/superpowers/plans/2026-10-19-presets.md) | INHERITED — Available as inherited synthesis, sample, FX and modulation features; exact original task acceptance not re-audited. |
+| Arrangement and performance (5) | [motion](docs/superpowers/plans/2026-10-07-motion.md), [perform](docs/superpowers/plans/2026-10-07-perform.md), [song-chain-names](docs/superpowers/plans/2026-10-07-song-chain-names.md), [parameter-locks](docs/superpowers/plans/2026-10-24-parameter-locks.md), [cue-variations-fill-copy](docs/superpowers/plans/2026-10-26-cue-variations-fill-copy.md) | INHERITED — Available as inherited SONG, automation, locks, cue and variation support; not the planned new GRIND LIVE ASSAULT system. |
+| Connectivity (5) | [midi-clock](docs/superpowers/plans/2026-10-07-midi-clock.md), [usb-audio](docs/superpowers/plans/2026-10-07-usb-audio.md), [ble-part1a](docs/superpowers/plans/2026-10-08-ble-part1a.md), [ble-part1b](docs/superpowers/plans/2026-10-08-ble-part1b.md), [midi-bt-smc](docs/superpowers/plans/2026-10-10-midi-bt-smc.md) | INHERITED — Available in source and regression suites; experimental BLE is not the qualified GRIND preview target. |
+| Web simulator (4) | [websim](docs/superpowers/plans/2026-10-06-websim.md), [websim-hero](docs/superpowers/plans/2026-10-07-websim-hero.md), [websim-landing](docs/superpowers/plans/2026-10-07-websim-landing.md), [websim-features-lab](docs/superpowers/plans/2026-10-09-websim-features-lab.md) | INHERITED — Available: shared-source WASM simulator, editor and published preview site; original marketing/layout details not individually re-audited. |
+| UI fixes and layout (2) | [fixes](docs/superpowers/plans/2026-10-11-fixes.md), [md-ui](docs/superpowers/plans/2026-10-19-md-ui.md) | INHERITED — Inherited fixes and UI work present; individual historical acceptance not re-run. |
+| Device readiness (1) | [device-readiness](docs/superpowers/plans/2026-10-05-device-readiness.md) | PARTIAL — SAFE START, calibration, backup and recovery paths exist; real-device installation/recovery is not verified. |
+
+## 5. Proposed next development order
+
+The following is a prioritization recommendation, not a new implementation mandate. Existing approved plans and dependency contracts prevail; exact package scope should be refreshed against current main before coding.
+
+| Priority | Workstream | Next deliverable / dependency |
+| --- | --- | --- |
+| 1 | Stabilize and measure current preview | Close the PF03/PF05 documented gaps with targeted tests; refresh README/manual status and screenshots; use an authorized hardware workstream for the existing P10 prerequisites. |
+| 2 | BE02 / BE03 / BE04 | Refresh BE00 resource estimates from 976019e; implement TIMBRE DNA first, then BRUTAL PERC; SINE FOLDER can be independent subject to resource/compatibility review. |
+| 3 | BE05 / BE06 and community state features | Safe A/B and scene/anchor ownership (ANCHOR/RETURN, COMPARE, SCENE MORPH) with explicit interaction contracts; avoid duplicate full snapshots. |
+| 4 | Complete product sound and performance scope | Four factory kits, remaining LIVE ASSAULT actions; style preferences and versioned metadata only with capacity/recovery proof; UNDERGROUND FX after measured DSP/pool audit. |
+| 5 | DNA ENGINE | D01–D07 in dependency order; portable/offline modules can be parallelized per plan; native integration must retain revision/clock/lock ownership. |
+| Parallel track | Hardware beta and release readiness | Pursue P10 as soon as the prerequisites and explicit device authorization exist; validate actual firmware, not a mock. P11 requires existing hardware/recovery/licensing evidence. Do not delay P10 solely for optional BE/community/DNA work. |
+
+## 6. Maintenance and evidence rules
+
+- Update this document on significant merges and preview publications. Record the audited main SHA, release tag/source SHA, actual CI run and native resource measurement. Label feature branches separately from main and previews separately from qualified releases.
+- Change a package's status only when its code or evidence exists. Use plan IDs and code/test anchors; do not equate an unchecked historical plan checkbox with no implementation, or a merged documentation PR with implemented functionality.
+- Keep explicitly deferred, skipped, blocked and not-measured cases visible. Existing architecture rules in [AGENTS.md](AGENTS.md) apply (Native0 identity, frozen paths, gm_touch edit audit, textual includes, no voice-cap/pool-floor reduction). No new global gate is introduced here.
+- Do not automatically merge, release or write to hardware. Keep device-write authorization and validated rollback separate from repository work.
+- Documentation drift to reconcile in a separate docs change: README still cites Preview.4, five GRIND pages and unimplemented BLAST IGNITION; live-pages retains the older 128×80 geometry, 3/8–8/8 labels and pre-RO RAM note; the PF acceptance file has historical headings/handoff snapshots and older screenshots notes; compatibility text has an obsolete P01-era statement that native builds have not run. Generated PDF manuals were reported as retaining the 400 ms boot description. Preserve historical evidence but update current-facing summaries. Latest audited SHA/CI and source take precedence over those older statements.
+
+**Scope of this snapshot:** repository inspection, source/plan comparison and retrieval of existing CI evidence. No new firmware tests, physical measurements, build, merge, release or device write were performed to create the roadmap. The 42-file plan inventory is complete at the audited main commit; detailed legacy checklist acceptance and all unpushed work are outside this audit.
