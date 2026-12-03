@@ -814,6 +814,41 @@ static void t_power_cut(void)
           "lock bank, variations)", ok && n > 20u && olds && news && host_fl_stray == 0);
 }
 
+#if GRIND_NATIVE
+static void t_repeated_power_cut(void)
+{
+    static uint8_t second[3][4096];
+    robj_t images[2];
+    uint32_t i, old_sum;
+    int ok = 1;
+    fresh();
+    make_project(0, 5);
+    images[0] = backup_project(0, B);
+    make_project(2, 11);
+    images[1] = backup_project(2, second);
+    make_project(1, 8);
+    old_sum = proj_slot[1].sum;
+    for (i = 0; i < 2u; i++) {
+        const robj_t *o = &images[i];
+        uint32_t first_record_op = 4u + (o->n[1] + 255u) / 256u + (o->n[2] + 255u) / 256u;
+        uint32_t project_a = st_sector(OBJ_PROJECT0 + 1u, 0);
+        host_nflog = 0;
+        host_fail_at = (int)first_record_op;
+        ok &= restore(ED_RK_PROJECT, 1, o, 999, 1) == ED_E_FLASH;
+        host_fail_at = -1;
+        ok &= host_nflog == first_record_op + 1u && host_flog[first_record_op].erase &&
+              (host_flog[first_record_op].off - project_a) < 2u * ST_SECTOR;
+        power_cycle();
+        ok &= proj_slot[1].sum == old_sum && !lk_lost && !var_lost && proj_var_flash(1) &&
+              lk_slot[1].count == proj_slot[1].lk_n;
+    }
+    ok &= restore(ED_RK_PROJECT, 1, &images[1], 999, 1) == ED_OK;
+    power_cycle();
+    ok &= proj_slot[1].sum != old_sum && !lk_lost && !var_lost && proj_var_flash(1);
+    check("RESTORE: two power cuts after different banks commit retain the old project and a retry succeeds", ok);
+}
+#endif
+
 static void t_presets(void)
 {
     static upr_rec_t u, b;
@@ -1065,6 +1100,9 @@ int main(int argc, char **argv)
 #endif
     t_other_slot_plays();
     t_power_cut();
+#if GRIND_NATIVE
+    t_repeated_power_cut();
+#endif
     t_presets();
     t_old_record();
     t_fdrf_record();

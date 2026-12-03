@@ -234,9 +234,7 @@ function relayout() {
 const isPinned = () => S.pin && wide.matches;
 
 // ---- where to press, the key legend, what the pointer is on, what the screen should show
-const ALIAS = { SCL: 'SEL' };
 function elOf(name) {
-  name = ALIAS[name] ?? name;
   if (name in B) return els.ctl[`btn:${B[name]}`];
   if (name === 'MASTER') return els.enc.master;
   const i = ENC.findIndex(e => e.label === name);
@@ -303,8 +301,7 @@ function describeControl(el) {
     const label = g ? (k.black ? g.black : g.white)[idx] : '';
     return t('inspect.key', { n: k.name, l: label ? label.split('|').join(' ') : t('inspect.nokey') });
   }
-  const alias = Object.keys(ALIAS).find(a => ALIAS[a] === name) ?? name;
-  return T(CONTROL_INFO[alias] ?? CONTROL_INFO[name] ?? '') || `**${name}**`;
+  return T(CONTROL_INFO[name] ?? '') || `**${name}**`;
 }
 function bindInspector() {
   device.addEventListener('pointerover', e => {

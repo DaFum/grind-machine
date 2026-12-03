@@ -259,7 +259,7 @@ static int edb_write(void)
         q->var_link = var_link_of(vb);
     }
     q->sum = proj_sum(q);
-    return (q->var_len && var_write(s, vb)) || st_save(OBJ_LOCKS0 + s, &lk_slot[s], sizeof lk_slot[0]) ||
+    return (q->var_len && var_write(s, vb)) || proj_lock_write(s) ||
            st_save(OBJ_PROJECT0 + s, q, sizeof *q);
 }
 

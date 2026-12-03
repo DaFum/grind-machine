@@ -161,6 +161,54 @@ static void var_save_load_round_trip(void)
           "LOAD after a power cycle", (int)ok);
 }
 /* Review Focus 1: a SAVE torn at any erase / program: the record, the lock bank and the variations of one save */
+#if GRIND_NATIVE
+static void var_two_torn_saves_keep_triple(void)
+{
+    const uint32_t slot = 1u, key = lk_key(0, 4, P_E1);
+    uint32_t attempt;
+    int ok = 1;
+    fresh();
+    project_save(slot);
+    trk[0].step[3].on = 1;
+    lk_put(&mo.b, key, 100, 1);
+    var_make(41, 200);
+    var_put(live_bank(), 2, VSP, VTM);
+    project_save(slot);
+
+    for (attempt = 0; attempt < 3u; attempt++) {
+        uint32_t first_record_op;
+        int i;
+        trk[0].step[3].on = 0;
+        lk_put(&mo.b, key, 50 - (int)attempt, 1);
+        var_make(42u + attempt, 300);
+        var_put(live_bank(), 2, VSP, VTM);
+        first_record_op = 4u + (8u + live_bank()->used + 255u) / 256u + (sizeof(lk_bank_t) + 255u) / 256u;
+        host_nflog = 0;
+        if (attempt < 2u)                            /* both banks commit, then the project erase fails */
+            host_fail_at = (int)first_record_op;
+        project_save(slot);
+        OK(str_eq(ui.msg, attempt < 2u ? "SAVE ERROR" : "SAVED"));
+        if (attempt < 2u) {
+            uint32_t project_a = st_sector(OBJ_PROJECT0 + slot, 0);
+            OK(host_nflog == first_record_op + 1u && host_flog[first_record_op].erase &&
+               (host_flog[first_record_op].off - project_a) < 2u * ST_SECTOR);
+        }
+        host_fail_at = -1;
+        wipe_ram();
+        host_init();
+        persist_boot();
+        project_load(slot);
+        i = lk_find(&mo.b, key, 1);
+        OK(!lk_lost && !var_lost && i >= 0);
+        OK(trk[0].step[3].on == (attempt < 2u));
+        OK(i >= 0 && mo.b.val[i] == (attempt < 2u ? 100 : 48));
+        var_make(attempt < 2u ? 41u : 44u, attempt < 2u ? 200u : 300u);
+        OK(var_is(live_bank(), 2));
+    }
+    check("SAVE: two power losses after both banks commit preserve the linked project, then retry succeeds", ok);
+}
+#endif
+
 static void var_torn_keeps_triple(void)
 {
     uint32_t n, i, ok = 1, olds = 0, news = 0;   /* (both seen: the tear points cover the whole save) */
@@ -1957,6 +2005,46 @@ static void load_global_edit_asks(void)
     check("LOAD: a tempo-only edit of the loaded slot asks DISCARD EDITS?; loading another slot keeps it in RAM", (int)ok);
 }
 
+#if GRIND_NATIVE
+static void cue_requeue_irq(void)
+{
+    cue_switch(0, 0);
+}
+
+static void cue_requeue_preserves_outgoing(void)
+{
+    uint32_t interrupt, action;
+    int ok = 1;
+    for (interrupt = 0; interrupt < 2u; interrupt++)
+        for (action = 0; action < 3u; action++) {
+            const uint32_t key = lk_key(1, 4, P_E1);
+            int lock;
+            four_slots();
+            play();
+            trk[1].step[31].on = 1;
+            trk[1].p[P_SLEN] = 32;
+            lk_put(&mo.b, key, 91, 1);
+            OK(cue_slot(1) == 0);
+            if (interrupt)
+                host_irq_off_hook = cue_requeue_irq;
+            else
+                OK(cue_switch(0, 0) == 0);
+            if (action == 0)
+                OK(cue_slot(2) == 0 && cue.q_slot == 3);
+            else if (action == 1)
+                OK(cue_var(1) == 0 && !cue.q_slot && cue.q_var == 2 && cue.stg_slot == 1);
+            else
+                OK(cue_slot(0) == 0 && cue.q_slot == 1);
+            cue_poll();
+            OK(proj_loaded() == 1 && proj_slot[0].t[1].step[31].on && proj_slot[0].t[1].p[P_SLEN] == 32);
+            lock = lk_find(&lk_slot[0], key, 1);
+            OK(lock >= 0 && lk_slot[0].val[lock] == 91);
+            stop();
+        }
+    check("cue: a new slot or variation request files outgoing steps, timing and locks before staging", ok);
+}
+#endif
+
 int main(void)
 {
     vptrs();
@@ -1968,6 +2056,10 @@ int main(void)
 #endif
     var_save_load_round_trip();
     var_torn_keeps_triple();
+#if GRIND_NATIVE
+    var_two_torn_saves_keep_triple();
+    cue_requeue_preserves_outgoing();
+#endif
     var_old_record_empty();
     var_upload_over_vars();
     flash_is_truth_after_reset();

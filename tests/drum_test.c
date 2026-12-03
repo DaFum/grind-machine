@@ -2333,7 +2333,13 @@ static void test_lfo_rates(void)
     song.g[G_BPM] = 240;
     check("LFO SYNC: the tempo doubled, the rate doubles at once", lfo_inc(q) == 0xFFFFFFFFu / 44100u);
     q[LF_RATE] = 127;
+#if GRIND_NATIVE
+    check("LFO SYNC: fractional 1/64 period at 240 BPM", lfo_inc(q) == (uint32_t)(0xFFFFFFFFull * 16u / 11025u));
+    song.g[G_BPM] = 180;
+    check("LFO SYNC: 1/64 at 180 BPM is 918.75 samples", lfo_inc(q) == (uint32_t)(0xFFFFFFFFull * 16u / 14700u));
+#else
     check("LFO SYNC: RATE 127 = 1/64 (6 of 96 ticks a quarter)", lfo_inc(q) == 0xFFFFFFFFu / (11025u * 6u / 96u));
+#endif
     q[LF_MODE] = LM_HZ;
     check("LFO Hz: RATE 127 = 40 Hz, RATE 0 = 0.02 Hz",
           lfo_inc(q) == LR_HZ_INC[127] && LR_HZ_X100[127] == 4000u && LR_HZ_X100[0] == 2u);
@@ -2347,6 +2353,64 @@ static void test_lfo_rates(void)
 }
 
 static int16_t *lfo_q(uint32_t ti, uint32_t l) { return &trk[ti].p[l ? P_LFO2 : P_LFO1]; }
+
+#if GRIND_NATIVE
+static void test_lfo_sync_rate_grid(void)
+{
+    static const uint16_t ticks[] = {3072, 1536, 768, 384, 192, 144, 96, 64, 72, 48, 32, 36, 24, 16, 12, 8, 6};
+    int16_t q[LF_N] = {0};
+    uint32_t bpm, rate;
+    int ok = 1;
+    host_init();
+    q[LF_MODE] = LM_SYNC;
+    for (bpm = 40; bpm <= 240u; bpm++) {
+        uint32_t beat = FS * 60u / bpm;
+        song.g[G_BPM] = (int16_t)bpm;
+        for (rate = 0; rate < 128u; rate++) {
+            q[LF_RATE] = (int16_t)rate;
+            ok &= lfo_inc(q) == (uint32_t)(0xFFFFFFFFull * 96u / (beat * ticks[rate * 17u / 128u]));
+        }
+    }
+    check("LFO SYNC: all rate values at every supported internal tempo match the phase increment oracle", ok);
+}
+
+static void test_lfo_sync_phase(void)
+{
+    static const uint32_t bpm[] = {180u, 240u};
+    static const uint32_t samples[] = {FS * 60u + 735u, FS * 60u + 1575u};
+    track_t *t = &trk[0];
+    const uint32_t minute = FS * 60u;
+    uint64_t cycle_numerator = 0;
+    uint32_t total_samples = 0, segment, i;
+    host_init();
+    t->p[P_LFO1 + LF_MODE] = LM_SYNC;
+    t->p[P_LFO1 + LF_RATE] = 127;
+    t->p[P_LFO1 + LF_DEST] = 10;                     /* PAN */
+    t->p[P_LFO1 + LF_DEPTH] = 32;
+    t->p[P_LSRC1] = 0;
+    for (segment = 0; segment < 2u; segment++) {
+        uint32_t expected, tolerance;
+        song.g[G_BPM] = (int16_t)bpm[segment];
+        for (i = 0; i + CTL <= samples[segment]; i += CTL) {
+            lfo_track(t, CTL);
+            lfo_restore_track(t);
+        }
+        lfo_track(t, samples[segment] - i);
+        lfo_restore_track(t);
+
+        /* A 1/64 period gives 16 cycles per beat. The fractional phase is 4/5 before the change and
+         * 3/35 after both segments. Compare against the ideal cumulative phase, independent of lfo_inc. */
+        cycle_numerator += (uint64_t)samples[segment] * bpm[segment] * 16u;
+        expected = (uint32_t)(((cycle_numerator % minute) << 32) / minute);
+        total_samples += samples[segment];
+        /* The firmware rounds down by less than one phase unit per sample and uses UINT32_MAX per cycle. */
+        tolerance = total_samples + (uint32_t)(cycle_numerator / minute) + 1u;
+        check(segment ? "LFO SYNC: nonzero phase after tempo change includes both segments"
+                      : "LFO SYNC: nonzero phase before the tempo change matches elapsed samples",
+              expected && expected - t->lfo[0].ph <= tolerance);
+    }
+}
+#endif
 
 /* one block's modulation on track ti, as the ISR does it: apply, read the knob, restore */
 static int32_t lfo_probe(uint32_t ti, uint32_t pid)
@@ -3916,6 +3980,10 @@ int main(void)
     test_comp_mute_click();
     test_lfo_shapes();
     test_lfo_rates();
+#if GRIND_NATIVE
+    test_lfo_sync_rate_grid();
+    test_lfo_sync_phase();
+#endif
     test_lfo_apply();
     test_lfo_off_identical();
     test_lfo_two_on_one();

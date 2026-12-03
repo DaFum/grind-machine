@@ -364,6 +364,7 @@ static void test_calibration_menu(void)
         run(2048);
     }
     check("SELECT reaches HARDWARE CALIBRATION", ui.menu_sel == MI_PANEL);
+    check("calibration names the KEYS button for this build", str_eq(B_NAME[B_SCL], GRIND_NATIVE ? "SEL" : "SCL"));
     signal(SIGALRM, hang);
     alarm(10);
     sim_btn(B_OCTUP, 1);                             /* OK */

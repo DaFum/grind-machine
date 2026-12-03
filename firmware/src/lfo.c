@@ -46,6 +46,17 @@ static uint32_t lfo_dest_param(uint32_t dest)
          : dest == 24u ? (uint32_t)P_IMIX : dest >= 25u && dest <= 27u ? P_IA + dest - 25u : 0xFFu;
 }
 
+#if GRIND_NATIVE
+static __attribute__((noinline)) uint32_t lfo_sync_fraction(uint32_t period96)
+{
+    /* floor(UINT32_MAX * 96 / period96) with 32-bit divides. With a fractional period, ticks <= 144
+     * and a beat is at most 66150 samples (40 BPM), so remainder * 96 fits. */
+    uint32_t whole = UINT32_MAX / period96;
+    uint32_t remainder = UINT32_MAX - whole * period96;
+    return whole * 96u + remainder * 96u / period96;
+}
+#endif
+
 static uint32_t lfo_inc(const int16_t *q)
 {
     uint32_t v = (uint32_t)clamp(q[LF_RATE], 0, 127), mode = (uint32_t)clamp(q[LF_MODE], 0, 2);
@@ -55,7 +66,12 @@ static uint32_t lfo_inc(const int16_t *q)
         return LR_TIME_INC[v];
     {
         uint32_t spq = beat_samples();                    /* samples a quarter note (the clock's when following) */
-        return 0xFFFFFFFFu / (spq * LFO_SYNC_TICKS[v * 17u / 128u] / 96u);
+        uint32_t period96 = spq * LFO_SYNC_TICKS[v * 17u / 128u];
+#if GRIND_NATIVE
+        if (period96 % 96u)
+            return lfo_sync_fraction(period96);
+#endif
+        return 0xFFFFFFFFu / (period96 / 96u);
     }
 }
 
