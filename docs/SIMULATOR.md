@@ -238,14 +238,8 @@ Autorepeat and shortcuts with Cmd / Ctrl / Alt are ignored. Leaving the tab rele
    another commit than the tree's. Order for a release: `tools/build_sim.sh`, then `DRUM_PACKAGE=1 ./build.sh` (whose
    `make_site` call then publishes all of it).
 
-2. **The button printed SEL is named SCL in the firmware** (`panel.c`: `B_SCL`, `B_NAME[1] = "SCL"`, shown by HARDWARE
-   CALIBRATION's "PRESS SCL"; `docs/panel.jpg`'s caption says "SCL: Scale"). The simulator's panel prints SEL, as the
-   device does. If the firmware should match, change `B_NAME[1]` to `"SEL"` (the enum name can stay):
-
-   ```diff
-   -static const char *const B_NAME[NB] = {"FX", "SCL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE",
-   +static const char *const B_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE",
-   ```
+2. **SEL is the KEYS button on the FM-1 and simulator.** GRIND calibration displays SEL. The firmware uses
+   the internal identifier `B_SCL`. The legacy build retains its original calibration text.
 
 3. **The firmware's name is Hortator** (user decision, 2026-10-07). The landing page and the installer use it;
    the device shows it on the start screen (CRT COLLAPSE, `assets/boot.png`: `ui_menu.c` `draw_boot_title`, `tools/gen_boot.py`) and as the HortatoR logo (UnifrakturMaguntia) on ABOUT (`tools/gen_logo.py`).

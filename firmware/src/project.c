@@ -367,6 +367,8 @@ static union {
     project_v8_t v8; project_v9_t v9; project_va_t va; project_vb_t vb; project_vc_t vc; project_vd_t vd;
     project_ve_t ve; project_t vf;                   /* (vf: FDRF, FDRG's layout) */
 #if GRIND_NATIVE
+    lk_bank_t locks;
+    var_bank_t variations;
 } proj_old_t;
 _Static_assert(sizeof(proj_old_t) <= sizeof st_buf, "the old record scratch fits st_buf");
 _Static_assert(_Alignof(uint64_t) > 4 || __alignof__(st_buf) >= __alignof__(proj_old_t),   /* (checked on the target: pi32v2 aligns uint64_t to 4, as st_buf; a target or a host build that aligns it to 8,
@@ -845,15 +847,97 @@ static void project_discard(uint32_t s)
 }
 
 #if FELUCCA_FLASH
+#if GRIND_NATIVE
+/* SAVE and RESTORE can already have replaced the RAM image. Protect the banks referenced by the record that a
+ * reboot would load, even if an interrupted write left a newer, unreferenced bank in the other sector. */
+static int proj_flash_linked_copy(uint32_t slot, uint32_t obj, uint32_t *seq)
+{
+    st_hdr_t h;
+    uint32_t c, link, size;
+    int locks = obj == OBJ_LOCKS0 + slot;
+    if (st_current(OBJ_PROJECT0 + slot, &h) < 0 || h.len != sizeof(project_t) ||
+        (proj_old.vf.magic != PROJ_MAGIC && proj_old.vf.magic != PROJ_MAGIC_VF) ||
+        proj_old.vf.size != sizeof(project_t) || proj_old.vf.sum != proj_sum(&proj_old.vf))
+        return -1;
+    link = locks ? proj_old.vf.lk_link : proj_old.vf.var_link;
+    size = locks ? proj_old.vf.lk_n : proj_old.vf.var_len;
+    if (!size)
+        return -1;
+    for (c = 0; c < 2u; c++) {
+        if (st_head(obj, c, &h))
+            continue;
+        if (locks) {
+            const lk_bank_t *b = &proj_old.locks;
+            if (h.len != sizeof *b || st_body(obj, c, &h) ||
+                !lk_valid(b, slot) || b->count != size || proj_link(b) != link)
+                continue;
+        } else {
+            const var_bank_t *b = &proj_old.variations;
+            if (h.len != size || h.len < 8u || h.len > VAR_BYTES || st_body(obj, c, &h) ||
+                !var_valid(b, slot, h.len) || var_link_of(b) != link)
+                continue;
+        }
+        *seq = h.seq;
+        return (int)c;
+    }
+    return -1;
+}
+
+/* With a linked copy, always write its other sector, even when it contains a newer orphan. The protected
+ * sequence is the one visible to readers until the project commits. Use storage.c's header-last format. */
+static int proj_bank_write(uint32_t slot, uint32_t obj, const void *src, uint32_t len, int unchanged_ok)
+{
+    st_hdr_t h, check;
+    uint32_t base, off, copy, seq = 0;
+    int rc, keep = proj_flash_linked_copy(slot, obj, &seq);
+    if (unchanged_ok && st_current(obj, &h) >= 0 && h.len == len && !memcmp(st_buf, src, len))
+        return 0;
+    if (keep < 0)
+        return st_save(obj, src, len);
+    if (len > sizeof st_buf)
+        return -1;
+    copy = (uint32_t)keep ^ 1u;
+    base = st_sector(obj, copy);
+    memcpy(st_buf, src, len);                        /* the flash driver needs RAM */
+    h = (st_hdr_t){.magic = ST_MAGIC, .type = (uint16_t)obj, .slot = (uint16_t)copy, .seq = seq + 1u,
+                   .len = len, .crc = st_crc32(st_buf, len), .rsv = {0xFFFFFFFFu, 0xFFFFFFFFu}};
+    h.hcrc = st_crc32(&h, sizeof h - 4u);
+    if ((rc = st_erase(base)) != 0)
+        return rc;
+    for (off = 0; off < len; off += ST_PAYLOAD_OFF) {
+        uint32_t n = len - off > ST_PAYLOAD_OFF ? ST_PAYLOAD_OFF : len - off;
+        if ((rc = st_prog(base + ST_PAYLOAD_OFF + off, st_buf + off, n)) != 0)
+            return rc;
+    }
+    if ((rc = st_prog(base, &h, sizeof h)) != 0)
+        return rc;
+    return st_head(obj, copy, &check) || memcmp(&check, &h, sizeof h) ||
+           st_body(obj, copy, &check) ? -7 : 0;
+}
+#endif
+
+static int proj_lock_write(uint32_t slot)
+{
+#if GRIND_NATIVE
+    return proj_bank_write(slot, OBJ_LOCKS0 + slot, &lk_slot[slot], sizeof lk_slot[0], 0);
+#else
+    return st_save(OBJ_LOCKS0 + slot, &lk_slot[slot], sizeof lk_slot[0]);
+#endif
+}
+
 /* slot's variations to flash: not written when its current copy holds these bytes already (a SAVE that changed none:
  * no erase, and the record's link still finds them); 0 ok */
 static int var_write(uint32_t slot, const var_bank_t *b)
 {
-    st_hdr_t h;
     uint32_t len = 8u + b->used;
+#if GRIND_NATIVE
+    return proj_bank_write(slot, OBJ_VAR0 + slot, b, len, 1);
+#else
+    st_hdr_t h;
     if (st_current(OBJ_VAR0 + slot, &h) >= 0 && h.len == len && !memcmp(st_buf, b, len))
         return 0;
     return st_save(OBJ_VAR0 + slot, b, len);
+#endif
 }
 #endif
 
@@ -904,7 +988,7 @@ static void project_save_go(uint32_t slot)
             return;
         }
         if ((p->var_len && var_write(slot, vb)) ||
-            st_save(OBJ_LOCKS0 + slot, &lk_slot[slot], sizeof lk_slot[0]) ||
+            proj_lock_write(slot) ||
             st_save(OBJ_PROJECT0 + slot, p, sizeof *p)) {
             ui_message("SAVE ERROR");
             return;
@@ -1706,14 +1790,30 @@ static int cue_at_once(void)
     cue_poll();
     return r;
 }
+#if GRIND_NATIVE
+/* Enter with IRQs enabled, return with them disabled. Once the ISR has switched, its queue is empty and the
+ * outgoing image belongs to the main loop. File it before making decisions about the next request or staging it. */
+static void cue_request_lock(void)
+{
+    fm1_irq_off();
+    if (cue.done) {
+        fm1_irq_on();
+        cue_poll();
+        fm1_irq_off();
+    }
+}
+#endif
+
 /* queue slot s + 1 (0: the playing one) / variation v + 1 (0: none named): staged first, queued after (the IRQ off);
- * stopped: at once. 0 or the refusal (said) */
+ * in GRIND_NATIVE the request already holds the IRQ off. Stopped: at once. 0 or the refusal (said) */
 static int cue_queue(uint32_t qs, uint32_t qv)
 {
     int32_t ld = proj_loaded();
     uint32_t s = qs ? qs - 1u : (uint32_t)ld, v = qv ? qv - 1u : qs ? cue.last[(qs - 1u) & 3u] : var_cur;
     int r;
+#if !GRIND_NATIVE
     fm1_irq_off();
+#endif
     cue.q_slot = cue.q_var = cue.now = 0;
     fm1_irq_on();
     r = cue_stage(s, v);
@@ -1738,16 +1838,28 @@ static int cue_queue(uint32_t qs, uint32_t qv)
  * step, the playing slot's key: cancel. Stopped: at once */
 static int cue_slot(uint32_t s)
 {
-    int32_t ld = proj_loaded();
+    int32_t ld;
     int r = 0;
     s &= 3u;
+#if GRIND_NATIVE
+    int valid = proj_ok(&proj_slot[s]);              /* checksum outside the IRQ-off section */
+    cue_request_lock();
+#endif
+    ld = proj_loaded();
     if (chain_busy())
         r = CUE_E_SONG;
     else if (ld < 0)
         r = CUE_E_NOSLOT;
+#if GRIND_NATIVE
+    else if (!valid)
+#else
     else if (!proj_ok(&proj_slot[s]))
+#endif
         r = CUE_E_EMPTY;
     if (r) {
+#if GRIND_NATIVE
+        fm1_irq_on();
+#endif
         if (r == CUE_E_EMPTY) {
             char m[] = "SLOT A EMPTY";
             m[5] = (char)('A' + s);
@@ -1759,10 +1871,15 @@ static int cue_slot(uint32_t s)
     }
     if (cue.q_slot == s + 1u) {
         cue.now = 1;                                  /* again: at the next step */
+#if GRIND_NATIVE
+        fm1_irq_on();
+#endif
         return 0;
     }
     if (s == (uint32_t)ld) {
+#if !GRIND_NATIVE
         fm1_irq_off();
+#endif
         cue.q_slot = cue.q_var = cue.now = 0;         /* the playing slot: nothing queued */
         fm1_irq_on();
         return 0;
@@ -1774,18 +1891,30 @@ static int cue_slot(uint32_t s)
  * Stopped: at once */
 static int cue_var(uint32_t v)
 {
-    int r = chain_busy() ? CUE_E_SONG : proj_loaded() < 0 ? CUE_E_NOSLOT : 0;
+    int r;
+#if GRIND_NATIVE
+    cue_request_lock();
+#endif
+    r = chain_busy() ? CUE_E_SONG : proj_loaded() < 0 ? CUE_E_NOSLOT : 0;
     v &= 7u;
     if (r) {
+#if GRIND_NATIVE
+        fm1_irq_on();
+#endif
         cue_say(r);
         return r;
     }
     if (cue.q_var == v + 1u) {
         cue.now = 1;
+#if GRIND_NATIVE
+        fm1_irq_on();
+#endif
         return 0;
     }
     if (!cue.q_slot && v == var_cur) {
+#if !GRIND_NATIVE
         fm1_irq_off();
+#endif
         cue.q_var = 0;
         cue.now = 0;
         fm1_irq_on();
@@ -2308,7 +2437,7 @@ static void project_rename(uint32_t slot, const char *name)   /* only the name; 
         }
         /* (its variations: flash's, a slot with unsaved ones renamed in RAM above) */
         if ((lk_dirty >> (slot & 3u)) & 1u) {           /* its bank only in RAM: written first (the record links it) */
-            if (st_save(OBJ_LOCKS0 + (slot & 3u), &lk_slot[slot & 3u], sizeof lk_slot[0])) {
+            if (proj_lock_write(slot & 3u)) {
                 ui_message("SAVE ERROR");
                 return;
             }

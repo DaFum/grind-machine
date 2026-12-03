@@ -27,8 +27,8 @@ Pressing a section button opens its first page. Pressing it again (it wraps to t
 | **FX** | The track's FILTER, FX (the sends), INSERT (with SRR), SLICER and RESON: 8 pages. **Hold FX** for PERFORM. |
 | **ARP** | Grids, the map of drum patterns. |
 | **LFO** | The track's two LFOs side by side, then DEST. |
-| **ENV** | STEPS / TRACKS mode and parameter locks (a padlock in the top bar while STEPS). ENV turns KEYS off and SCL turns STEPS off. |
-| **SCL** | KEYS: the keys play the selected track chromatically. Labelled SEL in the web simulator. |
+| **ENV** | STEPS / TRACKS mode and parameter locks (a padlock in the top bar while STEPS). ENV turns KEYS off and SEL turns STEPS off. |
+| **SEL** | KEYS: the keys play the selected track chromatically. |
 | **GLO** | A tap: GLOBAL, SYSTEM, GLOBAL, then DLY, DLY, REVERB and CHORUS (7 pages). **Hold GLO**: the MUTE screen (mutes, solo, MIDI LEARN on G4). |
 | **SAVE** | A tap (on the release): PROJECT, TOOLS and COPY (3 pages). **Hold SAVE**: the cue map. |
 | **PLAY** | Play and stop. On SONG, plays the song. |
@@ -39,7 +39,7 @@ Pressing a section button opens its first page. Pressing it again (it wraps to t
 
 HOME has two modes. **TRACKS** is the mixer: for each track LEVEL, LEN (length), PAN, and the track's steps on the keys. **HOME** is the performance screen: a strip under the top bar, the selected track's four main knobs, a large scope, and the four boxes above `PROJ` showing the bar of a four-bar cycle (the current bar solid, moving with the playhead and back to the first on every PLAY). [[SELECT]] on HOME goes on to the compressor's pages (see Grids and compressor).
 
-On TRACKS in the GRIND build, **hold [[SCL]] for 0.7 s** to switch the mixer rows to the **PADS** view: the eight tracks as a 4 x 2 grid of pads, each with its track number, its model, a level meter along its foot (`MUTE` when muted) and the selected track's pad inverted, with the selected track's `STEP nn/len` beneath. Hold [[SCL]] again, or tap HOME, to go back. A tap on [[SCL]] is KEYS, as on every page; during the 0.7 s hold KEYS shows briefly and is given back. The view stays chosen while you visit other pages and come back; the HOME screen, loading a project and power-on return to the mixer rows.
+On TRACKS in the GRIND build, **hold [[SEL]] for 0.7 s** to switch the mixer rows to the **PADS** view: the eight tracks as a 4 x 2 grid of pads, each with its track number, its model, a level meter along its foot (`MUTE` when muted) and the selected track's pad inverted, with the selected track's `STEP nn/len` beneath. Hold [[SEL]] again, or tap HOME, to go back. A tap on [[SEL]] is KEYS, as on every page; during the 0.7 s hold KEYS shows briefly and is given back. The view stays chosen while you visit other pages and come back; the HOME screen, loading a project and power-on return to the mixer rows.
 
 ### EDIT, FX, LFO and the selected track
 

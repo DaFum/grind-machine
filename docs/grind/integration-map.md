@@ -18,7 +18,7 @@ The native pattern limits are eight tracks and 64 steps. LEN accepts 1–64. The
 
 The adapter proof concerns buffer ownership. A queued cue owns `st_buf` until its incoming state is swapped and the outgoing state is filed. The pinned host fixture accepts a new cue after the ISR swap and before main-loop file-out, then loses an edited outgoing step. A second probe commits two different lock-bank copies while interrupting both saves before the project record commit. The original project can find its linked bank after the first interruption and loses the link after the second. A/B commit is per object, so linked-record recovery needs its own fault-injection cases.
 
-Reproduce both findings in the host fixture:
+Run the GRIND regression tests for both findings.
 
 ```bash
 python3 tools/build.py --gen-only
@@ -27,7 +27,9 @@ cc -O1 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Ibuild/gen -Ifirmwar
 build/t03-host-probe
 ```
 
-The pinned source returns exit 1 with `outgoing step preserved=0` and `old linked lock bank status=-1`. The T03 evidence keeps both items open until the relevant invariants pass.
+The GRIND build files the outgoing cue state before staging another request. A project SAVE or editor RESTORE
+protects the copies linked by the committed project while writing its new banks. The fixture checks the IRQ
+handoff and that two successive interrupted saves preserve both banks, followed by a successful retry.
 
 ## P04 staging and RAM budget
 

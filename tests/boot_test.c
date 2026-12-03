@@ -1727,6 +1727,41 @@ static int fdre_slots_round_trip(void)
            proj_slot[3].magic == 0x47524446u;       /* "FDRG" (2026-10-31: MICRO) */
 }
 
+static int lfo_flash_fields_are_clamped(void)
+{
+    project_t *p = &proj_slot[3];
+    uint32_t i, track;
+    int ok = 1;
+    memset(hflash, 0xFF, sizeof hflash);
+    host_init();
+    persist_boot();
+    project_save(3);
+    for (track = 0; track < 2u; track++) {
+        int16_t corrupt = track ? INT16_MAX : INT16_MIN;
+        for (i = P_LFO1; i < P_LFO2 + LF_N; i++)
+            p->t[track].p[i] = corrupt;
+        for (i = P_LSRC1; i <= P_LS4DEPTH; i++)
+            p->t[track].p[i] = corrupt;
+    }
+    p->sum = proj_sum(p);                            /* valid record and flash CRC, invalid individual fields */
+    if (st_save(OBJ_PROJECT0 + 3u, p, sizeof *p))
+        return 0;
+    host_init();
+    memset(proj_slot, 0, sizeof proj_slot);
+    persist_boot();
+    project_load(3);
+    ok &= proj_loaded() == 3 && str_eq(ui.msg, "LOADED");
+    for (track = 0; track < 2u; track++) {
+        for (i = P_LFO1; i < P_LFO2 + LF_N; i++)
+            ok &= trk[track].p[i] == (track ? TP[i].max : TP[i].min);
+        for (i = P_LSRC1; i <= P_LS4DEPTH; i++)
+            ok &= trk[track].p[i] == (track ? TP[i].max : TP[i].min);
+    }
+    lfo_apply(CTL);                                  /* the high values exercise all four routings */
+    lfo_restore();
+    return ok;
+}
+
 /* RESON KEYF (P_RKEY): FDRE's parameter block is full, so a track's KEYF rides in its first step's spare byte; kept
  * through a save and a load, the record still 3840 B "FDRE", the live steps' spare bytes 0 */
 static int fdre_keyf_round_trip(void)
@@ -2973,6 +3008,8 @@ int main(void)
     check("project: an FDRD record's LFO DEST / DEPTH load as DEST slots 1 / 2 (LFO 1 / 2), 3 / 4 off; it plays as its "
           "FDRE save, motion and presets kept", fdrd_lfo_converts());
     check("project: the DEST slots kept through a save and a load (FDRE, 3840 B: one flash sector)", fdre_slots_round_trip());
+    check("project: malformed stored LFO parameters and destination slots are clamped before modulation",
+          lfo_flash_fields_are_clamped());
     check("project: RESON KEYF kept through a save and a load (FDRE, still 3840 B: the steps' spare bytes)",
           fdre_keyf_round_trip());
     check("project: an FDRE record from before KEYF loads with KEYF off, playing as before", fdre_old_keyf_off());

@@ -293,7 +293,7 @@
             <div class="grid grid-cols-6 gap-1.5">
               <!-- Top Row -->
               <button id="hw-FX" onclick="inspectControl('FX'); setPanelLayer('fxhold')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">FX</button>
-              <button id="hw-SCL" onclick="inspectControl('SCL')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">SCL</button>
+              <button id="hw-SEL" onclick="inspectControl('SEL')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">SEL</button>
               <button id="hw-ENV" onclick="inspectControl('ENV'); setPanelLayer('steps')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">ENV</button>
               <button id="hw-LFO" onclick="inspectControl('LFO')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">LFO</button>
               <button id="hw-EDIT" onclick="inspectControl('EDIT')" class="hw-ctrl py-2 rounded-lg bg-chassis-800 hover:bg-chassis-700 border border-chassis-600 text-[10px] font-mono font-bold text-slate-200 transition">EDIT</button>
@@ -798,7 +798,7 @@
       KNOB3: 'KNOB 3: Ändert Parameter 3 der aktuellen Seite (z. B. DENS, WHEN, FREE, ACC bei gehaltenem Step, LOAD).',
       KNOB4: 'KNOB 4: Ändert Parameter 4 der aktuellen Seite (z. B. CHAOS, KIT ROLE, NUDGE bei gehaltenem Step, SAVE).',
       FX: 'FX: Antippen öffnet Spur-FX (DIST, INSERT, SLICER, RESON, FILTER). Halten öffnet PERFORM-Glitch-Screen!',
-      SCL: 'SCL (Simulator: SEL): Kurz drücken schaltet KEYS. Auf TRACKS etwa 0,7 s halten, um zwischen Mixerzeilen und dem 4×2-Pad-Raster zu wechseln.',
+      SEL: 'SEL: Kurz drücken schaltet KEYS. Auf TRACKS etwa 0,7 s halten, um zwischen Mixerzeilen und dem 4×2-Pad-Raster zu wechseln.',
       ENV: 'ENV: Schaltet STEPS-Modus um (Schloss im Display). Weiße Tasten sind dann auf jeder Seite Steps für Parameter-Locks & KEEP!',
       LFO: 'LFO: Öffnet die 2 LFOs pro Spur (10 Wellenformen mit Morph, SYNC/Hz/TIME, Zielwahl auf Seite 4/4).',
       EDIT: 'EDIT: Öffnet SOUND-Seiten (MODEL, Klangregler, LVL/PAN/CHOKE) und LAYER (OCT+). EDIT halten öffnet PRESETS-Liste (Save/Delete).',
@@ -1569,7 +1569,7 @@
               <p><strong>7/8 · Stilbrowser:</strong> Wähle STYLE mit KNOB 1 und blättere mit BANK in 16-Schritt-Bänken. NOT SET kennzeichnet die Vorschau. Drehe KNOB 3 bei APPLY nach rechts, um das Pattern zu übernehmen.</p>
               <p><strong>8/8 · Spurmutation:</strong> Wähle die Spur mit ALGORITHM. RHY und TIME legen fest, welche Ebenen geschützt sind. KNOB 4 bei MUT variiert die Spur. Die Klangmutation über TMBR ist in dieser Preview noch nicht verfügbar.</p>
               <p><strong>Live-Anzeigen:</strong> Auf 5/8 zeigt KEEP die ersten 16 Schritte aller acht Spuren und zählt auch geschützte Schritte in späteren Bänken. FX 3/8 zeigt die Send-Pegel für CHO, DLY und REV. LAYER zeigt LEVEL, DECAY und TUNE. Set und Slot erscheinen bei LEVEL über 0, bei 0 erscheint LAYER OFF. GLOBAL 1/7 zeigt BPM, Taktquelle und Swing auf einem 16-Schritt-Lineal mit Positionsmarker bei Wiedergabe.</p>
-              <p><strong>PADS und Rollenfarben:</strong> Halte auf TRACKS SCL etwa 0,7 s, um zwischen Mixerzeilen und dem 4×2-Pad-Raster zu wechseln. Kurz drücken schaltet KEYS. Die Rollen K (Kick), S (Snare), H (Hi-Hat), R (Ride), C (Crash), X (China), TH (hohes Tom) und TL (tiefes Tom) verwenden in Schrittbalken, PADS und GRIND-Vorschau Farben des gewählten Display-Themas.</p>
+              <p><strong>PADS und Rollenfarben:</strong> Halte auf TRACKS SEL etwa 0,7 s, um zwischen Mixerzeilen und dem 4×2-Pad-Raster zu wechseln. Kurz drücken schaltet KEYS. Die Rollen K (Kick), S (Snare), H (Hi-Hat), R (Ride), C (Crash), X (China), TH (hohes Tom) und TL (tiefes Tom) verwenden in Schrittbalken, PADS und GRIND-Vorschau Farben des gewählten Display-Themas.</p>
               <p><strong>BLAST IGNITION 2.0</strong> optimiert die Display-Übertragung beim Start. Die Startanimation läuft wie bisher ab.</p>
             </div>
           </div>

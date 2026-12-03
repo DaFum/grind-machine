@@ -3,7 +3,7 @@
 
 ## What it is
 
-The local **GRIND MACHINE simulator** runs the firmware compiled to WebAssembly. The FM-1 panel includes the 240 × 240 screen, buttons, keys, knobs, LEDs and stereo audio. Build with `GRIND_NATIVE=1` and press ARP through the two GRIDS pages to reach GRIND. A fresh browser store includes MATH 7/4 in demo slot D. The simulator uses the standard non-Bluetooth build and labels SCL as SEL.
+The local **GRIND MACHINE simulator** runs the firmware compiled to WebAssembly. The FM-1 panel includes the 240 × 240 screen, buttons, keys, knobs, LEDs and stereo audio. Build with `GRIND_NATIVE=1` and press ARP through the two GRIDS pages to reach GRIND. A fresh browser store includes MATH 7/4 in demo slot D. The simulator uses the standard non-Bluetooth build.
 
 The page also has a short guide for each area, and interactive pieces that run the firmware's own DSP: voices, resonators, the compressor, LFOs, the sequencer's chance and live hands, Grids, effects and PERFORM.
 

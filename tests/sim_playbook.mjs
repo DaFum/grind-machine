@@ -12,7 +12,7 @@ import { BTN, ENC, KEYS } from '../web/sim/controls.js';
 const read = f => readFileSync(`web/sim/${f}`, 'utf8');
 const JS = read('playbook.js'), HTML = read('playbook.html'), CSS = read('playbook.css');
 const { CHAPTERS, WORKFLOW_STEPS, LEGENDS, CONTROL_INFO, tr } = data;
-const CONTROLS = new Set([...BTN.map(b => b.label), ...ENC.map(e => e.label), 'MASTER', 'SCL']);   // SCL: the firmware's name for SEL
+const CONTROLS = new Set([...BTN.map(b => b.label), ...ENC.map(e => e.label), 'MASTER']);
 
 // every string in the module, with where it is; { de, en } objects counted as one text each
 function walk(v, path, out) {
@@ -66,7 +66,7 @@ test('every control the playbook points at is on the panel, and each has an expl
   for (const st of Object.values(WORKFLOW_STEPS).flat())
     for (const c of st.controls) assert.ok(CONTROLS.has(c), `${st.id}: ${c}`);
   for (const [k, g] of Object.entries(LEGENDS)) for (const c of g.controls) assert.ok(CONTROLS.has(c), `${k}: ${c}`);
-  for (const c of CONTROLS) if (c !== 'SEL') assert.ok(CONTROL_INFO[c], `no explanation for ${c}`);   // SEL is SCL's text
+  for (const c of CONTROLS) assert.ok(CONTROL_INFO[c], `no explanation for ${c}`);
   for (const k of Object.keys(CONTROL_INFO)) assert.ok(CONTROLS.has(k), `${k} is not a control`);
 });
 

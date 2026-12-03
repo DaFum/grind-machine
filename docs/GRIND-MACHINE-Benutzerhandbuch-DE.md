@@ -245,7 +245,7 @@ Die Wiedergabeeffekte `VARY`, `SINK` und `SWELL` werden nicht im Projekt gespeic
 | Treffer verfeinern | Auf `STEP` eine Schritttaste halten | **KNOB 1–4** für `PROB`, `RATCH`, `ACCENT`, `NUDGE`. |
 | Reglerwert je Schritt ändern | Auf einer Klang- oder Effektseite **ENV** aktivieren | Schritttaste halten, unterstützten Regler drehen. `LOCK STEP …` zeigt den gehaltenen Schritt an. |
 | Einspielen und aufnehmen | Auf `TRACKS` **REC** drücken | Ausgewählte Spur scharf schalten, dann Wiedergabe mit **PLAY** starten. Ein **REC**-Tipp auf einer anderen Seite aktiviert in der Regel `REC ALL`. |
-| Noten spielen | **SCL** auf dem FM-1, **SEL** im Simulator | `KEYS` spielt die gewählte Spur tonal. Für Step-Recording bei gestopptem Transport auf `STEP` **REC** drücken. |
+| Noten spielen | **SEL** | `KEYS` spielt die gewählte Spur tonal. Für Step-Recording bei gestopptem Transport auf `STEP` **REC** drücken. |
 | Klang auswählen | **EDIT** oder **PRESETS** | Drum-Modelle, SAMPLE und ACID sowie Presets der gewählten Spur. |
 | Klang formen | **FX**, **LFO** oder **GLO** | Spurfilter und Effekte, Modulation, globale Effekte. **FX** halten für `PERFORM`. |
 | Spuren abhören | **GLO** halten | Weiße Tasten schalten Spuren stumm, schwarze Tasten schalten sie solo. |
@@ -256,7 +256,7 @@ Im USB-Webeditor kannst du auch Klangparameter, Presets, Projekte, Schritte und 
 ### Zwischen Mixer und PADS wechseln
 
 1. Öffne **TRACKS**.
-2. Halte **SCL** etwa 0,7 Sekunden. Im Simulator heißt die Taste **SEL**.
+2. Halte **SEL** etwa 0,7 Sekunden.
 
 Die acht Spuren erscheinen als 4×2-Pad-Raster mit Spurnummer, Modell und Pegelanzeige. Halte die Taste erneut, um zu den Mixerzeilen zurückzukehren. Ein kurzer Druck schaltet weiterhin `KEYS`.
 
@@ -433,7 +433,7 @@ Die Reiter **Sound**, **Presets**, **Projects**, **Patterns** und **Samples** er
 1. Wähle mit **ALGORITHM** die Spur. Öffne mit **EDIT** die Klangseiten und wähle auf der ersten **SOUND**-Seite mit **KNOB 1** das Modell `SAMPL`.
 2. Wähle auf **SOUND 2/5** unter **SET** das Set mit deinen Slices, etwa `USR1`.
 3. Stelle auf **SOUND 4/5** den Regler **PLAY** auf `CHOP`.
-4. Aktiviere **KEYS** mit **SCL** am FM-1. Spiele die ersten weißen Tasten. Sie wählen Samples 1–16 in der Reihenfolge des Sets. Bei Slice 5 von 12 zeigt das Display `CHOP 5/12`. Schwarze Tasten und weiße Tasten ohne zugewiesenes Sample bleiben stumm.
+4. Aktiviere **KEYS** mit **SEL** am FM-1. Spiele die ersten weißen Tasten. Sie wählen Samples 1–16 in der Reihenfolge des Sets. Bei Slice 5 von 12 zeigt das Display `CHOP 5/12`. Schwarze Tasten und weiße Tasten ohne zugewiesenes Sample bleiben stumm.
 5. Schalte die Spur für die Live-Aufnahme scharf und spiele die Slices wie im Aufnahmeabschnitt beschrieben ein. Spiel das Pattern anschließend ohne Aufnahme ab. Jeder aufgenommene Schritt spielt den Slice, den du eingespielt hast.
 
 Mit `PLAY KEY` spielen die Tasten das unter **SLOT** gewählte Sample in verschiedenen Tonhöhen. In `CHOP` wählt MIDI-Note 60 (C4) Sample 1, Note 61 Sample 2 und so weiter. Die Auswahl wiederholt sich nach 16 Noten.
