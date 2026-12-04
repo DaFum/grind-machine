@@ -269,8 +269,15 @@ jobs:
           curl --fail --location --retry 2 --max-time 150 -o "$RUNNER_TEMP/jieli-linux-toolchains-20260730.1.tar.xz"             https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20260730.1.tar.xz &&
           git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13             https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$RUNNER_TEMP/grind-ac79-sdk"
       - name: Build the reference commit and HEAD with GRIND_NATIVE=0 and compare SHA-256
+        env:
+          # PR #53 approved Native0 changes for the shared TALON fixes, including the loader.
+          NATIVE0_REFERENCE: e8db1834c6b80e194191d4e1a82771d4d0d1d837
         run: |
-          bash tools/grind/native0_identity.sh "$RUNNER_TEMP/jieli-linux-toolchains-20260730.1.tar.xz" "$RUNNER_TEMP/grind-ac79-sdk" |
+          # The approved commit need not be an ancestor after a squash merge.
+          git cat-file -e "$NATIVE0_REFERENCE^{commit}" 2>/dev/null ||
+            git fetch --no-tags origin "$NATIVE0_REFERENCE"
+          bash tools/grind/native0_identity.sh "$RUNNER_TEMP/jieli-linux-toolchains-20260730.1.tar.xz" \
+            "$RUNNER_TEMP/grind-ac79-sdk" "$NATIVE0_REFERENCE" |
             tee -a "$GITHUB_STEP_SUMMARY"
           exit "${PIPESTATUS[0]}"
       - name: Upload the hashes and build logs
