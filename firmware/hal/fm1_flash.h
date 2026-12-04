@@ -65,6 +65,8 @@ RAMINL void fl_cs(int high)
     if (high) PORTD_OUT |= 1u; else PORTD_OUT &= ~1u;
     fl_delay(10);
 }
+#define FL_SPI_TIMEOUT (-5)
+
 RAMINL int fl_spi_wait(void)
 {
     uint32_t n = 50000000u;
@@ -72,26 +74,50 @@ RAMINL int fl_spi_wait(void)
     while (!(SPI0_CON & 0x8000u))
         if (--n == 0) break;
     SPI0_CON |= 0x4000u;
-    return n ? 0 : -1;
+    return n ? 0 : FL_SPI_TIMEOUT;
 }
-RAMINL void fl_tx(uint8_t b)
+RAMINL int fl_tx(uint8_t b)
 {
+    int rc;
     SPI0_CON |= 8u; SPI0_CON &= ~0x1000u;
-    SPI0_BUF = b; fl_spi_wait();
+    SPI0_BUF = b; rc = fl_spi_wait();
     SPI0_CON &= ~8u;
+    return rc;
 }
-RAMINL uint8_t fl_rx(void)
+RAMINL int fl_rx(uint8_t *v)
 {
-    uint8_t v;
+    int rc;
     SPI0_CON |= 8u; SPI0_CON |= 0x1000u;
-    SPI0_BUF = 0xFFu; fl_spi_wait();
-    v = (uint8_t)SPI0_BUF;
+    SPI0_BUF = 0xFFu; rc = fl_spi_wait();
+    if (!rc) *v = (uint8_t)SPI0_BUF;
     SPI0_CON &= ~8u;
-    return v;
+    return rc;
 }
-RAMINL void fl_addr(uint32_t a) { fl_tx((uint8_t)(a >> 16)); fl_tx((uint8_t)(a >> 8)); fl_tx((uint8_t)a); }
-RAMINL uint8_t fl_rdsr(uint8_t cmd) { uint8_t v; fl_cs(0); fl_tx(cmd); v = fl_rx(); fl_cs(1); return v; }
-RAMINL void fl_wren(void) { fl_cs(0); fl_tx(0x06); fl_cs(1); }
+RAMINL int fl_addr(uint32_t a)
+{
+    if (fl_tx((uint8_t)(a >> 16)) || fl_tx((uint8_t)(a >> 8)))
+        return FL_SPI_TIMEOUT;
+    return fl_tx((uint8_t)a);
+}
+RAMINL int fl_rdsr(uint8_t cmd, uint8_t *v)
+{
+    int rc;
+    fl_cs(0);
+    rc = fl_tx(cmd);
+    if (!rc) rc = fl_rx(v);
+    fl_cs(1);
+    return rc;
+}
+RAMINL int fl_wren(void)
+{
+    int rc;
+    uint8_t status;
+    fl_cs(0);
+    rc = fl_tx(0x06);
+    fl_cs(1);
+    if (!rc) rc = fl_rdsr(0x05, &status);
+    return rc ? rc : (status & 2u) ? 0 : -3;     /* WEL did not set */
+}
 
 RAMINL int fl_enter(fl_saved_t *s)
 {
@@ -135,8 +161,11 @@ RAMINL int fl_wait_ready(uint32_t max_us, uint32_t *took_us)
 {
     uint32_t t0 = T4_CNT, dt;
     for (;;) {
+        uint8_t status;
+        int rc = fl_rdsr(0x05, &status);
         dt = (T4_CNT - t0) / 24u;
-        if (!(fl_rdsr(0x05) & 1u)) { *took_us = dt; return 0; }
+        if (rc) { *took_us = dt; return rc; }
+        if (!(status & 1u)) { *took_us = dt; return 0; }
         if (dt > max_us) { *took_us = dt; return -4; }
     }
 }
@@ -145,22 +174,22 @@ RAMINL int fl_wait_ready(uint32_t max_us, uint32_t *took_us)
 
 static RAMFN uint32_t fl_jedec_ram(void)                 /* expect 0x856014 */
 {
-    fl_saved_t s; uint32_t id;
+    fl_saved_t s; uint8_t a, b, c; int rc;
     if (fl_enter(&s)) return 0;
-    fl_cs(0); fl_tx(0x9F);
-    id = (uint32_t)fl_rx() << 16; id |= (uint32_t)fl_rx() << 8; id |= fl_rx();
+    fl_cs(0);
+    rc = fl_tx(0x9F) || fl_rx(&a) || fl_rx(&b) || fl_rx(&c);
     fl_cs(1);
     fl_exit(&s);
-    return id;
+    return rc ? 0u : (uint32_t)a << 16 | (uint32_t)b << 8 | c;
 }
 
 static RAMFN uint32_t fl_status_ram(void)                /* SR1 | SR2 << 8 */
 {
-    fl_saved_t s; uint32_t v;
+    fl_saved_t s; uint8_t sr1, sr2; int rc;
     if (fl_enter(&s)) return 0xFFFFFFFFu;
-    v = fl_rdsr(0x05) | ((uint32_t)fl_rdsr(0x35) << 8);
+    rc = fl_rdsr(0x05, &sr1) || fl_rdsr(0x35, &sr2);
     fl_exit(&s);
-    return v;
+    return rc ? 0xFFFFFFFFu : sr1 | (uint32_t)sr2 << 8;
 }
 
 static RAMFN int fl_erase4k_ram(uint32_t off, uint32_t *took_us)
@@ -169,12 +198,16 @@ static RAMFN int fl_erase4k_ram(uint32_t off, uint32_t *took_us)
     if (!FL_RANGE_OK(off, 0x1000u) || (off & 0xFFFu))
         return -1;
     if (fl_enter(&s)) return -2;
-    fl_wren();
-    if (!(fl_rdsr(0x05) & 2u)) rc = -3;           /* WEL did not set */
-    else {
-        fl_cs(0); fl_tx(0x20); fl_addr(off); fl_cs(1);
+    rc = fl_wren();
+    if (!rc) {
+        int ready;
+        fl_cs(0);
+        rc = fl_tx(0x20);
+        if (!rc) rc = fl_addr(off);
+        fl_cs(1);
         fl_inval(off, 4096u);
-        rc = fl_wait_ready(500000u, took_us);     /* generic NOR max 400 ms */
+        ready = fl_wait_ready(500000u, took_us);  /* the command may have reached the chip despite a timeout */
+        if (!rc) rc = ready;
     }
     fl_exit(&s);
     return rc;
@@ -186,14 +219,17 @@ static RAMFN int fl_prog_ram(uint32_t off, const uint8_t *src, uint32_t n, uint3
     if (!FL_RANGE_OK(off, n) ||
         n == 0 || n > 256u || ((off & 0xFFu) + n) > 256u) return -1;    /* one page, no wrap */
     if (fl_enter(&s)) return -2;
-    fl_wren();
-    if (!(fl_rdsr(0x05) & 2u)) rc = -3;
-    else {
-        fl_cs(0); fl_tx(0x02); fl_addr(off);
-        for (i = 0; i < n; i++) fl_tx(src[i]);
+    rc = fl_wren();
+    if (!rc) {
+        int ready;
+        fl_cs(0);
+        rc = fl_tx(0x02);
+        if (!rc) rc = fl_addr(off);
+        for (i = 0; !rc && i < n; i++) rc = fl_tx(src[i]);
         fl_cs(1);
         fl_inval(off, n);
-        rc = fl_wait_ready(10000u, took_us);      /* generic NOR max 3 ms */
+        ready = fl_wait_ready(10000u, took_us);
+        if (!rc) rc = ready;
     }
     fl_exit(&s);
     return rc;
@@ -201,13 +237,16 @@ static RAMFN int fl_prog_ram(uint32_t off, const uint8_t *src, uint32_t n, uint3
 
 static RAMFN int fl_read_ram(uint32_t off, uint8_t *dst, uint32_t n)   /* 0x0B fast read */
 {
-    fl_saved_t s; uint32_t i;
+    fl_saved_t s; uint32_t i; int rc;
     if (fl_enter(&s)) return -2;
-    fl_cs(0); fl_tx(0x0B); fl_addr(off); fl_tx(0xFF);
-    for (i = 0; i < n; i++) dst[i] = fl_rx();
+    fl_cs(0);
+    rc = fl_tx(0x0B);
+    if (!rc) rc = fl_addr(off);
+    if (!rc) rc = fl_tx(0xFF);
+    for (i = 0; !rc && i < n; i++) rc = fl_rx(&dst[i]);
     fl_cs(1);
     fl_exit(&s);
-    return 0;
+    return rc;
 }
 
 /* ---- XIP side (normal .text) ---- */

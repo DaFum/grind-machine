@@ -147,12 +147,13 @@ static __attribute__((noinline)) void cue_tick(uint32_t n, uint32_t adv, uint32_
     if (cue.now) {                                 /* the soonest next step of any track */
         for (k = 0; k < NTRK; k++) {
             track_t *t = &trk[k];
-            uint32_t cur;
+            uint32_t cur, remaining;
             if (t->seq_pos >= 0x7FFFFFFFu)
                 return;                            /* (PLAY's first block: step 0 is now anyway) */
             cur = step_samples(t, div_period((uint32_t)t->p[P_SDIV], t->seq_rem), t->seq_cnt);
-            if (cur - t->seq_pos < dist) {
-                dist = cur - t->seq_pos;
+            remaining = cur > t->seq_pos ? cur - t->seq_pos : 0u;
+            if (remaining < dist) {
+                dist = remaining;
                 best = k;
             }
         }

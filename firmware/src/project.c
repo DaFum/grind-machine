@@ -2050,42 +2050,46 @@ static void learn_save(void)
  * reads as no user preset; a slot that is not used 1 / 3 or names no model is empty, its knobs are put inside the
  * model's ranges, its FX inside theirs. A storage.c save is two copies and a commit record: a power cut keeps the last
  * record whole */
-static void upr_write(void)                         /* the bank to flash: now when stopped, else at the next STOP */
+static int upr_write(void)                          /* the bank to flash: now when stopped, else at the next STOP */
 {
-    if (transport_busy()) {
-        upr_pending = 1;
-        return;
-    }
-    upr_pending = 0;
 #if FELUCCA_FLASH
-    if (!flash_ok)
-        return;
-    upr.magic = UPR_MAGIC;
-    if (st_save(OBJ_UPRESET0 + 1u, &upr, sizeof upr))
-        ui_message("SAVE ERROR");
+    if (flash_ok) {
+        if (transport_busy()) {
+            upr_pending = UPR_WAIT_STOP;
+            return UPR_DEFERRED;
+        }
+        upr.magic = UPR_MAGIC;
+        if (st_save(OBJ_UPRESET0 + 1u, &upr, sizeof upr)) {
+            upr_pending = UPR_UNSAVED;
+            return UPR_FAILED;
+        }
+        upr_pending = 0;
+        return UPR_COMMITTED;
+    }
 #endif
+    upr_pending = UPR_UNSAVED;
+    return UPR_RAM_ONLY;
 }
 /* t's voice and FX (presets.c UPR_FX) into user slot (0..95, over what it holds): in the list at once, in flash as
- * upr_write. 0, -1 a bad slot. The knobs as set: while MOTION plays the track, its base (motion.c), not the value motion
+ * upr_write. The knobs as set: while MOTION plays the track, its base (motion.c), not the value motion
  * moved a knob to. The track is not changed (the caller points its reference at PRE_NFACT + slot) */
 static int preset_user_save(uint32_t slot, const track_t *t)
 {
     static int16_t kv[P_COUNT];                     /* (static: off the main path's deepest stack) */
     uint32_t k = (uint32_t)(t - trk), id;
     if (slot >= PRE_NUSER || ui_locked())
-        return -1;
+        return UPR_REFUSED;
     for (id = 0; id < P_COUNT; id++)                /* motion's base, a lock's value under it (motion.c) */
         kv[id] = k < NTRK ? motion_rest(k, id) : t->p[id];
     upr_set(slot, (uint32_t)t->p[P_MODEL], kv);
-    upr_write();
-    return 0;
+    return upr_write();
 }
-static void preset_user_delete(uint32_t slot)       /* user slot emptied (tracks loaded from it keep their knobs) */
+static int preset_user_delete(uint32_t slot)        /* user slot emptied (tracks loaded from it keep their knobs) */
 {
     if (slot >= PRE_NUSER || !upr_used(slot) || ui_locked())
-        return;
+        return UPR_REFUSED;
     memset(&upr.s[slot], 0, sizeof upr.s[slot]);
-    upr_write();
+    return upr_write();
 }
 #if FELUCCA_FLASH
 /* an older bank (o: UPR1's payload) into upr (cleared): slots 1..96 where they were, the used ones of 97..128 into the
@@ -2138,7 +2142,7 @@ static void preset_user_boot(void)                  /* persist_boot (after flash
             upr_migrate(st_buf);                        /* (st_load leaves the payload in st_buf: storage.c) */
             if (upr_lost)
                 persist_note |= PN_UPR;
-            upr_write();                                /* (stopped: now; the moves stay as made) */
+            if (upr_write() == UPR_FAILED) ui_message("SAVE ERROR");
             return;
         }
         if (got != (int)sizeof upr || upr.magic != UPR_MAGIC) {
@@ -2168,8 +2172,8 @@ static void preset_user_boot(void)                  /* persist_boot (after flash
 }
 static void preset_user_tick(void)                  /* the main loop (settings_poll): a change left for the STOP */
 {
-    if (upr_pending && !transport_busy())
-        upr_write();
+    if (upr_pending == UPR_WAIT_STOP && !transport_busy() && upr_write() == UPR_FAILED)
+        ui_message("SAVE ERROR");
 }
 
 /* the stored lowcut word's bits 0..7 (bits 8..31: btset.bt_hi): 0..1 SPEAKER EQ, 2..4 the last project (2 set, 3..4

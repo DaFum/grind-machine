@@ -89,6 +89,9 @@ static void test_memb_voice(void)
     render_track(&trk[0], buf, 4410);
     drum_hit(&trk[0], 127);                          /* re-struck while ringing */
     check("MEMB retrigger: the head rings on (no declick tail added)", trk[0].dtail == 0 && memb_body[0].m.s[0][0] != 0);
+    drum_hit(&trk[0], 127);                          /* another hit before the next render */
+    check("MEMB repeated retrigger: the head rings on and the cut tail is cancelled only once",
+          trk[0].dtail == 0 && memb_body[0].m.s[0][0] != 0);
     for (i = 0; i < 5u; i++) {
         memb_on(&trk[i]);
         drum_hit(&trk[i], 127);

@@ -35,8 +35,8 @@ export class SamplesModel {
     this.enc = null; // the encoded sample for this.edit (encodeSample's), null: not made yet
     this.op = null; // { what, done, total, slot }
     this.cancelling = false;
-    this.cache = new Map(); // slot -> { crc, header, data }: READ once per CRC
-    this.sets = [null, null, null]; // each slot's set as the page holds it: { name, slots, plain, nz, dirty, failed, crc }
+    this.cache = new Map(); // slot -> { crc, header, data }, header rechecked when reading
+    this.sets = [null, null, null]; // each slot's set, including the header it was parsed from when clean
     this.chop = null; // { mode auto / beats / equal, sens, bpm, div, count, offset, cuts, edited }
     this.message = "";
     this.error = false;
@@ -153,14 +153,17 @@ export class SamplesModel {
   encodeSlot() { return T.makeSlot(S.render(this.source, this.edit), this.edit.hz, this.edit.name); }
 
   /* ------------------------------------------------------------------- the sets --- */
-  /** slot k's set (READ when it holds one; once per CRC, and never over changes not written yet) */
+  /** slot k's current set, preserving edits that have not been written yet */
   async openSet(k, force = false) {
-    const x = this.slots[k] || await this.info(k), cur = this.sets[k];
-    if (cur && !force && (cur.dirty || cur.crc === (x.valid ? x.crc : 0))) return cur;
-    let set = { name: S.SLOT_NAMES[k], slots: [], plain: true, nz: 0, dirty: false, failed: false, crc: 0 };
-    if (x.valid) {
-      const r = await this.readSlot(k), p = T.parseSet(r.header, r.data);
-      set = { name: p.name || S.SLOT_NAMES[k], slots: p.slots, plain: p.plain, nz: p.nz, dirty: false, failed: false, crc: r.crc };
+    if (this.sets[k]?.dirty && !force) return this.sets[k];
+    const x = await this.info(k), r = x.valid ? await this.readSlot(k, x) : null;
+    // A user edit can start while the device is responding.
+    const cur = this.sets[k];
+    if (cur && !force && (cur.dirty || cur.header === r?.header)) return cur;
+    let set = { name: S.SLOT_NAMES[k], slots: [], plain: true, nz: 0, dirty: false, failed: false, header: undefined };
+    if (r) {
+      const p = T.parseSet(r.header, r.data);
+      set = { name: p.name || S.SLOT_NAMES[k], slots: p.slots, plain: p.plain, nz: p.nz, dirty: false, failed: false, header: r.header };
     }
     this.sets[k] = set;
     this.emit("render");
@@ -214,7 +217,7 @@ export class SamplesModel {
         await this.s.request(CMD.SMP_CLEAR, { slot: k });
         this.cache.delete(k);
         await this.info(k);
-        Object.assign(set, { dirty: false, failed: false, crc: 0, plain: true, nz: 0 });
+        Object.assign(set, { dirty: false, failed: false, header: undefined, plain: true, nz: 0 });
         this.say(`${name} is empty now.`);
         return;
       }
@@ -223,7 +226,7 @@ export class SamplesModel {
       await this.write(k, img.header, img.data, `Writing ${name} (${set.slots.length} sample${set.slots.length > 1 ? "s" : ""})`);
       const crc = crc32(img.data);
       this.cache.set(k, { crc, header: img.header, data: img.data, info: S.parseHeader(img.header), raw: S.backupBytes(img.header, img.data) });
-      Object.assign(set, { dirty: false, failed: false, crc, plain: true, nz: set.slots.length, name: img.name });
+      Object.assign(set, { dirty: false, failed: false, header: img.header, plain: true, nz: set.slots.length, name: img.name });
       this.say(`${name} written: ${set.slots.length} sample${set.slots.length > 1 ? "s" : ""}, ${kib(img.data.length)} of ${kib(S.SLOT_MAX[k])}.`);
     } catch (e) {
       if (set) { set.dirty = true; set.failed = !this.slots[k]?.valid; }
@@ -416,17 +419,24 @@ export class SamplesModel {
 
   /* ------------------------------------------------------------ reading a slot --- */
   /** the slot's raw bytes (READ, piece by piece): { header, data, info } */
-  async readSlot(k) {
-    const i = await this.info(k);
+  async readSlot(k, knownInfo) {
+    const i = knownInfo ?? await this.info(k);
     if (!i.valid) throw new Error(`${S.SLOT_NAMES[k]} is empty.`);
     const c = this.cache.get(k);
-    if (c && c.crc === i.crc) return c;
-    const total = S.DATA_OFF + i.len, b = new Uint8Array(total);
-    for (let off = 0; off < total; off += PIECE) {
+    const total = S.DATA_OFF + i.len, first = new Uint8Array(S.DATA_OFF);
+    for (let off = 0; off < S.DATA_OFF; off += PIECE) {
+      const r = await this.s.request(CMD.SMP_READ, { slot: k, offset: off, crc: i.crc });
+      first.set(r.data, off);
+    }
+    const header = first.slice(0, S.HDR_SIZE);
+    if (c?.crc === i.crc && c.data.length === i.len && header.every((v, j) => v === c.header[j])) return c;
+    const b = new Uint8Array(total);
+    b.set(first);
+    for (let off = S.DATA_OFF; off < total; off += PIECE) {
       const r = await this.s.request(CMD.SMP_READ, { slot: k, offset: off, crc: i.crc });
       b.set(r.data, off);
     }
-    const header = b.slice(0, S.HDR_SIZE), data = b.slice(S.DATA_OFF), info = S.parseHeader(header);
+    const data = b.slice(S.DATA_OFF), info = S.parseHeader(header);
     if (crc32(data) !== i.crc) throw new Error(`${S.SLOT_NAMES[k]} read back damaged: read it again.`);
     const out = { crc: i.crc, header, data, info, raw: b };
     this.cache.set(k, out);
@@ -773,7 +783,11 @@ export function mountSamples(el, ctx) {
     $(".smp-run .cnt").textContent = `${Math.round(100 * op.done / op.total)} %`;
     $('[data-a="cancel"]').disabled = m.cancelling;
   };
-  const openSets = async () => { for (let k = 0; k < 3; k++) if (m.slots[k]?.valid && (!m.sets[k] || (!m.sets[k].dirty && m.sets[k].crc !== m.slots[k].crc))) await m.openSet(k).catch((e) => m.say(e.message, true)); };
+  const openSets = async () => {
+    for (let k = 0; k < 3; k++) {
+      if (m.slots[k]?.valid && !m.sets[k]?.dirty) await m.openSet(k).catch((e) => m.say(e.message, true));
+    }
+  };
   /** a change to a set made elsewhere: asked first, then laid out again */
   const changing = async (k, fn) => {
     try { return await fn(); } catch (e) {
@@ -820,7 +834,7 @@ export function mountSamples(el, ctx) {
       } else if (a === "cancel") m.cancel();
       else if (a === "write") await m.writeSet(k);
       else if (a === "revert") { if (await ctx.confirm(`Undo the changes to ${S.SLOT_NAMES[k]} (read it again from the FM-1)?`)) await m.revertSet(k); }
-      else if (a === "setfile") { const r = m.setFile(k); download(r.bytes, r.name); }
+      else if (a === "setfile") { await m.openSet(k); const r = m.setFile(k); download(r.bytes, r.name); }
       else if (a === "relayout") { if (await ctx.confirm(`Lay out ${S.SLOT_NAMES[k]} again as plain samples, one key each? (Write sends it.)`)) m.relayout(k); }
       else if (a === "splay") { const p = m.slotSound(k, i); play(p.pcm, p.hz); }
       else if (a === "sedit") await changing(k, () => m.editSlot(k, i));

@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import dis_parse  # noqa: E402
 from elf_syms import Elf  # noqa: E402
+from check_untouched import is_approved_recovery_fix  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 C_FILES = sorted((ROOT / "firmware/hal").glob("*.h")) + [ROOT / "firmware/src" / f for f in ("usb.c", "usb_app.c", "ota.c", "storage.c")]
@@ -53,6 +54,11 @@ INLINED = {"ota_send_msg": ("union", ("ota_wire_send",)), "fm1_cstart": ("prefix
 # ota_wire_send(ota_wire, w) (firmware/src/ota.c)
 PTR_ARG = {("ota_send_msg", "ota_wire_send"): "ota_wire"}
 
+FLASH_TIMEOUT_FUNCTIONS = {
+    "fl_spi_wait", "fl_tx", "fl_rx", "fl_addr", "fl_rdsr", "fl_wren", "fl_wait_ready", "fl_jedec_ram",
+    "fl_status_ram", "fl_erase4k_ram", "fl_prog_ram", "fl_read_ram",
+}
+
 
 def frozen_names():
     names = {"fm1_cstart"}
@@ -66,6 +72,9 @@ def frozen_names():
             m = re.match(r"^\s*([A-Za-z_]\w*):", line) or re.match(r"^\s*FM1_ISR\s+([A-Za-z_]\w*)", line)
             if m:
                 names.add(m.group(1))
+    flash_path = "firmware/hal/fm1_flash.h"
+    if is_approved_recovery_fix(flash_path, (ROOT / flash_path).read_bytes()):
+        names.difference_update(FLASH_TIMEOUT_FUNCTIONS)
     return names
 
 

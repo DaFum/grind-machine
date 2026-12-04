@@ -9,9 +9,10 @@
 
 ## Architecture Constraints
 - The firmware is a textual-include unit: `firmware/src/felucca.c` includes the other `.c` files in order. A file compiled alone shows false "undeclared"/"unused" errors. Declare shared state in `firmware/src/core.h` (static, under `GRIND_NATIVE`).
-- Everything GRIND is behind `GRIND_NATIVE` (default 0). With it off, output must stay bit-identical.
+- Everything GRIND is behind `GRIND_NATIVE` (default 0). With it off, output must stay bit-identical for GRIND-only changes. The approved shared TALON fixes may change both variants.
 - Anything that writes a live step or timing parameter must call `gm_touch()` (`gm_touch_isr()` inside an IRQ-off region), or add `("<file>.c", "<function>"): "<why it is safe>"` to the `ALLOWED` dict in `tests/grind/test_edit_sites.py`. That audit fails otherwise.
 - Frozen against upstream, compared by `tools/check_untouched.py`: `firmware/hal/`, `firmware/loader/`, `firmware/src/ota.c`, `usb.c`, `usb_app.c`, `firmware/crt0.S`, `firmware/app.ld` (byte for byte); `storage.c` except the `ST_MAGIC` line; `main.c` except `felucca_init()` and the boot title; the boot-guard tail of `core.h`. Do not edit them.
+- GM-009 and GM-011 are approved exceptions for `firmware/loader/ldr_core.c` and `firmware/hal/fm1_flash.h`. The guards pin those exact sources and the corresponding loader image.
 - A new `ui.c`/`ui_draw.c`/`ui_input.c` hook needs its definition in both host harnesses, `tests/ui_host.h` and `tests/sim_host.h`, or the simulator build fails to link. Anything GRIND-only that the OTA-disabled build still needs goes outside the `FELUCCA_OTA` block in `felucca.c`.
 - The portable engine in `firmware/src/grind/` (core, rules, grid, locks, serialize) must not depend on firmware headers. Core style ids, saved bytes and golden patterns do not change.
 

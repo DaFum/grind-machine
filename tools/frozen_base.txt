@@ -9,5 +9,6 @@
 # frozen-base-11 (user decision 2026-10-26, USR2 -> 48 KiB, spec 2026-10-26 cue / variations): frozen-base-10 +
 # storage.c's variation objects OBJ_VAR0..3 at 0xC0000..0xC7FFF (the map comment, the object enum, st_sector; nothing else)
 FROZEN_BASE frozen-base-11 33ef0f3f2e2461d9092fb2394896aa48352f2294
-# the update loader the FM-1 runs (build/loader/ota.bin, 6493 B): it must not change
-LOADER_SHA256 cc98eed224299fa42ca22a546073e0f8b98d8362e26b5f325a9aaeab287bdf5d
+# GM-009 / GM-011, approved 2026-12-04: checked record cleanup and SPI errors.
+# build/loader/ota.bin (7130 B) built with the pinned JieLi toolchain.
+LOADER_SHA256 93d5fd46c5f13dfc2be05ec8cac39cf7188b419f8eb7f1c0901b2c5834674f93

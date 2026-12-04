@@ -40,7 +40,7 @@ static void draw_popup(void);
 static void draw_plist(void);
 static void draw_tools(void);              /* ui_tools.c: the TOOLS screen (SEQ held) */
 static int preset_user_save(uint32_t slot, const track_t *t);   /* project.c: the user presets' flash record */
-static void preset_user_delete(uint32_t slot);
+static int preset_user_delete(uint32_t slot);
 
 #define CONFIRM_DISCARD 7u             /* ui.confirm: DISCARD EDITS? (LOAD of a slot with unsaved edits) */
 #define CONFIRM_OVERWRITE 8u           /* .. OVERWRITE B*? (SAVE onto a slot, not the loaded one, with unsaved edits) */

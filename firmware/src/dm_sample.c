@@ -281,6 +281,7 @@ static void smp_go(dvoice_t *v, uint32_t zi, int32_t off16, int32_t tune, uint32
 #endif
     int32_t d16 = clamp(off16 + tune * 16, -1536, 576);   /* <= 3 octaves up */
     int32_t p, ix;
+    uint32_t ratio = pow2_q16(d16), stepq;
     s->ph[0] = s->ph[1] = 0;
     s->s[0] = s->s[1] = s->s[2] = s->s[6] = 0;
     if (st && smp_seek_at(zi, st, &p, &ix)) {
@@ -291,7 +292,9 @@ static void smp_go(dvoice_t *v, uint32_t zi, int32_t off16, int32_t tune, uint32
     en = en < st ? st : en;
     s->ph[2] = en >= 127u ? z->n : (z->n * (en + 1u)) >> 7;
     s->s[4] = (int32_t)zi;
-    s->s[5] = (int32_t)((pow2_q16(d16) >> 8) * (z->rate >> 8));   /* Q16 source samples per output */
+    /* Preserve the existing quantization above 255. Below it, the full product fits in 32 bits. */
+    stepq = z->rate < 256u ? (ratio * z->rate) >> 16 : (ratio >> 8) * (z->rate >> 8);
+    s->s[5] = (int32_t)(stepq ? stepq : 1u);                     /* Q16 source samples per output */
     s->s[3] = z->n ? sample_next(z, s, 0) : 0;
 }
 /* ---- LOOP (smpl_loop_t in the voice's model state; smp_edge is called by smp_render's decode loop at its bound only,

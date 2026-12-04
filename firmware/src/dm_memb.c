@@ -15,6 +15,7 @@ typedef struct {
     int32_t last;                                     /* the last sample out (taken back from a retrigger's declick) */
     int32_t gain;                                     /* the velocity gain now (a retrigger's new one: ramped over a block) */
     uint32_t blk;                                     /* dblock of the last block rendered */
+    uint8_t tail_taken;                               /* last has already been removed from dtail */
 } memb_body_t;
 static memb_body_t memb_body[NTRK] __attribute__((section(".pool")));
 static memb_body_t vg_memb __attribute__((section(".pool")));   /* the rendered hit's (vg_trk: dm_dsp.c) */
@@ -24,7 +25,10 @@ static void memb_trigger(track_t *t, dvoice_t *v)
 {
     memb_body_t *B = memb_of(t);
     if (B->blk == dblock && B->last) {
-        t->dtail -= B->last;                          /* the head rings on: no declick copy of it */
+        if (!B->tail_taken) {
+            t->dtail -= B->last;                      /* the head rings on: no declick copy of it */
+            B->tail_taken = 1;
+        }
     } else {
         memset(&B->m, 0, sizeof B->m);
         B->m.rng = 0x9E3779B9u ^ v->age;
@@ -62,6 +66,7 @@ static void memb_render(track_t *t, dvoice_t *v, int32_t *out, uint32_t n)
         pk = (s < 0 ? -s : s) > pk ? (s < 0 ? -s : s) : pk;
     }
     B->last = v->last;
+    B->tail_taken = 0;
     B->gain = g;
     B->blk = dblock;
     v->t += n;

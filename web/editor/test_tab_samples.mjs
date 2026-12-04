@@ -77,6 +77,11 @@ export async function runSamplesTests(log = console.log) {
   await sm.restore(2, bk.bytes);
   ok(eqb(m.smp.flash[2].subarray(0, 512 + enc.data.length), bk.bytes.map((b, i) => (i >= 480 && i < 512 ? 255 : b))) && sm.slots[2].valid
     && sm.slots[2].name === "DEEP KIC", "restore: the file into USR3");
+  await sm.openSet(1);
+  await s.request(CMD.SMP_RENAME, { slot: 1, name: "EXTERNAL" });
+  const renamed = await sm.backup(1);
+  ok(S.parseBackup(renamed.bytes, 1).info.name === "EXTERNAL", "backup: a rename outside the model invalidates the cached header");
+  ok((await sm.openSet(1)).name === "EXTERNAL", "a rename outside the model invalidates the parsed set");
   sm.setSource({ name: "long", rate: 44100, channels: [sine(150000, 100, 44100)] });
   sm.setEdit({ slot: 0 });
   await sm.upload();

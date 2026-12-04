@@ -89,6 +89,43 @@ print(json.dumps([[t.loader_windows(b) for b in bufs], [list(t.unpack7(t.pack7(b
   if (res !== "same" && !res.startsWith("skipped")) bad++;
   console.log(`${res === "same" ? "ok  " : res.startsWith("skipped") ? "skip" : "FAIL"}  tools/fm1_sample_upload.py: the page's loader windows, pack7 round trip (${res})`);
 }
+/* CLI restore validates the header before opening MIDI. */
+{
+  const sample = S.encodeSample(Int16Array.of(0, 100, -100, 0), 22050, "PREFLIGHT");
+  const backup = S.backupBytes(sample.header, sample.data);
+  let res = "ok";
+  try {
+    execFileSync("python3", ["-c", `import sys, tempfile; from pathlib import Path
+sys.path.insert(0, "tools"); import fm1_sample_upload as t
+with tempfile.TemporaryDirectory() as d:
+    p = Path(d) / "backup.fsmp"
+    original = sys.stdin.buffer.read()
+    p.write_bytes(original)
+    class Link:
+        def write(self, slot, header, data):
+            assert slot == 0 and header == original[:480] and data == original[512:]
+            return True
+    t.Link = Link
+    sys.argv = ["fm1_sample_upload.py", "restore", "1", str(p)]
+    t.main()
+    broken = bytearray(original)
+    broken[4] = 2
+    p.write_bytes(broken)
+    def forbidden():
+        raise AssertionError("MIDI opened for a malformed backup")
+    t.Link = forbidden
+    try:
+        t.main()
+    except SystemExit as exc:
+        assert "header version" in str(exc), exc
+    else:
+        raise AssertionError("malformed backup accepted")`],
+    { input: backup, cwd: join(dirname(new URL(import.meta.url).pathname), ".."), stdio: ["pipe", "pipe", "pipe"] });
+  } catch (x) { res = /ENOENT/.test(String(x)) ? "skip" : String(x.stderr || x); }
+  if (res !== "ok" && res !== "skip") bad++;
+  console.log(`${res === "ok" ? "ok  " : res === "skip" ? "skip" : "FAIL"}  CLI restore validates the full header before opening MIDI`);
+}
+
 /* sets of several samples: the firmware's SLOT order and decode */
 {
   const g2 = rnd(21), pcm = (n, f) => S.toPcm16(Float32Array.from({ length: n }, (_, i) => f(i)));

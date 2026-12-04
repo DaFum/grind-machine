@@ -149,11 +149,14 @@ def main():
     import shutil
     import grind_mcp
     real_run = grind_mcp.subprocess.run
+    fail_download = False
 
     def fake_gh(cmd, **kw):
         if cmd[0] != "gh":
             return real_run(cmd, **kw)
         tag, dest, pat = cmd[3], Path(cmd[cmd.index("--dir") + 1]), cmd[cmd.index("-p") + 1]
+        if fail_download:
+            return subprocess.CompletedProcess(cmd, 1, "", "download interrupted")
         dest.mkdir(parents=True, exist_ok=True)
         if pat == "*.fwsc":
             (dest / f"{tag}.fwsc").write_bytes(tag.encode())
@@ -166,6 +169,15 @@ def main():
         first = grind_mcp.t_emu_fetch_package({"tag": "relA"})[0]["text"]
         second = grind_mcp.t_emu_fetch_package({"tag": "relB"})[0]["text"]
         again = grind_mcp.t_emu_fetch_package({"tag": "relA"})[0]["text"]
+        fail_download = True
+        try:
+            grind_mcp.t_emu_fetch_package({"tag": "relA"})
+        except RuntimeError as err:
+            saved = ROOT / "build" / "emu" / "relA"
+            check("emu_fetch_package: a failed refresh preserves the checked package and its manifest",
+                  "download interrupted" in str(err) and (saved / "relA.fwsc").is_file() and (saved / "SHA256SUMS.txt").is_file())
+        else:
+            check("emu_fetch_package: a failed refresh reports the failure", False)
     finally:
         grind_mcp.subprocess.run = real_run
         shutil.rmtree(ROOT / "build" / "emu" / "relA", ignore_errors=True)

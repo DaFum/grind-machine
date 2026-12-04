@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Drum machine fork: 2026 DEADACTIVE
-"""The update loader (build/loader/ota.bin) is byte-identical to the one the FM-1 runs: its sha256 must be
+"""The built update loader (build/loader/ota.bin) is byte-identical to the approved build: its sha256 must be
 tools/frozen_base.txt's LOADER_SHA256 (moving the pin is the user's decision).
   check_loader.py [BUILD_DIR]      check_loader.py --selftest [BUILD_DIR]"""
 import hashlib

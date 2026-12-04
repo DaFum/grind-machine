@@ -262,6 +262,26 @@ test('store: after clear (Reset to demos), late writes are dropped', async () =>
   assert.equal(data.size, 0);
 });
 
+test('store: an aborted reset preserves data and allows saving again', async () => {
+  const data = new Map([[0x97000, sector(1)]]);
+  const mode = {}, notes = [];
+  const st = new FlashStore(async () => fakeDb(data, mode), n => notes.push(n));
+  await st.load();
+  mode.abort = true;
+  const reset = st.clear();
+  st.put([{ off: 0x98000, bytes: sector(3) }]);
+  assert.equal(await reset, false);
+  assert.equal(data.get(0x97000)[0], 1);
+  assert.match(notes.at(-1), /reset/i);
+  mode.abort = false;
+  st.put([{ off: 0x99000, bytes: sector(2) }]);
+  await tick();
+  assert.equal(data.get(0x98000)[0], 3);
+  assert.equal(data.get(0x99000)[0], 2);
+  assert.equal(await st.clear(), true);
+  assert.equal(data.size, 0);
+});
+
 // ---- audio.js: keeping the AudioContext (the simulator's clock) running on phones
 import { needsResume, playbackSession } from '../web/sim/audio.js';
 

@@ -28,6 +28,7 @@ const REFUSAL = {
   update: { message: "The FM-1 is in update mode: finish the update in the installer, then connect again. Nothing was sent to it.",
     links: [LINKS.installer] },
   noeditor: { links: [LINKS.installer] },
+  unplugged: { message: "The FM-1 was unplugged while connecting.", links: [] },
   older: { links: [LINKS.installer] },
   newer: { links: [LINKS.releases] },
   magic: { links: [] },
@@ -80,10 +81,20 @@ export async function connect(access, opts = {}) {
   let last;
   for (const p of ask) {
     const s = new Session(access, p, opts);
-    const r = await s.identify();
-    if (r.ok) { await s.start(); return { ok: true, session: s, port: p.name }; }
-    s.close();
-    last = { ...refusal(r.why, r.message), port: p.name, search };
+    let keep = false;
+    try {
+      const r = await s.identify();
+      if (r.ok) {
+        await s.start();
+        if (s.connected) {
+          keep = true;
+          return { ok: true, session: s, port: p.name };
+        }
+      }
+      last = { ...(r.ok ? refusal("unplugged") : refusal(r.why, r.message)), port: p.name, search };
+    } finally {
+      if (!keep) s.close();
+    }
   }
   return last;
 }
@@ -104,7 +115,11 @@ export class Session {
     this.link = new Link((f) => port.output.send(f), { timer: this.timer, timeout: this.timing.timeout,
       longTimeout: this.timing.longTimeout, tries: this.timing.tries, allow: INFO_ONLY, onPush: (p) => this.push(p),
       onTimeout: () => this.silent(), onSend: opts.onSend });
-    port.input.onmidimessage = (e) => this.link.receive(e.data);
+    this.onMidiMessage = (e) => this.link.receive(e.data);
+    this.onStateChange = ({ port: changed }) => {
+      if ((changed === port.output || changed === port.input) && !live(changed)) this.close("unplugged");
+    };
+    port.input.onmidimessage = this.onMidiMessage;
   }
   on(ev, fn) {
     if (!this.handlers.has(ev)) this.handlers.set(ev, new Set());
@@ -126,11 +141,11 @@ export class Session {
     return c;
   }
   async start() {
-    const prev = this.access.onstatechange;
-    this.access.onstatechange = (e) => {
-      if (prev) prev(e);
-      if (e.port && (e.port === this.port.output || e.port === this.port.input) && e.port.state === "disconnected") this.close("unplugged");
-    };
+    this.access.addEventListener("statechange", this.onStateChange);
+    if (!live(this.port.input) || !live(this.port.output)) {
+      this.close("unplugged");
+      return;
+    }
     this.keepAlive();
     await this.request(CMD.WATCH, { on: 1 }).catch(() => {});
   }
@@ -263,10 +278,11 @@ export class Session {
   close(why = "closed") {
     const was = this.connected;
     this.connected = false;
+    this.access.removeEventListener("statechange", this.onStateChange);
     this.timer.clearInterval?.(this.ka);
     this.timer.clearTimeout(this.probeT);
     this.link.close();
-    if (this.port.input.onmidimessage) this.port.input.onmidimessage = null;
+    if (this.port.input.onmidimessage === this.onMidiMessage) this.port.input.onmidimessage = null;
     if (was) this.emit("closed", why);
   }
 }

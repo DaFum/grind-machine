@@ -457,9 +457,11 @@ function bindPage() {
   });
   for (const b of document.querySelectorAll('.bar-btn, #power-on'))   // a mouse click leaves no focus behind,
     b.addEventListener('mousedown', e => e.preventDefault());         // so the next Space plays, not this button
-  document.getElementById('reset-yes').addEventListener('click', async () => {
-    await store.clear();
-    location.reload();
+  const resetYes = document.getElementById('reset-yes');
+  resetYes.addEventListener('click', async () => {
+    resetYes.disabled = true;
+    if (await store.clear()) location.reload();
+    else resetYes.disabled = false;
   });
   els.power.addEventListener('click', powerSwitch);
   els.power.disabled = false;

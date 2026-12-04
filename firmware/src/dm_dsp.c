@@ -107,7 +107,7 @@ static inline int32_t qfit(int64_t p)
 #define qfit(p) ((int32_t)(p))
 #endif
 static inline int32_t qm(int32_t a, int32_t b) { return qfit(((int64_t)a * b + (1 << 23)) >> 24); }
-static inline int32_t qdiv(int32_t a, int32_t b) { return qfit(((int64_t)a << 24) / b); }
+static inline int32_t qdiv(int32_t a, int32_t b) { return qfit(((int64_t)a * QONE) / b); }
 /* x * k for a decay (k < 1), rounded; where rounding stops the decay (below 0.5 / (1 - k) LSB, a tail that never
  * ends) it steps one LSB toward 0 instead */
 static inline int32_t qdecay(int32_t x, int32_t k)
@@ -253,7 +253,7 @@ static int32_t qsqrt(int32_t x)
     return (int32_t)r;
 }
 /* MIDI note -> normalized frequency at 44.1 kHz (Q24); its 48 kHz equivalent (f * 44100 / 48000) */
-static inline int32_t qnote(int32_t note) { return qratio(Q24(8.17579891564 / 44100.0 * 64.0), note << 24) >> 6; }
+static inline int32_t qnote(int32_t note) { return qratio(Q24(8.17579891564 / 44100.0 * 64.0), note * QONE) >> 6; }
 static inline int32_t q48(int32_t f) { return qm(f, Q24(44100.0 / 48000.0)); }
 /* MIDI note (0..127) -> the exact phase increment 2^32 f at 44.1 kHz: one semitone table (2^16 more bits, folded
  * at compile time) shifted by octaves. Naive squares need it: their aliased edges move with a 1e-4 pitch error. */

@@ -342,6 +342,35 @@ static int flash_has(uint32_t slot)                   /* the user record in flas
 }
 static void learn_sectors(uint8_t *d) { memcpy(d, hflash + 0xDC000u, 0x2000u); }
 
+static void test_user_persistence_errors(void)
+{
+    fresh();
+    ui.pr.cur = PRE_NFACT;
+    host_fail_at = 0;
+    pl_save();
+    check("failed preset save: report the error and keep the RAM edit marked unsaved",
+          !strcmp(ui.msg, "SAVE ERROR") && upr_pending && upr_used(0) && !flash_has(0));
+    preset_user_save(1, &trk[1]);
+    check("the next bank write also persists the unsaved slot", flash_has(0) && flash_has(1) && !upr_pending);
+    ui.pr.cur = PRE_NFACT;
+    pl_delete();
+    host_fail_at = 0;
+    pl_delete();
+    check("failed preset delete: report the error and keep the RAM edit marked unsaved",
+          !strcmp(ui.msg, "SAVE ERROR") && upr_pending && !upr_used(0) && flash_has(0));
+    power_cycle();
+    check("the previously committed preset returns after restart", upr_used(0) && upr_used(1));
+    transport_req = 1;
+    render_mix(0, 0, CTL * 4);
+    preset_user_save(2, &trk[2]);
+    host_fail_at = 0;
+    transport_req = 2;
+    render_mix(0, 0, CTL * 4);
+    frames(3);
+    check("failed STOP write: show the error and retain the unsaved bank",
+          !strcmp(ui.msg, "SAVE ERROR") && upr_pending == UPR_UNSAVED && upr_used(2) && !flash_has(2));
+}
+
 static void test_user_save_deferred_and_cut(void)
 {
     static uint8_t ml0[0x2000], ml1[0x2000];
@@ -990,6 +1019,7 @@ int main(void)
     test_step_order_and_wrap();
     test_user_save_load_delete();
     test_user_save_deferred_and_cut();
+    test_user_persistence_errors();
     test_fdrc_converts();
     test_fdrd_round_trip();
     test_preset_ref_stable();

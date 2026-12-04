@@ -310,27 +310,45 @@ def t_emu_run(a):
 
 def t_emu_fetch_package(a):
     tag = str(a["tag"])
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", tag):
+    if tag in (".", "..") or tag.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._-]+", tag):
         raise ValueError("tag has characters a release tag does not")
-    dest = ROOT / "build" / "emu" / tag               # one directory a release: a later call cannot list an earlier one's files
-    dest.mkdir(parents=True, exist_ok=True)
-    for old in list(dest.glob("*.fwsc")) + list(dest.glob("SHA256SUMS.txt")):
-        old.unlink()
-    for pat in ("*.fwsc", "SHA256SUMS.txt"):
-        r = subprocess.run(["gh", "release", "download", tag, "-R", a.get("repo", "DaFum/grind-machine"), "-p", pat, "--dir",
-                            str(dest), "--clobber"], cwd=ROOT, capture_output=True, text=True)
-        if r.returncode:
-            raise RuntimeError((r.stderr or "gh failed").strip()[-500:])
-    sums = {}
-    for ln in (dest / "SHA256SUMS.txt").read_text().splitlines():
-        parts = ln.split()
-        if len(parts) == 2:
-            sums[Path(parts[1].lstrip("*")).name] = parts[0]
-    out = []
-    for f in sorted(dest.glob("*.fwsc")):
-        h = hashlib.sha256(f.read_bytes()).hexdigest()
-        out.append(f"{f}  sha256 {h}  " + ("matches SHA256SUMS" if sums.get(f.name) == h else "NOT in / differs from SHA256SUMS"))
-    return text("\n".join(out) or "no .fwsc in that release")
+    root = ROOT.resolve() / "build" / "emu"
+    dest = root / tag
+    if dest.resolve() != dest or dest.is_symlink():
+        raise ValueError("release directory must stay inside build/emu")
+    root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".download-", dir=root) as tmp:
+        staging = Path(tmp)
+        for pat in ("*.fwsc", "SHA256SUMS.txt"):
+            r = subprocess.run(["gh", "release", "download", tag, "-R", a.get("repo", "DaFum/grind-machine"), "-p", pat,
+                                "--dir", tmp], cwd=ROOT, capture_output=True, text=True)
+            if r.returncode:
+                raise RuntimeError((r.stderr or "gh failed").strip()[-500:])
+        checksums = staging / "SHA256SUMS.txt"
+        sums = {}
+        for ln in checksums.read_text().splitlines():
+            parts = ln.split()
+            if len(parts) == 2:
+                sums[Path(parts[1].lstrip("*")).name] = parts[0]
+        packages = sorted(staging.glob("*.fwsc"))
+        out = []
+        for f in packages:
+            digest = hashlib.sha256(f.read_bytes()).hexdigest()
+            if sums.get(f.name) != digest:
+                raise RuntimeError(f"{f.name} sha256 {digest} NOT in / differs from SHA256SUMS")
+            out.append(f"{dest / f.name}  sha256 {digest}  matches SHA256SUMS")
+        if not packages:
+            return text("no .fwsc in that release")
+        if dest.resolve() != dest or dest.is_symlink():
+            raise ValueError("release directory changed during download")
+        dest.mkdir(exist_ok=True)
+        names = {f.name for f in packages}
+        for f in [*packages, checksums]:
+            f.replace(dest / f.name)
+        for old in dest.glob("*.fwsc"):
+            if old.name not in names:
+                old.unlink()
+        return text("\n".join(out))
 
 
 # ---------------------------------------------------------------- logs

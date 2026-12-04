@@ -59,7 +59,8 @@ static void b2trx_trigger(track_t *t, dvoice_t *v)
     k->d_amp = 0xFFFFFFFFu / tau;
     k->hold = 0;
     if (h) {                                            /* HOLD: 190 ms x 1.647 ^ ((h - 64) / 8) - 14 ms */
-        uint32_t hs = (8379u * pow2_q16((h - 64) * 17276 / 1000)) >> 16, hmax = B2TRX_LIFE - tau * 97u / 10u;
+        uint32_t hs = (uint32_t)(((uint64_t)8379u * pow2_q16((h - 64) * 17276 / 1000)) >> 16);
+        uint32_t hmax = B2TRX_LIFE - tau * 97u / 10u;
         hs = hs > 617u ? hs - 617u : 0;                 /* (the decay to -84 dB takes 9.7 tau: the voice still ends
                                                          * within its 6 s, HOLD shortened if need be) */
         k->hold = hs > hmax ? hmax : hs;

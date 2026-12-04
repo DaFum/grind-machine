@@ -112,7 +112,9 @@ static upr_rec_t upr __attribute__((section(".ram_bss"), aligned(4)));
 #else
 static upr_rec_t upr;
 #endif
-static uint8_t upr_pending;                             /* changed while playing: written at the next STOP */
+enum { UPR_COMMITTED, UPR_DEFERRED, UPR_RAM_ONLY, UPR_REFUSED = -1, UPR_FAILED = -2 };
+enum { UPR_WAIT_STOP = 1, UPR_UNSAVED };                  /* retry a failed write with the next bank edit */
+static uint8_t upr_pending;
 
 static void drum_cut(track_t *t);                       /* drum_core.c */
 static const char *reson_refused(const track_t *t, int32_t from, int32_t to);   /* reson.c */

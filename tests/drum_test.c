@@ -1450,6 +1450,20 @@ static void test_heavy_cap(void)
           voices_sounding() == DRUM_MAXV / 2 && dv_oldest(&ot, &ov) == DRUM_MAXV);
 }
 
+static void test_boom_low_note(void)
+{
+    uint32_t q0 = dm_qover;
+    track_t *t = &trk[0];
+    host_init();
+    old_set_model(t, DM_KBOOM);
+    t->p[P_E0] = -24;
+    drum_play(t, 127, -24);
+    kboom_tick(&t->v[0].ms.kb);
+    check("BOOM: the first resonator sample stays positive at minimum pitch and maximum velocity",
+          dm_qover == q0 && t->v[0].ms.kb.lp_out > 0);
+    dm_qover = q0;
+}
+
 /* every M1-C model at velocity 1 and 127, each knob at min and max: it ends by 6.0 s, faded (no click) */
 static void test_m1c_ends(void)
 {
@@ -4072,6 +4086,7 @@ int main(void)
     test_layer_transpose();
     test_voice_cap();
     test_heavy_cap();
+    test_boom_low_note();
     test_swing_grid();
     test_silent_sample_keeps_voices();
     test_stress_seq();

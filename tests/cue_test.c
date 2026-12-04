@@ -813,6 +813,28 @@ static void cue_again_now(void)
                proj_loaded());
     check("cue: the same slot key again while queued switches at the next step", (int)ok);
 }
+static void cue_after_tempo_step(void)
+{
+    uint32_t k, ok;
+    pattern_slot(16, 2);
+    song.g[G_BPM] = 120;
+    song.g[G_SWING] = 0;
+    for (k = 0; k < NTRK; k++) {
+        trk[k].p[P_SDIV] = 2;
+        trk[k].p[P_SSWING] = 0;
+    }
+    play();
+    while (now_s < 4000u)
+        run_blk();
+    ok = cue_slot(1) == 0 && cue_slot(1) == 0 && cue.now && cue.q_slot;
+    song.g[G_BPM] = 180;
+    ok &= trk[0].seq_pos > div_samples(2);
+    run_blk();
+    cue_poll();
+    check("cue: a pending next-step switch commits when tempo makes the step overdue", ok && !cue.q_slot && proj_loaded() == 1);
+    stop();
+    song.g[G_BPM] = 120;
+}
 static void cue_stopped_immediate(void)
 {
     uint32_t ok;
@@ -2077,6 +2099,7 @@ int main(void)
     cue_boundary_lens();
     cue_grid_kept();
     cue_again_now();
+    cue_after_tempo_step();
     cue_stopped_immediate();
     cue_globals_kept();
     cue_round_trip_edits();

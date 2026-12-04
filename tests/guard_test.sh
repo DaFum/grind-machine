@@ -21,6 +21,16 @@ if [ "$status" -ne 1 ] || ! grep -Fq 'FAIL: available source: firmware/hal/fm1_a
 fi
 echo "PASS: guard rejects a protected HAL change"
 cp firmware/hal/fm1_audio.h "$TMP/available/firmware/hal/fm1_audio.h"
+printf '\n/* guard negative fixture */\n' >> "$TMP/available/firmware/hal/fm1_flash.h"
+status=0
+"$PY" "$GUARD" --available-reference --tree "$TMP/available" > "$TMP/flash.log" 2>&1 || status=$?
+if [ "$status" -ne 1 ] || ! grep -Fq 'FAIL: available source: firmware/hal/fm1_flash.h differs' "$TMP/flash.log"; then
+    cat "$TMP/flash.log"
+    echo "FAIL: guard did not reject further changes to the approved HAL fix"
+    exit 1
+fi
+echo "PASS: guard rejects further changes to the approved HAL fix"
+cp firmware/hal/fm1_flash.h "$TMP/available/firmware/hal/fm1_flash.h"
 sed -i.bak 's/fm1_enter_uboot();/fm1_reboot();/' "$TMP/available/firmware/src/main.c"
 status=0
 "$PY" "$GUARD" --available-reference --tree "$TMP/available" > "$TMP/recovery.log" 2>&1 || status=$?

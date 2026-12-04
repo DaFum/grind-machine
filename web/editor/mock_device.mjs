@@ -1234,7 +1234,9 @@ export class MockDevice {
       open: async () => output, close: async () => output,
       send: (data) => { const out = this.feed(data); this.deliver(out); } };
     this.inputs.push(input);
-    this._access = { inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]]), sysexEnabled: true, onstatechange: null };
+    this._access = Object.assign(new EventTarget(), {
+      inputs: new Map([[input.id, input]]), outputs: new Map([[output.id, output]]), sysexEnabled: true
+    });
     return this._access;
   }
 }

@@ -241,6 +241,21 @@ static void test_b2trx_laws(void)
     }
     printf("     HOLD 64 / 88: full level for %.3f / %.3f s (law %.3f / %.3f)\n", hl[0], hl[1], hw[0], hw[1]);
     check("B2TRX: HOLD as measured (within 10 ms)", fabs(hl[0] - hw[0]) < 0.01 && fabs(hl[1] - hw[1]) < 0.01);
+    {
+        track_t *t = &trk[0];
+        dvoice_t v = {0};
+        uint32_t prev = 0, ok = 1;
+        t->p[P_E1] = 40;
+        for (i = 0; i <= 127u; i++) {
+            t->p[P_E3] = (int16_t)i;
+            b2trx_trigger(t, &v);
+            ok &= v.ms.b2.hold >= prev && v.ms.b2.hold <= B2TRX_LIFE;
+            if (i == 97u)
+                ok &= v.ms.b2.hold == 64992u;
+            prev = v.ms.b2.hold;
+        }
+        check("B2TRX: HOLD increases through 96 -> 97 and up to the lifetime cap", ok);
+    }
 }
 
 /* RAMP 127: the added pitch in Hz, the same on every note (the pitch 10 ms after the hit, 408 Hz x e ^ (-10 / ~43)) */

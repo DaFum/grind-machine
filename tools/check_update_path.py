@@ -13,6 +13,9 @@ driver). Instructions are compared as text with addresses and encodings dropped 
 normalised to symbol names, so moving code around is fine and changing it is not."""
 import re
 import sys
+from pathlib import Path
+
+from check_untouched import RECOVERY_FIXES, is_approved_recovery_fix
 
 PATTERNS = [r"^usb_", r"^ep[0-4]_", r"^e0_", r"^sie_", r"^sysex_byte$", r"^midi_in_event$", r"^midi_enqueue$",
             r"^ota_", r"^fm1_timer5_irq$", r"^fm1_cstart$", r"^fl_", r"^st_", r"^uac_",
@@ -144,17 +147,21 @@ def selftest():
     h2 = "usb_k:\n  2000000:    00 49    \tr1 = 4096\n"
     assert compare(h2.replace("4096", "4097"), render(selected(functions(h2)))), "a changed small constant not caught"
     real = globals()["git"]          # gate 2a's rule for added files, with a fake git
+    real_bytes = globals()["worktree_bytes"]
     try:
         globals()["git"] = lambda *a: "A\tfirmware/hal/fm1_ble_hal.h\n"
         assert source_errors("x") == [], "an allowed new HAL file flagged"
         globals()["git"] = lambda *a: "M\tfirmware/hal/fm1_ble_hal.h\n"
         assert source_errors("x") == [], "a changed Bluetooth-only HAL file flagged"
         globals()["git"] = lambda *a: "M\tfirmware/hal/fm1_flash.h\n"
+        assert source_errors("x") == [], "the pinned HAL fix was flagged"
+        globals()["worktree_bytes"] = lambda path: b"another change"
         assert len(source_errors("x")) == 1, "a changed HAL file of the update path not caught"
         globals()["git"] = lambda *a: "M\tfirmware/src/ota.c\nA\tfirmware/hal/fm1_new.h\n"
         assert len(source_errors("x")) == 2, "a changed source / an unlisted new file not caught"
     finally:
         globals()["git"] = real
+        globals()["worktree_bytes"] = real_bytes
     # main.c: the recorded backlight hook (frozen-base-8) and nothing else, exactly once, in its place
     base = ("void fm1_timer5_irq(void)\n{\n    fm1_timer5_ack();\n" + HOOK_AFTER + "    {   /* ms */\n    }\n"
             "    if (felucca_dbg.in_audio)\n        return;\n}\n")
@@ -361,9 +368,13 @@ def main_hook_only(base_text, cur_text):
 
 
 def worktree_text(path):
-    from pathlib import Path
     p = Path(__file__).resolve().parents[1] / path
     return p.read_text() if p.exists() else None
+
+
+def worktree_bytes(path):
+    p = Path(__file__).resolve().parents[1] / path
+    return p.read_bytes() if p.is_file() and not p.is_symlink() else b""
 
 
 def git(*a):
@@ -386,6 +397,8 @@ def source_errors(base):
         status, path = ln.split("\t", 1)
         if status in ("A", "M") and path in NEW_OK:
             continue
+        if status == "M" and path in RECOVERY_FIXES and is_approved_recovery_fix(path, worktree_bytes(path)):
+            continue
         if status == "M" and path == MAIN_C and main_hook_only(git("show", f"{base}:{path}"), worktree_text(path) or ""):
             continue
         if status == "M" and path == USB_APP_C and usb_name_only(git("show", f"{base}:{path}"), worktree_text(path) or ""):
@@ -402,13 +415,14 @@ def source_errors(base):
 
 def source_note(base):
     """what gate 2a allowed beyond the release's sources ("" for nothing)"""
-    changed = git("diff", "--name-only", base, "--", MAIN_C, USB_APP_C, STORAGE_C).split()
+    changed = git("diff", "--name-only", base, "--", MAIN_C, USB_APP_C, STORAGE_C, *RECOVERY_FIXES).split()
     return ((" + main.c's recorded backlight hook (frozen-base-8)" if MAIN_C in changed else "") +
             (" + usb_app.c's recorded USB name Hortator (frozen-base-9)" if USB_APP_C in changed else "") +
             (" + storage.c's recorded lock-bank objects (frozen-base-10)" if STORAGE_C in changed and
              "OBJ_LOCKS0" not in git("show", f"{base}:{STORAGE_C}") else "") +
             (" + storage.c's recorded variation objects (frozen-base-11)" if STORAGE_C in changed and
-             "OBJ_LOCKS0" in git("show", f"{base}:{STORAGE_C}") else ""))
+             "OBJ_LOCKS0" in git("show", f"{base}:{STORAGE_C}") else "") +
+            (" + pinned GM-009/GM-011 recovery fixes" if any(p in RECOVERY_FIXES for p in changed) else ""))
 
 
 def main(argv):
