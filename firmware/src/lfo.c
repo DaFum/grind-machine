@@ -248,6 +248,27 @@ static void lfo_track(track_t *t, uint32_t n)
     }
 }
 
+#if GRIND_NATIVE
+/* The unclamped sum of what the DEST slots add to knob pid right now (the acc[] lfo_track clamps into lval): the same
+ * terms, in slot order, from the LFOs' last output; no state is touched (BE02 resolves a hit's timbre around it). */
+static int32_t lfo_delta_unclamped(const track_t *t, uint32_t pid)
+{
+    const param_desc_t *d = track_desc(t, pid);
+    int32_t acc = 0;
+    uint32_t s;
+    if (!d->label || d->label[0] == '-' || d->max <= d->min)
+        return 0;
+    for (s = 0; s < LS_N; s++) {
+        uint32_t dest = (uint32_t)clamp(t->p[LS_ID[s][LS_DEST]], 0, 27);
+        if (!t->p[LS_ID[s][LS_DEST]] || !t->p[LS_ID[s][LS_DEPTH]] || dest == 11u || lfo_dest_param(dest) != pid)
+            continue;
+        acc += t->lfo[t->p[LS_ID[s][LS_SRC]] ? 1 : 0].out * clamp(t->p[LS_ID[s][LS_DEPTH]], -64, 64) / 64 *
+               (d->max - d->min) / 32767;
+    }
+    return acc;
+}
+#endif
+
 static void lfo_apply(uint32_t n)
 {
     uint32_t i;

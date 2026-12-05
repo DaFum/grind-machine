@@ -270,6 +270,13 @@ typedef struct track {
     uint16_t pre;                /* presets.c: the preset id the voice was loaded from (PRE_NONE: none; projects: FDRD) */
     uint8_t pre_ed;              /* .. a SOUND knob moved since (preset_touch) */
 } track_t;
+#if GRIND_NATIVE
+/* BE02: the timbre contour at an FM hit (grind/be_runtime.c, which is included last): the hit context a sequenced step
+ * sets around its drum_play, and the FM knobs fm_trigger reads (the track's own array when no contour applies) */
+static void be_hit_ctx(track_t *t, int first);
+static void be_hit_end(void);
+static const int16_t *be_fm_params(const track_t *t, int16_t *buf);
+#endif
 
 typedef struct {
     int16_t g[G_COUNT];

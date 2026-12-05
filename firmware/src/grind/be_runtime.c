@@ -17,9 +17,67 @@ static uint8_t be_commit_was_be;       /* the commit being made is a layer mutat
 static uint8_t be_events_known;       /* be_events_seen is the mask the candidate was made with (set by be_build) */
 static uint8_t be_cfg_known, be_undo_known;   /* active_config (be_undo_cfg) made the live (undo) pattern; else it is only a boot or load default */
 
+/* The timbre contour at the actual FM hit. A sequenced step opens a context around its drum_play (be_hit_ctx), fm_trigger
+ * asks be_fm_params for its knobs, and the context closes. The step's offset is latched per track (be_lat) when the
+ * step fires, so its ratchet repeats play the same timbre however the pattern moves meanwhile; a hit with no context
+ * (a pad, MIDI note) is a plain hit. Nothing here writes a knob: the track's own array, its LFO's set value, the motion
+ * and lock banks are never touched, so what a player or automation set is exactly what it was. */
+static struct { int8_t delta; uint8_t track, target, on; } be_hit;
+static int8_t be_lat[NTRK];
+
+static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX, MDEC, FBK of the generic FM model */
+
+static void be_hit_ctx(track_t *t, int first)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    const be_recipe *r = &be_act[k];
+    be_hit.on = 0;
+    if (k >= NTRK)
+        return;
+    if (first) {
+        int32_t d = 0;
+        be_lat[k] = 0;
+        if (t->p[P_MODEL] == DM_FM && (r->flags & BE_FLAG_TIMBRE) && r->target < BE_TARGET_N &&
+            !motion_moved(k, BE_TARGET_PID[r->target]) && !lock_held(k, BE_TARGET_PID[r->target]))
+            d = be_contour(r, (uint8_t)k, (uint8_t)t->seq_idx);
+        be_lat[k] = (int8_t)d;
+    }
+    if (!be_lat[k])
+        return;
+    be_hit.track = (uint8_t)k;
+    be_hit.target = r->target;
+    be_hit.delta = be_lat[k];
+    be_hit.on = 1;
+}
+
+static void be_hit_end(void) { be_hit.on = 0; }
+
+/* FM knobs for the hit being started: t->p[P_E0..] itself, or a copy whose targeted knob is clamp(clamp(base + offset) +
+ * LFO), the LFO's contribution kept unclamped (lfo.c) so it modulates around the contoured value. */
+static const int16_t *be_fm_params(const track_t *t, int16_t *buf)
+{
+    uint32_t pid, i;
+    const param_desc_t *d;
+    int32_t base;
+    if (!be_hit.on || (uint32_t)(t - trk) != be_hit.track || be_hit.target >= BE_TARGET_N)
+        return &t->p[P_E0];
+    pid = BE_TARGET_PID[be_hit.target];
+    d = track_desc(t, pid);
+    base = t->p[pid];
+    for (i = 0; i < t->lnum; i++)
+        if (t->lpid[i] == pid)
+            base = t->lsave[i];                          /* the set value the LFO moves around */
+    memcpy(buf, &t->p[P_E0], 8u * sizeof buf[0]);
+    base = clamp(base + be_hit.delta, d->min, d->max);
+    buf[pid - P_E0] = (int16_t)clamp(base + lfo_delta_unclamped(t, pid), d->min, d->max);
+    return buf;
+}
+
 static void be_reset(void)
 {
     uint32_t k;
+    memset(be_lat, 0, sizeof be_lat);
+    be_hit.on = 0;
     for (k = 0; k < NTRK; k++)
         be_recipe_init(&be_act[k], gmrt.ctl.active_config.seed, (uint8_t)k);
     memcpy(be_undo, be_act, sizeof be_undo);
