@@ -258,14 +258,14 @@ static void page_navigation(void)
     uint32_t ok = 1, k, n = 0;
     int16_t *hv;
     fresh();
-    ok &= NPAGES == 45u;                                /* the 44 of the native build and the ninth ARP page */
+    ok &= NPAGES == 46u;                                /* the 45 of the native build and the tenth ARP page */
     ok &= open_pixel() && str_eq(cur_page()->title, "PIXEL FORGE") && cur_page()->scope == SC_GRIND;
     for (k = 0; k < 4u; k++)
         ok &= page_desc(cur_page(), k, &hv) == 0;       /* no knob column: nothing to turn */
     ok &= !ui.home && !ui.menu;
     {
-        uint32_t pos, np = fam_pages(cur_page()->fam, &pos);   /* the breadcrumb's "n/m": the ninth of nine */
-        ok &= np == 9u && pos == 9u;
+        uint32_t pos, np = fam_pages(cur_page()->fam, &pos);   /* the breadcrumb's "n/m": the tenth of ten */
+        ok &= np == 10u && pos == 10u;
     }
     frames(2);
     for (k = 0; k < 240u * (PF_FIELD_Y - H_HEAD); k++)
@@ -276,7 +276,7 @@ static void page_navigation(void)
     ok &= open_pixel();
     tap(B_HOME);                                        /* HOME leaves */
     ok &= ui.home;
-    check("page: the ninth ARP page is PIXEL FORGE, no knob columns, ARP wraps, HOME leaves", ok);
+    check("page: the tenth ARP page is PIXEL FORGE, no knob columns, ARP wraps, HOME leaves", ok);
 }
 
 #define CK(x) do { uint32_t c_ = (x) ? 1u : 0u; if (!c_) printf("  line %d\n", __LINE__); ok &= c_; } while (0)
@@ -653,6 +653,7 @@ static void late_edge_is_not_a_step(void)
 static void exit_poll_edges(void)
 {
     uint32_t ok = 1, rev0, sig0, age, k, locks0, mut0;
+    be_recipe rec0;
     pad_prepare(&rev0, &sig0, 1);                       /* a track armed, the transport running, on PIXEL FORGE */
     age = dvage;
     press(B_ARP);                                       /* leave the page ... */
@@ -683,16 +684,26 @@ static void exit_poll_edges(void)
 
     ok = 1;
     pad_prepare(&rev0, &sig0, 1);
+    drum_set_model(&trk[song.sel % NTRK], DM_FM);       /* (an FM track: its recipe knobs would take a turn, so an unchanged recipe proves the drop) */
+    sig0 = music_sig();                                 /* (the model is part of the music signature) */
     locks0 = be_act[song.sel % NTRK].locks;
     mut0 = gm_v[GU_LMUT];
-    turn(EN_SELECT, -1);                                /* SELECT leaves for LOCKS ... */
-    turn(EN_K1, 3);                                     /* ... and KNOB 1 (RHY lock) and KNOB 4 (a mutation) were counted in the same poll */
-    turn(EN_K1 + 3, 3);
+    rec0 = be_act[song.sel % NTRK];
+    turn(EN_SELECT, -1);                                /* SELECT leaves for TIMBRE ... */
+    turn(EN_K1, 3);                                     /* ... and its CURV, AMT and SPAN knobs were counted in the same poll */
+    turn(EN_K1 + 1, 3);
+    turn(EN_K1 + 2, 3);
     ui_input();
-    CK(cur_page()->graph == GR_GLK);                    /* (the page changed in that poll) */
+    CK(cur_page()->graph == GR_GTM);                    /* (the page changed in that poll) */
     ui_frame();
     CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);
-    CK(be_act[song.sel % NTRK].locks == locks0 && gm_v[GU_LMUT] == mut0);   /* no lock changed, no mutation asked for */
+    CK(memcmp(&be_act[song.sel % NTRK], &rec0, sizeof rec0) == 0);   /* no recipe knob changed */
+    CK(be_act[song.sel % NTRK].locks == locks0 && gm_v[GU_LMUT] == mut0);
+    ui_frame();
+    turn(EN_K1 + 1, 3);                                 /* control: the same knob, settled, does edit the recipe */
+    ui_frame();
+    ui_frame();
+    CK(be_act[song.sel % NTRK].amount == rec0.amount + 3u);
     check("page: knob turns counted in the poll that leaves PIXEL FORGE are not applied on the page that follows", ok);
 
     ok = 1;                                             /* the PRESETS encoder is one of the controls dropped in the leaving poll */

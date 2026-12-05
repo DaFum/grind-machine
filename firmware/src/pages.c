@@ -7,7 +7,7 @@ enum { FAM_HOME, FAM_SND, FAM_LAY, FAM_FX, FAM_SEQ, FAM_GLO, FAM_SAVE, FAM_GRIDS
 enum { SC_TRACK, SC_GLOBAL, SC_GRID, SC_MIX, SC_GRIND };   /* knobs edit: the selected track, song.g, the STEP grid, the
                                                             * mixer, the GRIND screen state (grind/ui.c) */
 enum { GR_NONE, GR_MODEL, GR_FX, GR_SLCR, GR_GRID, GR_STEPS, GR_SLOTS, GR_MIX, GR_GRIDS, GR_COMP, GR_LFO, GR_RESON, GR_MOTION, GR_SONG, GR_FILTER,
-       GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV, GR_LAYER, GR_GLOBAL, GR_GKEEP, GR_GMACRO, GR_GLIVE, GR_GLOCK
+       GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV, GR_LAYER, GR_GLOBAL, GR_GKEEP, GR_GMACRO, GR_GLIVE, GR_GLOCK, GR_GTIMBRE
 #if GRIND_NATIVE
        , GR_PIXEL
 #endif
@@ -19,6 +19,7 @@ enum { GR_NONE, GR_MODEL, GR_FX, GR_SLCR, GR_GRID, GR_STEPS, GR_SLOTS, GR_MIX, G
 #define GR_GLV GR_GLIVE
 #define GR_GMC GR_GMACRO
 #define GR_GLK GR_GLOCK
+#define GR_GTM GR_GTIMBRE
 #else
 #define GR_LAYG GR_NONE
 #define GR_GLOG GR_NONE
@@ -26,6 +27,7 @@ enum { GR_NONE, GR_MODEL, GR_FX, GR_SLCR, GR_GRID, GR_STEPS, GR_SLOTS, GR_MIX, G
 #define GR_GLV GR_NONE
 #define GR_GMC GR_NONE
 #define GR_GLK GR_NONE
+#define GR_GTM GR_NONE
 #endif
 
 #define SND_SLOT 0xC0u                            /* EDIT page ids: SND_SLOT + n = the track's n-th sound knob */
@@ -83,6 +85,7 @@ static const page_t PAGES[] = {
     {"GRIND", FAM_GRIDS, SC_GRIND, GR_GMC, {GU_SINK, GU_SWELL, GU_CUT, 0xFF}},
     {"GRIND", FAM_GRIDS, SC_GRIND, GR_GRINDPV, {GU_BROWSE, GU_PVBANK, GU_OK, 0xFF}},
     {"GRIND", FAM_GRIDS, SC_GRIND, GR_GLK, {GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT}},   /* LOCKS: BRUTAL EVOLUTION layer locks and MUT */
+    {"GRIND", FAM_GRIDS, SC_GRIND, GR_GTM, {GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG}},   /* TIMBRE: the selected FM track's contour recipe */
     {"PIXEL FORGE", FAM_GRIDS, SC_GRIND, GR_PIXEL, {0xFF, 0xFF, 0xFF, 0xFF}},   /* the visualizer: read-only, no knob column */
 #endif
     /* LFO: both LFOs on every page, LFO 1 on KNOB 1-2, LFO 2 on KNOB 3-4; then DEST, the track's 4 slots: KNOB 1 the

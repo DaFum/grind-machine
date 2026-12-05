@@ -42,8 +42,10 @@ static const char *const N_GOK[] = {"--", "OK"};
 static const char *const N_GCUT[] = {"--", "CUT"};
 static const char *const N_GLOCK[] = {"FREE", "LOCK"};   /* BRUTAL EVOLUTION: a layer of the selected track, free or locked */
 static const char *const N_GMUTA[] = {"--", "MUT"};
+static const char *const N_TCURV[] = {"UP", "DOWN", "ALT", "CHAOS", "MOTIF", "PULSE"};   /* TIMBRE: the six contours (be.h order) */
+static const char *const N_TTARG[] = {"INDEX", "MDEC", "FBK"};                             /* the FM knob the contour moves */
 
-enum { GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS, GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT, GU_KEEP, GU_UNDO, GU_FREE, GU_BROWSE, GU_PVBANK, GU_OK, GU_VARY, GU_SINK, GU_SWELL, GU_CUT, GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT, GU_N };
+enum { GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS, GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT, GU_KEEP, GU_UNDO, GU_FREE, GU_BROWSE, GU_PVBANK, GU_OK, GU_VARY, GU_SINK, GU_SWELL, GU_CUT, GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT, GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG, GU_N };
 static const param_desc_t GP_GRIND[GU_N] = {
     [GU_STYLE] = PE("STYLE", N_GSTYLE, 0),
     [GU_AGGR] = PD("AGGR", F_PCT, 0, 100, 75),
@@ -66,10 +68,14 @@ static const param_desc_t GP_GRIND[GU_N] = {
     [GU_OK] = PE("APPLY", N_GOK, 0),                  /* an action: the browsed style becomes the committed one */
     [GU_LRHY] = PE("RHY", N_GLOCK, 0),                /* LOCKS: the selected track's rhythm (hits, accents, ratchets, notes) is protected from MUT */
     [GU_LTIME] = PE("TIME", N_GLOCK, 0),              /* its micro-timing */
-    [GU_LTMBR] = PE("TMBR", N_GLOCK, 0),              /* its timbre contour (not there yet: the lock is kept for when it is) */
+    [GU_LTMBR] = PE("TMBR", N_GLOCK, 0),              /* its timbre contour (protected from MUT; the TIMBRE page's own knobs are never locked) */
     [GU_LMUT] = PE("MUT", N_GMUTA, 0),                /* an action (right detent): mutate the free layers of the selected track only */
+    [GU_TCURV] = PE("CURV", N_TCURV, 0),              /* TIMBRE: the selected track's contour over its steps (FM only) */
+    [GU_TAMT] = PD("AMT", F_PCT, 0, 100, 0),          /* how far it moves the knob; 0: no contour */
+    [GU_TSPAN] = PD("SPAN", F_INT, 1, 64, 16),        /* steps one pass of the contour takes */
+    [GU_TTARG] = PE("TARG", N_TTARG, 0),              /* INDEX, MDEC or FBK of the generic FM model */
 };
-static int16_t gm_v[GU_N] = {0, 75, 65, 20, 25, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0};   /* = the descriptors' defaults: the factory voicing of style 1 */
+static int16_t gm_v[GU_N] = {0, 75, 65, 20, 25, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0};   /* = the descriptors' defaults: the factory voicing of style 1 */
 
 /* KIT: the eight tracks' sounds for the eight roles the generator writes (gm_role order: K S H R C X TH TL), from the
  * models the default kit already has. The cymbals share one model and the toms another, told apart by TUNE and
@@ -339,6 +345,12 @@ static void gm_ui_changed(uint32_t id)
         be_lock_set((uint8_t)song.sel, id == GU_LRHY ? BE_RHY : id == GU_LTIME ? BE_TIME : BE_TMBR, gm_v[id]);
         return;
     }
+    if (id >= GU_TCURV && id <= GU_TTARG) {            /* the TIMBRE knobs: the selected track's recipe, live (the frame puts the stored value back) */
+        r = be_recipe_set((uint8_t)song.sel, (uint8_t)(id - GU_TCURV), (uint8_t)gm_v[id]);
+        if (r == GM_UNSUPPORTED)
+            ui_message("FM ONLY");
+        return;
+    }
     if (id == GU_LMUT) {                               /* the right detent acts, the left one is nothing */
         uint8_t track = (uint8_t)song.sel;
         if (!gm_v[GU_LMUT])
@@ -353,7 +365,7 @@ static void gm_ui_changed(uint32_t id)
         else if (r == GM_NO_CHANGE)
             ui_message("LOCKED");
         else if (r == GM_UNSUPPORTED)
-            ui_message(chain.running ? "STOP THE SONG" : "TIMBRE SOON");
+            ui_message(chain.running ? "STOP THE SONG" : "FM ONLY");
         else
             ui_message("GRIND ?");
         return;
@@ -465,6 +477,10 @@ static void gm_ui_frame(int browsing)                  /* browsing: 1 the STYLE 
     gm_v[GU_LRHY] = (be_act[song.sel % NTRK].locks & BE_RHY) != 0;     /* (the LOCKS page shows the selected track's own locks) */
     gm_v[GU_LTIME] = (be_act[song.sel % NTRK].locks & BE_TIME) != 0;
     gm_v[GU_LTMBR] = (be_act[song.sel % NTRK].locks & BE_TMBR) != 0;
+    gm_v[GU_TCURV] = be_act[song.sel % NTRK].curve;    /* (the TIMBRE page shows the selected track's recipe) */
+    gm_v[GU_TAMT] = be_act[song.sel % NTRK].amount;
+    gm_v[GU_TSPAN] = be_act[song.sel % NTRK].span;
+    gm_v[GU_TTARG] = be_act[song.sel % NTRK].target;
     gm_runtime_poll();
     if (browsing == 2)
         gm_pv_live();

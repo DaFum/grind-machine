@@ -873,6 +873,47 @@ static void timbre_refusals(void)
     check("TMBR refused on a non-FM model, a locked TMBR does nothing, RHY leaves the timbre recipe alone", ok);
 }
 
+/* BE02 T07: a deliberate change of the recipe (the TIMBRE page's knobs) is live at once and makes a queued timbre
+ * candidate wrong (it would restore the old recipe at the boundary); an unrelated change and a refused one do not. */
+static void manual_recipe_edit(void)
+{
+    snap_t before;
+    uint32_t ok = 1;
+    be_recipe old;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    take(&before);
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 30) == GM_OK && be_act[SEL].amount == 30 && (be_act[SEL].flags & BE_FLAG_TIMBRE);
+    ok &= be_recipe_set(SEL, BE_SET_CURVE, BE_PULSE) == GM_OK && be_recipe_set(SEL, BE_SET_SPAN, 7) == GM_OK &&
+          be_recipe_set(SEL, BE_SET_TARGET, BE_FBK) == GM_OK;
+    ok &= be_act[SEL].curve == BE_PULSE && be_act[SEL].span == 7 && be_act[SEL].target == BE_FBK && be_recipe_valid(&be_act[SEL]);
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 101) == GM_INVALID && be_recipe_set(SEL, BE_SET_SPAN, 0) == GM_INVALID &&
+          be_recipe_set(SEL, BE_SET_SPAN, 65) == GM_INVALID && be_recipe_set(SEL, BE_SET_CURVE, BE_CURVE_N) == GM_INVALID &&
+          be_recipe_set(SEL, BE_SET_TARGET, BE_TARGET_N) == GM_INVALID && be_recipe_set(NTRK, BE_SET_AMOUNT, 1) == GM_INVALID &&
+          be_recipe_set(SEL, 9, 1) == GM_INVALID;
+    ok &= be_act[SEL].amount == 30 && be_act[SEL].span == 7;       /* a refused value changes nothing */
+    ok &= others_same(&before, SEL) && track_same(&before, SEL);   /* no step byte, no other track */
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 0) == GM_OK && !(be_act[SEL].flags & BE_FLAG_TIMBRE);
+    trk[SEL].p[P_MODEL] = DM_K808;
+    old = be_act[SEL];
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 50) == GM_UNSUPPORTED && !memcmp(&be_act[SEL], &old, sizeof old);
+    check("a manual recipe edit is bounded, live, leaves the steps alone and refuses a non-FM model", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL + 1u].p[P_MODEL] = DM_FM;
+    ok = submit_live(SEL, BE_TMBR) == GM_OK && gmrt.ctl.has_pending;
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 0) == GM_OK;           /* no change: the candidate stays */
+    ok &= gmrt.ctl.has_pending && be_candidate_valid(SEL, BE_TMBR);
+    ok &= be_recipe_set((uint8_t)(SEL + 1u), BE_SET_AMOUNT, 20) == GM_OK;   /* another track's recipe: not this candidate's business */
+    ok &= be_candidate_valid(SEL, BE_TMBR);
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 20) == GM_OK;          /* a deliberate change on this track drops it */
+    ok &= !be_candidate_valid(SEL, BE_TMBR) && gm_runtime_status() == GM_STALE;
+    settle();
+    ok &= be_act[SEL].amount == 20;                                /* ...and the recipe is the player's, not the candidate's */
+    check("a manual recipe edit drops this track's pending timbre candidate, an unrelated one does not", ok);
+}
+
 int main(void)
 {
     recorded_hit_survives();
@@ -907,6 +948,7 @@ int main(void)
     timbre_needs_no_grid();
     timbre_with_rhythm();
     timbre_refusals();
+    manual_recipe_edit();
     printf(fails ? "test_be_runtime: %d FAILED\n" : "test_be_runtime: all passed\n", fails);
     return fails != 0;
 }

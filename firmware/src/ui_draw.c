@@ -1022,6 +1022,35 @@ static void graph_grind_locks(void)
     }
 }
 
+/* GRIND TIMBRE: the selected track's contour over one pass of its SPAN, one bar per step (the same be_contour the FM hit
+ * resolves, sampled at display columns: no cache), up for a raise of the targeted knob, down for a cut. A track that is not
+ * on the generic FM model has no timbre recipe: it says so and draws no contour. */
+static void graph_grind_timbre(void)
+{
+    static const char *const ROLE[GM_TRACKS] = {"K", "S", "H", "R", "C", "X", "TH", "TL"};
+    static const char *const TARG[BE_TARGET_N] = {"INDEX", "MDEC", "FBK"};
+    const be_recipe *r = &be_act[song.sel % NTRK];
+    uint32_t i, span = r->span ? r->span : 1u, bw;
+    md_text(4, 2, &MD_F3, 1, ROLE[song.sel % GM_TRACKS], C_ROLE[song.sel % GM_TRACKS]);
+    if (trk[song.sel % NTRK].p[P_MODEL] != DM_FM) {
+        md_text(20, 2, &MD_F3, 1, "FM ONLY: NO TIMBRE ON THIS MODEL", C_INK);
+        return;
+    }
+    md_text(20, 2, &MD_F3, 1, r->amount && (r->flags & BE_FLAG_TIMBRE) ? TARG[r->target % BE_TARGET_N] : "NEUTRAL", C_INK);
+    cv_rect(4, 52, 232, 1, C_INK);                                   /* the zero line */
+    bw = 232u / span;
+    for (i = 0; i < span; i++) {
+        int32_t v = (r->flags & BE_FLAG_TIMBRE) ? be_contour(r, (uint8_t)(song.sel % NTRK), (uint8_t)i) : 0;
+        int32_t h = v * 36 / 127, x = 4 + (int32_t)(i * bw);
+        if (h > 0)
+            cv_rect(x, 52 - h, (int32_t)bw - 1, h, C_ROLE[song.sel % GM_TRACKS]);
+        else if (h < 0)
+            cv_rect(x, 53, (int32_t)bw - 1, -h, C_ROLE[song.sel % GM_TRACKS]);
+        else
+            cv_rect(x, 52, (int32_t)bw - 1, 1, C_INK);
+    }
+}
+
 /* GRIND 4/5: the performance macros SINK and SWELL: each a name and its value large over a full-width bar, a hint under */
 static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
 {
@@ -2458,6 +2487,11 @@ static uint32_t graph_signature(void)
             h = (h ^ ((uint32_t)be_act[r].locks + (r + 1u) * 5u)) * 16777619u;
         h = (h ^ (uint32_t)song.sel * 7919u) * 16777619u;
     }
+    if (pg->graph == GR_GTIMBRE) {                     /* TIMBRE: the selected track's recipe and whether its model has one */
+        const be_recipe *br = &be_act[song.sel % NTRK];
+        h = (h ^ ((uint32_t)br->curve + (uint32_t)br->amount * 7u + (uint32_t)br->span * 131u + (uint32_t)br->target * 8191u +
+                  (uint32_t)br->flags * 65537u + (uint32_t)(trk[song.sel % NTRK].p[P_MODEL] == DM_FM) * 999331u)) * 16777619u;
+    }
     if (pg->graph == GR_GMACRO)                        /* SINK and SWELL */
         h = (h ^ (uint32_t)gm_v[GU_SINK] * 977u ^ (uint32_t)gm_v[GU_SWELL] * 7919u) * 16777619u;
 #endif
@@ -2936,6 +2970,9 @@ static uint32_t graph_paint(int whole)
         break;
     case GR_GLOCK:
         graph_grind_locks();
+        break;
+    case GR_GTIMBRE:
+        graph_grind_timbre();
         break;
 #endif
     default:

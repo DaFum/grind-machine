@@ -430,3 +430,42 @@ static void be_lock_set(uint8_t track, uint8_t bit, int on)
     }
     fm1_irq_on();
 }
+
+/* The TIMBRE page's knobs: a deliberate change of one track's recipe, live at once (the contour of the next hit follows it).
+ * It is the player's setting like a lock: a mutation never undoes it, and a queued timbre candidate (made from the old
+ * recipe, it would put that back at the boundary) is dropped. AMT above 0 makes the recipe live, AMT 0 is neutral again.
+ * Only the generic FM model has a timbre recipe: another model keeps no metadata. Nothing here touches a step byte. */
+enum { BE_SET_CURVE, BE_SET_AMOUNT, BE_SET_SPAN, BE_SET_TARGET };
+static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
+{
+    be_recipe n;
+    if (track >= NTRK || field > BE_SET_TARGET)
+        return GM_INVALID;
+    n = be_act[track];
+    switch (field) {
+    case BE_SET_CURVE:
+        n.curve = value;
+        break;
+    case BE_SET_AMOUNT:
+        n.amount = value;
+        n.flags = (uint8_t)(value ? n.flags | BE_FLAG_TIMBRE : n.flags & ~BE_FLAG_TIMBRE);
+        break;
+    case BE_SET_SPAN:
+        n.span = value;
+        break;
+    default:
+        n.target = value;
+        break;
+    }
+    if (!be_recipe_valid(&n))
+        return GM_INVALID;
+    if (trk[track].p[P_MODEL] != DM_FM)
+        return GM_UNSUPPORTED;
+    if (!memcmp(&n, &be_act[track], sizeof n))
+        return GM_OK;                                     /* (no change: a queued candidate is still right) */
+    fm1_irq_off();
+    be_act[track] = n;
+    be_drop_pending(track, BE_TMBR);
+    fm1_irq_on();
+    return GM_OK;
+}
