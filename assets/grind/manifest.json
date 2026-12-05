@@ -920,7 +920,7 @@
       "kind": "tracked",
       "origin": "https://github.com/electro-smith/DaisySP",
       "license": "MIT",
-      "sha256": "16ffa8d84383d7ee51ee8acc5b306bcd1bf59a1247b2e23c6c32d183e8726ec7",
+      "sha256": "91256931bd5cb77ad59809c95fd45eb044ab7cd187a7941ba7af7f759a7bd349",
       "status": "cleared",
       "notices": [
         "LICENSES/MIT-DaisySP.txt",
