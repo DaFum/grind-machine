@@ -101,6 +101,7 @@ case "${1:-all}" in
         "$CORE/rng.c" "$CORE/serialize.c" ;;
     be_layers) run_test be_layers "$CORE/be_layers.c" "$CORE/be_math.c" "$CORE/grid.c" "$CORE/rules.c" "$CORE/core.c" \
         "$CORE/locks.c" "$CORE/rng.c" "$CORE/serialize.c" ;;
+    be_timbre) run_test be_timbre "$CORE/be_math.c" "$CORE/rng.c" ;;
     grid) run_test grid "$CORE/grid.c" ;;
     boot_anim) run_test boot_anim "$CORE/boot_anim.c" ;;
     boot_draw) run_boot_native boot_draw ;;
@@ -123,6 +124,7 @@ case "${1:-all}" in
         run_test grid "$CORE/grid.c"
         run_test be_layers "$CORE/be_layers.c" "$CORE/be_math.c" "$CORE/grid.c" "$CORE/rules.c" "$CORE/core.c" \
             "$CORE/locks.c" "$CORE/rng.c" "$CORE/serialize.c"
+        run_test be_timbre "$CORE/be_math.c" "$CORE/rng.c"
         run_test boot_anim "$CORE/boot_anim.c"
         run_test hit_variation
         run_test pixel_core "$CORE/pixel_core.c" "$CORE/pixel_palette.c"
