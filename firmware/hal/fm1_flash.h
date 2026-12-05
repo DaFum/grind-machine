@@ -160,13 +160,18 @@ RAMINL void fl_inval(uint32_t off, uint32_t len)
 RAMINL int fl_wait_ready(uint32_t max_us, uint32_t *took_us)
 {
     uint32_t t0 = T4_CNT, dt;
+    int transfer_error = 0;
     for (;;) {
         uint8_t status;
         int rc = fl_rdsr(0x05, &status);
+        if (rc && !transfer_error) transfer_error = rc;
         dt = (T4_CNT - t0) / 24u;
-        if (rc) { *took_us = dt; return rc; }
-        if (!(status & 1u)) { *took_us = dt; return 0; }
-        if (dt > max_us) { *took_us = dt; return -4; }
+        if (!rc && !(status & 1u)) {
+            *took_us = dt;
+            return transfer_error ? transfer_error : dt >= max_us ? -4 : 0;
+        }
+        /* Even past the deadline, stay in RAM until WIP is known clear. If
+         * the flash never responds as ready, let the armed watchdog reset. */
     }
 }
 

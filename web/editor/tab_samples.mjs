@@ -37,6 +37,7 @@ export class SamplesModel {
     this.cancelling = false;
     this.cache = new Map(); // slot -> { crc, header, data }, header rechecked when reading
     this.sets = [null, null, null]; // each slot's set, including the header it was parsed from when clean
+    this.setGeneration = [0, 0, 0]; // writes and reverts invalidate earlier set reads
     this.chop = null; // { mode auto / beats / equal, sens, bpm, div, count, offset, cuts, edited }
     this.message = "";
     this.error = false;
@@ -156,9 +157,19 @@ export class SamplesModel {
   /** slot k's current set, preserving edits that have not been written yet */
   async openSet(k, force = false) {
     if (this.sets[k]?.dirty && !force) return this.sets[k];
-    const x = await this.info(k), r = x.valid ? await this.readSlot(k, x) : null;
+    const generation = this.setGeneration[k];
+    let r;
+    try {
+      const x = await this.info(k);
+      if (generation !== this.setGeneration[k]) return this.sets[k];
+      r = x.valid ? await this.readSlot(k, x) : null;
+    } catch (e) {
+      if (generation !== this.setGeneration[k]) return this.sets[k];
+      throw e;
+    }
     // A user edit can start while the device is responding.
     const cur = this.sets[k];
+    if (generation !== this.setGeneration[k]) return cur;
     if (cur && !force && (cur.dirty || cur.header === r?.header)) return cur;
     let set = { name: S.SLOT_NAMES[k], slots: [], plain: true, nz: 0, dirty: false, failed: false, header: undefined };
     if (r) {
@@ -198,7 +209,12 @@ export class SamplesModel {
   }
   deleteSlot(k, i) { const set = this.mutable(k); set.slots.splice(i, 1); this.changed(set); }
   /** changes not written: the set as the FM-1 has it (READ again) */
-  async revertSet(k) { this.sets[k] = null; this.say(""); return this.openSet(k, true); }
+  async revertSet(k) {
+    this.setGeneration[k]++;
+    this.sets[k] = null;
+    this.say("");
+    return this.openSet(k, true);
+  }
   /** slot i of set k as the FM-1 plays it: { pcm, hz } */
   slotSound(k, i) { return T.decodeSlot(this.sets[k].slots[i]); }
   /** the set as the page holds it, as a file (.fsmp: restores like a backup) */
@@ -213,10 +229,12 @@ export class SamplesModel {
     try {
       if (!set) throw new Error(`${name} is not read yet.`);
       this.stopped("write a set");
+      this.setGeneration[k]++;
       if (!set.slots.length) {
         await this.s.request(CMD.SMP_CLEAR, { slot: k });
         this.cache.delete(k);
         await this.info(k);
+        this.setGeneration[k]++;
         Object.assign(set, { dirty: false, failed: false, header: undefined, plain: true, nz: 0 });
         this.say(`${name} is empty now.`);
         return;
@@ -224,6 +242,7 @@ export class SamplesModel {
       if (set.slots.length === 1) set.name = set.slots[0].name; // one sample: the set's name is its name
       const img = T.composeSet(set.slots, set.name, S.SLOT_MAX[k]);
       await this.write(k, img.header, img.data, `Writing ${name} (${set.slots.length} sample${set.slots.length > 1 ? "s" : ""})`);
+      this.setGeneration[k]++;
       const crc = crc32(img.data);
       this.cache.set(k, { crc, header: img.header, data: img.data, info: S.parseHeader(img.header), raw: S.backupBytes(img.header, img.data) });
       Object.assign(set, { dirty: false, failed: false, header: img.header, plain: true, nz: set.slots.length, name: img.name });
@@ -420,6 +439,7 @@ export class SamplesModel {
   /* ------------------------------------------------------------ reading a slot --- */
   /** the slot's raw bytes (READ, piece by piece): { header, data, info } */
   async readSlot(k, knownInfo) {
+    const generation = this.setGeneration[k];
     const i = knownInfo ?? await this.info(k);
     if (!i.valid) throw new Error(`${S.SLOT_NAMES[k]} is empty.`);
     const c = this.cache.get(k);
@@ -439,7 +459,7 @@ export class SamplesModel {
     const data = b.slice(S.DATA_OFF), info = S.parseHeader(header);
     if (crc32(data) !== i.crc) throw new Error(`${S.SLOT_NAMES[k]} read back damaged: read it again.`);
     const out = { crc: i.crc, header, data, info, raw: b };
-    this.cache.set(k, out);
+    if (generation === this.setGeneration[k]) this.cache.set(k, out);
     return out;
   }
   /** the slot's first zone decoded as the FM-1 decodes it */

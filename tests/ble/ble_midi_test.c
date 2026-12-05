@@ -94,6 +94,12 @@ int main(void)
         CHECK(ngot == 2 && got[0] == PKT(0x0F, 0xF8, 0, 0) && got[1] == PKT(0x09, 0x90, 0x3C, 0x64) && !m.errors,
               "real-time with its timestamp inside a note on");
     }
+    {
+        static const uint8_t p[] = {0x80, 0x80, 0x90, 0x3C, 0x80, 0xF8, 0x81, 0x64};
+        ble_midi_reset(&m); ngot = 0; run(&m, p, sizeof p);
+        CHECK(ngot == 2 && got[0] == PKT(0x0F, 0xF8, 0, 0) && got[1] == PKT(0x09, 0x90, 0x3C, 0x64) && !m.errors,
+              "a timestamp after interleaved real-time preserves the pending note on");
+    }
     {   /* compatibility with senders interleaving real-time inside a channel message */
         uint8_t p[] = {0x80, 0x80, 0x90, 0x3C, 0x80, 0xF8, 0x64};
         uint32_t timestamp;

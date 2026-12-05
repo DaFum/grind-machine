@@ -103,6 +103,7 @@ export class FlashStore {
       return false;
     } finally {
       this.resetting = false;
+      if (!this.closed) this.flush();
     }
   }
 }

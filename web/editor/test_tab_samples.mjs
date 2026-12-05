@@ -82,6 +82,38 @@ export async function runSamplesTests(log = console.log) {
   const renamed = await sm.backup(1);
   ok(S.parseBackup(renamed.bytes, 1).info.name === "EXTERNAL", "backup: a rename outside the model invalidates the cached header");
   ok((await sm.openSet(1)).name === "EXTERNAL", "a rename outside the model invalidates the parsed set");
+  {
+    const delayOpen = async () => {
+      const readSlot = sm.readSlot, old = await sm.readSlot(1);
+      let reading, release;
+      const started = new Promise((resolve) => { reading = resolve; });
+      sm.readSlot = () => {
+        sm.readSlot = readSlot;
+        reading();
+        return new Promise((resolve) => { release = () => resolve(old); });
+      };
+      const pending = sm.openSet(1);
+      await started;
+      return () => { release(); return pending; };
+    };
+    let finish = await delayOpen();
+    sm.renameSlot(1, 0, "FRESH");
+    await sm.writeSet(1);
+    const written = sm.sets[1];
+    ok(await finish() === written && sm.sets[1].name === "FRESH", "an older read cannot replace a completed set write");
+
+    finish = await delayOpen();
+    await s.request(CMD.SMP_RENAME, { slot: 1, name: "REVERT" });
+    const reverted = await sm.revertSet(1);
+    ok(await finish() === reverted && sm.sets[1].name === "REVERT", "an older read cannot replace a reverted set");
+
+    finish = await delayOpen();
+    sm.deleteSlot(1, 0);
+    await sm.writeSet(1);
+    const emptied = sm.sets[1];
+    ok(await finish() === emptied && sm.sets[1].slots.length === 0, "an older read cannot revive a set cleared by writing it empty");
+    await sm.restore(1, bk.bytes);
+  }
   sm.setSource({ name: "long", rate: 44100, channels: [sine(150000, 100, 44100)] });
   sm.setEdit({ slot: 0 });
   await sm.upload();

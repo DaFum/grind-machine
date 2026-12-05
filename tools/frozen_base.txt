@@ -10,5 +10,6 @@
 # storage.c's variation objects OBJ_VAR0..3 at 0xC0000..0xC7FFF (the map comment, the object enum, st_sector; nothing else)
 FROZEN_BASE frozen-base-11 33ef0f3f2e2461d9092fb2394896aa48352f2294
 # GM-009 / GM-011, approved 2026-12-04: checked record cleanup and SPI errors.
-# build/loader/ota.bin (7130 B) built with the pinned JieLi toolchain.
-LOADER_SHA256 93d5fd46c5f13dfc2be05ec8cac39cf7188b419f8eb7f1c0901b2c5834674f93
+# GM-011 review update: wait in RAM for confirmed NOR readiness.
+# build/loader/ota.bin (7169 B) built with the pinned JieLi toolchain.
+LOADER_SHA256 f3f683e006877da07e5f11393de3b5e61cab67516dcba00bc49663b6c1396c29

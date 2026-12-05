@@ -173,7 +173,7 @@ test('a right-click latches; the contextmenu a touch or pen long-press also fire
 // ---- store.js: the flash in IndexedDB, against a fake database (node has none)
 import { FlashStore } from '../web/sim/store.js';
 
-function fakeDb(data, mode = {}) {                  // mode.throwTx: transaction() throws; mode.abort: writes abort
+function fakeDb(data, mode = {}) {
   return {
     closed: false,
     transaction() {
@@ -187,7 +187,9 @@ function fakeDb(data, mode = {}) {                  // mode.throwTx: transaction
         getAll: () => { const r = {}; setTimeout(() => { r.result = [...data.values()]; r.onsuccess?.(); }); return r; },
       });
       setTimeout(() => {
-        if (mode.abort) { tx.error = new Error('QuotaExceededError'); tx.onabort?.(); return; }
+        if (mode.abort || (mode.abortClear && writes.some(([op]) => op === 'clear'))) {
+          tx.error = new Error('QuotaExceededError'); tx.onabort?.(); return;
+        }
         for (const w of writes) if (w[0] === 'clear') data.clear(); else data.set(w[0], w[1]);
         tx.oncomplete?.();
       });
@@ -267,17 +269,15 @@ test('store: an aborted reset preserves data and allows saving again', async () 
   const mode = {}, notes = [];
   const st = new FlashStore(async () => fakeDb(data, mode), n => notes.push(n));
   await st.load();
-  mode.abort = true;
+  mode.abortClear = true;
   const reset = st.clear();
   st.put([{ off: 0x98000, bytes: sector(3) }]);
   assert.equal(await reset, false);
   assert.equal(data.get(0x97000)[0], 1);
   assert.match(notes.at(-1), /reset/i);
-  mode.abort = false;
-  st.put([{ off: 0x99000, bytes: sector(2) }]);
   await tick();
-  assert.equal(data.get(0x98000)[0], 3);
-  assert.equal(data.get(0x99000)[0], 2);
+  assert.equal(data.get(0x98000)?.[0], 3);
+  mode.abortClear = false;
   assert.equal(await st.clear(), true);
   assert.equal(data.size, 0);
 });

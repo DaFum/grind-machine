@@ -783,14 +783,16 @@ static void t_loopi_one_cut(void)
         static const uint32_t rates[] = {1, 255, 256};
         uint32_t i, ok = 1;
         smpl_on_usr(0, 0, 0, 0, 127, 3);
+        track_select(0);
+        TSEL->p[P_E0] = 0;                        /* SLOT at its root, TUNE 0, drum_hit at note offset 0 */
         for (i = 0; i < sizeof rates / sizeof rates[0]; i++) {
             usr_zone[0][0].rate = rates[i];
             drum_hit(TSEL, 127);
-            ok &= TSEL->v[0].sv.s[5] > 0;
+            ok &= TSEL->v[0].sv.s[5] == (int32_t)rates[i];
             drum_cut(TSEL);
         }
         enc_slot(0, sig, 40000);
-        check("SAMPLE: positive playback increment for accepted rates 1, 255 and 256", ok);
+        check("SAMPLE: playback increments of 1, 255 and 256 at unity pitch", ok);
     }
     /* LOOPI: no release, the gate's end does nothing; ATK then the full level (SUS 0) */
     song.g[G_BPM] = 120;
