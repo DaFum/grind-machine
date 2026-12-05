@@ -71,6 +71,13 @@ not part of the firmware or the packages): its script count.js (from gc.zgo.at) 
 sends one anonymous event per finished install. No cookies, no personal data; off while `GC_CODE` in
 `web/sim/counter.js` is empty, and never on a local copy.
 
+## GRIND MACHINE cover artwork
+
+`docs/media/grind-machine-card.jpg` and `docs/media/grind-machine-cover.jpg`
+are original, AI-generated GRIND MACHINE project artwork for documentation and
+firmware listings. They are distributed under GPL-3.0-only (see `LICENSE`)
+to the extent that copyright applies. Neither file is embedded in the firmware.
+
 ## Contributions
 
 Contributions are welcome under GPL-3.0-only. By submitting one, you agree that it may be

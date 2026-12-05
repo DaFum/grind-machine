@@ -9,7 +9,8 @@ export class FlashStore {
     this.note = note;
     this.db = null;
     this.pending = new Map();
-    this.closed = false;                           // after clear(): Reset to demos reloads; late writes are dropped
+    this.closed = false;                           // after a committed reset, late writes are dropped
+    this.resetting = false;
     this.busy = false;
     this.again = false;
     this.said = '';
@@ -50,11 +51,12 @@ export class FlashStore {
 
   async flush() {
     if (this.busy) { this.again = true; return; }
-    if (this.closed || !this.pending.size) return;
+    if (this.closed || this.resetting || !this.pending.size) return;
     this.busy = true;
-    for (let attempt = 0; attempt < 2 && this.pending.size && !this.closed; attempt++) {
+    for (let attempt = 0; attempt < 2 && this.pending.size && !this.closed && !this.resetting; attempt++) {
       try {
         if (!this.db) this.db = await this.connect();
+        if (this.closed || this.resetting) break;
         await this.write(new Map(this.pending));
         this.said = '';
       } catch {
@@ -82,9 +84,9 @@ export class FlashStore {
     });
   }
 
-  async clear() {                                  // Reset to demos: wipe, and drop anything the worklet still sends
-    this.closed = true;
-    this.pending.clear();
+  async clear() {                                  // Keep pending writes until the reset commits
+    if (this.closed || this.resetting) return false;
+    this.resetting = true;
     try {
       const db = this.db ?? await this.connect();
       await new Promise((resolve, reject) => {
@@ -93,7 +95,16 @@ export class FlashStore {
         tx.oncomplete = resolve;
         tx.onabort = tx.onerror = () => reject(tx.error);
       });
-    } catch { /* nothing stored, or storage blocked: the reload starts fresh anyway */ }
+      this.closed = true;
+      this.pending.clear();
+      return true;
+    } catch {
+      this.say('Reset failed. Your saved data could not be cleared.');
+      return false;
+    } finally {
+      this.resetting = false;
+      if (!this.closed) this.flush();
+    }
   }
 }
 
