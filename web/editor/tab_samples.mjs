@@ -189,15 +189,21 @@ export class SamplesModel {
     return { used, max, count, room: T.MAX_SLOTS - count, free: Math.max(0, max - used - T.namesBytes(count + 1) + T.namesBytes(count)) };
   }
   /** the set, if the page may change it (a set made elsewhere: Error .relayout until relayout(k)) */
-  mutable(k) {
+  mutable(k, relayout = false) {
     const set = this.sets[k], name = S.SLOT_NAMES[k];
     if (!set) throw new Error(`${name} is not read yet.`);
-    if (!set.plain) {
+    if (this.op) throw new Error("A sample write is in progress.");
+    if (!set.plain && !relayout) {
       throw Object.assign(new Error(`${name} holds a set made elsewhere (${set.nz} zones, ${set.slots.length} samples): changing it lays it out again as ${set.slots.length} plain slots, one key each.`), { relayout: true });
     }
     return set;
   }
-  relayout(k) { const set = this.sets[k]; if (set) { set.plain = true; set.dirty = true; this.emit("render"); } }
+  relayout(k) {
+    if (!this.sets[k]) return;
+    const set = this.mutable(k, true);
+    set.plain = true;
+    this.changed(set);
+  }
   changed(set) { set.dirty = true; this.emit("render"); }
   renameSlot(k, i, name) { const set = this.mutable(k); set.slots[i] = { ...set.slots[i], name: S.cleanName(name) }; this.changed(set); }
   moveSlot(k, i, to) {
@@ -418,10 +424,10 @@ export class SamplesModel {
       if (e.rc === RC.REFUSED && e.detail === DETAIL.REFUSED_DATA) throw new Error(`The FM-1 refused this sample's data (it could look like an update record).${empty} Change the trim a little and try again.`);
       throw new Error(`${e.message}${/\.$/.test(e.message) ? "" : "."}${empty}`);
     } finally {
+      await this.info(k).catch(() => {});
       this.op = null;
       this.emit("progress", null);
       unlock();
-      await this.info(k).catch(() => {});
     }
   }
   async upload() {

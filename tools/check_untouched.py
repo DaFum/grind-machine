@@ -31,12 +31,10 @@ ROOT = Path(__file__).resolve().parents[1]
 AVAILABLE_PIN = "44c9ad4aa57bebf63f412bd552e57143c30b4065"
 FROZEN_DIRS = ["firmware/hal", "firmware/loader"]
 FROZEN_FILES = ["firmware/src/ota.c", "firmware/src/usb.c", "firmware/src/usb_app.c", "firmware/crt0.S", "firmware/app.ld"]
-RECOVERY_FIXES = {  # GM-009 / GM-011 and the GM-011 readiness review fix.
-    "firmware/hal/fm1_flash.h": (
-        "5fbab95c32cca33a4e95cd7b82bcc78968901cb506a56499287223a3216cc23f",
-        "adea3d5e3d486be0afd7792fedbc9ee3b34437bd2bcb0ce8c649f867cb9fa529",
-    ),
-    "firmware/loader/ldr_core.c": ("c8425ec2803e299b21db4966749970d1552de8160470a19ada7d963bd6b5e86e",),
+# GM-009 and GM-011 for the current tree. Reference builds use their own checkout.
+RECOVERY_FIXES = {
+    "firmware/hal/fm1_flash.h": "adea3d5e3d486be0afd7792fedbc9ee3b34437bd2bcb0ce8c649f867cb9fa529",
+    "firmware/loader/ldr_core.c": "c8425ec2803e299b21db4966749970d1552de8160470a19ada7d963bd6b5e86e",
 }
 MAGIC = re.compile(r"^#define ST_MAGIC 0x[0-9A-Fa-f]{8}u\b")
 TITLE = re.compile(r"draw_text_box\(0, 1[03]0, 240, &FONT_[LS], \"|^    draw_boot_title\(\);")   # (the logo)
@@ -87,8 +85,8 @@ def upstream_tree(base, directory):
 
 
 def is_approved_recovery_fix(path, content):
-    digests = RECOVERY_FIXES.get(path)
-    return digests is not None and hashlib.sha256(content).hexdigest() in digests
+    digest = RECOVERY_FIXES.get(path)
+    return digest is not None and hashlib.sha256(content).hexdigest() == digest
 
 
 def protected_bytes_match(tree, base, path):
@@ -96,7 +94,9 @@ def protected_bytes_match(tree, base, path):
     if file.is_symlink() or not file.is_file():
         return False
     content = file.read_bytes()
-    return is_approved_recovery_fix(path, content) or content == git("show", f"{base}:{path}", check=True).stdout
+    if path in RECOVERY_FIXES:
+        return is_approved_recovery_fix(path, content)
+    return content == git("show", f"{base}:{path}", check=True).stdout
 
 
 def check_available(tree):

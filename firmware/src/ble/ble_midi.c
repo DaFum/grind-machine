@@ -108,8 +108,8 @@ void ble_midi_parse(ble_midi_t *m, const uint8_t *p, uint32_t n, ble_midi_out_fn
                 want_ts = 0;
                 continue;
             }
-            if (m->need && m->status < 0xF0u && i + 1u < n && p[i + 1u] >= 0xF8u) {
-                /* Compatibility with senders that interleave a timestamped real-time byte in a channel message. */
+            if (m->need && i + 1u < n && p[i + 1u] >= 0xF8u) {
+                /* Compatibility: timestamped real-time inside a pending channel or System Common message. */
                 emit(m, out, ctx, p[++i], 0, 0);
                 want_ts = 1;
                 continue;

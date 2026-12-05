@@ -198,7 +198,12 @@ export async function runSamplesTests(log = console.log) {
     sm2.moveSlot(1, 1, 0);
     ok(sm2.sets[1].dirty && sm2.sets[1].slots.map((x) => x.name).join() === "SNARE,BIG KICK" && T.parseSet(hdr(1), dat(1)).slots[0].name === "KICK",
       "rename, move: pending (the FM-1 unchanged)");
-    await sm2.writeSet(1);
+    const writing = sm2.writeSet(1);
+    let blockedEdit;
+    try { sm2.renameSlot(1, 0, "late edit"); } catch (x) { blockedEdit = x; }
+    await writing;
+    ok(/write is in progress/.test(blockedEdit?.message) && sm2.sets[1].slots[0].name === "SNARE",
+      "Write: edits during the transfer are rejected");
     let back = T.parseSet(hdr(1), dat(1));
     ok(back.slots.map((x) => x.name).join() === "SNARE,BIG KICK" && eqb(back.slots[1].data, one.data) && eqb(back.slots[0].data, snare.data) && !sm2.sets[1].dirty,
       "Write: the set in its new order, each slot's bytes copied");
