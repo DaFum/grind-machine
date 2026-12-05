@@ -271,7 +271,7 @@ jobs:
       - name: Build the reference commit and HEAD with GRIND_NATIVE=0 and compare SHA-256
         env:
           # PR #53 approved Native0 changes for the shared TALON fixes, including the loader.
-          NATIVE0_REFERENCE: e8db1834c6b80e194191d4e1a82771d4d0d1d837
+          NATIVE0_REFERENCE: 4da9893a4c492cfbd4e5a1330909b14249ca3876
         run: |
           # The approved commit need not be an ancestor after a squash merge.
           git cat-file -e "$NATIVE0_REFERENCE^{commit}" 2>/dev/null ||
