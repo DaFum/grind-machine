@@ -741,7 +741,8 @@ static void midi_block(void)
         midi_drop();
         return;
     }
-    while (mi_r != mi_w) {
+    uint32_t end = mi_w;                            /* (the events queued now: the ISR may keep writing; one block handles at most MQ) */
+    while ((int32_t)(end - mi_r) > 0) {
         uint32_t at = mi_r % MQ, pkt = midi_in_q[at], st = (pkt >> 8) & 0xF0u, ch = (pkt >> 8) & 0x0Fu;
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, i, status = (pkt >> 8) & 0xFFu;
         mi_r++;
