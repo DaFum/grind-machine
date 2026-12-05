@@ -120,6 +120,7 @@ static int32_t kboom_tick(kboom_t *k)
     static const int32_t PDEC = Q24(1.0 - 1.0 / (0.2e-3 * FS)), PFILT = Q24(1.0 / (0.1e-3 * FS));
     static const int32_t RDEC = Q24(1.0 - 1.0 / (0.05 * FS));
     int32_t pulse = 0, fm_pulse = 0, punch, f, ro, lp, d;
+    int64_t excitation;
     if (k->rem) {
         k->rem--;
         pulse = k->rem ? k->pulse_h : k->pulse_h - QONE;
@@ -148,7 +149,9 @@ static int32_t kboom_tick(kboom_t *k)
         f = qlim(f, 0, Q24(0.4));
         qsvf_set(&k->res, qtan_dirty(f), qinv12(4096 + (int32_t)(((int64_t)k->q * q48(f)) >> 20)));
     }
-    qsvf_tick(&k->res, qm(pulse - qm(k->retrig, Q24(0.2)), k->scale), &lp, &ro);
+    excitation = ((int64_t)(pulse - qm(k->retrig, Q24(0.2))) * k->scale + (1 << 23)) >> 24;
+    d = excitation > INT32_MAX ? INT32_MAX : excitation < INT32_MIN ? INT32_MIN : (int32_t)excitation;
+    qsvf_tick(&k->res, d, &lp, &ro);
     k->lp_out = lp;
     k->tone_lp += qm(k->tone_f, qm(pulse, k->leak) + ro - k->tone_lp);
     return qm(qsoftclip(qm(k->pre, k->tone_lp)), k->post);

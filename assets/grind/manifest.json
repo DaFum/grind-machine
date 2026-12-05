@@ -820,7 +820,7 @@
       "kind": "tracked",
       "origin": "https://github.com/pichenettes/stmlib",
       "license": "GPL-3.0-only AND MIT",
-      "sha256": "a044428d99d00e164e4db3986740ff4851b8c0bfa93f3e6bda8cdd9e810ba1be",
+      "sha256": "abdf24b3ea5482044e93f1213570bc913fa36ca39b8a28e0f189ecba353750e4",
       "status": "cleared",
       "notices": [
         "LICENSE",
@@ -833,7 +833,7 @@
       "kind": "tracked",
       "origin": "https://github.com/pichenettes/eurorack/tree/master/plaits",
       "license": "GPL-3.0-only AND MIT",
-      "sha256": "278805430986d4cd641fd4c454fc2bc6ac8d0403d65486e17e07be4d97608fa1",
+      "sha256": "447bac6db0530cc7e0676a025014edba5e02fe65a269d053e493c093723de97d",
       "status": "cleared",
       "notices": [
         "LICENSE",

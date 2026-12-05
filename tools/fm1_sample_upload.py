@@ -20,6 +20,7 @@ The FM-1 must be stopped. Protocol: web/EDITOR_PROTOCOL.md §2.7 (Hortator edito
 SMP_RENAME). Needs mido (and a backend such as python-rtmidi) for the device commands.
 """
 import re
+import struct
 import sys
 import time
 import zlib
@@ -180,6 +181,31 @@ def fsmp(hdr, data):
     return bytes(hdr[:HDR_LEN]) + b"\xff" * (DATA_OFF - HDR_LEN) + bytes(data)
 
 
+def read_backup(path, slot):
+    """Validate a restore against editor_sample.c's eds_hdr_ok before opening MIDI."""
+    b = Path(path).read_bytes()
+    if len(b) <= DATA_OFF or b[:4] != b"FSMP":
+        raise ValueError("not a sample backup (.fsmp), or damaged")
+    version, zones = struct.unpack_from("<HB", b, 4)
+    length, crc = struct.unpack_from("<II", b, 16)
+    if version != 1:
+        raise ValueError(f"unsupported header version {version}")
+    if not 1 <= zones <= 16:
+        raise ValueError(f"invalid zone count {zones}")
+    data = b[DATA_OFF:]
+    if len(data) != length or zlib.crc32(data) != crc:
+        raise ValueError("not a sample backup (.fsmp), or damaged")
+    maximum = SLOT_MAX[slot]
+    if length > maximum or loader_windows(data):
+        raise ValueError(f"cannot be written to USR{slot + 1} (too big, or not safely)")
+    for i in range(zones):
+        off, n, ls, le, rate, _root, _predictor, idx, lo, hi, _flags = struct.unpack_from("<5I2h4B", b, 32 + 28 * i)
+        if (n > 2 * (maximum + DATA_OFF) or off + (n + 1) // 2 > length or idx > 88
+                or not 1 <= rate <= 4 << 16 or not ls <= le < n or lo > hi):
+            raise ValueError(f"invalid sample zone {i + 1}")
+    return b[:HDR_LEN], data
+
+
 def main():
     a = sys.argv[1:]
     if not a or a[0] not in ("info", "load", "clear", "erase", "rename", "backup", "restore", "build"):
@@ -206,6 +232,13 @@ def main():
             sys.exit(f"cannot build the slot: {e}")
         if len(data) > SLOT_MAX[k]:
             sys.exit(f"too long for USR{k + 1}: {len(data)} B of ADPCM, it holds {SLOT_MAX[k]} B")
+    if cmd == "restore":
+        if len(a) < 3:
+            sys.exit(__doc__)
+        try:
+            hdr, data = read_backup(a[2], k)
+        except (OSError, ValueError) as e:
+            sys.exit(f"cannot restore the slot: {e}")
     link = Link()
     if cmd == "info":
         for s in range(3):
@@ -223,13 +256,7 @@ def main():
         Path(a[2]).write_bytes(link.read(k))
         print(f"USR{k + 1} -> {a[2]}")
     elif cmd == "restore":
-        b = Path(a[2]).read_bytes()
-        n = int.from_bytes(b[16:20], "little")
-        if b[:4] != b"FSMP" or len(b) != DATA_OFF + n or zlib.crc32(b[DATA_OFF:]) != int.from_bytes(b[20:24], "little"):
-            sys.exit("not a sample backup (.fsmp), or damaged")
-        if n > SLOT_MAX[k] or loader_windows(b[DATA_OFF:]):
-            sys.exit(f"cannot be written to USR{k + 1} (too big, or not safely)")
-        print("ok" if link.write(k, b[:HDR_LEN], b[DATA_OFF:]) else "FAILED")
+        print("ok" if link.write(k, hdr, data) else "FAILED")
     else:
         print(f"USR{k + 1} {a[2]}: {len(data)} B ADPCM, {hdr[6]} zones")
         t0 = time.time()

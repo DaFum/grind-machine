@@ -12,9 +12,9 @@
  *   3. writes ONLY the app area [0x4000, 0x93000), sector by sector, skipping
  *      sectors that are already equal, and verifies each one; the flash head
  *      (SPL, isd_config) is never written;
- *   4. asks 0xF0000000 ("success"), then invalidates the update record (RAM
- *      and flash) so the SPL boots the new app, and resets.
- * Power loss during 3: the record is still there, the SPL runs the loader
+ *   4. invalidates the flash update records, asks 0xF0000000 ("success"),
+ *      then clears the RAM record so the SPL boots the new app on reset.
+ * Power loss during 3: the flash record is still there, the SPL runs the loader
  * again on the next power-on and the host can resume.
  *
  * Hooks from the platform (loader.c, tests/ldr_test.c):
@@ -77,10 +77,40 @@ static int ldr_chip_key(uint32_t *key)
     return -3;
 }
 
+static int ldr_record_valid(const uint8_t *record)
+{
+    uint32_t crc = ota_rd16(record);
+    return ota_rd16(record + 6) == 0x5441u && crc && crc == ota_crc16(record + 2, 78, 0);
+}
+
+static int ldr_finish(void)
+{
+    uint32_t s, i;
+    uint8_t record[80];
+    for (s = LDR_REC_HI; s > LDR_REC_LO; s -= 0x1000u) {
+        ota_idle();                                  /* keep USB and the watchdog serviced through the sweep */
+        if (ldr_fread(s - 0x100u, record, sizeof record))
+            return -12;
+        if (!ldr_record_valid(record))
+            continue;
+        if (ldr_erase(s - 0x1000u))
+            return -13;
+        if (ldr_fread(s - 0x100u, record, sizeof record) || ldr_record_valid(record))
+            return -14;
+    }
+    for (i = 0; i < 4u; i++)
+        if (!ota_read(0xF0000000u, record, 8) &&
+            ota_memeq(record, (const uint8_t *)"success", 8)) {
+            ldr_record_clear();
+            return 0;
+        }
+    return -15;
+}
+
 static int ldr_session(void)
 {
     static uint8_t hdr[0x400], sec[0x1000], cur[0x1000];
-    uint32_t i, k, fl_off, fl_size, ota_off, ota_len, key, s, done = 0;
+    uint32_t k, fl_off, fl_size, ota_off, ota_len, key, s, done = 0;
     int rc;
     /* 1. UFW header + entry list (ota.c) */
     if ((rc = ota_ufw(hdr, &fl_off, &fl_size, &ota_off, &ota_len)) != 0)
@@ -121,17 +151,6 @@ static int ldr_session(void)
         done += 0x1000u;
         ldr_progress(done, LDR_APP_HI - LDR_APP_LO);
     }
-    /* 4. finish: the host confirms, the record goes, the SPL boots the app */
-    for (i = 0; i < 4u; i++)
-        if (!ota_read(0xF0000000u, sec, 8))
-            break;
-    ldr_record_clear();
-    for (s = LDR_REC_HI; s > LDR_REC_LO; s -= 0x1000u) {   /* flash records: 4K boundary - 256 */
-        uint8_t r[80];
-        if (ldr_fread(s - 0x100u, r, 80))
-            break;
-        if (ota_rd16(r + 6) == 0x5441u && ota_rd16(r) && ota_rd16(r) == ota_crc16(r + 2, 78, 0))
-            ldr_erase(s - 0x1000u);
-    }
-    return 0;
+    /* 4. A failure leaves the loader's session loop active for retry. */
+    return ldr_finish();
 }

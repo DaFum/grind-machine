@@ -149,14 +149,18 @@ def main():
     import shutil
     import grind_mcp
     real_run = grind_mcp.subprocess.run
+    fail_pattern = None
 
     def fake_gh(cmd, **kw):
         if cmd[0] != "gh":
             return real_run(cmd, **kw)
         tag, dest, pat = cmd[3], Path(cmd[cmd.index("--dir") + 1]), cmd[cmd.index("-p") + 1]
+        if pat == fail_pattern:
+            return subprocess.CompletedProcess(cmd, 1, "", "download interrupted")
         dest.mkdir(parents=True, exist_ok=True)
         if pat == "*.fwsc":
-            (dest / f"{tag}.fwsc").write_bytes(tag.encode())
+            payload = b"replacement" if fail_pattern == "SHA256SUMS.txt" else tag.encode()
+            (dest / f"{tag}.fwsc").write_bytes(payload)
         else:
             import hashlib
             (dest / "SHA256SUMS.txt").write_text(hashlib.sha256(tag.encode()).hexdigest() + f" *{tag}.fwsc\n")
@@ -166,6 +170,19 @@ def main():
         first = grind_mcp.t_emu_fetch_package({"tag": "relA"})[0]["text"]
         second = grind_mcp.t_emu_fetch_package({"tag": "relB"})[0]["text"]
         again = grind_mcp.t_emu_fetch_package({"tag": "relA"})[0]["text"]
+        saved = ROOT / "build" / "emu" / "relA"
+        package, manifest = saved / "relA.fwsc", saved / "SHA256SUMS.txt"
+        original_package, original_manifest = package.read_bytes(), manifest.read_bytes()
+        for fail_pattern, stage in (("*.fwsc", "an immediate download failure"),
+                                    ("SHA256SUMS.txt", "a manifest failure after staging new package bytes")):
+            try:
+                grind_mcp.t_emu_fetch_package({"tag": "relA"})
+            except RuntimeError as err:
+                check(f"emu_fetch_package: {stage} preserves the original package and manifest",
+                      "download interrupted" in str(err) and package.is_file() and manifest.is_file()
+                      and package.read_bytes() == original_package and manifest.read_bytes() == original_manifest)
+            else:
+                check(f"emu_fetch_package: {stage} reports the failure", False)
     finally:
         grind_mcp.subprocess.run = real_run
         shutil.rmtree(ROOT / "build" / "emu" / "relA", ignore_errors=True)

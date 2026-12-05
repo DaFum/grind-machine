@@ -248,6 +248,7 @@ static void pl_load(void)
 static void pl_save(void)
 {
     uint32_t slot;
+    int status;
     char nb[9];
     if (preset_bank_of(ui.pr.cur) == PB_USER) {
         slot = ui.pr.cur - PRE_NFACT;
@@ -266,13 +267,18 @@ static void pl_save(void)
     }
     ui.pr.arm = 0;
     pl_restore();
-    if (preset_user_save(slot, TSEL) < 0)
+    status = preset_user_save(slot, TSEL);
+    if (status == UPR_REFUSED)
         return;
     TSEL->pre = (uint16_t)(PRE_NFACT + slot);
     TSEL->pre_ed = 0;
     ui.pr.cur = TSEL->pre;
     preset_name_of(TSEL->pre, nb);
-    if (transport_busy())
+    if (status == UPR_FAILED)
+        ui_message("SAVE ERROR");
+    else if (status == UPR_RAM_ONLY)
+        ui_say("RAM ONLY ", nb);
+    else if (status == UPR_DEFERRED)
         ui_say(nb, ": FLASH AT STOP");                 /* (in the list now, written at the next STOP) */
     else
         ui_say("SAVED ", nb);
@@ -282,6 +288,7 @@ static void pl_save(void)
 static void pl_delete(void)
 {
     uint32_t slot = ui.pr.cur - PRE_NFACT;
+    int status;
     char nb[9];
     if (preset_bank_of(ui.pr.cur) != PB_USER) {
         ui.pr.arm = 0;
@@ -299,8 +306,15 @@ static void pl_delete(void)
     }
     ui.pr.arm = 0;
     preset_name_of(ui.pr.cur, nb);
-    preset_user_delete(slot);
-    ui_say("DELETED ", nb);
+    status = preset_user_delete(slot);
+    if (status == UPR_FAILED)
+        ui_message("SAVE ERROR");
+    else if (status == UPR_RAM_ONLY)
+        ui_say("RAM ONLY ", nb);
+    else if (status == UPR_DEFERRED)
+        ui_say(nb, ": FLASH AT STOP");
+    else if (status == UPR_COMMITTED)
+        ui_say("DELETED ", nb);
 }
 
 /* KNOB 2 / SELECT: the next / previous bank (wrapping), the cursor on its first */

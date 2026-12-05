@@ -71,6 +71,7 @@ void ble_midi_parse(ble_midi_t *m, const uint8_t *p, uint32_t n, ble_midi_out_fn
     }
     m->packets++;
     want_ts = !m->in_sysex;                       /* a SysEx continuation starts with data */
+    m->running = 0;                               /* BLE-MIDI running status is local to the packet */
     if (m->need) {                                /* a message cut off at the last packet's end */
         m->errors++;
         m->need = 0;
@@ -107,8 +108,12 @@ void ble_midi_parse(ble_midi_t *m, const uint8_t *p, uint32_t n, ble_midi_out_fn
                 want_ts = 0;
                 continue;
             }
-            if (b < 0xF8u && m->need && i + 1u < n && p[i + 1u] >= 0xF8u)
-                continue;                         /* the timestamp of a real-time byte inside a message */
+            if (m->need && i + 1u < n && p[i + 1u] >= 0xF8u) {
+                /* Compatibility: timestamped real-time inside a pending channel or System Common message. */
+                emit(m, out, ctx, p[++i], 0, 0);
+                want_ts = 1;
+                continue;
+            }
             if (b >= 0xF8u) {                     /* real-time: one byte, keeps running status */
                 emit(m, out, ctx, b, 0, 0);
                 want_ts = 1;
@@ -116,13 +121,15 @@ void ble_midi_parse(ble_midi_t *m, const uint8_t *p, uint32_t n, ble_midi_out_fn
             }
             if (b == 0xF0u) {
                 m->in_sysex = 1;
+                m->running = 0;
                 m->sx_n = 0;
                 m->sx_len = 0;
                 sx_byte(m, out, ctx, b);
                 continue;
             }
             m->status = b;
-            m->running = b < 0xF0u ? b : 0u;
+            if (b < 0xF0u)
+                m->running = b;                     /* System Common keeps the packet's channel status */
             m->need = (uint8_t)(midi_len(b) - 1u);
             m->got = 0;
             if (!m->need) {

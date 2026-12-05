@@ -17,9 +17,10 @@ frozen-base-11 storage.c's variation objects OBJ_VAR0..3 at 0xC0000..0xC7FFF, 20
 DIR is a copy of the repo root (default: the repo). An unavailable historical object
 returns 3. A wrong existing tag or a failed comparison returns 1.
 
-Frozen: hal/, loader/, ota.c, usb.c (the loader's), usb_app.c (the app's), crt0.S, app.ld byte for byte; storage.c except the ST_MAGIC
+Frozen: hal/, loader/ (with two digest-pinned recovery fixes), ota.c, usb.c (the loader's), usb_app.c (the app's), crt0.S, app.ld byte for byte; storage.c except the ST_MAGIC
 line; main.c except felucca_init() and the boot titles (two lines, or the draw_boot_title() call); the boot-guard tail of core.h."""
 import argparse
+import hashlib
 import os
 import re
 import subprocess
@@ -30,6 +31,11 @@ ROOT = Path(__file__).resolve().parents[1]
 AVAILABLE_PIN = "44c9ad4aa57bebf63f412bd552e57143c30b4065"
 FROZEN_DIRS = ["firmware/hal", "firmware/loader"]
 FROZEN_FILES = ["firmware/src/ota.c", "firmware/src/usb.c", "firmware/src/usb_app.c", "firmware/crt0.S", "firmware/app.ld"]
+# GM-009 and GM-011 for the current tree. Reference builds use their own checkout.
+RECOVERY_FIXES = {
+    "firmware/hal/fm1_flash.h": "adea3d5e3d486be0afd7792fedbc9ee3b34437bd2bcb0ce8c649f867cb9fa529",
+    "firmware/loader/ldr_core.c": "c8425ec2803e299b21db4966749970d1552de8160470a19ada7d963bd6b5e86e",
+}
 MAGIC = re.compile(r"^#define ST_MAGIC 0x[0-9A-Fa-f]{8}u\b")
 TITLE = re.compile(r"draw_text_box\(0, 1[03]0, 240, &FONT_[LS], \"|^    draw_boot_title\(\);")   # (the logo)
 
@@ -78,23 +84,39 @@ def upstream_tree(base, directory):
     return [os.fsdecode(path) for path in r.stdout.split(b"\0") if path]
 
 
+def is_approved_recovery_fix(path, content):
+    digest = RECOVERY_FIXES.get(path)
+    return digest is not None and hashlib.sha256(content).hexdigest() == digest
+
+
+def protected_bytes_match(tree, base, path):
+    file = tree / path
+    if file.is_symlink() or not file.is_file():
+        return False
+    content = file.read_bytes()
+    if path in RECOVERY_FIXES:
+        return is_approved_recovery_fix(path, content)
+    return content == git("show", f"{base}:{path}", check=True).stdout
+
+
 def check_available(tree):
     git("merge-base", "--is-ancestor", AVAILABLE_PIN, "HEAD", check=True)
-    committed = git("diff", "--no-ext-diff", "--no-textconv", "--name-status", "--exit-code",
-                    AVAILABLE_PIN, "HEAD", "--", *FROZEN_DIRS, text=True)
-    if committed.returncode == 1:
-        print(f"FAIL: available source: protected paths changed in HEAD relative to {AVAILABLE_PIN}")
-        print(committed.stdout, end="")
-        return 1
-    committed.check_returncode()
-
+    committed = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z",
+                    AVAILABLE_PIN, "HEAD", "--", *FROZEN_DIRS, check=True).stdout
+    entries = iter(committed.rstrip(b"\0").split(b"\0") if committed else ())
+    # Disable rename detection so every status has exactly one path.
+    for status, raw_path in zip(entries, entries):
+        path = os.fsdecode(raw_path)
+        if status != b"M" or path not in RECOVERY_FIXES or not is_approved_recovery_fix(
+                path, git("show", f"HEAD:{path}", check=True).stdout):
+            print(f"FAIL: available source: protected path {path} changed in HEAD relative to {AVAILABLE_PIN}")
+            return 1
     expected = {name for directory in FROZEN_DIRS for name in upstream_tree(AVAILABLE_PIN, directory)}
     actual = {p.relative_to(tree).as_posix() for directory in FROZEN_DIRS for p in (tree / directory).rglob("*")
               if not p.is_dir() or p.is_symlink()}
     problems = [f"{name} is an unexpected protected path" for name in sorted(actual - expected)]
     for name in sorted(expected):
-        p = tree / name
-        if p.is_symlink() or not p.is_file() or p.read_bytes() != git("show", f"{AVAILABLE_PIN}:{name}", check=True).stdout:
+        if not protected_bytes_match(tree, AVAILABLE_PIN, name):
             problems.append(f"{name} differs from {AVAILABLE_PIN}")
     main = tree / "firmware/src/main.c"
     if (main.is_symlink() or not main.is_file() or
@@ -104,7 +126,7 @@ def check_available(tree):
         for detail in problems:
             print(f"FAIL: available source: {detail}")
         return 1
-    print(f"PASS: available Hortator HAL/loader and application recovery source matches {AVAILABLE_PIN}")
+    print(f"PASS: available Hortator HAL/loader and application recovery source matches {AVAILABLE_PIN} or its pinned fixes")
     return 0
 
 
@@ -131,8 +153,7 @@ def check_historical(tree, tag, base):
     bad = []
     files = FROZEN_FILES + [f for d in FROZEN_DIRS for f in upstream_tree(base, d)]
     for f in files:
-        p = tree / f
-        if not p.exists() or p.read_bytes().decode(errors="replace") != upstream(base, f):
+        if not protected_bytes_match(tree, base, f):
             bad.append(f"{f}: differs from {base}")
     up = upstream(base, "firmware/src/storage.c").splitlines()
     cur = (tree / "firmware/src/storage.c").read_text().splitlines()

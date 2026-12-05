@@ -77,6 +77,43 @@ export async function runSamplesTests(log = console.log) {
   await sm.restore(2, bk.bytes);
   ok(eqb(m.smp.flash[2].subarray(0, 512 + enc.data.length), bk.bytes.map((b, i) => (i >= 480 && i < 512 ? 255 : b))) && sm.slots[2].valid
     && sm.slots[2].name === "DEEP KIC", "restore: the file into USR3");
+  await sm.openSet(1);
+  await s.request(CMD.SMP_RENAME, { slot: 1, name: "EXTERNAL" });
+  const renamed = await sm.backup(1);
+  ok(S.parseBackup(renamed.bytes, 1).info.name === "EXTERNAL", "backup: a rename outside the model invalidates the cached header");
+  ok((await sm.openSet(1)).name === "EXTERNAL", "a rename outside the model invalidates the parsed set");
+  {
+    const delayOpen = async () => {
+      const readSlot = sm.readSlot, old = await sm.readSlot(1);
+      let reading, release;
+      const started = new Promise((resolve) => { reading = resolve; });
+      sm.readSlot = () => {
+        sm.readSlot = readSlot;
+        reading();
+        return new Promise((resolve) => { release = () => resolve(old); });
+      };
+      const pending = sm.openSet(1);
+      await started;
+      return () => { release(); return pending; };
+    };
+    let finish = await delayOpen();
+    sm.renameSlot(1, 0, "FRESH");
+    await sm.writeSet(1);
+    const written = sm.sets[1];
+    ok(await finish() === written && sm.sets[1].name === "FRESH", "an older read cannot replace a completed set write");
+
+    finish = await delayOpen();
+    await s.request(CMD.SMP_RENAME, { slot: 1, name: "REVERT" });
+    const reverted = await sm.revertSet(1);
+    ok(await finish() === reverted && sm.sets[1].name === "REVERT", "an older read cannot replace a reverted set");
+
+    finish = await delayOpen();
+    sm.deleteSlot(1, 0);
+    await sm.writeSet(1);
+    const emptied = sm.sets[1];
+    ok(await finish() === emptied && sm.sets[1].slots.length === 0, "an older read cannot revive a set cleared by writing it empty");
+    await sm.restore(1, bk.bytes);
+  }
   sm.setSource({ name: "long", rate: 44100, channels: [sine(150000, 100, 44100)] });
   sm.setEdit({ slot: 0 });
   await sm.upload();
@@ -161,7 +198,12 @@ export async function runSamplesTests(log = console.log) {
     sm2.moveSlot(1, 1, 0);
     ok(sm2.sets[1].dirty && sm2.sets[1].slots.map((x) => x.name).join() === "SNARE,BIG KICK" && T.parseSet(hdr(1), dat(1)).slots[0].name === "KICK",
       "rename, move: pending (the FM-1 unchanged)");
-    await sm2.writeSet(1);
+    const writing = sm2.writeSet(1);
+    let blockedEdit;
+    try { sm2.renameSlot(1, 0, "late edit"); } catch (x) { blockedEdit = x; }
+    await writing;
+    ok(/write is in progress/.test(blockedEdit?.message) && sm2.sets[1].slots[0].name === "SNARE",
+      "Write: edits during the transfer are rejected");
     let back = T.parseSet(hdr(1), dat(1));
     ok(back.slots.map((x) => x.name).join() === "SNARE,BIG KICK" && eqb(back.slots[1].data, one.data) && eqb(back.slots[0].data, snare.data) && !sm2.sets[1].dirty,
       "Write: the set in its new order, each slot's bytes copied");

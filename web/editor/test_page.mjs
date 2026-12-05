@@ -79,7 +79,7 @@ export async function runPageTests(log = console.log, mods = {}) {
   const dev = (o) => createMockDevice(data, o);
   /** one access holding the ports of several mocks (and plain ports that record what they get) */
   const access = (...devs) => {
-    const a = { inputs: new Map(), outputs: new Map(), sysexEnabled: true, onstatechange: null };
+    const a = Object.assign(new EventTarget(), { inputs: new Map(), outputs: new Map(), sysexEnabled: true });
     devs.forEach((d, n) => {
       for (const p of d.access.inputs.values()) a.inputs.set(`${n}-in`, p);
       for (const p of d.access.outputs.values()) a.outputs.set(`${n}-out`, p);
@@ -88,6 +88,42 @@ export async function runPageTests(log = console.log, mods = {}) {
   };
   const isInfo = (f) => { try { return P.decodeRequest(f).cmd === CMD.INFO; } catch { return false; } };
   const editorFrame = (f) => f[0] === 0xf0 && f[1] === 0x7d && f[2] === 0x48 && f[3] === 0x54 && f[f.length - 1] === 0xf7;
+
+  {
+    const a = access(dev()), port = a.outputs.values().next().value, send = port.send;
+    port.send = (frame) => {
+      if (P.decodeRequest(frame).cmd !== CMD.WATCH) return send(frame);
+      setTimeout(() => {
+        port.state = "disconnected";
+        const event = Object.assign(new Event("statechange"), { port });
+        a.onstatechange?.(event);
+        a.dispatchEvent(event);
+      });
+    };
+    const r = await connect(a, { timing: FAST });
+    ok(!r.ok, "a disconnect during WATCH cannot complete the connection");
+    r.session?.close();
+  }
+  {
+    const a = access(dev()), input = a.inputs.values().next().value;
+    const listeners = new Set();
+    a.addEventListener = (ev, listener) => {
+      listeners.add(listener);
+      EventTarget.prototype.addEventListener.call(a, ev, listener);
+    };
+    a.removeEventListener = (ev, listener) => {
+      listeners.delete(listener);
+      EventTarget.prototype.removeEventListener.call(a, ev, listener);
+    };
+    const old = await connect(a, { timing: FAST });
+    old.session.close();
+    const active = await connect(a, { timing: FAST }), receive = input.onmidimessage;
+    old.session.close();
+    ok(active.ok && input.onmidimessage === receive && typeof receive === "function", "closing an old session leaves the current input handler in place");
+    ok(listeners.size === 1, "only the active session is subscribed to state changes");
+    active.session.close();
+    ok(!listeners.size, "closing the session removes the state change listener");
+  }
 
   /* ------------------------------------------------------------- connect / refuse --- */
   {

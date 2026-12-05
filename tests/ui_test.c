@@ -8450,7 +8450,8 @@ static void test_list_save_delete_overwrite(void)
           upr.s[0].used == 1u && upr.s[0].model == DM_K909 && upr.s[0].k[1] == 10 && TSEL->pre == u0 &&
               !TSEL->pre_ed && ui.pr.cur == u0 && pl_on());
     preset_name_of(u0, nb);
-    check("list SAVE: auto-named (K909 01), said in the title", str_eq(nb, "K909 01") && str_eq(ui.msg, "SAVED K909 01"));
+    check("list SAVE: auto-named (K909 01), the title identifies RAM-only storage",
+          str_eq(nb, "K909 01") && str_eq(ui.msg, "RAM ONLY K909 01"));
     snap_page("presets/07_list_saved");
     TSEL->p[P_E1] = 20;
     tap(B_SAVE);
@@ -8492,15 +8493,15 @@ static void test_list_save_delete_overwrite(void)
     ui_frame();
     ui_frame();
     tap(B_SAVE);
-    check("list SAVE while playing: in the list at once (slot 3), flash at the next STOP; the sound saved the track's, "
+    check("list SAVE while playing: in the RAM-only list at once (slot 3); the sound saved the track's, "
           "not the auditioned one",
-          song.playing && upr.s[2].used == 1u && TSEL->pre == u0 + 2u && upr_pending &&
+          song.playing && upr.s[2].used == 1u && TSEL->pre == u0 + 2u && upr_pending == UPR_UNSAVED &&
               upr.s[2].model == PRE_FACTORY[kb].model && upr.s[2].k[0] == PRE_FACTORY[kb].k[0] && voice_is(TSEL, u0 + 2u));
     snap_page("presets/10_list_saved_playing");
     transport_req = 2;
     ui_frame();
     ui_frame();
-    check("list: STOP writes it (nothing left pending)", !song.playing && !upr_pending && pl_on());
+    check("list: STOP keeps the RAM-only preset", !song.playing && upr_used(2) && upr_pending == UPR_UNSAVED && pl_on());
     tap(B_EDIT);
     check("list EDIT: closed, back where the hold began (HOME)", !pl_on() && ui.home);
     hold(B_EDIT);

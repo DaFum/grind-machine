@@ -94,6 +94,37 @@ int main(void)
         CHECK(ngot == 2 && got[0] == PKT(0x0F, 0xF8, 0, 0) && got[1] == PKT(0x09, 0x90, 0x3C, 0x64) && !m.errors,
               "real-time with its timestamp inside a note on");
     }
+    {
+        static const uint8_t p[] = {0x80, 0x80, 0x90, 0x3C, 0x80, 0xF8, 0x81, 0x64};
+        ble_midi_reset(&m); ngot = 0; run(&m, p, sizeof p);
+        CHECK(ngot == 2 && got[0] == PKT(0x0F, 0xF8, 0, 0) && got[1] == PKT(0x09, 0x90, 0x3C, 0x64) && !m.errors,
+              "a timestamp after interleaved real-time preserves the pending note on");
+    }
+    {   /* compatibility with senders interleaving real-time inside a channel message */
+        uint8_t p[] = {0x80, 0x80, 0x90, 0x3C, 0x80, 0xF8, 0x64};
+        uint32_t timestamp;
+        int ok = 1;
+        for (timestamp = 0x80u; timestamp <= 0xFFu; timestamp++) {
+            p[4] = (uint8_t)timestamp;
+            ble_midi_reset(&m); ngot = 0; run(&m, p, sizeof p);
+            ok &= ngot == 2 && got[0] == PKT(0x0F, 0xF8, 0, 0) && got[1] == PKT(0x09, 0x90, 0x3C, 0x64) && !m.errors;
+        }
+        CHECK(ok, "interleaved real-time: all timestamp values are treated as timestamps");
+    }
+    {
+        static const uint8_t p[] = {0x80, 0x80, 0xF2, 0x01, 0x80, 0xF8, 0x81, 0x02};
+        ble_midi_reset(&m); ngot = 0; run(&m, p, sizeof p);
+        CHECK(ngot == 2 && got[0] == PKT(0x0F, 0xF8, 0, 0) && got[1] == PKT(0x03, 0xF2, 0x01, 0x02) && !m.errors,
+              "interleaved real-time preserves the pending song position");
+    }
+    {   /* BLE-MIDI 1.0: System Common preserves running status within one packet only */
+        static const uint8_t p[] = {0x80, 0x80, 0x90, 0x3C, 0x64, 0x81, 0xF1, 0x00, 0x82, 0x3D, 0x64};
+        static const uint8_t next[] = {0x80, 0x83, 0x3E, 0x64};
+        ble_midi_reset(&m); ngot = 0; run(&m, p, sizeof p);
+        CHECK(ngot == 3 && got[2] == PKT(0x09, 0x90, 0x3D, 0x64) && !m.errors, "running status survives System Common");
+        ngot = 0; run(&m, next, sizeof next);
+        CHECK(ngot == 0 && m.errors, "running status does not cross a packet boundary");
+    }
     {   /* #6d: a SysEx with no F7, then a timestamp and a new status: the SysEx ends (error), the note gets through */
         static const uint8_t p[] = {0x80, 0x80, 0xF0, 0x01, 0x81, 0x90, 0x3C, 0x64};
         ble_midi_reset(&m); ngot = 0; run(&m, p, sizeof p);

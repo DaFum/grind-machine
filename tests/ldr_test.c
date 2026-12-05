@@ -16,6 +16,8 @@ static uint8_t nor[0x100000], *logical;
 static size_t logical_len;
 static uint8_t rx[1024];
 static uint32_t rx_len, rx_full, now_ms, requests, erases, bad_range, record_cleared, f0_asked;
+static uint32_t record_fault;   /* 1: scan read, 2: erase, 3: erase claims success, 4: readback */
+static uint32_t refuse_finish;
 
 static uint32_t pack7(const uint8_t *in, uint32_t n, uint8_t *out)
 {
@@ -55,7 +57,7 @@ static int ota_wire_send(const uint8_t *p, uint32_t n)
     if (addr >= 0xE0000000u) {
         f0_asked += addr == 0xF0000000u;
         memset(m + 14, 0, len);
-        memcpy(m + 14, "success", 8);
+        memcpy(m + 14, refuse_finish ? "failure" : "success", 8);
     } else {
         if (addr + len > logical_len) { printf("read past the package %#x\n", addr); exit(1); }
         memcpy(m + 14, logical + addr, len);
@@ -77,12 +79,20 @@ static void ota_show(uint32_t step, int32_t code) { (void)step; (void)code; }
 static void ota_commit(const uint8_t *parm) { (void)parm; }
 #include "../firmware/src/ota.c"
 
-static int ldr_fread(uint32_t off, void *p, uint32_t n) { memcpy(p, nor + off, n); return 0; }
+static int ldr_fread(uint32_t off, void *p, uint32_t n)
+{
+    if (off == 0xE4F00u && n == 80u && (record_fault == 1u || (record_fault == 4u && erases)))
+        return -1;
+    memcpy(p, nor + off, n);
+    return 0;
+}
 static int ldr_erase(uint32_t off)
 {
     if (off < 0x4000u || off >= 0xFC000u || (off & 0xFFFu)) bad_range++;
     if (off < 0x4000u) { printf("ERASE IN THE HEAD %#x\n", off); exit(1); }
+    if (off == 0xE4000u && record_fault == 2u) return -1;
     erases++;
+    if (off == 0xE4000u && record_fault == 3u) return 0;
     memset(nor + off, 0xFF, 0x1000);
     return 0;
 }
@@ -131,12 +141,40 @@ static uint32_t flash_off(const uint8_t *lg)        /* flash.bin offset in the l
 
 static int check(const char *what, int ok) { printf("%-56s %s\n", what, ok ? "ok" : "FAIL"); return ok ? 0 : 1; }
 
+static int test_finish(void)
+{
+    static const int expected[] = {-12, -13, -14, -14};
+    uint8_t record[80] = {0};
+    int bad = 0;
+    uint32_t i;
+    record[6] = 0x41;
+    record[7] = 0x54;
+    ota_wr16(record, ota_crc16(record + 2, 78, 0));
+    for (i = 0; i < sizeof expected / sizeof expected[0]; i++) {
+        memset(nor, 0xFF, sizeof nor);
+        memcpy(nor + 0xE4F00u, record, sizeof record);
+        record_fault = i + 1u;
+        record_cleared = f0_asked = erases = 0;
+        bad += check("record fault: no finish request or session-end clear",
+                     ldr_finish() == expected[i] && !record_cleared && !f0_asked);
+        record_fault = 0;
+        bad += check("a subsequent finish clears the record and reports success",
+                     ldr_finish() == 0 && record_cleared == 1 && f0_asked == 1 && nor[0xE4F06u] == 0xFF);
+    }
+    record_cleared = 0;
+    refuse_finish = 1;
+    bad += check("an unacknowledged finish reports failure", ldr_finish() == -15 && !record_cleared);
+    refuse_finish = 0;
+    return bad;
+}
+
 int main(int argc, char **argv)
 {
     size_t olen;
     uint8_t *old, head[0x4000];
     uint32_t ofo, nfo;
     int bad = 0, rc;
+    if (argc == 2 && !strcmp(argv[1], "--records")) return test_finish() != 0;
     if (argc < 3) { printf("usage: ldr_test OLD.fwsc NEW.fwsc\n"); return 2; }
     old = load_logical(argv[1], &olen);
     logical = load_logical(argv[2], &logical_len);
