@@ -380,7 +380,7 @@ static void px_modal_run(const px_modal_blk_t *B, px_modal_t *M, int32_t *out, i
             } else if (!i && B->strike) {
                 in = (int64_t)B->strike << 8;
             }
-            t = (int32_t)((ex.gh * (in - px_m(ex.rpg, e1, 28) - e2)) >> 30);
+            t = (int32_t)((ex.gh * (in - (((int64_t)ex.rpg * e1) >> 28) - e2)) >> 30);   /* (the product kept wide: a state kept over a coefficient change can exceed int32) */
             bp = e1 + t;
             e1 = bp + t;
             t = px_m(ex.g, bp, 28);

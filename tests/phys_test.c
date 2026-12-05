@@ -318,6 +318,64 @@ static void test_memb_stable(void)
     check("MEMB DECAY 127: the voice ends by its 6 s lifetime", !trk[0].v[0].active);
 }
 
+/* GM-016: the exciter keeps its state over a coefficient change (a re-strike), and the feedback product
+ * px_m(rpg, e1, 28) can then exceed int32 although its int64 product does not. An independent exact-integer
+ * model of the loop (no strike, no Dust) must agree with px_modal_run wherever the exact values fit int32. */
+static void test_exciter_state_change(void)
+{
+    static const int32_t S[] = {1 << 30, -(1 << 30), 900000000, -900000000, 300000000, 0};
+    static const int32_t BR[] = {65536, 52000, 40000};   /* brightness: the exciter cutoff (high: large g, rpg) */
+    uint32_t bi, si, sj, i;
+    int wide = 0, bad = 0;
+    for (bi = 0; bi < 3u; bi++)
+        for (si = 0; si < 6u; si++)
+            for (sj = 0; sj < 6u; sj++) {
+                px_modal_blk_t B;
+                px_modal_t M;
+                int32_t out[32], aux[32], e1, e2, ref[32];
+                int fits = 1, hit = 0;
+                memset(&B, 0, sizeof B);
+                memset(&M, 0, sizeof M);
+                M.e1 = e1 = S[si];
+                M.e2 = e2 = S[sj];
+                px_modal_exciter(&B, &M, 0x08000000u, BR[bi], BR[bi], 0, 0, 0);
+                B.n = 0;
+                B.strike = 0;
+                B.dust_thr = 0;
+                for (i = 0; i < 32u; i++) {
+                    int64_t fb = ((int64_t)B.ex.rpg * e1) >> 28, t, bp, g;
+                    t = ((int64_t)B.ex.gh * (0 - fb - e2)) >> 30;
+                    bp = e1 + t;
+                    g = bp + t;
+                    if (fb > INT32_MAX || fb < INT32_MIN)
+                        hit = 1;
+                    if (t > INT32_MAX || t < INT32_MIN || bp > INT32_MAX || bp < INT32_MIN || g > INT32_MAX || g < INT32_MIN) {
+                        fits = 0;
+                        break;
+                    }
+                    e1 = (int32_t)g;
+                    t = ((int64_t)B.ex.g * bp) >> 28;
+                    bp = e2 + t;
+                    g = bp + t;
+                    if (t > INT32_MAX || t < INT32_MIN || bp > INT32_MAX || bp < INT32_MIN || g > INT32_MAX || g < INT32_MIN) {
+                        fits = 0;
+                        break;
+                    }
+                    e2 = (int32_t)g;
+                    ref[i] = (int32_t)(bp >> 4);
+                }
+                if (!fits || !hit)
+                    continue;                            /* only the cases that exercise the wide product, within int32 otherwise */
+                wide++;
+                px_modal_run(&B, &M, out, aux, 32);
+                for (i = 0; i < 32u; i++)
+                    bad += aux[i] != ref[i];             /* the exciter's output, Q20 */
+                bad += (M.e1 != px_clamp(e1, -(1 << 30), 1 << 30)) || (M.e2 != px_clamp(e2, -(1 << 30), 1 << 30));
+            }
+    check("MEMB exciter: a state kept over a coefficient change, the wide feedback product is exact (GM-016)", wide > 0 && bad == 0);
+    printf("     (%d wide-product cases, %d mismatches)\n", wide, bad);
+}
+
 int main(void)
 {
     test_memb_modes();
@@ -332,6 +390,7 @@ int main(void)
     test_modal_upper_modes();
     test_memb_retrigger_vel();
     test_memb_stable();
+    test_exciter_state_change();
     printf(fails ? "phys_test: %d FAILED\n" : "phys_test: all passed\n", fails);
     return fails ? 1 : 0;
 }
