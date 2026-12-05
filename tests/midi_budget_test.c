@@ -1,66 +1,42 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Drum machine fork: 2026 DEADACTIVE */
-/* MIDI event budget (seq.c midi_block): one block handles the events queued when it starts. A producer thread
- * stands for the USB ISR and keeps writing while the block drains; the later events wait for the next block. */
+/* MIDI event budget (seq.c midi_block): one block handles the events queued when it starts. The ISR is stood in
+ * for by a host hook that queues one more event while the block drains (single thread: no data race); the later
+ * event waits for the next block. */
 #include "drum_host.h"
-#include <pthread.h>
-#include <stdatomic.h>
 
-static atomic_int phase;                             /* 0 idle, 1 producing, 2 told to stop, 3 quit */
-static atomic_int running;                           /* the producer is inside its loop */
-
-static void *producer(void *arg)
+static int fails;
+static void check(const char *what, int ok)
 {
-    (void)arg;
-    for (;;) {
-        int p = atomic_load(&phase);
-        if (p == 3)
-            return 0;
-        if (p != 1)
-            continue;
-        atomic_store(&running, 1);
-        while (atomic_load(&phase) == 1)
-            if (mi_w - mi_r < MQ - 1u)
-                midi_enqueue(0x0Fu | 0xF8u << 8, 1u);    /* a realtime byte: skipped cheaply (no clock source chosen) */
-        atomic_store(&running, 0);
-        while (atomic_load(&phase) == 2)
-            ;
-    }
+    printf("%s  %s\n", ok ? "ok  " : "FAIL", what);
+    if (!ok)
+        fails++;
+}
+
+static uint32_t injected;
+static void isr_writes(void)                         /* the first event taken: the ISR queues another */
+{
+    host_midi_ev_hook = 0;
+    injected = midi_enqueue(0x0Fu | 0xF8u << 8, 1u);   /* a realtime byte: skipped (no clock source chosen) */
 }
 
 int main(void)
 {
-    pthread_t th;
-    uint32_t backlog = MQ / 2u, start, consumed, left;
-    int ok = 1, i;
+    const uint32_t backlog = 5;
+    uint32_t k, start;
     host_init();
     song.g[G_CLOCK] = 0;
-    for (i = 0; i < (int)NTRK; i++)
-        trk[i].p[P_NOTE] = 60;                       /* every note-on hits all tracks: a block's drain takes a while */
-    pthread_create(&th, 0, producer, 0);
-    for (i = 0; i < 20; i++) {
-        uint32_t k;
-        midi_drop();
-        for (k = 0; k < backlog; k++)                /* the backlog: note-ons that hit every track (slow) */
-            midi_enqueue(0x09u | (0x90u | drum_ch()) << 8 | 60u << 16 | 100u << 24, 1u);
-        atomic_store(&phase, 1);
-        while (!atomic_load(&running) || mi_w - mi_r < MQ - 1u)
-            ;                                        /* the ISR is writing, the ring full, before the block starts */
-        start = mi_r;
-        midi_block();
-        atomic_store(&phase, 2);
-        while (atomic_load(&running))
-            ;
-        consumed = mi_r - start;
-        left = mi_w - mi_r;
-        if (consumed > MQ || left == 0)             /* at most the ring's contents at the start; the rest waits */
-            ok = 0;
-        atomic_store(&phase, 0);
-    }
-    atomic_store(&phase, 3);
-    pthread_join(th, 0);
-    printf("%s  MIDI block: only the events queued at its start are handled; later ones wait for the next block\n",
-           ok ? "ok  " : "FAIL");
-    printf("midi_budget_test: %s\n", ok ? "all passed" : "FAILED");
-    return !ok;
+    midi_drop();
+    for (k = 0; k < backlog; k++)
+        midi_enqueue(0x0Fu | 0xF8u << 8, 1u);
+    start = mi_r;
+    host_midi_ev_hook = isr_writes;
+    midi_block();
+    check("MIDI block: the ISR's event was queued during the block", injected == 1u);
+    check("MIDI block: only the events queued at its start are taken", mi_r - start == backlog);
+    check("MIDI block: the event queued meanwhile waits", mi_w - mi_r == 1u);
+    midi_block();
+    check("MIDI block: the next block takes it", mi_w == mi_r);
+    printf(fails ? "midi_budget_test: %d FAILED\n" : "midi_budget_test: all passed\n", fails);
+    return fails != 0;
 }

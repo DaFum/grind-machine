@@ -746,6 +746,10 @@ static void midi_block(void)
         uint32_t at = mi_r % MQ, pkt = midi_in_q[at], st = (pkt >> 8) & 0xF0u, ch = (pkt >> 8) & 0x0Fu;
         uint32_t d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, i, status = (pkt >> 8) & 0xFFu;
         mi_r++;
+#ifdef DRUM_HOST
+        if (host_midi_ev_hook)
+            host_midi_ev_hook();
+#endif
         if (status >= 0xF8u) {                      /* realtime: the chosen clock source's (CLK USB / TRS) */
             uint32_t src = midi_in_source[at] ? midi_in_source[at] : 1u;
             if (song.g[G_CLOCK] && (uint32_t)song.g[G_CLOCK] == src) {

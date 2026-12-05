@@ -30,6 +30,7 @@ static void fm1_irq_off(void)                       /* (the main loop's guard: n
         h();
     }
 }
+static void (*host_midi_ev_hook)(void);              /* tests: called per MIDI event midi_block takes (the ISR writing meanwhile) */
 static uint32_t host_irq_on;                         /* fm1_irq_on calls (boot_test: none before main.c's) */
 static void (*host_irq_hook)(void);                 /* tests: what the audio ISR does when the IRQ comes back on */
 static void fm1_irq_on(void)
