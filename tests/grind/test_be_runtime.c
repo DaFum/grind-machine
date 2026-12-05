@@ -914,6 +914,49 @@ static void manual_recipe_edit(void)
     check("a manual recipe edit drops this track's pending timbre candidate, an unrelated one does not", ok);
 }
 
+/* A rhythm mutation queued for the END must not put back a recipe the player changed while it waited, and a timbre request
+ * whose track left the FM model publishes no timbre metadata. */
+static void queued_rhythm_keeps_a_manual_timbre_edit(void)
+{
+    uint32_t ok = 1;
+    be_recipe before;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    ok &= submit_live(SEL, BE_RHY) == GM_OK;
+    song.playing = 1;
+    gm_runtime_poll();
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY;
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 40) == GM_OK && be_recipe_set(SEL, BE_SET_CURVE, BE_PULSE) == GM_OK;
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY;                 /* (the rhythm candidate is not the recipe's business) */
+    before = be_act[SEL];
+    {
+        uint32_t k, len = 0, longest = 0;
+        for (k = 0; k < NTRK; k++) {
+            trk[k].seq_pos = trk[k].seq_idx = trk[k].seq_rem = trk[k].seq_cnt = 0;
+            if ((uint32_t)trk[k].p[P_SLEN] > len) {
+                len = (uint32_t)trk[k].p[P_SLEN];
+                longest = k;
+            }
+        }
+        trk[longest].seq_idx = len - 1u;                          /* the END of the longest pattern */
+        cue_tick(64, 1u << 20, 0);
+    }
+    song.playing = 0;
+    ok &= gm_runtime_commits() == 1u && be_act[SEL].key[0] != before.key[0];   /* it went out ... */
+    ok &= be_act[SEL].amount == 40 && be_act[SEL].curve == BE_PULSE && be_act[SEL].span == before.span &&
+          (be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].key[2] == before.key[2];   /* ... and the recipe is the player's */
+    check("a queued RHY mutation keeps a TIMBRE edit made while it waited", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    ok = submit_live(SEL, BE_TMBR) == GM_OK;
+    before = be_act[SEL];
+    trk[SEL].p[P_MODEL] = DM_K808;                                /* the model changed between the submit and the build */
+    settle();
+    ok &= gm_runtime_commits() == 0u && !memcmp(&be_act[SEL], &before, sizeof before);
+    check("a timbre request for a track that left the FM model publishes nothing", ok);
+}
+
 int main(void)
 {
     recorded_hit_survives();
@@ -949,6 +992,7 @@ int main(void)
     timbre_with_rhythm();
     timbre_refusals();
     manual_recipe_edit();
+    queued_rhythm_keeps_a_manual_timbre_edit();
     printf(fails ? "test_be_runtime: %d FAILED\n" : "test_be_runtime: all passed\n", fails);
     return fails != 0;
 }

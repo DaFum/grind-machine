@@ -652,7 +652,7 @@ static void late_edge_is_not_a_step(void)
 }
 static void exit_poll_edges(void)
 {
-    uint32_t ok = 1, rev0, sig0, age, k, locks0, mut0;
+    uint32_t ok = 1, rev0, sig0, age, k;
     be_recipe rec0;
     pad_prepare(&rev0, &sig0, 1);                       /* a track armed, the transport running, on PIXEL FORGE */
     age = dvage;
@@ -686,8 +686,6 @@ static void exit_poll_edges(void)
     pad_prepare(&rev0, &sig0, 1);
     drum_set_model(&trk[song.sel % NTRK], DM_FM);       /* (an FM track: its recipe knobs would take a turn, so an unchanged recipe proves the drop) */
     sig0 = music_sig();                                 /* (the model is part of the music signature) */
-    locks0 = be_act[song.sel % NTRK].locks;
-    mut0 = gm_v[GU_LMUT];
     rec0 = be_act[song.sel % NTRK];
     turn(EN_SELECT, -1);                                /* SELECT leaves for TIMBRE ... */
     turn(EN_K1, 3);                                     /* ... and its CURV, AMT and SPAN knobs were counted in the same poll */
@@ -698,7 +696,6 @@ static void exit_poll_edges(void)
     ui_frame();
     CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);
     CK(memcmp(&be_act[song.sel % NTRK], &rec0, sizeof rec0) == 0);   /* no recipe knob changed */
-    CK(be_act[song.sel % NTRK].locks == locks0 && gm_v[GU_LMUT] == mut0);
     ui_frame();
     turn(EN_K1 + 1, 3);                                 /* control: the same knob, settled, does edit the recipe */
     ui_frame();

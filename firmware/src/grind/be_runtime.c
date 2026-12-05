@@ -24,6 +24,7 @@ static uint8_t be_cfg_known, be_undo_known;   /* active_config (be_undo_cfg) mad
  * and lock banks are never touched, so what a player or automation set is exactly what it was. */
 static struct { int8_t delta; uint8_t track, target, on; } be_hit;
 static int8_t be_lat[NTRK];
+static uint8_t be_lat_target[NTRK];                    /* the knob the latched offset belongs to */
 
 static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX, MDEC, FBK of the generic FM model */
 
@@ -41,11 +42,12 @@ static void be_hit_ctx(track_t *t, int first)
             !motion_moved(k, BE_TARGET_PID[r->target]) && !lock_held(k, BE_TARGET_PID[r->target]))
             d = be_contour(r, (uint8_t)k, (uint8_t)t->seq_idx);
         be_lat[k] = (int8_t)d;
+        be_lat_target[k] = r->target;
     }
     if (!be_lat[k])
         return;
     be_hit.track = (uint8_t)k;
-    be_hit.target = r->target;
+    be_hit.target = be_lat_target[k];
     be_hit.delta = be_lat[k];
     be_hit.on = 1;
 }
@@ -77,6 +79,7 @@ static void be_reset(void)
 {
     uint32_t k;
     memset(be_lat, 0, sizeof be_lat);
+    memset(be_lat_target, 0, sizeof be_lat_target);
     be_hit.on = 0;
     for (k = 0; k < NTRK; k++)
         be_recipe_init(&be_act[k], gmrt.ctl.active_config.seed, (uint8_t)k);
@@ -207,7 +210,10 @@ static gm_result be_build(const gm_request *r)
         return GM_STALE;
     tr = p.track;
     layers = p.layers & (BE_RHY | BE_TIME);
-    timbre = p.layers & BE_TMBR;
+    timbre = trk[tr].p[P_MODEL] == DM_FM ? p.layers & BE_TMBR : 0u;   /* (the model may have changed since the submit) */
+    p.layers &= (uint8_t)~(BE_TMBR & ~timbre);
+    if (!p.layers)
+        return GM_UNSUPPORTED;
     p.next = be_act[tr];
     len = 0;
     if (timbre) {                                         /* (the timbre recipe: metadata only, no cell and no grid is read) */
@@ -323,9 +329,20 @@ static void be_commit_hook(void)
     if (be_last_was_be) {
         be_commit_was_be = 1;                             /* (a track's layers are not a style: the live config and its known bit stay, see be_post_commit) */
         if (be_stage.request == gmrt.ctl.stage_req.revision && be_stage.track < NTRK) {
-            uint8_t locks = be_act[be_stage.track].locks;     /* (a lock set while the candidate was made is the player's, not the patch's) */
-            be_act[be_stage.track] = be_stage.next;
-            be_act[be_stage.track].locks = locks;
+            be_recipe *a = &be_act[be_stage.track];           /* (only the fields the request's layers own: a lock or a TIMBRE knob set while the
+                                                               * candidate waited is the player's, not the patch's) */
+            const be_recipe *n = &be_stage.next;
+            if (be_stage.layers & BE_RHY)
+                a->key[0] = n->key[0];
+            if (be_stage.layers & BE_TIME)
+                a->key[1] = n->key[1];
+            if (be_stage.layers & BE_TMBR) {
+                a->key[2] = n->key[2];
+                a->curve = n->curve;
+                a->target = n->target;
+                a->amount = n->amount;
+                a->flags = n->flags;
+            }
         }
         return;
     }
