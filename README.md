@@ -1,5 +1,7 @@
 # GRIND MACHINE — FM-1 Edition
 
+![GRIND MACHINE: Extreme-metal drum firmware for the M-VAVE FM-1](docs/media/grind-machine-cover.jpg)
+
 [![GRIND Foundation](https://github.com/DaFum/grind-machine/actions/workflows/grind.yml/badge.svg)](https://github.com/DaFum/grind-machine/actions/workflows/grind.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 [![Hardware status: preview](https://img.shields.io/badge/hardware-unqualified-9c252c.svg)](docs/grind/compatibility.md)
