@@ -1,0 +1,7 @@
+{
+  "displayname": "GRIND MACHINE",
+  "author": "DaFum",
+  "what": "Extreme metal drum-machine firmware for the M-VAVE FM-1. Generate and shape blastbeats, double bass, breakdowns, odd-meter rhythms and doom grooves directly on the device.",
+  "kinds": ["drums"],
+  "image": "docs/media/grind-machine-card.jpg"
+}

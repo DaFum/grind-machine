@@ -711,6 +711,30 @@
       ]
     },
     {
+      "path": "docs/media/grind-machine-card.jpg",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE project artwork generated with OpenAI ImageGen from a text prompt, without imported images or fonts; exported as JPEG.",
+      "license": "GPL-3.0-only",
+      "sha256": "eab1b06c98b1b6ead5517ca6e2898d4b46e049d11758ceeb24556d443f04b6b6",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
+      "path": "docs/media/grind-machine-cover.jpg",
+      "kind": "tracked",
+      "origin": "Original GRIND MACHINE project artwork generated with OpenAI ImageGen from a text prompt, without imported images or fonts; exported as JPEG.",
+      "license": "GPL-3.0-only",
+      "sha256": "c1fb6738fc9f6a8c1609075ad6fce6bba0357e597de5200fe1a63e5ea3aa3773",
+      "status": "cleared",
+      "notices": [
+        "LICENSE",
+        "LICENSING.md"
+      ]
+    },
+    {
       "path": "docs/panel.jpg",
       "kind": "tracked",
       "origin": "https://github.com/DeadActive/hortator/blob/44c9ad4aa57bebf63f412bd552e57143c30b4065/LICENSING.md",
