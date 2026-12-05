@@ -12,9 +12,10 @@ all stored: only STYLE and WHEN are (the settings word).
 | 5 | STYLE (browser), BANK, APPLY | looks at a style with a live preview; nothing changes until APPLY; leaving the page cancels |
 | 6 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
 
-| 7 | none | PIXEL FORGE: the visualizer, see below |
+| 7 | CURV, AMT, SPAN, TARG | TIMBRE (BE02): the selected FM track's contour recipe; the graph is one bar per step of one SPAN pass from `be_contour` (up raises, down cuts the TARG knob). A track on another model says `FM ONLY` and keeps no recipe. Edits are live and never touch a step or timing byte; MOTION and PLOCK values keep priority at the hit |
+| 8 | none | PIXEL FORGE: the visualizer, see below |
 
-## PIXEL FORGE (page 7, after LOCKS)
+## PIXEL FORGE (page 8, after TIMBRE)
 
 A read-only page (`GR_PIXEL`, no knob column, `pixel_ui.c`, `pixel_*.c`): a 128 x 80 px picture below the label, drawn from the committed style (the form and palette of the live pattern's origin, NEUTRAL when no style made the pattern), the transport phase and the tracks' peaks. Nothing it does reaches the music.
 
