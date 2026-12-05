@@ -157,9 +157,9 @@ static void refusals_and_stale(void)
     take(&before);
     key0 = be_act[SEL].key[0];
     ok &= submit_live(NTRK, BE_RHY) == GM_INVALID && submit_live(SEL, 8u) == GM_INVALID;
-    ok &= submit_live(SEL, BE_TMBR) == GM_UNSUPPORTED;              /* the timbre layer is not there yet */
+    ok &= submit_live(SEL, BE_TMBR) == GM_UNSUPPORTED;              /* the timbre layer on a track that is not on the generic FM model */
     ok &= !gmrt.ctl.has_pending;
-    check("an invalid track or mask, and the not-yet-available timbre layer, are refused and queue nothing", ok);
+    check("an invalid track or mask, and the timbre layer of a model that is not FM, are refused and queue nothing", ok);
 
     ok = submit_live(SEL, BE_RHY) == GM_OK;
     gm_touch();                                                   /* a native edit between the request and its candidate */
@@ -788,6 +788,91 @@ static void superseded_step_request_clears_now(void)
     check("a BE request that replaces a ready STEP request does not inherit its next-step boundary", ok);
 }
 
+/* BE02 T05: the timbre layer. It is metadata only: no step byte and no timing moves. */
+static void timbre_only(void)
+{
+    snap_t before;
+    uint32_t ok = 1, k;
+    be_recipe old, want;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    take(&before);
+    old = be_act[SEL];
+    ok &= be_timbre_mutate(&old, &want) == GM_OK;
+    ok &= submit_live(SEL, BE_TMBR) == GM_OK;
+    settle();
+    for (k = 0; k < NTRK; k++)
+        ok &= track_same(&before, k);                             /* all 512 step bytes and every timing field stay */
+    ok &= gm_runtime_commits() == 1u;                              /* but a commit happened: the recipe is published */
+    ok &= !memcmp(&be_act[SEL], &want, sizeof want);              /* exactly the pure mutation of the old recipe */
+    ok &= be_act[SEL].key[0] == old.key[0] && be_act[SEL].key[1] == old.key[1] && be_act[SEL].key[2] != old.key[2];
+    ok &= (be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].amount >= 1u && be_recipe_valid(&be_act[SEL]);
+    check("TMBR only: step bytes and timing stay, the track's recipe takes exactly the pure timbre mutation", ok);
+
+    ok = gm_runtime_undo() == 1;
+    ok &= !memcmp(&be_act[SEL], &old, sizeof old);                /* UNDO brings the old recipe back ... */
+    ok &= gm_runtime_undo() == 1 && !memcmp(&be_act[SEL], &want, sizeof want);   /* ... REDO the new one */
+    check("UNDO restores the timbre recipe, REDO returns it", ok);
+}
+
+static void timbre_needs_no_grid(void)
+{
+    snap_t before;
+    uint32_t ok = 1;
+    be_recipe old;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL].p[P_SDIV] = 3;                                       /* a grid the rules cannot reproduce: RHY refuses it ... */
+    take(&before);
+    old = be_act[SEL];
+    ok &= submit_live(SEL, BE_TMBR) == GM_OK;                     /* ... TIMBRE does not need a grid */
+    settle();
+    ok &= track_same(&before, SEL) && others_same(&before, SEL) && be_act[SEL].key[2] != old.key[2];
+    check("TMBR needs no grid: an unsupported division does not refuse it", ok);
+}
+
+static void timbre_with_rhythm(void)
+{
+    snap_t before;
+    uint32_t ok = 1, s, changed = 0, len;
+    be_recipe old;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    take(&before);
+    old = be_act[SEL];
+    len = (uint32_t)trk[SEL].p[P_SLEN];
+    ok &= submit_live(SEL, BE_RHY | BE_TMBR) == GM_OK;
+    settle();
+    for (s = 0; s < len; s++)
+        changed |= memcmp(&before.st[SEL][s], &trk[SEL].step[s], sizeof(step_t)) != 0;
+    ok &= changed != 0u && others_same(&before, SEL);
+    ok &= be_act[SEL].key[0] == be_key_next(old.key[0]) && be_act[SEL].key[2] != old.key[2];
+    check("RHY and TMBR together: both layers publish in one commit", ok);
+}
+
+static void timbre_refusals(void)
+{
+    snap_t before;
+    uint32_t ok = 1;
+    be_recipe old;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_K808;                                /* not the generic FM model */
+    take(&before);
+    old = be_act[SEL];
+    ok &= submit_live(SEL, BE_TMBR) == GM_UNSUPPORTED && !gmrt.ctl.has_pending;
+    ok &= !memcmp(&be_act[SEL], &old, sizeof old) && others_same(&before, SEL) && track_same(&before, SEL);
+    trk[SEL].p[P_MODEL] = DM_FM;
+    be_lock_set(SEL, BE_TMBR, 1);
+    ok &= submit_live(SEL, BE_TMBR) == GM_NO_CHANGE && !gmrt.ctl.has_pending;   /* TMBR locked: nothing to do */
+    ok &= !memcmp(&be_act[SEL].key[2], &old.key[2], sizeof old.key[2]);
+    be_lock_set(SEL, BE_TMBR, 0);
+    ok &= submit_live(SEL, BE_RHY) == GM_OK;                      /* a rhythm request leaves the timbre recipe alone */
+    settle();
+    ok &= be_act[SEL].key[2] == old.key[2] && be_act[SEL].amount == old.amount && be_act[SEL].curve == old.curve &&
+          be_act[SEL].target == old.target && !(be_act[SEL].flags & BE_FLAG_TIMBRE);
+    check("TMBR refused on a non-FM model, a locked TMBR does nothing, RHY leaves the timbre recipe alone", ok);
+}
+
 int main(void)
 {
     recorded_hit_survives();
@@ -818,6 +903,10 @@ int main(void)
     refusals_and_stale();
     undo_restores();
     undo_is_atomic();
+    timbre_only();
+    timbre_needs_no_grid();
+    timbre_with_rhythm();
+    timbre_refusals();
     printf(fails ? "test_be_runtime: %d FAILED\n" : "test_be_runtime: all passed\n", fails);
     return fails != 0;
 }

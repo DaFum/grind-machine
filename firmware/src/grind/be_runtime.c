@@ -44,8 +44,8 @@ static void be_context_reset(void)
 }
 
 /* Main loop. The layers the track does not lock, from a fixed base: a candidate made from a changed pattern is dropped,
- * never rebased. GM_NO_CHANGE: every asked layer is locked. GM_UNSUPPORTED: only the timbre layer was asked (it is not
- * there yet), or a song runs. */
+ * never rebased. GM_NO_CHANGE: every asked layer is locked. GM_UNSUPPORTED: only the timbre layer was asked of a track
+ * that is not on the generic FM model, or a song runs. */
 static gm_result be_submit_cfg(uint8_t track, uint8_t layers, const gm_config *panel)
 {
     gm_request r;
@@ -55,7 +55,8 @@ static gm_result be_submit_cfg(uint8_t track, uint8_t layers, const gm_config *p
     layers &= (uint8_t)~be_act[track].locks;
     if (!layers)
         return GM_NO_CHANGE;
-    layers &= (uint8_t)~BE_TMBR;
+    if (trk[track].p[P_MODEL] != DM_FM)
+        layers &= (uint8_t)~BE_TMBR;                      /* (the timbre recipe drives the generic FM model only) */
     if (!layers || chain.running)
         return GM_UNSUPPORTED;
     memset(&r, 0, sizeof r);
@@ -142,13 +143,31 @@ static gm_result be_build(const gm_request *r)
     uint64_t paired = 0, events;
     uint32_t k, s, len, changed = 0;
     uint8_t swing;
-    unsigned tr, layers;
+    unsigned tr, layers, timbre;
     gm_result res;
     if (p.request != r->revision || p.track >= NTRK)
         return GM_STALE;
     tr = p.track;
     layers = p.layers & (BE_RHY | BE_TIME);
+    timbre = p.layers & BE_TMBR;
     p.next = be_act[tr];
+    len = 0;
+    if (timbre) {                                         /* (the timbre recipe: metadata only, no cell and no grid is read) */
+        be_recipe t;
+        res = be_timbre_mutate(&be_act[tr], &t);
+        if (res != GM_OK && !layers)
+            return res;                                   /* (GM_NO_CHANGE: no key picked anything new) */
+        if (res == GM_OK) {
+            p.next.key[2] = t.key[2];
+            p.next.curve = t.curve;
+            p.next.target = t.target;
+            p.next.amount = t.amount;
+            p.next.flags = t.flags;
+        } else {
+            timbre = 0;
+            p.layers &= (uint8_t)~BE_TMBR;                /* (nothing new for the timbre: the notice must not claim it) */
+        }
+    }
     if (layers & BE_RHY)
         p.next.key[0] = be_key_next(p.next.key[0]);
     if (layers & BE_TIME)
@@ -158,11 +177,13 @@ static gm_result be_build(const gm_request *r)
         if (res != GM_OK)
             return res;
     }
-    res = be_base_track(tr, &cfg, (layers & BE_RHY) ? &rules : NULL);
-    if (res != GM_OK)
-        return res;
+    if (layers) {
+        res = be_base_track(tr, &cfg, (layers & BE_RHY) ? &rules : NULL);
+        if (res != GM_OK)
+            return res;
+    }
     cfg0 = cfg;
-    for (attempt = 0;; attempt++) {                       /* (a key that changes nothing is followed by the next, a few times) */
+    for (attempt = 0; layers; attempt++) {                       /* (a key that changes nothing is followed by the next, a few times) */
         cfg = cfg0;
         paired = 0;
         changed = 0;
@@ -204,7 +225,7 @@ static gm_result be_build(const gm_request *r)
         if (layers & BE_TIME)
             p.next.key[1] = be_key_next(p.next.key[1]);
     }
-    if (!changed)
+    if (!changed && !timbre)
         return GM_NO_CHANGE;                              /* (a new key alone is not a change: it is not published) */
     for (k = 0; k < NTRK; k++) {                          /* the base is dead: the live bytes, exactly, become the stage */
         memcpy(gmrt.u.n.st[k], trk[k].step, sizeof trk[k].step);
