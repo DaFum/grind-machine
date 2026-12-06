@@ -77,7 +77,7 @@ live firmware takes over. Switching off and on again only pauses and resumes it:
 
 `web/sim/playbook.html` is the third page next to the simulator and the editor (`playbook.html` at the site's root, beside
 `index.html`; both link each other). It shows the same panel and screen, the firmware compiled to WebAssembly and run in
-the same worklet, beside the step-by-step workflows of the FM-1 playbook (seven chapters, 31 steps), in German and English
+the same worklet, beside the step-by-step workflows of the FM-1 playbook (seven chapters, 35 steps), in German and English
 (the switch in the header; `?lang=de|en` and the browser language choose the first one).
 
 - **Where to press:** a step's *Show on panel* outlines its controls on the real panel, prints a key legend on the 27 keys

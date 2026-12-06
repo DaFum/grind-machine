@@ -791,7 +791,7 @@ function previewStyle(code) {
   if (!s) return;
   setLegend('grind');
   highlight(['ARP', 'KNOB1']);
-  setCaption({ title: 'GRIND 3/8', msg: `${s.code} · ${s.name.toUpperCase()}`, sub: L(tr(UI['styles.screen'], 'de'), tr(UI['styles.screen'], 'en')), knobs: [{ k: 'STYLE', v: s.code }] });
+  setCaption({ title: 'GRIND 3/11', msg: `${s.code} · ${s.name.toUpperCase()}`, sub: L(tr(UI['styles.screen'], 'de'), tr(UI['styles.screen'], 'en')), knobs: [{ k: 'STYLE', v: s.code }] });
   if (!isPinned()) stage.scrollIntoView({ block: 'nearest' });
   toast(t('styles.toast', { c: s.code, n: s.name }));
 }
