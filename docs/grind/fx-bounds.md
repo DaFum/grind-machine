@@ -28,15 +28,15 @@ proven analytically (listed below). Open is not a defect.
 
 | # | Quantity | Bound | Status |
 |---|---|---|---|
-| 1 | per track `x = clamp(((b >> 2) * lvl) >> 10, +-524287)` | `|x| <= 524287` (2^19) | derived (the clamp) |
+| 1 | per track `x = clamp(((b >> 2) * lvl) >> 10, +-524287)` | `\|x\| <= 524287` (2^19) | derived (the clamp) |
 | 2 | per track channel `(x * gl) >> 12`, `gl, gr <= 4096` | `<= 524287` | derived |
 | 3 | sum of 8 tracks in `mix_l` | `<= 8 x 524287 = 4,194,296` (2^22) | derived |
 | 4 | `(mix_l + wet) >> 2` against the pre-master clamp `+-524287`, then `* mg`, `mg <= 4096` (`master_q12` is `k10^2 >> 8`, at most ~4096; `MASTER_FULL`) | `524287 x 4096 = 2,147,479,552 < 2^31` | derived: the clamp is exactly what keeps the product in 32 bits |
 | 5 | the clamp is reached when `mix_l + wet >= 2,097,148`, i.e. 8 tracks in phase at about half of their own clamp, or fewer tracks louder | reachable in principle | **open** (O1): the per-track `b` ceiling |
-| 6 | measured in the sweep | pre-limiter `|l|` reached at least 1.23 M (the envelope never exceeds the largest `a` it followed), i.e. `(mix + wet) >> 2` of at least about 307 k at MASTER 4096, 59 % of the clamp | measured |
+| 6 | measured in the sweep | pre-limiter `\|l\|` reached at least 1.23 M (the envelope never exceeds the largest `a` it followed), i.e. `(mix + wet) >> 2` of at least about 307 k at MASTER 4096, 59 % of the clamp | measured |
 
 So the pre-master clamp is not dead code: without it, a sum that is possible by construction (row 3) overflows the
-product. The sweep has not been seen to reach it (at least 41 % margin), which is why removing it does not fail the test. It stays.
+product. The sweep has not been seen to reach it, which is why removing it does not fail the test. It stays.
 
 ### Wet signals (`fx_buses`)
 
@@ -44,10 +44,10 @@ product. The sweep has not been seen to reach it (at least 41 % margin), which i
 |---|---|---|---|
 | 7 | send into a bus: `mulq15(xs, c)`, `xs <= xmax = 0x7FFFFFFF / max(c, d, r)` | product fits 32 bits by construction | derived |
 | 8 | delay line store `(int16_t)clamp(.., -32768, 32767)` | the line is int16 | derived |
-| 9 | delay's wet term `mulq15(x << 1, dmix)`, `|x| <= 32768`, `dmix <= 127 x 258` | `< 65,536` | derived |
+| 9 | delay's wet term `mulq15(x << 1, dmix)`, `\|x\| <= 32768`, `dmix <= 127 x 258` | `< 65,536` | derived |
 | 10 | chorus term `cho_tick(..)` | not derived | **open** (O2) |
 | 11 | reverb wet (ROOM combs, SPRING, HALL all-passes and lines) | not derived; the lines are int16, the sums and gains are not bounded here | **open** (O3) |
-| 12 | measured: `|wet|` in the sweep | peak 131,064 (about 2^17); row 9 accounts for about half of it at most | measured |
+| 12 | measured: `\|wet\|` in the sweep | peak 131,064 (about 2^17); row 9 accounts for about half of it at most | measured |
 
 ### Limiter attack (`master_out`)
 
@@ -56,9 +56,9 @@ distance to it). With `a = max(|l|, |r|)`:
 
 | # | Quantity | Bound | Status |
 |---|---|---|---|
-| 13 | attack in one sample: `env' = env + ((a - env) >> 2)`, so `env' >= (a + 3 LIM_T) / 4` | `g = (LIM_T << 15) / env'`, `LIM_T << 15 = 589,824,000 < 2^32` | derived |
-| 14 | with the pre-shift: `(l >> 4) * g <= (a / 16) x LIM_T x 2^15 x 4 / (a + 3 LIM_T) < LIM_T x 2^13 = 1.47e8` | for every `a` | derived: far under 2^31 |
-| 15 | without the pre-shift: `l * g < LIM_T x 2^17 x a / (a + 3 LIM_T)`, which reaches 2^31 once `a >= ~5.5e5` at a single-sample step from a low envelope | | derived |
+| 13 | attack in one sample, integer shift included: `env' = env + ((a - env) >> 2) >= (a + 3 env - 3) / 4 >= E`, `E = (a + 3 LIM_T - 3) / 4` | `g = (LIM_T << 15) / env' <= LIM_T x 2^15 / E`, `LIM_T << 15 = 589,824,000 < 2^32` | derived |
+| 14 | with the pre-shift (`\|l >> 4\| <= a / 16 + 1`): `(l >> 4) * g <= LIM_T x 2^13 x (a + 16) / (a + 3 LIM_T - 3) <= LIM_T x 2^13 = 1.47e8` | for every `a`; `a + 16 <= a + 3 LIM_T - 3` | derived: far under 2^31 |
+| 15 | without the pre-shift: `l * g <= LIM_T x 2^17 x a / (a + 3 LIM_T - 3)`; this bound no longer excludes 2^31 once `a >= ~5.5e5` (the rounding term moves that by far less than 1 %) | an upper bound at a single-sample step from a low envelope; it does not by itself show an overflow | derived (bound only) |
 | 16 | is such a step reachable? `a` itself reaches 1.23 M in the sweep (row 6), but only through an envelope that was already rising; a one-sample jump from `~LIM_T` to `>= 5.5e5` was not produced | | **open** (O4) |
 
 So the limiter pre-shift is a precision measure **and** the thing that keeps the attack product in range for large steps

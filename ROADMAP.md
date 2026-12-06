@@ -115,7 +115,7 @@ The earlier ~3 KiB memory constraint is now historical. The new reserve makes th
 | BE05 SOUND MORPH | PLANNED | A/B endpoints, hit-wise interpolation, scoped ownership, session export/import. Depends on BE02/BE03. |
 | BE06 MOVEMENT | PLANNED | Shared integration of motion, morph and applicable SINE targets; follows BE02/BE05. |
 
-Evidence: [PR #26](https://github.com/DaFum/grind-machine/pull/26), [BE runtime](firmware/src/grind/be_runtime.c), [BE layer core](firmware/src/grind/be_layers.c), [BE tests](tests/grind/test_be_runtime.c), [BE plan v2](docs/superpowers/plans/2026-11-28-brutal-evolution-implementation-v2.md). On main the runtime still strips BE_TMBR and returns GM_UNSUPPORTED for a timbre-only request; do not count TMBR lock UI as TIMBRE DNA there.
+Evidence: [PR #26](https://github.com/DaFum/grind-machine/pull/26), [BE runtime](firmware/src/grind/be_runtime.c), [BE layer core](firmware/src/grind/be_layers.c), [BE tests](tests/grind/test_be_runtime.c), [BE plan v2](docs/superpowers/plans/2026-11-28-brutal-evolution-implementation-v2.md). Historical, up to the audited snapshot (before #56): the runtime stripped BE_TMBR and returned GM_UNSUPPORTED for a timbre-only request, and the TMBR lock UI was not TIMBRE DNA. Since #56 a timbre-only request is supported (see below).
 
 **BE02** (merged in #56 on 2026-12-06; host evidence and CI's native build, no device check):
 
