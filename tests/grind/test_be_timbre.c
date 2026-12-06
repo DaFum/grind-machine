@@ -34,6 +34,7 @@ static void rounding(void)
     assert(be_round_signed(INT32_MAX, 2) == 1073741824);   /* (no overflow at the extremes) */
     assert(be_round_signed(INT32_MIN, 2) == -1073741824);
     assert(be_round_signed(INT32_MIN, 3) == -715827883);
+    assert(be_round_signed(INT32_MIN, 1) == INT32_MIN);
     assert(be_round_signed(5, 0) == 0);             /* a zero divisor is refused, not divided */
 }
 

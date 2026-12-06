@@ -2452,7 +2452,7 @@ static uint32_t graph_signature(void)
     h ^= (uint32_t)pg->graph * 131u + song.sel * 7777u + ui.bank * 104729u;
 #if GRIND_NATIVE
     if (pg->graph == GR_STEPS || pg->graph == GR_GLIVE || pg->graph == GR_GRINDPV || pg->graph == GR_GKEEP ||
-        pg->graph == GR_GLOCK || pg->graph == GR_GMACRO || pg->graph == GR_LDEST || pg->graph == GR_LFO)
+        pg->graph == GR_GLOCK || pg->graph == GR_GMACRO || pg->graph == GR_GTIMBRE || pg->graph == GR_LDEST || pg->graph == GR_LFO)
         h = (h ^ pf_fx_sig()) * 16777619u;
 #endif
     for (i = 0; i < P_COUNT; i++)
@@ -3057,7 +3057,7 @@ static uint32_t pfb_band(uint32_t g, uint32_t b, int32_t *x, int32_t *y, int32_t
         break;
     case GR_GTIMBRE:                                      /* a commit changed the track's timbre recipe: its contour mark, top right */
         *x = 200, *y = 1, *w = 36, *h = 6;
-        sig = (uint32_t)(pf_fx_timbre() != 0);
+        sig = pf_fx_timbre() ? 1u + pf_fx_look() : 0u;   /* (the mark's colour and thickness follow the profile) */
         break;
     default:                                              /* GR_GMACRO: the SINK cap, the SWELL cap, the CUT underline */
         *x = 3, *w = 238, *h = 8;

@@ -1000,6 +1000,15 @@ static void undo_keeps_manual_timbre_and_model_resets(void)
 
     fresh();
     trk[SEL].p[P_MODEL] = DM_FM;
+    ok = be_recipe_set(SEL, BE_SET_CURVE, BE_PULSE) == GM_OK && be_recipe_set(SEL, BE_SET_SPAN, 7) == GM_OK && be_recipe_set(SEL, BE_SET_TARGET, BE_FBK) == GM_OK;
+    ok &= be_act[SEL].amount == 0 && !(be_act[SEL].flags & BE_FLAG_TIMBRE);   /* (the knobs CURV, SPAN, TARG alone: AMT still 0) */
+    drum_set_model(&trk[SEL], DM_K808);
+    drum_set_model(&trk[SEL], DM_FM);
+    ok &= be_act[SEL].curve == BE_ASCEND && be_act[SEL].span == 16 && be_act[SEL].target == BE_INDEX;
+    check("a MODEL change resets CURV, SPAN and TARG too, not only a live recipe (AMT 0)", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
     ok = submit_live(SEL, BE_TMBR) == GM_OK;
     song.playing = 1;
     gm_runtime_poll();

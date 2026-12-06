@@ -89,7 +89,9 @@ static void be_drop_pending(uint8_t track, uint8_t layers);
 static int be_candidate_valid(uint8_t track, uint8_t layers);
 
 /* drum_set_model (every MODEL change: the panel, the editor, a preset, a kit): a model without the timbre recipe has none, and
- * what was queued for it is wrong. A recipe that was on the track does not come back when the model does. */
+ * what was queued for it is wrong. A recipe that was on the track does not come back when the model does. The callers hold the
+ * IRQ guard already (model_step, the editor, G_INITSND, gm_kit_roles; a boot's kit runs before the IRQs are on): this adds none,
+ * so it cannot enable the IRQs inside their update. */
 static void be_model_changed(track_t *t, uint32_t model)
 {
     uint32_t k = (uint32_t)(t - trk);
@@ -97,13 +99,9 @@ static void be_model_changed(track_t *t, uint32_t model)
     if (k >= NTRK || model == DM_FM)
         return;
     be_recipe_init(&nr, 0, (uint8_t)k);                    /* (only its field defaults are used) */
-    if (!be_act[k].amount && !(be_act[k].flags & BE_FLAG_TIMBRE) && !be_undo[k].amount && !be_candidate_valid((uint8_t)k, BE_TMBR))
-        return;                                            /* (nothing to reset or drop: no guard; a boot's kit runs before the IRQs are on) */
-    fm1_irq_off();
     be_group_copy(&be_act[k], &nr);
     be_group_copy(&be_undo[k], &nr);
     be_drop_pending((uint8_t)k, BE_TMBR);
-    fm1_irq_on();
 }
 
 static void be_reset(void)

@@ -34,8 +34,8 @@ int32_t be_round_signed(int32_t n, int32_t d)
     if (d <= 0)
         return 0;
     int64_t m = n < 0 ? -(int64_t)n : (int64_t)n;
-    int32_t q = (int32_t)((m + d / 2) / d);
-    return n < 0 ? -q : q;
+    int64_t q = (m + d / 2) / d;
+    return (int32_t)(n < 0 ? -q : q);                   /* (the sign before the narrowing: INT32_MIN / 1 is representable) */
 }
 
 /* The raw offset of the curve at phase i of a span (-127..127). */
