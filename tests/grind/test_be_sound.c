@@ -182,6 +182,25 @@ static void ratchet_latch(void)
           hit_idx[9] == 85 && hit_idx[10] == 60 && hit_idx[11] == 85 && hit_idx[12] == 85 && hit_idx[13] == 85);
 }
 
+static void automation_taking_over_mid_roll(void)
+{
+    /* an early roll on step 9 (micro -30): its first hit plays before the boundary where a MOTION value of step 9 is not applied
+     * yet; the hits after it must not add the contour on top of the lock's absolute value (80) */
+    uint32_t i, n = 0, locked = 0;
+    setup();
+    recipe(BE_ALTERNATE, 20, 16, BE_INDEX);
+    trk[TR].step[9].rat = 3;
+    trk[TR].step[9].micro = -30;
+    motion_add(TR, 9, P_E2, 80);                       /* a recorded MOTION value for step 9 */
+    mo.b.on |= 1u << TR;
+    play(1500, 0);
+    for (i = 0; i < hit_n; i++)
+        locked += hit_idx[i] == 80;
+    n = hit_n;
+    check("a MOTION value that takes the knob at the boundary of an early roll owns the hits after it (no contour on top)",
+          n >= 13u && locked >= 3u && hit_idx[12] == 80 && hit_idx[11] == 80);
+}
+
 static void automation_owns_the_value(void)
 {
     static const int16_t want[8] = {35, 47, 60, 80, 60, 35, 47, 60};   /* steps 3 and 4 are locked: 80, and 60 = the base */
@@ -225,6 +244,7 @@ int main(void)
     contour_per_step();
     other_targets();
     ratchet_latch();
+    automation_taking_over_mid_roll();
     automation_owns_the_value();
     lfo_is_kept_unclamped();
     printf(fails ? "test_be_sound: %d FAILED\n" : "test_be_sound: all passed\n", fails);

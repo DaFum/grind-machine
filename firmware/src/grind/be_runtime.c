@@ -44,8 +44,8 @@ static void be_hit_ctx(track_t *t, int first)
         be_lat[k] = (int8_t)d;
         be_lat_target[k] = r->target;
     }
-    if (!be_lat[k])
-        return;
+    if (!be_lat[k] || motion_moved(k, BE_TARGET_PID[be_lat_target[k]]) || lock_held(k, BE_TARGET_PID[be_lat_target[k]]))
+        return;                                            /* (the raw offset stays latched; automation that took the knob since, e.g. at an early roll's boundary, owns it) */
     be_hit.track = (uint8_t)k;
     be_hit.target = be_lat_target[k];
     be_hit.delta = be_lat[k];
