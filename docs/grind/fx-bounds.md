@@ -1,29 +1,90 @@
-# FX bounds: what the sweep covers
+# FX bounds: what the sweep covers, what is derived, what is still open
 
 `tests/fx_bounds_test.c` drives the whole mix (`fx.c` `mix_block`: the tracks' DIST, INSERT, FILTER and RESON, the
 chorus / delay / reverb sends, COMP, the master level, DC block, limiter, soft clip) with all 8 tracks hit hard every 11
 blocks. Every global FX knob and every track knob it touches takes a value from its **own legal range** (`GP` / `TP`):
 a corner two thirds of the time, anything else the rest. The settings change every block (3 of 6 runs) or every 40
 blocks. Six seeds of 1500 blocks, MASTER at 4096 or random. It runs with `-fsanitize=signed-integer-overflow` and with
-ASan + UBSan (`run_drum_tests.sh`). No algorithm changed.
+ASan + UBSan (`run_drum_tests.sh`). No algorithm changed, and nothing here is a confirmed defect.
 
 Result on the current source: no overflow, no out-of-line access, output never beyond +-32767 (loudest sample 30,717).
+Measured, not asserted: peak `|wet|` 131,064; peak limiter envelope 1,228,548 (`LIM_T` 18,000).
 
 | Block | Covered | Not covered here |
 |---|---|---|
-| REVERB (ROOM, SPRNG, HALL, TYPE changes) | size / damp extremes, type switches under a ring | the reverb's own per-model tests stay in `reverb_test.c` |
+| REVERB (ROOM, SPRNG, HALL, TYPE changes) | size / damp extremes, type switches under a ring | per-model tests stay in `reverb_test.c` |
 | DELAY (NORMAL / PING-PONG) | TIME, FEEDBACK, COLOR, MIX extremes, mode switches, BPM changes | exact echo timing (`delay_test.c`) |
 | CHORUS | RATE / DEPTH extremes with the send at 0..127 | |
 | INSERT / DIST / FILTER / SRR | every TYPE and A B C MIX, FILTER type / CUT / RESO | each insert's sound (`insert_test.c`) |
-| COMPRESSOR | source, threshold, ratio, attack, release, knee, makeup (127 = limiter), ghost | fidelity against the reference (`comp_fidelity.c`, `comp_overflow.c`) |
+| COMPRESSOR | source, threshold, ratio, attack, release, knee, makeup (127 = limiter), ghost | fidelity (`comp_fidelity.c`, `comp_overflow.c`) |
 | MASTER MIX | level, DC block, limiter, soft clip | |
 
-**Negative gates, and what they say.** Removing the soft clip makes the test fail (the output leaves int16). Removing
-the pre-master clamp (`clamp(.., -524287, 524287)` in `mix_block`) and removing the `>> 4` pre-shift in the limiter do
-**not** make it fail, and the reason is the finding: with legal parameters neither expression can overflow (8 tracks of
-at most 2^17 times MASTER 4096 stays under 2^31, and the limiter's gain is the inverse of its envelope with
-`LIM_T = 18000`). They are defence in depth and precision, not what keeps the signal in range, so the sweep cannot prove
-them necessary. A wrap-around inside a bus (a delay line stored through `(int16_t)` after its clamp) would be an
-audible glitch that this sweep does not detect either: the limiter and soft clip bound the output.
+## The estimates, from the code (legal parameters only)
 
-**Confirmed overflows:** none. Nothing was changed in the firmware.
+Status: **derived** = follows from the source text and the types alone; **open** = depends on a range that is not yet
+proven analytically (listed below). Open is not a defect.
+
+### Track sum and the pre-master clamp (`mix_part`, `mix_block`)
+
+| # | Quantity | Bound | Status |
+|---|---|---|---|
+| 1 | per track `x = clamp(((b >> 2) * lvl) >> 10, +-524287)` | `|x| <= 524287` (2^19) | derived (the clamp) |
+| 2 | per track channel `(x * gl) >> 12`, `gl, gr <= 4096` | `<= 524287` | derived |
+| 3 | sum of 8 tracks in `mix_l` | `<= 8 x 524287 = 4,194,296` (2^22) | derived |
+| 4 | `(mix_l + wet) >> 2` against the pre-master clamp `+-524287`, then `* mg`, `mg <= 4096` (`master_q12` is `k10^2 >> 8`, at most ~4096; `MASTER_FULL`) | `524287 x 4096 = 2,147,479,552 < 2^31` | derived: the clamp is exactly what keeps the product in 32 bits |
+| 5 | the clamp is reached when `mix_l + wet >= 2,097,148`, i.e. 8 tracks in phase at about half of their own clamp, or fewer tracks louder | reachable in principle | **open** (O1): the per-track `b` ceiling |
+| 6 | measured in the sweep | pre-limiter `|l|` reached at least 1.23 M (the envelope never exceeds the largest `a` it followed), i.e. `(mix + wet) >> 2` of at least about 307 k at MASTER 4096, 59 % of the clamp | measured |
+
+So the pre-master clamp is not dead code: without it, a sum that is possible by construction (row 3) overflows the
+product. The sweep has not been seen to reach it (at least 41 % margin), which is why removing it does not fail the test. It stays.
+
+### Wet signals (`fx_buses`)
+
+| # | Quantity | Bound | Status |
+|---|---|---|---|
+| 7 | send into a bus: `mulq15(xs, c)`, `xs <= xmax = 0x7FFFFFFF / max(c, d, r)` | product fits 32 bits by construction | derived |
+| 8 | delay line store `(int16_t)clamp(.., -32768, 32767)` | the line is int16 | derived |
+| 9 | delay's wet term `mulq15(x << 1, dmix)`, `|x| <= 32768`, `dmix <= 127 x 258` | `< 65,536` | derived |
+| 10 | chorus term `cho_tick(..)` | not derived | **open** (O2) |
+| 11 | reverb wet (ROOM combs, SPRING, HALL all-passes and lines) | not derived; the lines are int16, the sums and gains are not bounded here | **open** (O3) |
+| 12 | measured: `|wet|` in the sweep | peak 131,064 (about 2^17); row 9 accounts for about half of it at most | measured |
+
+### Limiter attack (`master_out`)
+
+`lim_env` never falls below `LIM_T` (it starts there, and the release step `((env - LIM_T) >> 12) + 1` never exceeds the
+distance to it). With `a = max(|l|, |r|)`:
+
+| # | Quantity | Bound | Status |
+|---|---|---|---|
+| 13 | attack in one sample: `env' = env + ((a - env) >> 2)`, so `env' >= (a + 3 LIM_T) / 4` | `g = (LIM_T << 15) / env'`, `LIM_T << 15 = 589,824,000 < 2^32` | derived |
+| 14 | with the pre-shift: `(l >> 4) * g <= (a / 16) x LIM_T x 2^15 x 4 / (a + 3 LIM_T) < LIM_T x 2^13 = 1.47e8` | for every `a` | derived: far under 2^31 |
+| 15 | without the pre-shift: `l * g < LIM_T x 2^17 x a / (a + 3 LIM_T)`, which reaches 2^31 once `a >= ~5.5e5` at a single-sample step from a low envelope | | derived |
+| 16 | is such a step reachable? `a` itself reaches 1.23 M in the sweep (row 6), but only through an envelope that was already rising; a one-sample jump from `~LIM_T` to `>= 5.5e5` was not produced | | **open** (O4) |
+
+So the limiter pre-shift is a precision measure **and** the thing that keeps the attack product in range for large steps
+(rows 14 and 15); it is not merely cosmetic. It stays. An earlier version of this page called it "precision, not
+safety"; rows 14 to 16 replace that.
+
+Soft clip: `i = |x| >> 8 <= 256`, the table has 257 entries, the interpolation product is small. DC block and
+low-cut one-poles: error-feedback states bounded by their input; `spk_bass` adds a term not bounded here (**open**, O5).
+
+## Open analytical proofs (not defects)
+
+| ID | To prove | Why it matters |
+|---|---|---|
+| O1 | the ceiling of a track's `b` (every model, with LAYER, RESON, DIST, INSERT, SLICER, COMP makeup) | decides whether row 5 is reachable |
+| O2 | the range of `cho_tick` | the chorus term of `wet` |
+| O3 | the range of the three reverbs' wet output | the other term of `wet` |
+| O4 | whether a one-sample step of `a >= 5.5e5` from a low envelope can happen with legal parameters | decides whether the limiter pre-shift is the only guard there |
+| O5 | the range of `spk_bass((l + r) >> 1)` and the two low-cut stages | the master's last additive terms |
+| O6 | a wrap-around in an int16 bus store after its clamp would be an audible glitch that the sweep does not detect: the limiter and soft clip bound the output | not an overflow; no failing case known |
+
+No failing case is known for any of them. They are written down so that a future change near these expressions knows
+which assumptions it leans on. None is a release gate.
+
+## Negative gates
+
+Removing the soft clip makes the test fail (the output leaves int16). Removing the pre-master clamp (row 4) or the
+limiter's `>> 4` (rows 14, 15) does not: the sweep does not reach those states (rows 6 and 16). That is a statement
+about the sweep's reach, not proof that the expressions are unnecessary; rows 3 to 4 and 13 to 15 are the reason they
+stay. Illegal parameters or unreachable states are not forced to make them fail.

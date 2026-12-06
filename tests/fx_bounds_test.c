@@ -41,6 +41,8 @@ static const int TFX[] = {P_LEVEL, P_PAN, P_DIST, P_CHOR, P_DLY, P_REV, P_FTYPE,
                           P_ITYPE, P_IA, P_IB, P_IC, P_IMIX, P_RTUNE, P_RDECAY, P_RMIX, P_RTONE, P_RSTRCT, P_RPOS, P_RKEY,
                           P_DUCK};
 
+static int32_t peak_wet, peak_env;                     /* measured, not asserted: docs/grind/fx-bounds.md */
+
 static uint32_t run(uint32_t seed, uint32_t blocks, uint32_t every, int32_t *peak_out)
 {
     static const uint32_t MD[8] = {DM_K909, DM_SMPL, DM_HNOIS, DM_RIM, DM_TOM, DM_K909, DM_HNOIS, DM_SMPL};
@@ -73,6 +75,11 @@ static uint32_t run(uint32_t seed, uint32_t blocks, uint32_t every, int32_t *pea
             for (k = 0; k < NTRK; k++)
                 drum_hit(&trk[k], 127);
         mix_block(mixo, CTL);
+        for (i = 0; i < CTL; i++)
+            if (abs(wet[i]) > peak_wet)
+                peak_wet = abs(wet[i]);
+        if (lim_env > peak_env)
+            peak_env = lim_env;
         for (i = 0; i < 2u * CTL; i++) {
             int32_t v = mixo[i] < 0 ? -mixo[i] : mixo[i];
             if (v > peak)
@@ -99,6 +106,7 @@ int main(void)
         seeds_run++;
     }
     printf("     FX bounds: %u runs of 1500 blocks, loudest output sample %d, %u over the int16 range\n", seeds_run, peak, bad);
+    printf("     FX bounds, measured: peak |wet| %d, peak limiter envelope %d (LIM_T %d)\n", peak_wet, peak_env, LIM_T);
     check("FX bounds: every run's output stays inside the int16 range", bad == 0u);
     check("FX bounds: the runs were loud (a silent chain proves nothing)", loud >= 3);
     printf("%s\n", fails ? "fx_bounds_test: FAILED" : "fx_bounds_test: all passed");
