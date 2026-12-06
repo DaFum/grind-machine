@@ -3866,6 +3866,10 @@ static void draw_columns(void)
         int lk = 0;
         int16_t sv = pg->scope == SC_TRACK ? lock_shown(lock_id(c), *vp, &lk) : *vp;   /* (a step held in STEPS: the
                                                                                           * knob's lock there) */
+#if GRIND_NATIVE
+        if (pg->graph == GR_GBRUTAL)                   /* BRUTAL: TUNE / DEC are track knobs (a held step's lock shows); MODE / BRUT give P_COUNT: live */
+            sv = lock_shown(lock_id(c), *vp, &lk);
+#endif
         if (pg->id[c] == G_INFO && pg->scope == SC_GLOBAL) {
             fmt_int(val, (int32_t)(song.cpu_q8 * 100u / 256u));
             unit = "%";

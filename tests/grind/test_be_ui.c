@@ -813,14 +813,27 @@ static void brutal_tune_with_a_held_step_is_a_lock(void)
     ui.env = 1;                                                   /* STEPS: the white keys are the selected track's steps */
     keys(1u << STEP_KEY[2]);
     frames(1);
-    turn(EN_K3, 4);                                               /* TUNE with step 3 held: its lock, as on the EDIT page */
+    {
+        uint32_t ha = 2166136261u, hb = 2166136261u, i, y;
+        turn(EN_K3, 4);                                           /* TUNE with step 3 held: its lock, as on the EDIT page */
+        frames(2);
+        for (y = 17; y < 60; y++)                                 /* the TUNE column (K3), top strip */
+            for (i = 120; i < 180; i++)
+                ha = (ha ^ fb[y * 240u + i]) * 16777619u;
+        turn(EN_K3, 5);                                           /* the lock is now 9, the base still the same */
+        frames(2);
+        for (y = 17; y < 60; y++)
+            for (i = 120; i < 180; i++)
+                hb = (hb ^ fb[y * 240u + i]) * 16777619u;
+        ok &= ha != hb;                                           /* the column shows the lock it edits (4, then 9), not the unchanged base */
+    }
     frames(1);
     turn(EN_K1, 1);                                               /* MODE with the step held: no lock, no recipe write */
     turn(EN_K2, 5);
     frames(1);
     keys(0);
     frames(2);
-    ok &= lock_get(2, 2, P_E0, &v) && v == base + 4 && trk[2].p[P_E0] == base;
+    ok &= lock_get(2, 2, P_E0, &v) && v == base + 9 && trk[2].p[P_E0] == base;
     ok &= memcmp(&be_act[2], &before, sizeof before) == 0;
     check("ui: BRUTAL TUNE with a held step is that step's lock (base kept); MODE / BRUT do nothing while it is held", ok);
 }
