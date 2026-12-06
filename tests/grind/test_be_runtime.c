@@ -1011,7 +1011,7 @@ static void undo_keeps_manual_timbre_and_model_resets(void)
     {
         preset_t pk, pf;
         uint32_t idk = preset_first_of(DM_K808), idf = preset_first_of(DM_FM);
-        int16_t kn[13];
+        int16_t kn[8 + SENV_N];
         uint32_t i, pre, ed;
         be_recipe keep;
         ok = idk != PRE_NONE && idf != PRE_NONE && preset_get(idk, &pk) && preset_get(idf, &pf);
