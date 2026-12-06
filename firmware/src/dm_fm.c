@@ -45,8 +45,9 @@ static void fm_trigger(track_t *t, dvoice_t *v)
 #if GRIND_NATIVE
     v->k[2] = be_fm_brutal(t);                          /* BE03: the track's MODE / BRUT latched at this hit (0 = legacy) */
     if (v->k[2] && ((v->k[2] >> 8) & 0xFFu) == BRUT_METAL) {   /* METAL: the modulator detuned by 1 .. 1.5 (Q12), widened, capped below Nyquist */
-        uint64_t m = ((uint64_t)v->inc[1] * (4096u + (v->k[2] & 0xFFu) * 2048u / 127u)) >> 12;
-        v->inc[1] = m > UINT32_C(0x7fffffff) ? UINT32_C(0x7fffffff) : (uint32_t)m;
+        uint64_t m = ((uint64_t)v->inc[0] * FM_RATIO_Q8[(uint32_t)clamp(p[3], 0, 15)]) >> 8;   /* the ratio'd increment, kept wide (legacy narrows it above) */
+        m = (m * (4096u + (v->k[2] & 0xFFu) * 2048u / 127u)) >> 12;                           /* x 1 .. 1.5 (Q12), still wide */
+        v->inc[1] = m > UINT32_C(0x7fffffff) ? UINT32_C(0x7fffffff) : (uint32_t)m;           /* the cap, on the wide product */
     }
 #endif
 }

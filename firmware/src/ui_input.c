@@ -1625,6 +1625,9 @@ static void ui_input(void)
     } else if (s) {                                     /* PRESETS: each detent the next / previous preset, loaded */
         for (; s; s += s > 0 ? -1 : 1)                  /* (ui_preset.c: the popup) */
             preset_popup_turn(s > 0 ? 1 : -1);
+#if GRIND_NATIVE
+        gm_ui_sync_sel();                               /* (a committed load resets MODE / BRUT: a knob turned in this poll starts from that) */
+#endif
     }
     if ((s = panel_enc(EN_ALGO)) != 0 && (fx_knobs || ui.layer)) {
         /* PERFORM up: no track change under it (item 7; the turn dropped) */

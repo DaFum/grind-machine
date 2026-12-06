@@ -838,6 +838,38 @@ static void brutal_tune_with_a_held_step_is_a_lock(void)
     check("ui: BRUTAL TUNE with a held step is that step's lock (base kept); MODE / BRUT do nothing while it is held", ok);
 }
 
+/* A committed preset load (PRESETS encoder) and a BRUT / MODE turn counted in the same poll: the knob must start from the
+ * reset recipe, not from the proxy synchronised before the load. FM to FM, so the model does not change. */
+static void brutal_edit_after_a_preset_load_in_one_poll(void)
+{
+    uint32_t ok = 1, i, id = PRE_NONE;
+    preset_t a, b;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_brutal();
+    for (i = 0; i < PRE_NID && id == PRE_NONE; i++) {              /* an FM preset whose next one is an FM preset too */
+        uint32_t n = preset_step(&trk[2], i, 1);
+        if (n != i && preset_get(i, &a) && a.model == DM_FM && preset_get(n, &b) && b.model == DM_FM)
+            id = i;
+    }
+    ok &= id != PRE_NONE;
+    trk[2].pre = (uint16_t)id;
+    be_act[2].mode = BE_METAL;
+    be_act[2].brutal = 90;
+    frames(2);
+    ok &= gm_v[GU_BBRUT] == 90 && gm_v[GU_BMODE] == BE_METAL;      /* (the proxies hold the old recipe) */
+    turn(EN_PRESET, 1);                                            /* the load ... */
+    turn(EN_K2, 1);                                                /* ... and one BRUT detent, counted in the same poll */
+    ui_input();
+    ok &= trk[2].p[P_MODEL] == DM_FM && trk[2].pre != (uint16_t)id;   /* the preset was loaded (FM to FM) */
+    ok &= be_act[2].mode == BE_OFF;                                /* the reset ran */
+    ok &= be_act[2].brutal == 1;                                   /* 0 + 1, not 90 + 1 */
+    frames(2);
+    ok &= gm_v[GU_BBRUT] == 1 && gm_v[GU_BMODE] == BE_OFF;
+    check("ui: a preset load and a BRUT turn in one poll: the turn starts from the reset (1, not 91)", ok);
+}
+
 static void brutal_is_unavailable_on_other_models(void)
 {
     uint32_t ok = 1;
@@ -953,6 +985,7 @@ int main(void)
     brutal_knobs_edit_the_selected_track();
     brutal_tune_with_a_held_step_is_a_lock();
     brutal_is_unavailable_on_other_models();
+    brutal_edit_after_a_preset_load_in_one_poll();
     brutal_mode_changes_the_next_hit_only();
     tmbr_commit_keeps_newer_brutal();
     model_change_resets_brutal();

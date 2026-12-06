@@ -100,30 +100,92 @@ static void modes_change_sound(void)
     mn = 0;
 }
 
+/* the legal extremes, with the real longest envelope: DECAY and MDEC 127, TUNE +-24 and a played-note offset of +-24
+ * (dm_tune clamps nt to +-24), RATIO at both ends, SWEEP and FBK 127. The peak is tracked in 64 bits through the whole
+ * tail, both voices must end, and the block after that is exactly zero. */
 static void extremes_and_tails(void)
 {
-    static const int16_t TUNE[3] = {-24, 0, 24}, RATIO[3] = {0, 8, 15};
-    uint32_t m, a, b, f, bad = 0, runs = 0;
+    static const int16_t TUNE[3] = {-24, 0, 24}, RATIO[3] = {0, 8, 15}, NOTE[2] = {-24, 24};
+    uint32_t m, a, b, n, f, i, runs = 0, bad_peak = 0, bad_end = 0, bad_zero = 0;
+    int64_t worst = 0;
     for (m = BE_METAL; m < BE_MODE_N; m++)
         for (a = 0; a < 3; a++)
-            for (b = 0; b < 3; b++) {
-                cfg_t c = {TUNE[a], RATIO[b], 127, 127, 127};
-                int32_t pk;
-                uint32_t e = 0;
-                capture(&c, (uint8_t)m, 127, pcm, &pk);
-                runs++;
-                if (pk >= (1 << 22))
-                    bad++;
-                for (f = 0; f < 600u; f++) {                              /* the tail ends (long, MDEC/DECAY at their top) */
-                    drum_block_begin();
+            for (b = 0; b < 3; b++)
+                for (n = 0; n < 2; n++) {
+                    cfg_t c = {TUNE[a], RATIO[b], 127, 127, 127};
+                    int64_t pk = 0;
+                    uint32_t ended = 0;
+                    setup(&c);
+                    trk[0].p[P_E1] = 127;                                /* DECAY at its top (old_set_model leaves the historical 50) */
+                    be_act[0].mode = (uint8_t)m;
+                    be_act[0].brutal = 127;
+                    drum_play(&trk[0], 127, NOTE[n]);
+                    drum_play(&trk[0], 127, NOTE[n]);                    /* two voices, at the played-note offset */
+                    for (f = 0; f < 12u * FS / CTL && !ended; f++) {     /* 12 s: past the 4 s DECAY */
+                        drum_block_begin();
+                        track_render(&trk[0], blk, CTL);
+                        for (i = 0; i < CTL; i++) {
+                            int64_t x = blk[i] < 0 ? -(int64_t)blk[i] : blk[i];
+                            if (x > pk)
+                                pk = x;
+                        }
+                        ended = !trk[0].v[0].active && !trk[0].v[1].active && !trk[0].dtail;
+                    }
+                    runs++;
+                    if (pk > worst)
+                        worst = pk;
+                    if (pk >= (1 << 22))
+                        bad_peak++;
+                    if (!ended)
+                        bad_end++;
+                    drum_block_begin();                                  /* the isolated track: silence after the tail, exactly */
                     track_render(&trk[0], blk, CTL);
-                    if (trk[0].v[0].active || trk[0].v[1].active)
-                        e = f;
+                    for (i = 0; i < CTL; i++)
+                        if (blk[i] != 0)
+                            bad_zero++;
                 }
-                if (e >= 590u)
-                    bad++;
-            }
-    check("extremes: bounded, and the tails end", runs == 36u && bad == 0);
+    printf("     extremes: %u runs, worst peak %lld (limit 2^22)\n", runs, (long long)worst);
+    check("extremes: 72 runs with DECAY 127, +-24 TUNE and note offsets", runs == 72u);
+    check("extremes: the peak stays below 2^22 through the whole tail (64-bit tracking)", bad_peak == 0);
+    check("extremes: both voices and the declick tail end", bad_end == 0);
+    check("extremes: the block after the tail is exactly zero", bad_zero == 0);
+}
+
+/* METAL at the top of the legal range: TUNE +24, a played note +24, RATIO index 15, BRUT 127, SWEEP 0. The undetuned
+ * modulator increment already exceeds UINT32_MAX there, so the cap must be applied to the wide product. */
+static void metal_cap_is_applied_to_the_wide_product(void)
+{
+    cfg_t top = {24, 15, 0, 0, 60};
+    dvoice_t *v = &trk[0].v[0];
+    uint32_t i, ph0;
+    int ok = 1;
+    setup(&top);
+    be_act[0].mode = BE_METAL;
+    be_act[0].brutal = 127;
+    drum_play(&trk[0], 100, 24);                                       /* a played note of +24 (drum_hit plays note 0) */
+    ok &= v->active && v->inc[0] != 0 && (v->k[2] & 0xFFFF0000u) == 0x10000u;
+    ok &= v->inc[1] == UINT32_C(0x7fffffff);                           /* the independent expectation: beyond the cap, so the cap */
+    ph0 = v->ph[1];
+    drum_block_begin();
+    track_render(&trk[0], blk, CTL);
+    ok &= (uint32_t)(v->ph[1] - ph0) == (uint32_t)((uint64_t)UINT32_C(0x7fffffff) * CTL);   /* the phase advance, SWEEP 0 */
+    check("METAL: an increment past UINT32_MAX saturates at the cap (no wrap below Nyquist), the phase advances by it", ok);
+
+    {   /* a middle case: the detune is 1.5x of the legacy increment (within rounding), measured on a real OFF hit */
+        cfg_t mid = {0, 6, 0, 0, 60};
+        uint32_t off_inc, met_inc;
+        setup(&mid);
+        be_act[0].mode = BE_OFF;
+        drum_hit(&trk[0], 100);
+        off_inc = trk[0].v[0].inc[1];
+        setup(&mid);
+        be_act[0].mode = BE_METAL;
+        be_act[0].brutal = 127;
+        drum_hit(&trk[0], 100);
+        met_inc = trk[0].v[0].inc[1];
+        check("METAL: BRUT 127 detunes the modulator by 1.5 in the uncapped range",
+              off_inc > 1000u && met_inc > off_inc && (met_inc - off_inc) * 2u + 4u >= off_inc && (met_inc - off_inc) * 2u <= off_inc + 4u);
+    }
 }
 
 static void latched_at_the_hit(void)
@@ -152,6 +214,7 @@ int main(void)
     legacy_is_exact();
     modes_change_sound();
     extremes_and_tails();
+    metal_cap_is_applied_to_the_wide_product();
     latched_at_the_hit();
     printf(fails ? "test_be_perc: %d FAILED\n" : "test_be_perc: all passed\n", fails);
     return fails != 0;
