@@ -44,8 +44,9 @@ static const char *const N_GLOCK[] = {"FREE", "LOCK"};   /* BRUTAL EVOLUTION: a 
 static const char *const N_GMUTA[] = {"--", "MUT"};
 static const char *const N_TCURV[] = {"UP", "DOWN", "ALT", "CHAOS", "MOTIF", "PULSE"};   /* TIMBRE: the six contours (be.h order) */
 static const char *const N_TTARG[] = {"INDEX", "MDEC", "FBK"};                             /* the FM knob the contour moves */
+static const char *const N_BMODE[] = {"OFF", "METAL", "GROWL", "CHAOS", "NOISE"};          /* BRUTAL: the FM voice's mode (be.h order) */
 
-enum { GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS, GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT, GU_KEEP, GU_UNDO, GU_FREE, GU_BROWSE, GU_PVBANK, GU_OK, GU_VARY, GU_SINK, GU_SWELL, GU_CUT, GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT, GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG, GU_N };
+enum { GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS, GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT, GU_KEEP, GU_UNDO, GU_FREE, GU_BROWSE, GU_PVBANK, GU_OK, GU_VARY, GU_SINK, GU_SWELL, GU_CUT, GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT, GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG, GU_BMODE, GU_BBRUT, GU_BTUNE, GU_BDEC, GU_N };
 static const param_desc_t GP_GRIND[GU_N] = {
     [GU_STYLE] = PE("STYLE", N_GSTYLE, 0),
     [GU_AGGR] = PD("AGGR", F_PCT, 0, 100, 75),
@@ -74,8 +75,12 @@ static const param_desc_t GP_GRIND[GU_N] = {
     [GU_TAMT] = PD("AMT", F_PCT, 0, 100, 0),          /* how far it moves the knob; 0: no contour */
     [GU_TSPAN] = PD("SPAN", F_INT, 1, 64, 16),        /* steps one pass of the contour takes */
     [GU_TTARG] = PE("TARG", N_TTARG, 0),              /* INDEX, MDEC or FBK of the generic FM model */
+    [GU_BMODE] = PE("MODE", N_BMODE, 0),              /* BRUTAL: the selected FM track's mode, latched by its next hit (FM only) */
+    [GU_BBRUT] = PD("BRUT", F_INT, 0, 127, 0),        /* its intensity; 0: the legacy voice */
+    [GU_BTUNE] = PD("TUNE", F_INT, 0, 127, 0),        /* (a placeholder: pages.c page_desc edits the track's own P_E0 TUNE) */
+    [GU_BDEC] = PD("DEC", F_INT, 0, 127, 0),          /* (and its P_E1 DECAY: one storage, the EDIT page's routing) */
 };
-static int16_t gm_v[GU_N] = {0, 75, 65, 20, 25, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0};   /* = the descriptors' defaults: the factory voicing of style 1 */
+static int16_t gm_v[GU_N] = {0, 75, 65, 20, 25, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0};   /* = the descriptors' defaults: the factory voicing of style 1 */
 
 /* KIT: the eight tracks' sounds for the eight roles the generator writes (gm_role order: K S H R C X TH TL), from the
  * models the default kit already has. The cymbals share one model and the toms another, told apart by TUNE and
@@ -321,10 +326,10 @@ static void gm_master_cut(void)
     panic_req = (uint8_t)((1u << NTRK) - 1u);
     fm1_irq_on();
 }
-/* the TIMBRE knobs reach be_recipe_set by their offset from GU_TCURV: the order of the four ids is the order of its fields */
+/* the TIMBRE and BRUTAL knobs reach be_recipe_set by their offset from GU_TCURV: the order of the six ids is the order of its fields */
 _Static_assert(GU_TCURV - GU_TCURV == BE_SET_CURVE && GU_TAMT - GU_TCURV == BE_SET_AMOUNT && GU_TSPAN - GU_TCURV == BE_SET_SPAN &&
-                   GU_TTARG - GU_TCURV == BE_SET_TARGET,
-               "GU_TCURV..GU_TTARG follow BE_SET_CURVE..BE_SET_TARGET");
+                   GU_TTARG - GU_TCURV == BE_SET_TARGET && GU_BMODE - GU_TCURV == BE_SET_MODE && GU_BBRUT - GU_TCURV == BE_SET_BRUTAL,
+               "GU_TCURV..GU_BBRUT follow BE_SET_CURVE..BE_SET_BRUTAL");
 /* a knob of the GRIND pages was turned (edit_param): the style brings its factory controls, then the request goes out */
 static void gm_ui_changed(uint32_t id)
 {
@@ -349,7 +354,7 @@ static void gm_ui_changed(uint32_t id)
         be_lock_set((uint8_t)song.sel, id == GU_LRHY ? BE_RHY : id == GU_LTIME ? BE_TIME : BE_TMBR, gm_v[id]);
         return;
     }
-    if (id >= GU_TCURV && id <= GU_TTARG) {            /* the TIMBRE knobs: the selected track's recipe, live (the frame puts the stored value back) */
+    if (id >= GU_TCURV && id <= GU_BBRUT) {            /* the TIMBRE and BRUTAL knobs: the selected track's recipe, live (the frame puts the stored value back) */
         r = be_recipe_set((uint8_t)song.sel, (uint8_t)(id - GU_TCURV), (uint8_t)gm_v[id]);
         if (r == GM_UNSUPPORTED)
             ui_message("FM ONLY");
@@ -475,6 +480,8 @@ static void gm_ui_sync_sel(void)
     gm_v[GU_TAMT] = r->amount;
     gm_v[GU_TSPAN] = r->span;
     gm_v[GU_TTARG] = r->target;
+    gm_v[GU_BMODE] = r->mode;                          /* (the BRUTAL page: its TUNE and DEC are the track's own knobs) */
+    gm_v[GU_BBRUT] = r->brutal;
 }
 
 /* every UI frame: the runtime's main-loop work, and what became of the requests (said once each) */

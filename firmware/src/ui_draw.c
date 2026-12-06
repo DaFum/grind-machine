@@ -1057,6 +1057,24 @@ static void graph_grind_timbre(void)
     }
 }
 
+/* GRIND BRUTAL: the selected track's MODE and BRUT (what its next FM hit latches), BRUT as a bar over the full width. A
+ * track that is not on the generic FM model has none: it says so (the same refusal as TIMBRE) and draws no bar. */
+static void graph_grind_brutal(void)
+{
+    static const char *const ROLE[GM_TRACKS] = {"K", "S", "H", "R", "C", "X", "TH", "TL"};
+    static const char *const MODE[BE_MODE_N] = {"OFF", "METAL", "GROWL", "CHAOS", "NOISE"};
+    const be_recipe *r = &be_act[song.sel % NTRK];
+    md_text(4, 2, &MD_F3, 1, ROLE[song.sel % GM_TRACKS], C_ROLE[song.sel % GM_TRACKS]);
+    if (trk[song.sel % NTRK].p[P_MODEL] != DM_FM) {
+        md_text(20, 2, &MD_F3, 1, "FM ONLY: NO BRUTAL ON THIS MODEL", C_INK);
+        return;
+    }
+    md_text(20, 2, &MD_F3, 1, r->mode && r->brutal ? MODE[r->mode % BE_MODE_N] : "LEGACY", C_INK);
+    cv_rect(4, 52, 232, 1, C_INK);
+    if (r->mode && r->brutal)
+        cv_rect(4, 40, 1 + (int32_t)r->brutal * 231 / BE_BRUTAL_MAX, 12, C_ROLE[song.sel % GM_TRACKS]);
+}
+
 /* GRIND 4/5: the performance macros SINK and SWELL: each a name and its value large over a full-width bar, a hint under */
 static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
 {
@@ -2493,6 +2511,10 @@ static uint32_t graph_signature(void)
             h = (h ^ ((uint32_t)be_act[r].locks + (r + 1u) * 5u)) * 16777619u;
         h = (h ^ (uint32_t)song.sel * 7919u) * 16777619u;
     }
+    if (pg->graph == GR_GBRUTAL) {                     /* BRUTAL: the selected track's MODE / BRUT and whether its model has them */
+        const be_recipe *br = &be_act[song.sel % NTRK];
+        h = (h ^ ((uint32_t)br->mode + (uint32_t)br->brutal * 7u + (uint32_t)(trk[song.sel % NTRK].p[P_MODEL] == DM_FM) * 999331u)) * 16777619u;
+    }
     if (pg->graph == GR_GTIMBRE) {                     /* TIMBRE: the selected track's recipe and whether its model has one */
         const be_recipe *br = &be_act[song.sel % NTRK];
         h = (h ^ ((uint32_t)br->curve + (uint32_t)br->amount * 7u + (uint32_t)br->span * 131u + (uint32_t)br->target * 8191u +
@@ -2979,6 +3001,9 @@ static uint32_t graph_paint(int whole)
         break;
     case GR_GTIMBRE:
         graph_grind_timbre();
+        break;
+    case GR_GBRUTAL:
+        graph_grind_brutal();
         break;
 #endif
     default:

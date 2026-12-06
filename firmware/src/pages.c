@@ -9,7 +9,7 @@ enum { SC_TRACK, SC_GLOBAL, SC_GRID, SC_MIX, SC_GRIND };   /* knobs edit: the se
 enum { GR_NONE, GR_MODEL, GR_FX, GR_SLCR, GR_GRID, GR_STEPS, GR_SLOTS, GR_MIX, GR_GRIDS, GR_COMP, GR_LFO, GR_RESON, GR_MOTION, GR_SONG, GR_FILTER,
        GR_LDEST, GR_INSERT, GR_DLY, GR_REV, GR_CHO, GR_GRINDPV, GR_LAYER, GR_GLOBAL, GR_GKEEP, GR_GMACRO, GR_GLIVE, GR_GLOCK, GR_GTIMBRE
 #if GRIND_NATIVE
-       , GR_PIXEL
+       , GR_GBRUTAL, GR_PIXEL
 #endif
 };
 #if GRIND_NATIVE
@@ -86,6 +86,7 @@ static const page_t PAGES[] = {
     {"GRIND", FAM_GRIDS, SC_GRIND, GR_GRINDPV, {GU_BROWSE, GU_PVBANK, GU_OK, 0xFF}},
     {"GRIND", FAM_GRIDS, SC_GRIND, GR_GLK, {GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT}},   /* LOCKS: BRUTAL EVOLUTION layer locks and MUT */
     {"GRIND", FAM_GRIDS, SC_GRIND, GR_GTM, {GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG}},   /* TIMBRE: the selected FM track's contour recipe */
+    {"GRIND", FAM_GRIDS, SC_GRIND, GR_GBRUTAL, {GU_BMODE, GU_BBRUT, GU_BTUNE, GU_BDEC}},   /* BRUTAL: the selected FM track's mode, intensity, TUNE, DECAY */
     {"PIXEL FORGE", FAM_GRIDS, SC_GRIND, GR_PIXEL, {0xFF, 0xFF, 0xFF, 0xFF}},   /* the visualizer: read-only, no knob column */
 #endif
     /* LFO: both LFOs on every page, LFO 1 on KNOB 1-2, LFO 2 on KNOB 3-4; then DEST, the track's 4 slots: KNOB 1 the
@@ -158,6 +159,10 @@ static const param_desc_t *page_desc(const page_t *pg, uint32_t slot, int16_t **
     if (pg->scope == SC_GRIND) {
         if (id >= GU_N)
             return 0;
+        if (id == GU_BTUNE || id == GU_BDEC) {         /* BRUTAL: TUNE and DEC are the track's own P_E0 / P_E1, edited as the EDIT page does */
+            *valp = &TSEL->p[P_E0 + (id - GU_BTUNE)];
+            return track_desc(TSEL, P_E0 + (id - GU_BTUNE));
+        }
         *valp = &gm_v[id];
         return &GP_GRIND[id];
     }

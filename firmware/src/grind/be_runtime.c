@@ -498,11 +498,13 @@ static void be_lock_set(uint8_t track, uint8_t bit, int on)
  * It is the player's setting like a lock: a mutation never undoes it, and a queued timbre candidate (made from the old
  * recipe, it would put that back at the boundary) is dropped. AMT above 0 makes the recipe live, AMT 0 is neutral again.
  * Only the generic FM model has a timbre recipe: another model keeps no metadata. Nothing here touches a step byte. */
-enum { BE_SET_CURVE, BE_SET_AMOUNT, BE_SET_SPAN, BE_SET_TARGET };
+/* BE03: the BRUTAL page's MODE and BRUT are the same kind of setting, latched by the next FM hit (a ringing voice keeps its
+ * own). No candidate depends on them (a TMBR commit copies only its own fields), so nothing queued is dropped. */
+enum { BE_SET_CURVE, BE_SET_AMOUNT, BE_SET_SPAN, BE_SET_TARGET, BE_SET_MODE, BE_SET_BRUTAL };
 static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
 {
     be_recipe n;
-    if (track >= NTRK || field > BE_SET_TARGET)
+    if (track >= NTRK || field > BE_SET_BRUTAL)
         return GM_INVALID;
     fm1_irq_off();                                        /* read, check and write in one guard: a commit at the END cannot come between */
     n = be_act[track];
@@ -517,6 +519,12 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
     case BE_SET_SPAN:
         n.span = value;
         break;
+    case BE_SET_MODE:
+        n.mode = value;
+        break;
+    case BE_SET_BRUTAL:
+        n.brutal = value;
+        break;
     default:
         n.target = value;
         break;
@@ -529,7 +537,11 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
         fm1_irq_on();
         return GM_UNSUPPORTED;
     }
-    if (memcmp(&n, &be_act[track], sizeof n)) {           /* (no change: a queued candidate and the undo snapshot are still right) */
+    if (field >= BE_SET_MODE) {
+        be_act[track] = n;
+        be_undo[track].mode = n.mode;                     /* the player's, like a TIMBRE knob: undo and redo leave it */
+        be_undo[track].brutal = n.brutal;
+    } else if (memcmp(&n, &be_act[track], sizeof n)) {    /* (no change: a queued candidate and the undo snapshot are still right) */
         be_act[track] = n;
         be_group_copy(&be_undo[track], &n);               /* the edit is the player's: undo and redo leave it (the snapshot follows it) */
         be_undo[track].key[2] = n.key[2];                 /* (with its CHAOTIC key: that is part of what the contour sounds like) */

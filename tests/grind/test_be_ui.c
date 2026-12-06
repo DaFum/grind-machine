@@ -570,8 +570,11 @@ static void timbre_page_navigation(void)
     ok &= on_timbre() && cur_page()->id[1] == GU_TAMT && cur_page()->id[2] == GU_TSPAN && cur_page()->id[3] == GU_TTARG;
     ok &= cur_page()->graph == GR_GTM;
     tap(B_ARP);
+    ok &= cur_page()->graph == GR_GBRUTAL && cur_page()->id[0] == GU_BMODE && cur_page()->id[1] == GU_BBRUT &&
+          cur_page()->id[2] == GU_BTUNE && cur_page()->id[3] == GU_BDEC;
+    tap(B_ARP);
     ok &= cur_page()->graph == GR_PIXEL;                          /* PIXEL FORGE stays the last page of the family */
-    check("ui: the TIMBRE page (CURV AMT SPAN TARG) follows LOCKS, PIXEL FORGE stays last", ok);
+    check("ui: TIMBRE (CURV AMT SPAN TARG) then BRUTAL (MODE BRUT TUNE DEC) follow LOCKS, PIXEL FORGE stays last", ok);
 }
 
 static void timbre_knobs_edit_the_selected_track(void)
@@ -727,6 +730,187 @@ static void selection_refreshes_the_knob_values_at_once(void)
     check("ui: a selection change refreshes the TIMBRE values before the knobs read them", ok);
 }
 
+/* ---- BE03 T09: the BRUTAL page ---- */
+static void open_brutal(void)
+{
+    uint32_t i;
+    for (i = 0; i < 16u && cur_page()->graph != GR_GBRUTAL; i++)
+        tap(B_ARP);
+}
+/* what the real FM trigger latches into a voice (dm_fm.c fm_trigger: v->k[2]) */
+static uint32_t fm_hit_k2(uint32_t k)
+{
+    uint32_t i;
+    uint8_t was[NDV];
+    for (i = 0; i < NDV; i++)
+        was[i] = trk[k].v[i].active != 0;
+    drum_play(&trk[k], 100, 60);
+    for (i = 0; i < NDV; i++)
+        if (trk[k].v[i].active && !was[i])
+            return trk[k].v[i].k[2];
+    return 0xFFFFFFFFu;
+}
+
+static void brutal_knobs_edit_the_selected_track(void)
+{
+    uint32_t ok = 1, k;
+    be_recipe before[NTRK];
+    int16_t p0[NTRK][P_COUNT], tune, dec;
+    fresh();
+    fm_track(2);
+    fm_track(5);
+    song.sel = 2;
+    open_brutal();
+    frames(2);
+    memcpy(before, be_act, sizeof before);
+    for (k = 0; k < NTRK; k++)
+        memcpy(p0[k], trk[k].p, sizeof p0[k]);
+    ok &= cur_page()->graph == GR_GBRUTAL && before[2].mode == BE_OFF && before[2].brutal == 0;
+    turn(EN_K1, 2);
+    turn(EN_K2, 9);
+    frames(2);
+    ok &= be_act[2].mode == BE_GROWL && be_act[2].brutal == 9 && gm_v[GU_BMODE] == BE_GROWL && gm_v[GU_BBRUT] == 9;
+    before[2].mode = BE_GROWL;                                    /* (everything else of the recipe, every other track: as it was) */
+    before[2].brutal = 9;
+    for (k = 0; k < NTRK; k++)
+        ok &= memcmp(&be_act[k], &before[k], sizeof before[k]) == 0 && memcmp(trk[k].p, p0[k], sizeof p0[k]) == 0;
+    check("ui: MODE and BRUT write the selected track's mode / brutal only (no knob, no other track)", ok);
+
+    tune = p0[2][P_E0];
+    dec = p0[2][P_E1];
+    turn(EN_K3, 3);
+    turn(EN_K4, -2);
+    frames(2);
+    ok = trk[2].p[P_E0] == tune + 3 && trk[2].p[P_E1] == dec - 2 && gm_v[GU_BTUNE] == 0 && gm_v[GU_BDEC] == 0;
+    ok &= memcmp(&be_act[2], &before[2], sizeof before[2]) == 0;
+    for (k = 0; k < NTRK; k++)
+        if (k != 2u)
+            ok &= memcmp(trk[k].p, p0[k], sizeof p0[k]) == 0;
+    check("ui: TUNE and DEC edit the selected track's own P_E0 / P_E1 (no copy, no recipe field)", ok);
+
+    song.sel = 5;
+    frames(2);
+    ok = gm_v[GU_BMODE] == BE_OFF && gm_v[GU_BBRUT] == 0;
+    turn(EN_K2, 4);
+    frames(2);
+    ok &= be_act[5].brutal == 4 && be_act[2].brutal == 9;
+    check("ui: the BRUTAL page follows the selected track", ok);
+}
+
+static void brutal_tune_with_a_held_step_is_a_lock(void)
+{
+    uint32_t ok = 1;
+    int16_t base, v = 0;
+    be_recipe before;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_brutal();
+    frames(2);
+    base = trk[2].p[P_E0];
+    before = be_act[2];
+    ok &= !lock_get(2, 2, P_E0, &v);
+    ui.env = 1;                                                   /* STEPS: the white keys are the selected track's steps */
+    keys(1u << STEP_KEY[2]);
+    frames(1);
+    turn(EN_K3, 4);                                               /* TUNE with step 3 held: its lock, as on the EDIT page */
+    frames(1);
+    turn(EN_K1, 1);                                               /* MODE with the step held: no lock, no recipe write */
+    turn(EN_K2, 5);
+    frames(1);
+    keys(0);
+    frames(2);
+    ok &= lock_get(2, 2, P_E0, &v) && v == base + 4 && trk[2].p[P_E0] == base;
+    ok &= memcmp(&be_act[2], &before, sizeof before) == 0;
+    check("ui: BRUTAL TUNE with a held step is that step's lock (base kept); MODE / BRUT do nothing while it is held", ok);
+}
+
+static void brutal_is_unavailable_on_other_models(void)
+{
+    uint32_t ok = 1;
+    be_recipe before;
+    fresh();
+    drum_set_model(&trk[2], DM_K808);
+    song.sel = 2;
+    open_brutal();
+    frames(2);
+    before = be_act[2];
+    ui.msg[0] = 0;
+    turn(EN_K1, 3);
+    turn(EN_K2, 50);
+    frames(2);
+    ok &= be_act[2].mode == BE_OFF && be_act[2].brutal == 0 && memcmp(&be_act[2], &before, sizeof before) == 0;
+    ok &= gm_v[GU_BMODE] == BE_OFF && gm_v[GU_BBRUT] == 0 && str_eq(ui.msg, "FM ONLY");
+    check("ui: BRUTAL on a track that is not on the FM model: FM ONLY, no state written", ok);
+}
+
+static void brutal_mode_changes_the_next_hit_only(void)
+{
+    uint32_t ok = 1, first, second, i;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_brutal();
+    frames(2);
+    turn(EN_K1, 1);                                               /* METAL */
+    turn(EN_K2, 30);
+    frames(2);
+    first = fm_hit_k2(2);
+    ok &= first == (0x10000u | (uint32_t)BE_METAL << 8 | 30u);
+    turn(EN_K1, 3);                                               /* NOISE, while the first voice rings */
+    frames(1);
+    for (i = 0; i < NDV; i++)
+        if (trk[2].v[i].active)
+            ok &= trk[2].v[i].k[2] == first;                      /* the ringing voice keeps what it latched */
+    second = fm_hit_k2(2);
+    ok &= second == (0x10000u | (uint32_t)BE_NOISE << 8 | 30u) && second != first;
+    check("ui: a MODE change leaves a ringing voice's latch alone, the next hit takes the new mode", ok);
+}
+
+static void tmbr_commit_keeps_newer_brutal(void)
+{
+    uint32_t ok = 1, commits, i;
+    gm_config c;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    be_act[2].locks = BE_RHY | BE_TIME;
+    tap(B_PLAY);                                                  /* playing: the candidate waits for the END */
+    ok &= song.playing;
+    commits = gm_runtime_commits();
+    ok &= gm_ui_config(&c) == GM_OK && be_submit_cfg(2, BE_TMBR, &c) == GM_OK;
+    gm_runtime_poll();                                            /* the candidate is made (from MODE OFF, BRUT 0) */
+    ok &= be_stage.next.mode == BE_OFF && be_stage.next.brutal == 0 && gm_runtime_commits() == commits;
+    ok &= be_recipe_set(2, BE_SET_MODE, BE_CHAOS) == GM_OK && be_recipe_set(2, BE_SET_BRUTAL, 77) == GM_OK;
+    for (i = 0; i < 4000u && gm_runtime_commits() == commits; i++)
+        ui_frame();
+    ok &= gm_runtime_commits() == commits + 1u && (be_act[2].flags & BE_FLAG_TIMBRE) != 0;
+    ok &= be_act[2].mode == BE_CHAOS && be_act[2].brutal == 77;
+    check("ui: a TMBR commit made before a manual MODE / BRUT change keeps the newer MODE / BRUT", ok);
+}
+
+static void model_change_resets_brutal(void)
+{
+    uint32_t ok = 1;
+    fresh();
+    fm_track(2);
+    fm_track(3);
+    ok &= be_recipe_set(2, BE_SET_MODE, BE_METAL) == GM_OK && be_recipe_set(2, BE_SET_BRUTAL, 99) == GM_OK;
+    ok &= be_recipe_set(3, BE_SET_MODE, BE_GROWL) == GM_OK && be_recipe_set(3, BE_SET_BRUTAL, 50) == GM_OK;
+    ok &= be_act[2].brutal == 99 && be_act[3].brutal == 50;
+    fm1_irq_off();
+    drum_set_model(&trk[2], DM_K808);
+    fm1_irq_on();
+    ok &= be_act[2].mode == BE_OFF && be_act[2].brutal == 0 && be_undo[2].mode == BE_OFF && be_undo[2].brutal == 0;
+    ok &= be_act[3].mode == BE_GROWL && be_act[3].brutal == 50;   /* (another track keeps its own) */
+    drum_set_model(&trk[2], DM_FM);
+    ok &= be_act[2].mode == BE_OFF && be_act[2].brutal == 0;      /* (it does not come back with the model) */
+    ok &= be_recipe_set(3, BE_SET_BRUTAL, 51) == GM_OK && be_act[3].brutal == 51;
+    ok &= preset_load(&trk[3], preset_first_of(DM_K808)) == 0;    /* a committed preset load onto another model */
+    ok &= be_act[3].mode == BE_OFF && be_act[3].brutal == 0;
+    check("ui: a model change resets that track's MODE / BRUT only, and they do not come back", ok);
+}
+
 int main(void)
 {
     mutation_follows_the_panel_style();
@@ -753,6 +937,12 @@ int main(void)
     timbre_lock_is_functional();
     timbre_all_locked_or_not_fm_does_nothing();
     selection_refreshes_the_knob_values_at_once();
+    brutal_knobs_edit_the_selected_track();
+    brutal_tune_with_a_held_step_is_a_lock();
+    brutal_is_unavailable_on_other_models();
+    brutal_mode_changes_the_next_hit_only();
+    tmbr_commit_keeps_newer_brutal();
+    model_change_resets_brutal();
     printf(fails ? "test_be_ui: %d FAILED\n" : "test_be_ui: all passed\n", fails);
     return fails != 0;
 }
