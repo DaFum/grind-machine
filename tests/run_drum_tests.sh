@@ -74,6 +74,12 @@ cc -O1 -g -fsanitize=signed-integer-overflow -fno-sanitize-recover=all -Wall -Wn
 "$OUT/fx_bounds_test"
 cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/fx_bounds_test_asan" tests/fx_bounds_test.c -lm
 "$OUT/fx_bounds_test_asan"
+for gn in 0 1; do   # the whole drum suite, so the RESON corner sweep too, with overflow and UB checks (shift-base: fx.c shifts a negative value, tolerated as elsewhere)
+    cc -O1 -g -fsanitize=signed-integer-overflow,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -DGRIND_NATIVE=$gn -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind -o "$OUT/drum_test_ubsan$gn" tests/drum_test.c -lm
+    "$OUT/drum_test_ubsan$gn" > "$OUT/drum_test_ubsan$gn.txt" 2>&1 || { grep -v "^ok" "$OUT/drum_test_ubsan$gn.txt" | tail -20; exit 1; }
+    grep -q "RESON bounds: the sweep rang" "$OUT/drum_test_ubsan$gn.txt" || { echo "FAIL  drum_test_ubsan$gn did not run the RESON bounds sweep"; exit 1; }
+    tail -1 "$OUT/drum_test_ubsan$gn.txt"
+done
 cc -O1 -g -fsanitize=signed-integer-overflow -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/sdtrx_test" tests/sdtrx_test.c -lm   # (UBSan: Q31 envelopes, the tanh's 64-bit products)
 "$OUT/sdtrx_test"
 cc -O1 -g -fsanitize=signed-integer-overflow -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/b2trx_test" tests/b2trx_test.c -lm   # (UBSan: Q31 envelopes, the shapers)

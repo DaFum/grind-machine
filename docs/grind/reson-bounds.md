@@ -1,8 +1,9 @@
 # RESON: the bounds proof
 
 What each fixed-point expression of `firmware/src/reson.c` relies on, and where it is checked. Everything is
-`tests/drum_test.c` `test_reson_bounds_proof` (both `GRIND_NATIVE` variants; with `-fsanitize=signed-integer-overflow` an
-expression that left its range aborts the run). No algorithm changed; this is the evidence, not a fix.
+`tests/drum_test.c` `test_reson_bounds_proof`. `run_drum_tests.sh` runs the whole `drum_test` in both `GRIND_NATIVE` variants
+plainly and again with `-fsanitize=signed-integer-overflow,undefined` (shift-base off, as elsewhere in the suite), so an
+expression that left its range aborts the run. No algorithm changed; this is the evidence, not a fix.
 
 "Track scale" is the host's per-track sample scale (the ring is clamped to +-131071).
 
