@@ -300,8 +300,8 @@ export const WORKFLOW_STEPS = {
     {
       id: 'ch7-s3',
       title: L('Firmware über GRIND-Webinstaller oder M-UPGRADE wiederherstellen', 'Restore firmware via the GRIND web installer or M-UPGRADE'),
-      detail: L('Preview .10 ist für physische FM-1-Geräte nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit a493382 und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
-        'Preview .10 is not qualified for physical FM-1 devices. Back up your data and verify the way back with the original firmware and a known-working firmware according to DEVICE_INSTALL.md. Only then compare the package, commit a493382 and SHA256SUMS.txt. For the regular return, use M-UPGRADE with the matching official FM-1 package.'),
+      detail: L('Preview .18 ist für physische FM-1-Geräte nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit 26eb6f8 und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
+        'Preview .18 is not qualified for physical FM-1 devices. Back up your data and verify the way back with the original firmware and a known-working firmware according to DEVICE_INSTALL.md. Only then compare the package, commit 26eb6f8 and SHA256SUMS.txt. For the regular return, use M-UPGRADE with the matching official FM-1 package.'),
       controls: ['SEQ', 'SAVE'], legend: 'normal',
       screen: { title: 'USB UPDATE', msg: 'WEB-INSTALLER / M-UPGRADE', sub: L('Immer vorher Projekte, Presets & .fsmp sichern!', 'Always back up projects, presets & .fsmp first!') },
     },
@@ -540,8 +540,8 @@ export const SYMPTOMS = [
   {
     msg: L('Reiter GRIND fehlt im Web-Editor', 'GRIND tab missing in the web editor'), severity: 'warn',
     cause: L('Die installierte Firmware auf dem FM-1 stellt die GRIND-SysEx-Befehle nicht bereit (z. B. Upstream-Hortator oder ältere Version).', 'The firmware installed on the FM-1 does not provide the GRIND SysEx commands (e.g. upstream Hortator or an older version).'),
-    check: L('Vergleiche den Firmware-Build auf dem FM-1 mit der GRIND-Preview (drum-1.0.1+a493382).', 'Compare the firmware build on the FM-1 with the GRIND preview (drum-1.0.1+a493382).'),
-    fix: L('Nutze für Tests ohne Gerät die GRIND Editor-Demo. Preview .10 ist für physische FM-1-Geräte nicht qualifiziert: Bevor du einen passenden Build installierst, prüfe Qualifizierung und Rückweg in der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).', 'For tests without a device, use the GRIND editor demo. Preview .10 is not qualified for physical FM-1 units: before you install a matching build, check the qualification and the way back in the [device installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).'),
+    check: L('Vergleiche den Firmware-Build auf dem FM-1 mit der GRIND-Preview (drum-X.Y.Z+COMMIT).', 'Compare the firmware build on the FM-1 with the GRIND preview (drum-X.Y.Z+COMMIT).'),
+    fix: L('Nutze für Tests ohne Gerät die GRIND Editor-Demo. Preview .18 ist für physische FM-1-Geräte nicht qualifiziert: Bevor du einen passenden Build installierst, prüfe Qualifizierung und Rückweg in der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).', 'For tests without a device, use the GRIND editor demo. Preview .18 is not qualified for physical FM-1 units: before you install a matching build, check the qualification and the way back in the [device installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).'),
   },
   {
     msg: 'SAVE C FIRST', severity: 'warn',
@@ -703,9 +703,9 @@ export const MEMORY = {
 };
 
 export const HW_NOTE = {
-  title: L('Hardware-Preview Hinweis (Preview .10 / FELUCCA_BLE=0)', 'Hardware preview note (Preview .10 / FELUCCA_BLE=0)'),
-  body: L('Preview .10 ist für physische FM-1-Geräte nicht qualifiziert. Nutze bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung zuerst den [Browser-Simulator](https://dafum.github.io/grind-machine/#play). Für ein Update und den vorherigen Wiederherstellungstest folge der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/a493382/docs/DEVICE_INSTALL.md).',
-    'Preview .10 is not qualified for physical FM-1 devices. With an unknown device variant or an unresolved recovery, use the [browser simulator](https://dafum.github.io/grind-machine/#play) first. For an update and the preceding recovery test, follow the [device installation](https://github.com/DaFum/grind-machine/blob/a493382/docs/DEVICE_INSTALL.md).'),
+  title: L('Hardware-Preview Hinweis (Preview .18)', 'Hardware preview note (Preview .18)'),
+  body: L('Preview .18 ist für physische FM-1-Geräte nicht qualifiziert. Nutze bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung zuerst den [Browser-Simulator](https://dafum.github.io/grind-machine/#play). Für ein Update und den vorherigen Wiederherstellungstest folge der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/26eb6f8/docs/DEVICE_INSTALL.md).',
+    'Preview .18 is not qualified for physical FM-1 devices. With an unknown device variant or an unresolved recovery, use the [browser simulator](https://dafum.github.io/grind-machine/#play) first. For an update and the preceding recovery test, follow the [device installation](https://github.com/DaFum/grind-machine/blob/26eb6f8/docs/DEVICE_INSTALL.md).'),
 };
 
 export const PRACTICE = {
