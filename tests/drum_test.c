@@ -96,6 +96,113 @@ static void test_declick_cut(void)
     check("cut: the tail is gone within 20 ms", end_of(wl, SECS(0.02)) < SECS(0.02) && track_idle(&trk[0]));
 }
 
+/* The declick contract (a cut voice leaves its last output sample in dtail, which decays to exactly 0): it holds for the
+ * layer voices too, for many cuts in a row, at the voice cap and across a model change. The tail never grows without
+ * bound and never outlives the 20 ms the single cut is held to. */
+static int32_t tail_peak;
+static int32_t abs32(int32_t x) { return x < 0 ? -x : x; }
+static void note_tail(const track_t *t) { if (abs32(t->dtail) > tail_peak) tail_peak = abs32(t->dtail); }
+
+static void test_declick_contract(void)
+{
+    int32_t a[CTL], b[CTL], last, loud;
+    uint32_t k, e;
+    int idle_all;
+
+    /* 1. a layer voice is cut with its tail: the sum of model and layer continues from where it was */
+    host_init();
+    old_set_model(&trk[0], DM_K909);
+    trk[0].p[P_LLEVEL] = 100;
+    trk[0].p[P_LSET] = 0;
+    trk[0].p[P_LKEY] = 38;
+    drum_hit(&trk[0], 127);
+    render_track(&trk[0], 0, SECS(0.02));
+    drum_block_begin();
+    track_render(&trk[0], a, CTL);
+    last = a[CTL - 1];
+    loud = 0;
+    for (k = 0; k < CTL; k++)
+        if (abs32(a[k]) > loud)
+            loud = abs32(a[k]);
+    check("declick: the layer test is audible (a silent one proves nothing)", loud > 500 && trk[0].lv[0].active);
+    drum_cut(&trk[0]);
+    check("declick: the cut leaves a tail from the layer voice too", trk[0].dtail != 0 && !trk[0].lv[0].active && !trk[0].v[0].active);
+    drum_block_begin();
+    track_render(&trk[0], b, CTL);
+    check("declick: model + layer cut: no step at the cut", abs32(b[0] - last) <= 1 + loud / 8);
+    render_track(&trk[0], wl, SECS(0.02));
+    check("declick: model + layer: the tail is gone within 20 ms", end_of(wl, SECS(0.02)) < SECS(0.02) && track_idle(&trk[0]));
+
+    /* 2. cut, hit again, cut again, 300 times: the tails do not pile up, and the last one still ends */
+    host_init();
+    old_set_model(&trk[0], DM_SMPL);
+    tail_peak = 0;
+    loud = 0;
+    for (k = 0; k < 300; k++) {
+        drum_hit(&trk[0], 127);
+        render_track(&trk[0], wl, CTL);
+        for (e = 0; e < CTL; e++)
+            if (abs32(wl[e]) > loud)
+                loud = abs32(wl[e]);
+        drum_cut(&trk[0]);
+        note_tail(&trk[0]);
+        render_track(&trk[0], 0, CTL);
+        note_tail(&trk[0]);
+    }
+    check("declick: 300 hit/cut cycles: the loudest block sample is nonzero", loud > 100);
+    check("declick: 300 hit/cut cycles: the tail stays within 4 voices of full scale", tail_peak > 0 && tail_peak <= 4 * loud * 16);
+    render_track(&trk[0], wl, SECS(0.05));
+    check("declick: after the last cut the tail ends within 50 ms", end_of(wl, SECS(0.05)) < SECS(0.05) && track_idle(&trk[0]));
+    render_track(&trk[0], wl, SECS(0.1));
+    check("declick: and stays at exactly zero", peak_of(wl, 0, SECS(0.1)) == 0 && trk[0].dtail == 0);
+
+    /* 3. every track at the voice cap: the stolen voices leave tails that all end */
+    host_init();
+    for (k = 0; k < NTRK; k++) {
+        old_set_model(&trk[k], DM_SMPL);
+        trk[k].p[P_E5] = 49;                          /* a long crash */
+        drum_hit(&trk[k], 127);
+    }
+    for (k = 0; k < NTRK; k++)
+        render_track(&trk[k], 0, SECS(0.05));
+    tail_peak = 0;
+    for (k = 0; k < NTRK; k++) {
+        drum_hit(&trk[k], 127);                       /* a second voice each: past DRUM_MAXV, the oldest are stolen */
+        note_tail(&trk[k]);
+    }
+    for (k = 0; k < NTRK; k++) {
+        render_track(&trk[k], 0, SECS(0.01));
+        drum_cut(&trk[k]);
+        note_tail(&trk[k]);
+    }
+    for (k = 0; k < NTRK; k++)
+        render_track(&trk[k], 0, SECS(0.05));
+    idle_all = 1;
+    for (k = 0; k < NTRK; k++)
+        if (!track_idle(&trk[k]))
+            idle_all = 0;
+    check("declick: 8 tracks at the voice cap, then cut: every tail has ended", idle_all);
+    check("declick: the stolen-voice tails stay within int32 headroom", tail_peak < (1 << 28));
+
+    /* 4. a model change cuts the old voices with a tail */
+    host_init();
+    old_set_model(&trk[0], DM_SMPL);
+    trk[0].p[P_E5] = 49;
+    drum_hit(&trk[0], 127);
+    render_track(&trk[0], 0, SECS(0.02));
+    drum_block_begin();
+    track_render(&trk[0], a, CTL);
+    last = a[CTL - 1];
+    trk[0].p[P_MODEL] = DM_K909;
+    model_follow(&trk[0]);
+    check("declick: a model change stops the old voice and leaves a tail", !trk[0].v[0].active && trk[0].dtail != 0);
+    drum_block_begin();
+    track_render(&trk[0], b, CTL);
+    check("declick: a model change: no step at the switch", abs32(b[0] - last) <= 1);
+    render_track(&trk[0], wl, SECS(0.05));
+    check("declick: a model change: the tail ends", end_of(wl, SECS(0.05)) < SECS(0.05) && track_idle(&trk[0]));
+}
+
 static void test_two_voices(void)
 {
     host_init();
@@ -4034,6 +4141,7 @@ int main(void)
     test_idle_silence();
     test_sample_hit();
     test_declick_cut();
+    test_declick_contract();
     test_two_voices();
     test_choke();
     test_mute();
