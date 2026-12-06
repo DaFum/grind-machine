@@ -359,6 +359,7 @@ static int preset_load(track_t *t, uint32_t id)
     preset_apply(t, &p, id);
 #if GRIND_NATIVE
     be_model_changed(t, p.model % NMODELS);               /* a committed load (not the audition: preset_apply alone): a voice without the timbre recipe has none */
+    be_brutal_reset(t);                                   /* (BE03: MODE / BRUT are not part of a preset: every committed load starts them OFF) */
 #endif
     motion_rebase((uint32_t)(t - trk));
     if (f)

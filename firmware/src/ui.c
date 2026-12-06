@@ -891,7 +891,7 @@ static uint32_t lock_id(uint32_t slot)
     else if (pg->scope == SC_TRACK)
         d = page_desc(pg, slot, &vp);
 #if GRIND_NATIVE
-    else if (pg->graph == GR_GBRUTAL)                  /* BRUTAL: its TUNE and DEC lock as on the EDIT page; MODE and BRUT are no knob of the track */
+    else if (pg->graph == GR_GBRUTAL && (pg->id[slot] == GU_BTUNE || pg->id[slot] == GU_BDEC))   /* BRUTAL: its TUNE and DEC lock as on the EDIT page; MODE and BRUT are no knob of the track (classified by id, no pointer comparison with gm_v) */
         d = page_desc(pg, slot, &vp);
 #endif
     else

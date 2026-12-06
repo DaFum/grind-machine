@@ -1116,8 +1116,12 @@ static void brutal_session_state_resets(void)
     ok &= be_act[SEL].mode == BE_METAL && be_act[SEL].brutal == 90;
     ok &= preset_load(&trk[SEL], idk) == 0;                        /* committed: another voice */
     ok &= be_act[SEL].mode == BE_OFF && be_act[SEL].brutal == 0;
-    ok &= preset_load(&trk[SEL], idf) == 0 && be_act[SEL].mode == BE_OFF && be_act[SEL].brutal == 0;
-    check("BRUTAL: a committed preset load of another voice resets MODE and BRUT (an audition keeps them)", ok);
+    drum_set_model(&trk[SEL], DM_FM);                              /* (the setters are FM only) */
+    ok &= be_recipe_set(SEL, BE_SET_MODE, BE_GROWL) == GM_OK && be_recipe_set(SEL, BE_SET_BRUTAL, 33) == GM_OK;
+    ok &= be_act[SEL].mode == BE_GROWL && be_act[SEL].brutal == 33;
+    ok &= preset_load(&trk[SEL], idf) == 0 && trk[SEL].p[P_MODEL] == DM_FM;   /* an FM preset onto an FM track: no model change, MODE / BRUT still start OFF */
+    ok &= be_act[SEL].mode == BE_OFF && be_act[SEL].brutal == 0 && be_undo[SEL].mode == BE_OFF;
+    check("BRUTAL: every committed preset load (another voice, and FM to FM) resets MODE and BRUT (an audition keeps them)", ok);
 }
 
 int main(void)

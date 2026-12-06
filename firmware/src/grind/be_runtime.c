@@ -121,6 +121,17 @@ static void be_model_changed(track_t *t, uint32_t model)
     be_drop_pending((uint8_t)k, BE_TMBR);
 }
 
+/* BE03: MODE and BRUT belong to the session, not to a preset: every committed preset load (also FM to FM, which
+ * be_model_changed leaves alone) starts them OFF / 0. Nothing else of the recipe is touched. */
+static void be_brutal_reset(track_t *t)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    if (k >= NTRK)
+        return;
+    be_act[k].mode = be_undo[k].mode = BE_OFF;
+    be_act[k].brutal = be_undo[k].brutal = 0;
+}
+
 static void be_reset(void)
 {
     uint32_t k;
