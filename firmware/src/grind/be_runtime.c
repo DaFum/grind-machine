@@ -515,6 +515,7 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
     if (memcmp(&n, &be_act[track], sizeof n)) {           /* (no change: a queued candidate and the undo snapshot are still right) */
         be_act[track] = n;
         be_group_copy(&be_undo[track], &n);               /* the edit is the player's: undo and redo leave it (the snapshot follows it) */
+        be_undo[track].key[2] = n.key[2];                 /* (with its CHAOTIC key: that is part of what the contour sounds like) */
         be_drop_pending(track, BE_TMBR);
     }
     fm1_irq_on();
