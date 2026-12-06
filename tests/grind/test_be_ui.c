@@ -707,6 +707,26 @@ static void timbre_all_locked_or_not_fm_does_nothing(void)
     check("ui: only TMBR free on a non-FM track says FM ONLY, nothing changes", ok);
 }
 
+static void selection_refreshes_the_knob_values_at_once(void)
+{
+    uint32_t ok = 1;
+    fresh();
+    fm_track(2);
+    fm_track(3);
+    be_act[2].amount = 20;
+    be_act[3].amount = 80;
+    song.sel = 2;
+    open_timbre();
+    frames(2);
+    ok &= gm_v[GU_TAMT] == 20;
+    track_select(3);                                   /* (a track key and a knob in one poll: the knob starts from track 3's value) */
+    ok &= gm_v[GU_TAMT] == 80;
+    turn(EN_K2, 1);
+    frames(2);
+    ok &= be_act[3].amount == 81 && be_act[2].amount == 20;
+    check("ui: a selection change refreshes the TIMBRE values before the knobs read them", ok);
+}
+
 int main(void)
 {
     mutation_follows_the_panel_style();
@@ -732,6 +752,7 @@ int main(void)
     timbre_is_unavailable_on_other_models();
     timbre_lock_is_functional();
     timbre_all_locked_or_not_fm_does_nothing();
+    selection_refreshes_the_knob_values_at_once();
     printf(fails ? "test_be_ui: %d FAILED\n" : "test_be_ui: all passed\n", fails);
     return fails != 0;
 }

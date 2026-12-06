@@ -463,6 +463,16 @@ static void gm_ui_changed(uint32_t id)
         ui_message("GRIND ?");
 }
 
+/* the TIMBRE page shows the selected track's recipe: refreshed every frame and at once when the selection changes */
+static void gm_ui_sync_sel(void)
+{
+    const be_recipe *r = &be_act[song.sel % NTRK];
+    gm_v[GU_TCURV] = r->curve;
+    gm_v[GU_TAMT] = r->amount;
+    gm_v[GU_TSPAN] = r->span;
+    gm_v[GU_TTARG] = r->target;
+}
+
 /* every UI frame: the runtime's main-loop work, and what became of the requests (said once each) */
 static void gm_ui_frame(int browsing)                  /* browsing: 1 the STYLE BROWSER page is the one shown, 2 a live-preview page (GRIND 1/5, 2/5) */
 {
@@ -477,10 +487,7 @@ static void gm_ui_frame(int browsing)                  /* browsing: 1 the STYLE 
     gm_v[GU_LRHY] = (be_act[song.sel % NTRK].locks & BE_RHY) != 0;     /* (the LOCKS page shows the selected track's own locks) */
     gm_v[GU_LTIME] = (be_act[song.sel % NTRK].locks & BE_TIME) != 0;
     gm_v[GU_LTMBR] = (be_act[song.sel % NTRK].locks & BE_TMBR) != 0;
-    gm_v[GU_TCURV] = be_act[song.sel % NTRK].curve;    /* (the TIMBRE page shows the selected track's recipe) */
-    gm_v[GU_TAMT] = be_act[song.sel % NTRK].amount;
-    gm_v[GU_TSPAN] = be_act[song.sel % NTRK].span;
-    gm_v[GU_TTARG] = be_act[song.sel % NTRK].target;
+    gm_ui_sync_sel();
     gm_runtime_poll();
     if (browsing == 2)
         gm_pv_live();

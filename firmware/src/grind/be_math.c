@@ -33,7 +33,8 @@ int32_t be_round_signed(int32_t n, int32_t d)
 {
     if (d <= 0)
         return 0;
-    int32_t q = ((n < 0 ? -n : n) + d / 2) / d;
+    int64_t m = n < 0 ? -(int64_t)n : (int64_t)n;
+    int32_t q = (int32_t)((m + d / 2) / d);
     return n < 0 ? -q : q;
 }
 

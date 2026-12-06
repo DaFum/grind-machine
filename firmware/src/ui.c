@@ -760,6 +760,9 @@ static void track_select(uint32_t i)
         return;
     ui.srec = 0;                                       /* step record ends (leaving the page, another track) */
     song.sel = (uint8_t)i;
+#if GRIND_NATIVE
+    gm_ui_sync_sel();                                  /* (the TIMBRE knobs of this same poll start from this track's recipe) */
+#endif
     grid_drop_holds();
     ui.bank = 0;
     ui.force = 1;

@@ -2490,7 +2490,7 @@ static uint32_t graph_signature(void)
     if (pg->graph == GR_GTIMBRE) {                     /* TIMBRE: the selected track's recipe and whether its model has one */
         const be_recipe *br = &be_act[song.sel % NTRK];
         h = (h ^ ((uint32_t)br->curve + (uint32_t)br->amount * 7u + (uint32_t)br->span * 131u + (uint32_t)br->target * 8191u +
-                  (uint32_t)br->flags * 65537u + (uint32_t)(trk[song.sel % NTRK].p[P_MODEL] == DM_FM) * 999331u)) * 16777619u;
+                  (uint32_t)br->flags * 65537u + (uint32_t)br->key[2] * 40503u + (uint32_t)(trk[song.sel % NTRK].p[P_MODEL] == DM_FM) * 999331u)) * 16777619u;
     }
     if (pg->graph == GR_GMACRO)                        /* SINK and SWELL */
         h = (h ^ (uint32_t)gm_v[GU_SINK] * 977u ^ (uint32_t)gm_v[GU_SWELL] * 7919u) * 16777619u;

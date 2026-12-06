@@ -198,7 +198,7 @@ static void automation_taking_over_mid_roll(void)
         locked += hit_idx[i] == 80;
     n = hit_n;
     check("a MOTION value that takes the knob at the boundary of an early roll owns the hits after it (no contour on top)",
-          n >= 13u && locked >= 3u && hit_idx[12] == 80 && hit_idx[11] == 80);
+          n >= 13u && locked >= 3u && hit_idx[9] == 85 && hit_idx[10] == 80 && hit_idx[11] == 80 && hit_idx[12] == 80);
 }
 
 static void ownership_ending_mid_roll(void)
