@@ -3219,6 +3219,113 @@ static void test_reson_knobs(void)
 }
 
 /* review focus 3: sustained loud input at DECAY max with DIST after: bounded, and the ring dies after */
+/* RESON, the bounds proof. Part 1 is exhaustive over every table entry: the margins the fixed-point expressions of reson.c
+ * rely on (their comments cite them). Part 2 drives reson_block at the corners of every knob with three worst-case inputs
+ * and checks the loop state against those same margins after each block; with signed-integer-overflow checks on (the
+ * suite's sanitizer lane) an expression that left its range would abort here. */
+static int rs_tables_ok(void)
+{
+    uint32_t i, ok = 1;
+    uint32_t apmax = 0;
+    for (i = 0; i < 128; i++) {
+        if (RS_TONE_K[i] < 1u || RS_TONE_K[i] > 32768u)        /* the damping step: |d - lp| <= 65534 times k, + lr, in 32 bits;
+                                                                  * and comp divides by k */
+            ok = 0;
+        if (RS_AP_MAX[i] >= 32768u)                            /* 32768 + a stays positive: comp's divisor */
+            ok = 0;
+        if (RS_AP_MAX[i] > apmax)
+            apmax = RS_AP_MAX[i];
+        if (RS_DK[i] == 0u && i > 0u)                          /* a decay of 0 would mean a ring that never ends */
+            ok = 0;
+    }
+    /* the all-pass (unity gain at every frequency) has the impulse response sum 1 + 2|a|: its output stays under
+     * that times the input's 32767; (y >> 1) * RS_GMAX must fit 32 bits */
+    if ((int64_t)(32767 + 2 * 32767 * (int64_t)apmax / 32768) / 2 * RS_GMAX >= 2147483647LL)
+        ok = 0;
+    for (i = 0; i < 2048; i++)
+        if (RS_PER[i] < RS_PER[i + 1])                         /* rs_period subtracts them as unsigned */
+            ok = 0;
+    for (i = 0; i < 256; i++)
+        if (RS_EXP2N[i] > 32767u)                              /* the loop gain is capped at RS_GMAX anyway */
+            ok = 0;
+    return (int)ok;
+}
+
+static int32_t rs_signal(uint32_t kind, uint32_t i, uint32_t *seed)
+{
+    if (kind == 0u) {                                  /* full-scale noise */
+        *seed = *seed * 1664525u + 1013904223u;
+        return (*seed >> 15) & 1u ? 131071 : -131071;
+    }
+    if (kind == 1u)
+        return 131071;                                 /* DC */
+    return i & 1u ? -131071 : 131071;                  /* Nyquist */
+}
+
+static int rs_state_ok(const track_t *t, const int32_t *in, const int32_t *out)
+{
+    const reson_t *r = &t->rs;
+    uint32_t s, i;
+    for (i = 0; i < CTL; i++)
+        if (abs32(out[i]) > (1 << 20) || abs32(out[i] - in[i]) >= (1 << 20))
+            return 0;
+    if (r->model == RS_MODAL || !r->ns)
+        return 1;
+    for (s = 0; s < r->ns; s++) {
+        if (abs32(r->lp[s]) > 32767 || abs32(r->apx[s]) > 32767 || abs32(r->apy[s]) > 131070 || r->lr[s] < 0 || r->lr[s] > 32767)
+            return 0;
+        if (r->len[s] < (2u << 8) || r->len[s] > (uint32_t)(r->seg - 2u) << 8 || r->tap[s] >= r->seg)
+            return 0;
+        if (abs32(r->g[s]) > RS_GMAX)
+            return 0;
+    }
+    for (i = 0; i < RS_LEN; i++)
+        if (rs_buf[0][i] == -32768)
+            return 0;
+    return 1;
+}
+
+static void test_reson_bounds_proof(void)
+{
+    static const int16_t TONE[3] = {0, 64, 127}, STRCT[3] = {0, 64, 127}, DECAY[2] = {0, 127}, TUNE[2] = {24, 96};
+    static const uint32_t MODEL[4] = {RS_STRNG, RS_PIPE, RS_CHORD, RS_MODAL};
+    uint32_t m, a, b2, c, d, e, f, g, blk, i, seed = 1u, runs = 0, bad = 0, ringing = 0;
+    int32_t in[CTL], x[CTL];
+    check("RESON bounds: every table entry is inside the margins the expressions rely on", rs_tables_ok());
+    for (m = 0; m < 4u; m++)
+        for (a = 0; a < 3u; a++)
+            for (b2 = 0; b2 < 3u; b2++)
+                for (c = 0; c < 2u; c++)
+                    for (d = 0; d < 2u; d++)
+                        for (e = 0; e < 2u; e++)
+                            for (f = 0; f < 2u; f++)
+                                for (g = 0; g < 3u; g++) {
+                                    rs_setup(MODEL[m], TUNE[d]);
+                                    trk[0].p[P_RTONE] = TONE[a];
+                                    trk[0].p[P_RSTRCT] = STRCT[b2];
+                                    trk[0].p[P_RDECAY] = DECAY[c];
+                                    trk[0].p[P_RPOS] = e ? 127 : 0;
+                                    trk[0].p[P_RKEY] = f ? 127 : 0;
+                                    trk[0].rs.knt = f ? 127 : -60;
+                                    trk[0].rs.hold = 0;                        /* as a hit: RESON hears the input */
+                                    seed = 1u;
+                                    for (blk = 0; blk < 260u; blk++) {
+                                        if (blk == 130u)
+                                            trk[0].rs.knt = f ? -60 : 127;     /* a retune under the ring: the glide */
+                                        for (i = 0; i < CTL; i++)
+                                            in[i] = x[i] = blk < 40u ? rs_signal(g, i, &seed) : 0;
+                                        reson_block(&trk[0], x, CTL);
+                                        if (!rs_state_ok(&trk[0], in, x))
+                                            bad++;
+                                        ringing += trk[0].rs.ring;
+                                    }
+                                    runs++;
+                                }
+    printf("     RESON bounds: %u corner runs of 260 blocks, %u out of margin, %u ringing blocks\n", runs, bad, ringing);
+    check("RESON bounds: knob corners x 3 worst-case inputs: every state and output stays inside its margins", runs == 1728u && bad == 0u);
+    check("RESON bounds: the sweep rang (a sweep that never rings proves nothing)", ringing > runs * 40u);
+}
+
 static void test_reson_sustain_bounded(void)
 {
     uint32_t k;
@@ -4132,6 +4239,7 @@ int main(void)
     test_reson_ghost_source();
     test_reson_lfo();
     test_reson_ring_ends();
+    test_reson_bounds_proof();
     test_reson_cut_no_reexcite();
     test_reson_keyfollow_off();
     test_reson_keyfollow();
