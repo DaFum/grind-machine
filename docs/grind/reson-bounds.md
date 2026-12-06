@@ -9,12 +9,12 @@ expression that left its range aborts the run. No algorithm changed; this is the
 
 | # | Expression (reson.c) | Operands | Result range | Why it holds | Checked by |
 |---|---|---|---|---|---|
-| 1 | `e = (d - lp) * k + lr` | `\|d - lp\| <= 65534`, `1 <= k <= 32768` (`RS_TONE_K`), `0 <= lr < 32768` | `< 2^31` | 65534 x 32768 + 32767 = 2,147,385,343 | table scan (`RS_TONE_K` in [1, 32768]); state `lr` in [0, 32767] |
+| 1 | `e = (d - lp) * k + lr` | `\|d - lp\| <= 65534`, `1 <= k <= 32768` (`RS_TONE_K`), `0 <= lr < 32768` | `< 2^31` | 65534 x 32768 + 32767 = 2,147,450,879 (still `< 2^31` = 2,147,483,648) | table scan (`RS_TONE_K` in [1, 32768]); state `lr` in [0, 32767] |
 | 2 | `comp = ((32768 - k) << 8) / k` | `k >= 1` | `<= 8.4e6` | the divisor is never 0 | table scan |
 | 3 | `((32768 - a) << 8) / (32768 + a)` | `a = -AP_MAX x STRCT / 127`, `AP_MAX = 31785 < 32768` | divisor `> 0` | `32768 + a >= 983` | table scan (`RS_AP_MAX < 32768`) |
 | 4 | all-pass `q = (lp - apy) * a` | `\|lp - apy\| <= 131070`, `\|a\| < 32768` | fits `int64_t` | 64-bit product | by type |
-| 5 | all-pass output `y` | `\|lp\| <= 32767`, `\|a\| = 0.97` | `\|y\| <= (1 + 2\|a\|) x 32767 = 96,333` | a first-order all-pass has unity gain at every frequency; its impulse response sums to `1 + 2\|a\|` | table scan of the worst `AP_MAX`; state `\|apy\| <= 131070` every block |
-| 6 | `rs_mz(rs_mz(y, 1) * g, 14)` | `\|y >> 1\| <= 65535`, `\|g\| <= RS_GMAX = 32700` | `< 2^31` | 65535 x 32700 = 2,142,945,000 | table scan (the same product with the real `AP_MAX`) |
+| 5 | all-pass output `y` | `\|lp\| <= 32767`, `\|a\| = 0.97` | `\|y\| <= (1 + 2\|a\|) x 32767 = 96,333` **for a fixed `a` only** | a first-order all-pass has unity gain at every frequency; its impulse response sums to `1 + 2\|a\|`. `reson_setup` can change `a` (STRCT, TUNE, KEYF) while `apy` / `apx` are kept, and a zero coefficient leaves `apy` unchanged, so with a time-varying `a` this is **not proven** (**open analytical proof**, not a defect) | observed only: the sweep retunes under a ring and checks block-end state `\|apy\| <= 131070`; it does not see intra-block peaks |
+| 6 | `rs_mz(rs_mz(y, 1) * g, 14)` | `\|y >> 1\| <= 65535`, `\|g\| <= RS_GMAX = 32700` | `< 2^31` | 65535 x 32700 = 2,142,994,500 | table scan (the same product with the real `AP_MAX`) |
 | 7 | `v = clamp(... , -32767, 32767)` | any | `int16`, never -32768 | the clamp | state scan: no line sample is -32768 |
 | 8 | `ring[i] += tap ? v - ln[tp] : v` | `\|v\|, \|ln\| <= 32767` | `\|.\| <= 65534` per line, 4 lines `<= 262,136` | CHORD sums 4 lines, STRNG/PIPE x4 | output scan |
 | 9 | `b += (((o - b) >> 5) * mix) >> 10` | `\|o - b\| < 2^20`, `mix <= 127 x 258` | `< 2^31` | 2^15 x 32766 | output scan (`\|out\|, \|out - in\| < 2^20` for every block) |

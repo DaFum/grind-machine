@@ -103,10 +103,35 @@ static int32_t tail_peak;
 static int32_t abs32(int32_t x) { return x < 0 ? -x : x; }
 static void note_tail(const track_t *t) { if (abs32(t->dtail) > tail_peak) tail_peak = abs32(t->dtail); }
 
+/* The oracle for accumulated declick tails does not read the engine's own output (which already carries the previous
+ * tail): the peak of one clean voice is measured on a fresh track, and the worst case is replayed with the intended decay
+ * recurrence (a sample loses its >> 4, at least 1) in 64-bit arithmetic. */
+static int64_t tail_decay(int64_t t, uint32_t n)
+{
+    while (n--) {
+        int64_t d = t >> 4;
+        t -= d ? d : (t > 0 ? 1 : 0);
+    }
+    return t;
+}
+
+static int32_t clean_voice_peak(uint32_t model, int crash, uint32_t frames)   /* one hit on a fresh track, no tail */
+{
+    int32_t pk = 0;
+    host_init();
+    old_set_model(&trk[0], model);
+    if (crash)
+        trk[0].p[P_E5] = 49;
+    drum_hit(&trk[0], 127);
+    render_track(&trk[0], wl, frames);
+    pk = peak_of(wl, 0, frames);
+    return pk;
+}
+
 static void test_declick_contract(void)
 {
     int32_t a[CTL], b[CTL], last, loud;
-    uint32_t k, e;
+    uint32_t k;
     int idle_all;
 
     /* 1. a layer voice is cut with its tail: the sum of model and layer continues from where it was */
@@ -133,42 +158,77 @@ static void test_declick_contract(void)
     render_track(&trk[0], wl, SECS(0.02));
     check("declick: model + layer: the tail is gone within 20 ms", end_of(wl, SECS(0.02)) < SECS(0.02) && track_idle(&trk[0]));
 
-    /* 2. cut, hit again, cut again, 300 times: the tails do not pile up, and the last one still ends */
-    host_init();
-    old_set_model(&trk[0], DM_SMPL);
-    tail_peak = 0;
-    loud = 0;
-    for (k = 0; k < 300; k++) {
-        drum_hit(&trk[0], 127);
-        render_track(&trk[0], wl, CTL);
-        for (e = 0; e < CTL; e++)
-            if (abs32(wl[e]) > loud)
-                loud = abs32(wl[e]);
-        drum_cut(&trk[0]);
-        note_tail(&trk[0]);
-        render_track(&trk[0], 0, CTL);
-        note_tail(&trk[0]);
+    /* 2. cut, hit again, cut again, 300 times: the tails do not pile up, and the last one still ends. The bound comes from
+     * a clean reference voice and the decay recurrence, not from the (tail-carrying) output of the cycles themselves */
+    {
+        int32_t ref = clean_voice_peak(DM_SMPL, 0, CTL);
+        uint32_t nvmax = 0, nv, vi;
+        int64_t orc = 0, orc_peak = 0;
+        host_init();
+        old_set_model(&trk[0], DM_SMPL);
+        tail_peak = 0;
+        for (k = 0; k < 300; k++) {
+            drum_hit(&trk[0], 127);
+            render_track(&trk[0], wl, CTL);
+            nv = 0;
+            for (vi = 0; vi < NDV; vi++)
+                nv += (trk[0].v[vi].active != 0) + (trk[0].lv[vi].active != 0);
+            if (nv > nvmax)
+                nvmax = nv;
+            drum_cut(&trk[0]);
+            note_tail(&trk[0]);
+            render_track(&trk[0], 0, CTL);
+            note_tail(&trk[0]);
+        }
+        /* the worst case: every cut voice adds a full reference peak, at the same sign, each cycle */
+        for (k = 0; k < 300; k++) {
+            orc = tail_decay(orc, CTL);                  /* (the hit's block) */
+            orc += (int64_t)nvmax * ref;                 /* the cut */
+            if (orc > orc_peak)
+                orc_peak = orc;
+            orc = tail_decay(orc, CTL);                  /* (the block after the cut) */
+        }
+        printf("     declick: clean voice peak %d, voices cut per cycle <= %u, tail peak %d, worst-case oracle %lld\n", ref, nvmax,
+               tail_peak, (long long)orc_peak);
+        check("declick: the clean reference voice is audible", ref > 100 && nvmax >= 1u);
+        check("declick: 300 hit/cut cycles: the tail is nonzero and within the replayed worst case",
+              tail_peak > 0 && (int64_t)tail_peak <= orc_peak);
     }
-    check("declick: 300 hit/cut cycles: the loudest block sample is nonzero", loud > 100);
-    check("declick: 300 hit/cut cycles: the tail stays within 4 voices of full scale", tail_peak > 0 && tail_peak <= 4 * loud * 16);
     render_track(&trk[0], wl, SECS(0.05));
     check("declick: after the last cut the tail ends within 50 ms", end_of(wl, SECS(0.05)) < SECS(0.05) && track_idle(&trk[0]));
     render_track(&trk[0], wl, SECS(0.1));
     check("declick: and stays at exactly zero", peak_of(wl, 0, SECS(0.1)) == 0 && trk[0].dtail == 0);
 
     /* 3. every track at the voice cap: the stolen voices leave tails that all end */
-    host_init();
-    for (k = 0; k < NTRK; k++) {
-        old_set_model(&trk[k], DM_SMPL);
-        trk[k].p[P_E5] = 49;                          /* a long crash */
-        drum_hit(&trk[k], 127);
-    }
-    for (k = 0; k < NTRK; k++)
-        render_track(&trk[k], 0, SECS(0.05));
     tail_peak = 0;
-    for (k = 0; k < NTRK; k++) {
-        drum_hit(&trk[k], 127);                       /* a second voice each: past DRUM_MAXV, the oldest are stolen */
-        note_tail(&trk[k]);
+    {
+        int32_t ref3 = clean_voice_peak(DM_SMPL, 1, SECS(0.05));
+        int tracks_tailing = 0, steal_ok = 1;
+        int64_t steal_sum = 0;
+        host_init();
+        for (k = 0; k < NTRK; k++) {
+            old_set_model(&trk[k], DM_SMPL);
+            trk[k].p[P_E5] = 49;
+            drum_hit(&trk[k], 127);
+        }
+        for (k = 0; k < NTRK; k++)
+            render_track(&trk[k], 0, SECS(0.05));
+        for (k = 0; k < NTRK; k++)
+            if (trk[k].dtail != 0)
+                steal_ok = 0;                            /* nothing was cut yet: no tail before the second round */
+        for (k = 0; k < NTRK; k++) {
+            drum_hit(&trk[k], 127);                   /* a second voice each: past DRUM_MAXV, the oldest are stolen */
+            note_tail(&trk[k]);
+            if (trk[k].dtail != 0)
+                tracks_tailing++;
+            steal_sum += abs32(trk[k].dtail);
+            if (abs32(trk[k].dtail) > (int64_t)NDV * ref3)
+                steal_ok = 0;
+        }
+        printf("     declick: voice cap: %d tracks carry a stolen voice's tail right after the steal (sum %lld, clean peak %d)\n",
+               tracks_tailing, (long long)steal_sum, ref3);
+        check("declick: the voice cap steals voices, and a stolen voice leaves a nonzero tail before any rendering",
+              tracks_tailing >= 1 && steal_sum > 0 && steal_ok && ref3 > 100);
     }
     for (k = 0; k < NTRK; k++) {
         render_track(&trk[k], 0, SECS(0.01));

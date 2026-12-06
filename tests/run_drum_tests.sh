@@ -70,10 +70,13 @@ cc -O2 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined 
 "$OUT/fm_test"
 cc -O1 -g -fsanitize=signed-integer-overflow -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/ktrx_test" tests/ktrx_test.c -lm   # (UBSan: Q31 envelopes, 64-bit pitch)
 "$OUT/ktrx_test"
-cc -O1 -g -fsanitize=signed-integer-overflow -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/fx_bounds_test" tests/fx_bounds_test.c -lm   # (the whole FX chain at legal extremes; UBSan)
-"$OUT/fx_bounds_test"
-cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/fx_bounds_test_asan" tests/fx_bounds_test.c -lm
-"$OUT/fx_bounds_test_asan"
+# the FX chain at legal extremes, in both variants (GRIND_NATIVE=0 and 1, with the GRIND include path): UBSan, then ASan + UBSan
+for gn in 0 1; do
+    cc -O1 -g -fsanitize=signed-integer-overflow -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -DGRIND_NATIVE=$gn -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind -o "$OUT/fx_bounds_test_$gn" tests/fx_bounds_test.c -lm
+    "$OUT/fx_bounds_test_$gn"
+    cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -DGRIND_NATIVE=$gn -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind -o "$OUT/fx_bounds_test_asan_$gn" tests/fx_bounds_test.c -lm
+    "$OUT/fx_bounds_test_asan_$gn"
+done
 for gn in 0 1; do   # the whole drum suite, so the RESON corner sweep too, with overflow and UB checks (shift-base: fx.c shifts a negative value, tolerated as elsewhere)
     cc -O1 -g -fsanitize=signed-integer-overflow,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -DGRIND_NATIVE=$gn -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind -o "$OUT/drum_test_ubsan$gn" tests/drum_test.c -lm
     "$OUT/drum_test_ubsan$gn" > "$OUT/drum_test_ubsan$gn.txt" 2>&1 || { grep -v "^ok" "$OUT/drum_test_ubsan$gn.txt" | tail -20; exit 1; }

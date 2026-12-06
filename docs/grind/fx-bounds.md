@@ -12,6 +12,7 @@ Measured, not asserted: peak `|wet|` 131,064; peak limiter envelope 1,228,548 (`
 
 | Block | Covered | Not covered here |
 |---|---|---|
+| tracks | a fixed model set of eight tracks (K909, SMPL, HNOIS, RIM, TOM) with RESON caps respected; the generic FM model is **not** in the set, so not every model is covered (see O1) | |
 | REVERB (ROOM, SPRNG, HALL, TYPE changes) | size / damp extremes, type switches under a ring | per-model tests stay in `reverb_test.c` |
 | DELAY (NORMAL / PING-PONG) | TIME, FEEDBACK, COLOR, MIX extremes, mode switches, BPM changes | exact echo timing (`delay_test.c`) |
 | CHORUS | RATE / DEPTH extremes with the send at 0..127 | |
@@ -33,7 +34,7 @@ proven analytically (listed below). Open is not a defect.
 | 3 | sum of 8 tracks in `mix_l` | `<= 8 x 524287 = 4,194,296` (2^22) | derived |
 | 4 | `(mix_l + wet) >> 2` against the pre-master clamp `+-524287`, then `* mg`, `mg <= 4096` (`master_q12` is `k10^2 >> 8`, at most ~4096; `MASTER_FULL`) | `524287 x 4096 = 2,147,479,552 < 2^31` | derived: the clamp is exactly what keeps the product in 32 bits |
 | 5 | the clamp is reached when `mix_l + wet >= 2,097,148`, i.e. 8 tracks in phase at about half of their own clamp, or fewer tracks louder | reachable in principle | **open** (O1): the per-track `b` ceiling |
-| 6 | measured in the sweep | pre-limiter `\|l\|` reached at least 1.23 M (the envelope never exceeds the largest `a` it followed), i.e. `(mix + wet) >> 2` of at least about 307 k at MASTER 4096, 59 % of the clamp | measured |
+| 6 | measured in the sweep | `lim_env` was read at block end only: 1,228,548. The envelope never exceeds the largest `a` it followed, so `a` was at least that large at some point after the post-DC / low-cut stage. Actual input jumps and the pre-clamp peak were **not** measured, and the post-stage value cannot be mapped to a fraction of the pre-master clamp | measured (block-end envelope only) |
 
 So the pre-master clamp is not dead code: without it, a sum that is possible by construction (row 3) overflows the
 product. The sweep has not been seen to reach it, which is why removing it does not fail the test. It stays.
@@ -59,7 +60,7 @@ distance to it). With `a = max(|l|, |r|)`:
 | 13 | attack in one sample, integer shift included: `env' = env + ((a - env) >> 2) >= (a + 3 env - 3) / 4 >= E`, `E = (a + 3 LIM_T - 3) / 4` | `g = (LIM_T << 15) / env' <= LIM_T x 2^15 / E`, `LIM_T << 15 = 589,824,000 < 2^32` | derived |
 | 14 | with the pre-shift (`\|l >> 4\| <= a / 16 + 1`): `(l >> 4) * g <= LIM_T x 2^13 x (a + 16) / (a + 3 LIM_T - 3) <= LIM_T x 2^13 = 1.47e8` | for every `a`; `a + 16 <= a + 3 LIM_T - 3` | derived: far under 2^31 |
 | 15 | without the pre-shift: `l * g <= LIM_T x 2^17 x a / (a + 3 LIM_T - 3)`; this bound no longer excludes 2^31 once `a >= ~5.5e5` (the rounding term moves that by far less than 1 %) | an upper bound at a single-sample step from a low envelope; it does not by itself show an overflow | derived (bound only) |
-| 16 | is such a step reachable? `a` itself reaches 1.23 M in the sweep (row 6), but only through an envelope that was already rising; a one-sample jump from `~LIM_T` to `>= 5.5e5` was not produced | | **open** (O4) |
+| 16 | is such a step reachable? block-end `lim_env` reached 1.23 M in the sweep (row 6), but the sample-to-sample attack history is not visible from block-end values, so neither a rising approach nor a one-sample jump from `~LIM_T` to `>= 5.5e5` can be told apart | | **open** (O4) |
 
 So the limiter pre-shift is a precision measure **and** the thing that keeps the attack product in range for large steps
 (rows 14 and 15); it is not merely cosmetic. It stays. An earlier version of this page called it "precision, not
@@ -85,6 +86,6 @@ which assumptions it leans on. None is a release gate.
 ## Negative gates
 
 Removing the soft clip makes the test fail (the output leaves int16). Removing the pre-master clamp (row 4) or the
-limiter's `>> 4` (rows 14, 15) does not: the sweep does not reach those states (rows 6 and 16). That is a statement
-about the sweep's reach, not proof that the expressions are unnecessary; rows 3 to 4 and 13 to 15 are the reason they
+limiter's `>> 4` (rows 14, 15) does not: the sweep does not reach those states (rows 6 and 16). A surviving mutation establishes only that the sweep did not detect a failure, not that the guard is unnecessary; it is a statement
+about the sweep's reach; rows 3 to 4 and 13 to 15 are the reason they
 stay. Illegal parameters or unreachable states are not forced to make them fail.
