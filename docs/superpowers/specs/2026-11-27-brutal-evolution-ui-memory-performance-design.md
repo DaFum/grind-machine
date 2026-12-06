@@ -43,7 +43,7 @@ Die bestehende DNA-Spezifikation beschreibt außerdem BREED, BRAIN und INPUT. Da
 | ARP → bestehende LIVE-Seite | Alle Tracks | SINK | SWELL | CUT | **MOVE** |
 | ARP → neue LOCKS-Seite | Gewählter Track | RHY | TIME | TMBR | MUT |
 | EDIT → bestehende SOUND-Seiten | Gewählter Track | Bisherige Belegung | Bisherige Belegung | Bisherige Belegung | Bisherige Belegung |
-| EDIT → BRUTAL | Generisches FM-Modell | MODE | BRUT | TUNE | DEC |
+| GRIND → BRUTAL (nach TIMBRE; in BE03 so umgesetzt statt unter EDIT, da dieselbe Rezeptseite wie TIMBRE) | Generisches FM-Modell | MODE | BRUT | TUNE | DEC |
 | EDIT → TIMBRE | Kompatibler Track | CURV | AMT | SPAN | TARG |
 | EDIT → MORPH | Kompatibler Track | POS | CAP A | CAP B | ON |
 | FX → bestehende INSERT-Seite | Gewählter Track | TYPE: SINE | FOLD | SYMM | BIAS |

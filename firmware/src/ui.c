@@ -890,6 +890,10 @@ static uint32_t lock_id(uint32_t slot)
         return slot == 1u ? (uint32_t)P_LEVEL : slot == 3u ? (uint32_t)P_PAN : (uint32_t)P_COUNT;
     else if (pg->scope == SC_TRACK)
         d = page_desc(pg, slot, &vp);
+#if GRIND_NATIVE
+    else if (pg->graph == GR_GBRUTAL && (pg->id[slot] == GU_BTUNE || pg->id[slot] == GU_BDEC))   /* BRUTAL: its TUNE and DEC lock as on the EDIT page; MODE and BRUT are no knob of the track (classified by id, no pointer comparison with gm_v) */
+        d = page_desc(pg, slot, &vp);
+#endif
     else
         return P_COUNT;
     if (!d || !vp || vp < TSEL->p || vp >= TSEL->p + P_COUNT || !d->label || d->label[0] == '-' || d->max <= d->min)

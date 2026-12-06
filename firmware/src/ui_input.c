@@ -546,6 +546,11 @@ static void song_rec_hold(void)                     /* REC held on SONG: delete 
     ui.force = 1;
 }
 
+#if GRIND_NATIVE                                       /* (the BRUTAL page's TUNE and DEC: a GRIND page's knob on the track's own array) */
+#define EP_TRK(pg, id, vp) (((pg)->scope == SC_TRACK || ((pg)->graph == GR_GBRUTAL && ((id) == GU_BTUNE || (id) == GU_BDEC))) && (vp) >= TSEL->p && (vp) < TSEL->p + P_COUNT)   /* (classified by id first: MODE / BRUT point into gm_v, never compared with the track's array) */
+#else
+#define EP_TRK(pg, id, vp) ((pg)->scope == SC_TRACK && (vp) >= TSEL->p && (vp) < TSEL->p + P_COUNT)
+#endif
 static void edit_param(uint32_t slot, int32_t steps)
 {
     int16_t *vp;
@@ -616,19 +621,19 @@ static void edit_param(uint32_t slot, int32_t steps)
         }
     }
 
-    if (pg->scope == SC_TRACK && vp >= TSEL->p && vp < TSEL->p + P_COUNT && preset_marks(TSEL, (uint32_t)(vp - TSEL->p)) &&
+    if (EP_TRK(pg, id, vp) && preset_marks(TSEL, (uint32_t)(vp - TSEL->p)) &&
         v != *vp)
         preset_touch(TSEL);                           /* presets.c: the preset edited (not a turn at its limit) */
-    if (pg->scope == SC_TRACK && vp >= TSEL->p && vp < TSEL->p + P_COUNT)
+    if (EP_TRK(pg, id, vp))
         gm_touch_param((uint32_t)(vp - TSEL->p));      /* GRIND: LEN DIV SWG SRC are part of the pattern */
     *vp = (int16_t)v;
 #if GRIND_NATIVE
-    if (pg->scope == SC_GRIND) {
+    if (pg->scope == SC_GRIND && !EP_TRK(pg, id, vp)) {
         gm_ui_changed(id);
         return;
     }
 #endif
-    if (pg->scope == SC_TRACK && vp >= TSEL->p && vp < TSEL->p + P_COUNT) {
+    if (EP_TRK(pg, id, vp)) {
         fm1_irq_off();
         smp_set_moved(TSEL, (uint32_t)(vp - TSEL->p));   /* presets.c: a SET keeps its SLOT inside its samples */
         fm1_irq_on();
@@ -1620,6 +1625,9 @@ static void ui_input(void)
     } else if (s) {                                     /* PRESETS: each detent the next / previous preset, loaded */
         for (; s; s += s > 0 ? -1 : 1)                  /* (ui_preset.c: the popup) */
             preset_popup_turn(s > 0 ? 1 : -1);
+#if GRIND_NATIVE
+        gm_ui_sync_sel();                               /* (a committed load resets MODE / BRUT: a knob turned in this poll starts from that) */
+#endif
     }
     if ((s = panel_enc(EN_ALGO)) != 0 && (fx_knobs || ui.layer)) {
         /* PERFORM up: no track change under it (item 7; the turn dropped) */

@@ -1081,6 +1081,49 @@ static void undo_keeps_manual_timbre_and_model_resets(void)
     check("a model change drops a READY timbre candidate before it can cross the END", ok);
 }
 
+/* BE03: MODE / BRUT are session state in RAM (no saved format). Every context that replaces the pattern or the voice resets them. */
+static void brutal_session_state_resets(void)
+{
+    uint32_t ok = 1;
+    preset_t pk;
+    uint32_t idk = preset_first_of(DM_K808), idf = preset_first_of(DM_FM);
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL].model = DM_FM;
+    ok &= be_recipe_set(SEL, BE_SET_MODE, BE_CHAOS) == GM_OK && be_recipe_set(SEL, BE_SET_BRUTAL, 77) == GM_OK;
+    ok &= be_act[SEL].mode == BE_CHAOS && be_act[SEL].brutal == 77;                   /* (set: the values to see go away) */
+    fm1_irq_off();
+    gm_context_isr();                                              /* a project load, a slot or a variation switch */
+    fm1_irq_on();
+    ok &= be_act[SEL].mode == BE_OFF && be_act[SEL].brutal == 0 && be_undo[SEL].mode == BE_OFF;
+    check("BRUTAL: a project / slot / variation switch resets MODE and BRUT", ok);
+
+    ok = 1;
+    ok &= be_recipe_set(SEL, BE_SET_MODE, BE_NOISE) == GM_OK && be_recipe_set(SEL, BE_SET_BRUTAL, 50) == GM_OK;
+    drum_set_model(&trk[SEL], DM_FM);                              /* FM again: the same model keeps its recipe */
+    ok &= be_act[SEL].mode == BE_NOISE && be_act[SEL].brutal == 50;
+    drum_set_model(&trk[SEL], DM_K808);
+    ok &= be_act[SEL].mode == BE_OFF && be_act[SEL].brutal == 0;
+    drum_set_model(&trk[SEL], DM_FM);
+    ok &= be_act[SEL].mode == BE_OFF && be_act[SEL].brutal == 0;   /* no resurrection */
+    check("BRUTAL: a model change to another voice resets MODE and BRUT, FM again does not bring them back", ok);
+
+    ok = idk != PRE_NONE && idf != PRE_NONE && preset_get(idk, &pk);
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL].model = DM_FM;
+    ok &= be_recipe_set(SEL, BE_SET_MODE, BE_METAL) == GM_OK && be_recipe_set(SEL, BE_SET_BRUTAL, 90) == GM_OK;
+    preset_apply(&trk[SEL], &pk, idk);                             /* the audition alone keeps them */
+    ok &= be_act[SEL].mode == BE_METAL && be_act[SEL].brutal == 90;
+    ok &= preset_load(&trk[SEL], idk) == 0;                        /* committed: another voice */
+    ok &= be_act[SEL].mode == BE_OFF && be_act[SEL].brutal == 0;
+    drum_set_model(&trk[SEL], DM_FM);                              /* (the setters are FM only) */
+    ok &= be_recipe_set(SEL, BE_SET_MODE, BE_GROWL) == GM_OK && be_recipe_set(SEL, BE_SET_BRUTAL, 33) == GM_OK;
+    ok &= be_act[SEL].mode == BE_GROWL && be_act[SEL].brutal == 33;
+    ok &= preset_load(&trk[SEL], idf) == 0 && trk[SEL].p[P_MODEL] == DM_FM;   /* an FM preset onto an FM track: no model change, MODE / BRUT still start OFF */
+    ok &= be_act[SEL].mode == BE_OFF && be_act[SEL].brutal == 0 && be_undo[SEL].mode == BE_OFF;
+    check("BRUTAL: every committed preset load (another voice, and FM to FM) resets MODE and BRUT (an audition keeps them)", ok);
+}
+
 int main(void)
 {
     recorded_hit_survives();
@@ -1118,6 +1161,7 @@ int main(void)
     manual_recipe_edit();
     queued_rhythm_keeps_a_manual_timbre_edit();
     undo_keeps_manual_timbre_and_model_resets();
+    brutal_session_state_resets();
     printf(fails ? "test_be_runtime: %d FAILED\n" : "test_be_runtime: all passed\n", fails);
     return fails != 0;
 }

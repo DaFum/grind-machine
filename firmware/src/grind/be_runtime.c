@@ -74,6 +74,21 @@ static const int16_t *be_fm_params(const track_t *t, int16_t *buf)
     return buf;
 }
 
+_Static_assert(BE_METAL == 1 && BE_GROWL == 2 && BE_CHAOS == 3 && BE_NOISE == 4, "dm_fm.c BRUT_* mirror be.h");
+
+/* BE03: the track's BRUTAL MODE / BRUT as fm_trigger latches them into the voice; OFF or BRUT 0 is the legacy voice (0). */
+static uint32_t be_fm_brutal(const track_t *t)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    const be_recipe *r;
+    if (k >= NTRK)
+        return 0;
+    r = &be_act[k];
+    if (r->mode == BE_OFF || r->mode >= BE_MODE_N || r->brutal == 0)
+        return 0;
+    return 0x10000u | (uint32_t)r->mode << 8 | (r->brutal > BE_BRUTAL_MAX ? BE_BRUTAL_MAX : r->brutal);
+}
+
 /* the recipe fields the TIMBRE page and a TMBR commit own; the keys (RHY / TIME / TMBR) and the locks are not part of it */
 static void be_group_copy(be_recipe *d, const be_recipe *s)
 {
@@ -104,6 +119,17 @@ static void be_model_changed(track_t *t, uint32_t model)
     be_group_copy(&be_act[k], &nr);
     be_group_copy(&be_undo[k], &nr);
     be_drop_pending((uint8_t)k, BE_TMBR);
+}
+
+/* BE03: MODE and BRUT belong to the session, not to a preset: every committed preset load (also FM to FM, which
+ * be_model_changed leaves alone) starts them OFF / 0. Nothing else of the recipe is touched. */
+static void be_brutal_reset(track_t *t)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    if (k >= NTRK)
+        return;
+    be_act[k].mode = be_undo[k].mode = BE_OFF;
+    be_act[k].brutal = be_undo[k].brutal = 0;
 }
 
 static void be_reset(void)
@@ -483,11 +509,13 @@ static void be_lock_set(uint8_t track, uint8_t bit, int on)
  * It is the player's setting like a lock: a mutation never undoes it, and a queued timbre candidate (made from the old
  * recipe, it would put that back at the boundary) is dropped. AMT above 0 makes the recipe live, AMT 0 is neutral again.
  * Only the generic FM model has a timbre recipe: another model keeps no metadata. Nothing here touches a step byte. */
-enum { BE_SET_CURVE, BE_SET_AMOUNT, BE_SET_SPAN, BE_SET_TARGET };
+/* BE03: the BRUTAL page's MODE and BRUT are the same kind of setting, latched by the next FM hit (a ringing voice keeps its
+ * own). No candidate depends on them (a TMBR commit copies only its own fields), so nothing queued is dropped. */
+enum { BE_SET_CURVE, BE_SET_AMOUNT, BE_SET_SPAN, BE_SET_TARGET, BE_SET_MODE, BE_SET_BRUTAL };
 static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
 {
     be_recipe n;
-    if (track >= NTRK || field > BE_SET_TARGET)
+    if (track >= NTRK || field > BE_SET_BRUTAL)
         return GM_INVALID;
     fm1_irq_off();                                        /* read, check and write in one guard: a commit at the END cannot come between */
     n = be_act[track];
@@ -502,6 +530,12 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
     case BE_SET_SPAN:
         n.span = value;
         break;
+    case BE_SET_MODE:
+        n.mode = value;
+        break;
+    case BE_SET_BRUTAL:
+        n.brutal = value;
+        break;
     default:
         n.target = value;
         break;
@@ -514,7 +548,11 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
         fm1_irq_on();
         return GM_UNSUPPORTED;
     }
-    if (memcmp(&n, &be_act[track], sizeof n)) {           /* (no change: a queued candidate and the undo snapshot are still right) */
+    if (field >= BE_SET_MODE) {
+        be_act[track] = n;
+        be_undo[track].mode = n.mode;                     /* the player's, like a TIMBRE knob: undo and redo leave it */
+        be_undo[track].brutal = n.brutal;
+    } else if (memcmp(&n, &be_act[track], sizeof n)) {    /* (no change: a queued candidate and the undo snapshot are still right) */
         be_act[track] = n;
         be_group_copy(&be_undo[track], &n);               /* the edit is the player's: undo and redo leave it (the snapshot follows it) */
         be_undo[track].key[2] = n.key[2];                 /* (with its CHAOTIC key: that is part of what the contour sounds like) */
