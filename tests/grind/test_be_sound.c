@@ -19,6 +19,7 @@ static int check(const char *what, int ok)
 #define MAXHITS 64u
 static int16_t hit_idx[MAXHITS], hit_mdec[MAXHITS], hit_fbk[MAXHITS];
 static uint32_t hit_n, seen_age;
+static uint32_t swap_mode, swap_at;                    /* a model change once swap_at hits were heard: 1 drum_set_model, 2 a committed preset load */
 
 /* the FM voices that started since the last scan, oldest first: what fm_trigger resolved */
 static void scan(void)
@@ -72,6 +73,7 @@ static void setup(void)
     trk[TR].p[P_E7] = 0;                               /* VEL */
     hit_n = 0;
     seen_age = 0;
+    swap_mode = 0;
 }
 
 static void play(uint32_t blocks, uint32_t inject_at)
@@ -85,6 +87,16 @@ static void play(uint32_t blocks, uint32_t inject_at)
         if (inject_at && !injected && hit_n >= inject_at) {
             drum_hit(&trk[TR], 100);                   /* a direct hit during the roll */
             injected = 1;
+        }
+        if (swap_mode && hit_n >= swap_at) {
+            if (swap_mode == 1u) {
+                drum_set_model(&trk[TR], DM_K808);
+                drum_set_model(&trk[TR], DM_FM);
+            } else {
+                preset_load(&trk[TR], preset_first_of(DM_K808));
+                preset_load(&trk[TR], preset_first_of(DM_FM));
+            }
+            swap_mode = 0;
         }
     }
     scan();
@@ -137,7 +149,6 @@ static void contour_per_step(void)
 
 static void other_targets(void)
 {
-    static const int16_t mdec_flat[2] = {0, 0};
     uint32_t base_k;
     setup();
     recipe(BE_ASCEND, 100, 5, BE_FBK);
@@ -151,7 +162,7 @@ static void other_targets(void)
     recipe(BE_ASCEND, 100, 5, BE_MDEC);
     play(1400, 0);
     check("MDEC target: the modulator decay follows the contour, INDEX stays",
-          hit_mdec[0] != (int16_t)base_k && hit_mdec[0] != hit_mdec[4] && hit_idx[0] == 60 && mdec_flat[0] == 0);
+          hit_mdec[0] != (int16_t)base_k && hit_mdec[0] != hit_mdec[4] && hit_idx[0] == 60);
 }
 
 static void ratchet_latch(void)
@@ -222,6 +233,35 @@ static void ownership_ending_mid_roll(void)
           first >= 1u && owned >= 1u && plain == 0u);
 }
 
+static void model_change_mid_roll(void)
+{
+    /* step 9 rolls (4 hits, ALTERNATE: 85). A model change after its first hit (FM -> K808 -> FM, the panel or a committed preset
+     * load) resets the recipe: the rest of the roll must play what the same change plays without a recipe, not the old 85 */
+    int16_t plain[MAXHITS];
+    uint32_t mode, i, same_rest;
+    for (mode = 1; mode <= 2u; mode++) {
+        setup();
+        recipe(BE_ALTERNATE, 20, 16, BE_INDEX);
+        be_act[TR].flags = 0;                          /* the reference run: no recipe at all */
+        trk[TR].step[9].rat = 3;
+        swap_mode = mode;
+        swap_at = 10;
+        play(1500, 0);
+        memcpy(plain, hit_idx, sizeof plain);
+        setup();
+        recipe(BE_ALTERNATE, 20, 16, BE_INDEX);
+        trk[TR].step[9].rat = 3;
+        swap_mode = mode;
+        swap_at = 10;
+        play(1500, 0);
+        for (same_rest = 1, i = 10; i < 14u; i++)
+            same_rest &= hit_n > i && hit_idx[i] == plain[i];
+        check(mode == 1u ? "a MODEL change in the middle of a roll: the rest of the roll carries no contour of the old recipe"
+                         : "a committed preset load in the middle of a roll: the rest of the roll carries no contour of the old recipe",
+              hit_n >= 14u && hit_idx[9] == 85 && plain[9] != 85 && same_rest);
+    }
+}
+
 static void automation_owns_the_value(void)
 {
     static const int16_t want[8] = {35, 47, 60, 80, 60, 35, 47, 60};   /* steps 3 and 4 are locked: 80, and 60 = the base */
@@ -234,13 +274,35 @@ static void automation_owns_the_value(void)
     check("the lock bank and the knob are not corrupted by the contour", trk[TR].p[P_E2] == 60);
 }
 
+static void lfo_lower_bound(void)
+{
+    /* base 10, contour -25 (clamps to 0), an LFO adding +30: 0 + 30 = 30, not 10 + 30 - 25 = 15 */
+    int16_t buf[8];
+    const int16_t *p;
+    setup();
+    trk[TR].p[P_LFO1 + LF_DEST] = 3;
+    trk[TR].p[P_LFO1 + LF_DEPTH] = 64;
+    trk[TR].lfo[0].out = 30 * 32767 / 127;
+    trk[TR].lpid[0] = P_E2;
+    trk[TR].lsave[0] = 10;
+    trk[TR].lnum = 1;
+    trk[TR].p[P_E2] = 40;                              /* what the LFO wrote: 10 + 30 */
+    be_hit.on = 1;
+    be_hit.track = TR;
+    be_hit.target = BE_INDEX;
+    be_hit.delta = -25;
+    p = be_fm_params(&trk[TR], buf);
+    be_hit.on = 0;
+    check("the lower clamp too: clamp(clamp(base + dna) + lfo), the LFO kept unclamped", p == buf && p[2] >= 29 && p[2] <= 31);
+    check("the stored knob and the other knobs are untouched", trk[TR].p[P_E2] == 40 && p[1] == trk[TR].p[P_E1] && p[4] == trk[TR].p[P_E4]);
+}
+
 static void lfo_is_kept_unclamped(void)
 {
     /* base 120, contour +25 (clamps to 127), an LFO adding -30: 127 - 30 = 97, not 120 + (-30) = 90 and not 127 - 5 */
     int16_t buf[8];
     const int16_t *p;
     setup();
-    trk[TR].p[P_E2] = 120;
     trk[TR].p[P_LFO1 + LF_DEST] = 3;                   /* INDEX */
     trk[TR].p[P_LFO1 + LF_DEPTH] = 64;
     trk[TR].lfo[0].out = -(30 * 32767 / 127);          /* its output now: -30 on a 0..127 knob */
@@ -267,8 +329,10 @@ int main(void)
     ratchet_latch();
     automation_taking_over_mid_roll();
     ownership_ending_mid_roll();
+    model_change_mid_roll();
     automation_owns_the_value();
     lfo_is_kept_unclamped();
+    lfo_lower_bound();
     printf(fails ? "test_be_sound: %d FAILED\n" : "test_be_sound: all passed\n", fails);
     return fails != 0;
 }

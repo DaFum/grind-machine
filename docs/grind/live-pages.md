@@ -1,6 +1,6 @@
 # GRIND pages (ARP, then ARP again)
 
-Six knob pages (numbered 1-6 here; on the screen they are 3/8 to 8/8, after the two GRIDS pages) and a ninth page, PIXEL FORGE, without knobs (below), in the GRIDS family, `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
+Eight GRIND pages (numbered 1-8 here; on the screen the footer counts the whole ARP family, so they read 3/10 to 10/10 after the two GRIDS pages): seven with knobs and PIXEL FORGE, without knobs (below), in the GRIDS family, `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
 all stored: only STYLE and WHEN are (the settings word).
 
 | # | Knobs 1..4 | Notes |
@@ -15,7 +15,7 @@ all stored: only STYLE and WHEN are (the settings word).
 | 7 | CURV, AMT, SPAN, TARG | TIMBRE (BE02): the selected FM track's contour recipe; the graph is one bar per step of one SPAN pass from `be_contour` (up raises, down cuts the TARG knob). A track on another model says `FM ONLY` and keeps no recipe. Edits are live and never touch a step or timing byte; MOTION and PLOCK values keep priority at the hit |
 | 8 | none | PIXEL FORGE: the visualizer, see below |
 
-## PIXEL FORGE (page 8, after TIMBRE)
+## PIXEL FORGE (GRIND page 8, footer 10/10, after TIMBRE)
 
 A read-only page (`GR_PIXEL`, no knob column, `pixel_ui.c`, `pixel_*.c`): a 128 x 80 px picture below the label, drawn from the committed style (the form and palette of the live pattern's origin, NEUTRAL when no style made the pattern), the transport phase and the tracks' peaks. Nothing it does reaches the music.
 
@@ -35,7 +35,7 @@ costs one window of the optional pixel budget; with no free window for three tri
 once. Painting is therefore slower than the old whole-graph redraws: about one second of frames in FULL (REDUCED: two pictures). It follows a page change or HOME to a page; two bytes of state (`gx_page`, `gx_trans`).
 
 ### Walkthroughs (PIXEL FORGE, host-tested; not yet tried on a device)
-1. **Open it.** Press ARP (or turn SELECT) until the footer reads `9/9` PIXEL FORGE. Press PLAY: the picture and the eight track indicators move with the pattern. Change the style on page 1 (STYLE) or the STYLE browser: the form and palette follow the committed style, not a preview.
+1. **Open it.** Press ARP (or turn SELECT) until the footer reads `10/10` PIXEL FORGE. Press PLAY: the picture and the eight track indicators move with the pattern. Change the style on page 1 (STYLE) or the STYLE browser: the form and palette follow the committed style, not a preview.
 2. **Pads.** Stop the transport and strike a pad: the track sounds and its indicator reacts. With a track armed and the transport running, nothing is recorded on this page; leaving it does not record a pad struck in the same moment.
 3. **Quality.** Hold HOME for the system menu, choose MOTION, then OFF, REDUCED or FULL. FULL is the default after every power-up; a power cycle or RESET TO DEFAULT returns to it, nothing is saved. A high audio load lowers the quality by itself (REDUCED at 70 %, OFF at a shed or 85 %); OFF removes the art and the track row, the page's text stays.
 4. **Preview versus live.** The STYLE browser (page 5) shows a preview of a style with its own eight-role picture; PIXEL FORGE shows the committed pattern only.

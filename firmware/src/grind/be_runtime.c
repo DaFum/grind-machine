@@ -31,10 +31,11 @@ static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX
 static void be_hit_ctx(track_t *t, int first)
 {
     uint32_t k = (uint32_t)(t - trk);
-    const be_recipe *r = &be_act[k];
+    const be_recipe *r;
     be_hit.on = 0;
     if (k >= NTRK)
         return;
+    r = &be_act[k];                                    /* (formed after the track check) */
     if (first) {
         int32_t d = 0;
         if (t->p[P_MODEL] == DM_FM && (r->flags & BE_FLAG_TIMBRE) && r->target < BE_TARGET_N)
@@ -42,7 +43,7 @@ static void be_hit_ctx(track_t *t, int first)
         be_lat[k] = (int8_t)d;
         be_lat_target[k] = r->target;
     }
-    if (!be_lat[k] || motion_moved(k, BE_TARGET_PID[be_lat_target[k]]) || lock_held(k, BE_TARGET_PID[be_lat_target[k]]))
+    if (!be_lat[k] || be_lat_target[k] >= BE_TARGET_N || motion_moved(k, BE_TARGET_PID[be_lat_target[k]]) || lock_held(k, BE_TARGET_PID[be_lat_target[k]]))
         return;                                            /* (the raw offset stays latched; automation that took the knob since, e.g. at an early roll's boundary, owns it) */
     be_hit.track = (uint8_t)k;
     be_hit.target = be_lat_target[k];
@@ -99,6 +100,7 @@ static void be_model_changed(track_t *t, uint32_t model)
     if (k >= NTRK || model == DM_FM)
         return;
     be_recipe_init(&nr, 0, (uint8_t)k);                    /* (only its field defaults are used) */
+    be_lat[k] = 0;                                         /* a roll that is under way (rat_due) must not play the old voice's contour on the new one */
     be_group_copy(&be_act[k], &nr);
     be_group_copy(&be_undo[k], &nr);
     be_drop_pending((uint8_t)k, BE_TMBR);

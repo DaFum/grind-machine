@@ -1030,7 +1030,7 @@ static void graph_grind_timbre(void)
     static const char *const ROLE[GM_TRACKS] = {"K", "S", "H", "R", "C", "X", "TH", "TL"};
     static const char *const TARG[BE_TARGET_N] = {"INDEX", "MDEC", "FBK"};
     const be_recipe *r = &be_act[song.sel % NTRK];
-    uint32_t i, span = r->span ? r->span : 1u, bw;
+    uint32_t i, span = r->span ? r->span : 1u;
     md_text(4, 2, &MD_F3, 1, ROLE[song.sel % GM_TRACKS], C_ROLE[song.sel % GM_TRACKS]);
     if (trk[song.sel % NTRK].p[P_MODEL] != DM_FM) {
         md_text(20, 2, &MD_F3, 1, "FM ONLY: NO TIMBRE ON THIS MODEL", C_INK);
@@ -1042,16 +1042,18 @@ static void graph_grind_timbre(void)
         pf_fx_layer_mark(204, 3, 2u, 28);
 #endif
     cv_rect(4, 52, 232, 1, C_INK);                                   /* the zero line */
-    bw = 232u / span;
-    for (i = 0; i < span; i++) {
+    for (i = 0; i < span; i++) {                                     /* the cells share the whole 232 px: proportional edges, a pixel apart */
         int32_t v = (r->flags & BE_FLAG_TIMBRE) ? be_contour(r, (uint8_t)(song.sel % NTRK), (uint8_t)i) : 0;
-        int32_t h = v * 36 / 127, x = 4 + (int32_t)(i * bw);
+        int32_t h = v * 36 / 127, x = 4 + (int32_t)(i * 232u / span);
+        int32_t w = 4 + (int32_t)((i + 1u) * 232u / span) - x - 1;
+        if (w < 1)
+            w = 1;
         if (h > 0)
-            cv_rect(x, 52 - h, (int32_t)bw - 1, h, C_ROLE[song.sel % GM_TRACKS]);
+            cv_rect(x, 52 - h, w, h, C_ROLE[song.sel % GM_TRACKS]);
         else if (h < 0)
-            cv_rect(x, 53, (int32_t)bw - 1, -h, C_ROLE[song.sel % GM_TRACKS]);
+            cv_rect(x, 53, w, -h, C_ROLE[song.sel % GM_TRACKS]);
         else
-            cv_rect(x, 52, (int32_t)bw - 1, 1, C_INK);
+            cv_rect(x, 52, w, 1, C_INK);
     }
 }
 

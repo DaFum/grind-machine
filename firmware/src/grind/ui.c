@@ -321,6 +321,10 @@ static void gm_master_cut(void)
     panic_req = (uint8_t)((1u << NTRK) - 1u);
     fm1_irq_on();
 }
+/* the TIMBRE knobs reach be_recipe_set by their offset from GU_TCURV: the order of the four ids is the order of its fields */
+_Static_assert(GU_TCURV - GU_TCURV == BE_SET_CURVE && GU_TAMT - GU_TCURV == BE_SET_AMOUNT && GU_TSPAN - GU_TCURV == BE_SET_SPAN &&
+                   GU_TTARG - GU_TCURV == BE_SET_TARGET,
+               "GU_TCURV..GU_TTARG follow BE_SET_CURVE..BE_SET_TARGET");
 /* a knob of the GRIND pages was turned (edit_param): the style brings its factory controls, then the request goes out */
 static void gm_ui_changed(uint32_t id)
 {
