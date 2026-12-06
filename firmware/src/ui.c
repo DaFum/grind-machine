@@ -248,6 +248,7 @@ static int pf_fx_lock(uint32_t track, uint32_t layer);  /* LOCKS: this cell has 
 static void pf_fx_layer_mark(int32_t x, int32_t y, uint32_t layer, int32_t w);   /* the layer's own shape (RHY burst, TIME line, TMBR contour) */
 static int pf_fx_macro(uint32_t which);                 /* LIVE: SINK (0) / SWELL (1) has just moved */
 static int pf_fx_cut(void);                             /* LIVE: a CUT has just stopped something */
+static int pf_fx_timbre(void);                          /* TIMBRE: a commit changed the selected track's timbre recipe */
 static const char *pf_page_origin(void);               /* the PIXEL FORGE page's origin label: a style's four letters, or MANUAL */
 static void pf_page_status(char *b, uint32_t n);        /* ... and its status line: PLAY / STOP, the profile (requested>effective) */
 static uint32_t pf_page_sig(void);                      /* what those two show, for the page's signature */

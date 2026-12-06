@@ -177,6 +177,47 @@ static void layers(void)
     check("feedback: a layer commit shows only the layer that changed, only its track; locked or unsupported ones show nothing", ok);
 }
 
+static void timbre_commit(void)
+{
+    uint32_t ok = 1, id0, k;
+    uint8_t steps[NTRK][sizeof trk[0].step];
+    fresh();
+    CK(submit_style(9, GM_BOUNDARY_PATTERN) == GM_OK);
+    settle();
+    drum_set_model(&trk[SEL], DM_FM);
+    song.sel = SEL;
+    id0 = sample(10u);
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 40) == GM_OK;      /* a knob edit is the player's own change: no commit, no mark */
+    CK(sample(15u) == id0);
+    for (k = 0; k < NTRK; k++)
+        memcpy(steps[k], trk[k].step, sizeof steps[k]);
+    CK(be_submit_cfg(SEL, BE_TMBR, &gmrt.ctl.active_config) == GM_OK);
+    settle();
+    CK(sample(20u) == id0 + 1u && pfn.active && pfn.kind == GM_REQUEST_BE_LAYER && pfn.track == SEL);
+    ok &= pfn.layers == BE_TMBR;                         /* no step byte changed: only the timbre layer shows */
+    for (k = 0; k < NTRK; k++)
+        CK(!memcmp(steps[k], trk[k].step, sizeof steps[k]) && pfn.mask[k] == 0u);
+    fm1_ms = 20u;
+    CK(pf_fx_on() && pf_fx_timbre() && pf_fx_lock(SEL, 2u) && !pf_fx_lock(SEL, 0u) && !pf_fx_lock(SEL, 1u));
+    ok &= !pf_fx_lock(SEL + 1u, 2u);                     /* only the track the commit touched */
+    song.sel = SEL + 1u;
+    ok &= !pf_fx_timbre();                               /* the TIMBRE page of another track shows nothing */
+    song.sel = SEL;
+    ok &= gm_runtime_undo() == 1;                        /* the identity is gone: the mark with it */
+    CK(!pf_fx_timbre() && !pf_fx_lock(SEL, 2u));
+    check("feedback: a TMBR-only commit marks the timbre layer on its track (LOCKS and TIMBRE), not a knob edit, not another track", ok);
+
+    fresh();
+    ok = submit_style(9, GM_BOUNDARY_PATTERN) == GM_OK;
+    settle();
+    drum_set_model(&trk[SEL], DM_FM);
+    id0 = sample(10u);
+    CK(be_submit_cfg(SEL, BE_RHY | BE_TMBR, &gmrt.ctl.active_config) == GM_OK);
+    settle();
+    CK(sample(20u) == id0 + 1u && (pfn.layers & BE_RHY) && (pfn.layers & BE_TMBR));
+    check("feedback: a mixed RHY and TMBR commit marks both layers", ok);
+}
+
 static void no_fresh_commit(void)
 {
     uint32_t ok = 1, id0;
@@ -222,6 +263,7 @@ int main(void)
     coalescing_and_reset();
     counter_wrap();
     layers();
+    timbre_commit();
     no_fresh_commit();
     nothing_written();
 #else

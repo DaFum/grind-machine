@@ -10,7 +10,7 @@ released yet are listed under Unreleased.
   is resolved at the real FM hit: a ratchet roll plays the contour of the step that started it, MOTION and parameter-lock values
   keep priority, the LFO still modulates around the result, and no knob, lock or motion value is rewritten. With RHY and TIME
   locked and TMBR free, MUT changes only the recipe (no step or timing byte; UNDO swaps it back); other models say `FM ONLY`.
-  AMT 0 and `GRIND_NATIVE=0` sound exactly as before. PIXEL FORGE moves to page 10 of the ARP family.
+  AMT 0 and `GRIND_NATIVE=0` sound exactly as before. PIXEL FORGE moves to page 10 of the ARP family. A commit that changed a track's timbre recipe is marked by PIXEL FORGE (LOCKS page TMBR cell, TIMBRE page corner).
 
 - **BLAST IGNITION, one second** (`GRIND_NATIVE=1`): the startup presentation now runs about 1000 ms: a kernel wakes, expands and
   fractures into shards (seeded, same five colours) before the READY card. Any input still ends it at once; SYSTEM WAKE,

@@ -1037,6 +1037,10 @@ static void graph_grind_timbre(void)
         return;
     }
     md_text(20, 2, &MD_F3, 1, r->amount && (r->flags & BE_FLAG_TIMBRE) ? TARG[r->target % BE_TARGET_N] : "NEUTRAL", C_INK);
+#if GRIND_NATIVE
+    if (pf_fx_timbre())                                              /* PIXEL FORGE: a commit changed this recipe: the TMBR contour shape */
+        pf_fx_layer_mark(204, 3, 2u, 28);
+#endif
     cv_rect(4, 52, 232, 1, C_INK);                                   /* the zero line */
     bw = 232u / span;
     for (i = 0; i < span; i++) {
@@ -3016,6 +3020,8 @@ static uint32_t pfb_count(uint32_t g)
         return GM_TRACKS;
     case GR_GMACRO:
         return 3u;
+    case GR_GTIMBRE:
+        return 1u;
     default:
         return 0u;
     }
@@ -3048,6 +3054,10 @@ static uint32_t pfb_band(uint32_t g, uint32_t b, int32_t *x, int32_t *y, int32_t
         *x = 40, *y = 11 + (int32_t)b * 10 + 2, *w = 176, *h = 4;
         for (l = 0; l < 3u; l++)
             sig = sig << 1 | (uint32_t)(pf_fx_lock(b, l) != 0);
+        break;
+    case GR_GTIMBRE:                                      /* a commit changed the track's timbre recipe: its contour mark, top right */
+        *x = 200, *y = 1, *w = 36, *h = 6;
+        sig = (uint32_t)(pf_fx_timbre() != 0);
         break;
     default:                                              /* GR_GMACRO: the SINK cap, the SWELL cap, the CUT underline */
         *x = 3, *w = 238, *h = 8;
