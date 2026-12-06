@@ -62,7 +62,7 @@ static inline int32_t brut_shape(int32_t a)             /* CHAOS: odd, bounded (
     return a < 0 ? -q : q;
 }
 
-static void fm_render_brutal(dvoice_t *v, int32_t *out, uint32_t n)
+__attribute__((noinline, noclone)) static void fm_render_brutal(dvoice_t *v, int32_t *out, uint32_t n)   /* (kept out of line: fm_render and its target cost stay the legacy ones) */
 {
     uint32_t i, mult, ic, im, mode = (v->k[2] >> 8) & 0xFFu;
     int32_t brut = (int32_t)(v->k[2] & 0xFFu), w = brut * 64 / 127;

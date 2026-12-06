@@ -18,11 +18,12 @@ FUNCS = ["body_render", "snare_render", "clap_render", "hat_render", "cymb_rende
          "smp_render", "metal_make", "slicer_track", "fm1_alnk0_irq", "kboom_render", "kpunc_render", "ssnap_render",
          "scrak_render", "hh_render", "mix_part", "comp_block", "lfo_track", "reson_block", "rev_room", "rev_spring",
          "perf_begin", "perf_pre", "perf_block", "perf_harm", "chain_apply", "memb_render",
-         "reson_modal", "px_memb_block", "px_modal_block_q", "trk_filter", "fm_render", "acid_render", "metro_block",
+         "reson_modal", "px_memb_block", "px_modal_block_q", "trk_filter", "fm_render", "fm_render_brutal", "acid_render", "metro_block",
          "ktrx_render", "sdtrx_render", "b2trx_render", "xt_render", "cltrx_render", "rstrx_render", "cptrx_render",
          "matrx_render", "cbtrx_render", "trxm_render", "bdefm_render", "sdefm_render", "cpefm_render",
          "rsefm_render", "cbefm_render", "hhefm_render", "cyefm_render", "cue_switch", "track_srr",
          "ins_drive", "ins_crush", "ins_swept", "dly_pp", "rev_hall"]
+OPTIONAL = {"fm_render_brutal"}   # GRIND_NATIVE=1 only (BE03): absent from a default build, measured when present
 TOL = 0.10                      # exact (no noise): small edits pass, a grown render loop does not
 DIV_W = 8                       # a divide weighs 1 + 8 instructions
 NEST = 4                        # an instruction in a loop inside a loop weighs 4, two deep 16, ...
@@ -85,7 +86,7 @@ def main():
         return 0
     fns = functions(dis)
     res = {n: cost(fns[n]) for n in FUNCS if fns.get(n)}
-    missing = [n for n in FUNCS if n not in res]
+    missing = [n for n in FUNCS if n not in res and n not in OPTIONAL]
     base = {}
     if os.path.exists(budget):
         for line in open(budget):
