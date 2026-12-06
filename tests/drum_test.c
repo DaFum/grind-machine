@@ -96,6 +96,173 @@ static void test_declick_cut(void)
     check("cut: the tail is gone within 20 ms", end_of(wl, SECS(0.02)) < SECS(0.02) && track_idle(&trk[0]));
 }
 
+/* The declick contract (a cut voice leaves its last output sample in dtail, which decays to exactly 0): it holds for the
+ * layer voices too, for many cuts in a row, at the voice cap and across a model change. The tail never grows without
+ * bound and never outlives the 20 ms the single cut is held to. */
+static int32_t tail_peak;
+static int32_t abs32(int32_t x) { return x < 0 ? -x : x; }
+static void note_tail(const track_t *t) { if (abs32(t->dtail) > tail_peak) tail_peak = abs32(t->dtail); }
+
+/* The oracle for accumulated declick tails does not read the engine's own output (which already carries the previous
+ * tail): the peak of one clean voice is measured on a fresh track, and the worst case is replayed with the intended decay
+ * recurrence (a sample loses its >> 4, at least 1) in 64-bit arithmetic. */
+static int64_t tail_decay(int64_t t, uint32_t n)
+{
+    while (n--) {
+        int64_t d = t >> 4;
+        t -= d ? d : (t > 0 ? 1 : 0);
+    }
+    return t;
+}
+
+static int32_t clean_voice_peak(uint32_t model, int crash, uint32_t frames)   /* one hit on a fresh track, no tail */
+{
+    int32_t pk = 0;
+    host_init();
+    old_set_model(&trk[0], model);
+    if (crash)
+        trk[0].p[P_E5] = 49;
+    drum_hit(&trk[0], 127);
+    render_track(&trk[0], wl, frames);
+    pk = peak_of(wl, 0, frames);
+    return pk;
+}
+
+static void test_declick_contract(void)
+{
+    int32_t a[CTL], b[CTL], last, loud;
+    uint32_t k;
+    int idle_all;
+
+    /* 1. a layer voice is cut with its tail: the sum of model and layer continues from where it was */
+    host_init();
+    old_set_model(&trk[0], DM_K909);
+    trk[0].p[P_LLEVEL] = 100;
+    trk[0].p[P_LSET] = 0;
+    trk[0].p[P_LKEY] = 38;
+    drum_hit(&trk[0], 127);
+    render_track(&trk[0], 0, SECS(0.02));
+    drum_block_begin();
+    track_render(&trk[0], a, CTL);
+    last = a[CTL - 1];
+    loud = 0;
+    for (k = 0; k < CTL; k++)
+        if (abs32(a[k]) > loud)
+            loud = abs32(a[k]);
+    check("declick: the layer test is audible (a silent one proves nothing)", loud > 500 && trk[0].lv[0].active);
+    drum_cut(&trk[0]);
+    check("declick: the cut leaves a tail from the layer voice too", trk[0].dtail != 0 && !trk[0].lv[0].active && !trk[0].v[0].active);
+    drum_block_begin();
+    track_render(&trk[0], b, CTL);
+    check("declick: model + layer cut: no step at the cut", abs32(b[0] - last) <= 1 + loud / 8);
+    render_track(&trk[0], wl, SECS(0.02));
+    check("declick: model + layer: the tail is gone within 20 ms", end_of(wl, SECS(0.02)) < SECS(0.02) && track_idle(&trk[0]));
+
+    /* 2. cut, hit again, cut again, 300 times: the tails do not pile up, and the last one still ends. The bound comes from
+     * a clean reference voice and the decay recurrence, not from the (tail-carrying) output of the cycles themselves */
+    {
+        int32_t ref = clean_voice_peak(DM_SMPL, 0, CTL);
+        uint32_t nvmax = 0, nv, vi;
+        int64_t orc = 0, orc_peak = 0;
+        host_init();
+        old_set_model(&trk[0], DM_SMPL);
+        tail_peak = 0;
+        for (k = 0; k < 300; k++) {
+            drum_hit(&trk[0], 127);
+            render_track(&trk[0], wl, CTL);
+            nv = 0;
+            for (vi = 0; vi < NDV; vi++)
+                nv += (trk[0].v[vi].active != 0) + (trk[0].lv[vi].active != 0);
+            if (nv > nvmax)
+                nvmax = nv;
+            drum_cut(&trk[0]);
+            note_tail(&trk[0]);
+            render_track(&trk[0], 0, CTL);
+            note_tail(&trk[0]);
+        }
+        /* the worst case: every cut voice adds a full reference peak, at the same sign, each cycle */
+        for (k = 0; k < 300; k++) {
+            orc = tail_decay(orc, CTL);                  /* (the hit's block) */
+            orc += (int64_t)nvmax * ref;                 /* the cut */
+            if (orc > orc_peak)
+                orc_peak = orc;
+            orc = tail_decay(orc, CTL);                  /* (the block after the cut) */
+        }
+        printf("     declick: clean voice peak %d, voices cut per cycle <= %u, tail peak %d, worst-case oracle %lld\n", ref, nvmax,
+               tail_peak, (long long)orc_peak);
+        check("declick: the clean reference voice is audible", ref > 100 && nvmax >= 1u);
+        check("declick: 300 hit/cut cycles: the tail is nonzero and within the replayed worst case",
+              tail_peak > 0 && (int64_t)tail_peak <= orc_peak);
+    }
+    render_track(&trk[0], wl, SECS(0.05));
+    check("declick: after the last cut the tail ends within 50 ms", end_of(wl, SECS(0.05)) < SECS(0.05) && track_idle(&trk[0]));
+    render_track(&trk[0], wl, SECS(0.1));
+    check("declick: and stays at exactly zero", peak_of(wl, 0, SECS(0.1)) == 0 && trk[0].dtail == 0);
+
+    /* 3. every track at the voice cap: the stolen voices leave tails that all end */
+    tail_peak = 0;
+    {
+        int32_t ref3 = clean_voice_peak(DM_SMPL, 1, SECS(0.05));
+        int tracks_tailing = 0, steal_ok = 1;
+        int64_t steal_sum = 0;
+        host_init();
+        for (k = 0; k < NTRK; k++) {
+            old_set_model(&trk[k], DM_SMPL);
+            trk[k].p[P_E5] = 49;
+            drum_hit(&trk[k], 127);
+        }
+        for (k = 0; k < NTRK; k++)
+            render_track(&trk[k], 0, SECS(0.05));
+        for (k = 0; k < NTRK; k++)
+            if (trk[k].dtail != 0)
+                steal_ok = 0;                            /* nothing was cut yet: no tail before the second round */
+        for (k = 0; k < NTRK; k++) {
+            drum_hit(&trk[k], 127);                   /* a second voice each: past DRUM_MAXV, the oldest are stolen */
+            note_tail(&trk[k]);
+            if (trk[k].dtail != 0)
+                tracks_tailing++;
+            steal_sum += abs32(trk[k].dtail);
+            if (abs32(trk[k].dtail) > (int64_t)NDV * ref3)
+                steal_ok = 0;
+        }
+        printf("     declick: voice cap: %d tracks carry a stolen voice's tail right after the steal (sum %lld, clean peak %d)\n",
+               tracks_tailing, (long long)steal_sum, ref3);
+        check("declick: the voice cap steals voices, and a stolen voice leaves a nonzero tail before any rendering",
+              tracks_tailing >= 1 && steal_sum > 0 && steal_ok && ref3 > 100);
+    }
+    for (k = 0; k < NTRK; k++) {
+        render_track(&trk[k], 0, SECS(0.01));
+        drum_cut(&trk[k]);
+        note_tail(&trk[k]);
+    }
+    for (k = 0; k < NTRK; k++)
+        render_track(&trk[k], 0, SECS(0.05));
+    idle_all = 1;
+    for (k = 0; k < NTRK; k++)
+        if (!track_idle(&trk[k]))
+            idle_all = 0;
+    check("declick: 8 tracks at the voice cap, then cut: every tail has ended", idle_all);
+    check("declick: the stolen-voice tails stay within int32 headroom", tail_peak < (1 << 28));
+
+    /* 4. a model change cuts the old voices with a tail */
+    host_init();
+    old_set_model(&trk[0], DM_SMPL);
+    trk[0].p[P_E5] = 49;
+    drum_hit(&trk[0], 127);
+    render_track(&trk[0], 0, SECS(0.02));
+    drum_block_begin();
+    track_render(&trk[0], a, CTL);
+    last = a[CTL - 1];
+    trk[0].p[P_MODEL] = DM_K909;
+    model_follow(&trk[0]);
+    check("declick: a model change stops the old voice and leaves a tail", !trk[0].v[0].active && trk[0].dtail != 0);
+    drum_block_begin();
+    track_render(&trk[0], b, CTL);
+    check("declick: a model change: no step at the switch", abs32(b[0] - last) <= 1);
+    render_track(&trk[0], wl, SECS(0.05));
+    check("declick: a model change: the tail ends", end_of(wl, SECS(0.05)) < SECS(0.05) && track_idle(&trk[0]));
+}
+
 static void test_two_voices(void)
 {
     host_init();
@@ -3112,6 +3279,113 @@ static void test_reson_knobs(void)
 }
 
 /* review focus 3: sustained loud input at DECAY max with DIST after: bounded, and the ring dies after */
+/* RESON, the bounds proof. Part 1 is exhaustive over every table entry: the margins the fixed-point expressions of reson.c
+ * rely on (their comments cite them). Part 2 drives reson_block at the corners of every knob with three worst-case inputs
+ * and checks the loop state against those same margins after each block; with signed-integer-overflow checks on (the
+ * suite's sanitizer lane) an expression that left its range would abort here. */
+static int rs_tables_ok(void)
+{
+    uint32_t i, ok = 1;
+    uint32_t apmax = 0;
+    for (i = 0; i < 128; i++) {
+        if (RS_TONE_K[i] < 1u || RS_TONE_K[i] > 32768u)        /* the damping step: |d - lp| <= 65534 times k, + lr, in 32 bits;
+                                                                  * and comp divides by k */
+            ok = 0;
+        if (RS_AP_MAX[i] >= 32768u)                            /* 32768 + a stays positive: comp's divisor */
+            ok = 0;
+        if (RS_AP_MAX[i] > apmax)
+            apmax = RS_AP_MAX[i];
+        if (RS_DK[i] == 0u && i > 0u)                          /* a decay of 0 would mean a ring that never ends */
+            ok = 0;
+    }
+    /* the all-pass (unity gain at every frequency) has the impulse response sum 1 + 2|a|: its output stays under
+     * that times the input's 32767; (y >> 1) * RS_GMAX must fit 32 bits */
+    if ((int64_t)(32767 + 2 * 32767 * (int64_t)apmax / 32768) / 2 * RS_GMAX >= 2147483647LL)
+        ok = 0;
+    for (i = 0; i < 2048; i++)
+        if (RS_PER[i] < RS_PER[i + 1])                         /* rs_period subtracts them as unsigned */
+            ok = 0;
+    for (i = 0; i < 256; i++)
+        if (RS_EXP2N[i] > 32767u)                              /* the loop gain is capped at RS_GMAX anyway */
+            ok = 0;
+    return (int)ok;
+}
+
+static int32_t rs_signal(uint32_t kind, uint32_t i, uint32_t *seed)
+{
+    if (kind == 0u) {                                  /* full-scale noise */
+        *seed = *seed * 1664525u + 1013904223u;
+        return (*seed >> 15) & 1u ? 131071 : -131071;
+    }
+    if (kind == 1u)
+        return 131071;                                 /* DC */
+    return i & 1u ? -131071 : 131071;                  /* Nyquist */
+}
+
+static int rs_state_ok(const track_t *t, const int32_t *in, const int32_t *out)
+{
+    const reson_t *r = &t->rs;
+    uint32_t s, i;
+    for (i = 0; i < CTL; i++)
+        if (abs32(out[i]) > (1 << 20) || abs32(out[i] - in[i]) >= (1 << 20))
+            return 0;
+    if (r->model == RS_MODAL || !r->ns)
+        return 1;
+    for (s = 0; s < r->ns; s++) {
+        if (abs32(r->lp[s]) > 32767 || abs32(r->apx[s]) > 32767 || abs32(r->apy[s]) > 131070 || r->lr[s] < 0 || r->lr[s] > 32767)
+            return 0;
+        if (r->len[s] < (2u << 8) || r->len[s] > (uint32_t)(r->seg - 2u) << 8 || r->tap[s] >= r->seg)
+            return 0;
+        if (abs32(r->g[s]) > RS_GMAX)
+            return 0;
+    }
+    for (i = 0; i < RS_LEN; i++)
+        if (rs_buf[0][i] == -32768)
+            return 0;
+    return 1;
+}
+
+static void test_reson_bounds_proof(void)
+{
+    static const int16_t TONE[3] = {0, 64, 127}, STRCT[3] = {0, 64, 127}, DECAY[2] = {0, 127}, TUNE[2] = {24, 96};
+    static const uint32_t MODEL[4] = {RS_STRNG, RS_PIPE, RS_CHORD, RS_MODAL};
+    uint32_t m, a, b2, c, d, e, f, g, blk, i, seed = 1u, runs = 0, bad = 0, ringing = 0;
+    int32_t in[CTL], x[CTL];
+    check("RESON bounds: every table entry is inside the margins the expressions rely on", rs_tables_ok());
+    for (m = 0; m < 4u; m++)
+        for (a = 0; a < 3u; a++)
+            for (b2 = 0; b2 < 3u; b2++)
+                for (c = 0; c < 2u; c++)
+                    for (d = 0; d < 2u; d++)
+                        for (e = 0; e < 2u; e++)
+                            for (f = 0; f < 2u; f++)
+                                for (g = 0; g < 3u; g++) {
+                                    rs_setup(MODEL[m], TUNE[d]);
+                                    trk[0].p[P_RTONE] = TONE[a];
+                                    trk[0].p[P_RSTRCT] = STRCT[b2];
+                                    trk[0].p[P_RDECAY] = DECAY[c];
+                                    trk[0].p[P_RPOS] = e ? 127 : 0;
+                                    trk[0].p[P_RKEY] = f ? 127 : 0;
+                                    trk[0].rs.knt = f ? 127 : -60;
+                                    trk[0].rs.hold = 0;                        /* as a hit: RESON hears the input */
+                                    seed = 1u;
+                                    for (blk = 0; blk < 260u; blk++) {
+                                        if (blk == 130u)
+                                            trk[0].rs.knt = f ? -60 : 127;     /* a retune under the ring: the glide */
+                                        for (i = 0; i < CTL; i++)
+                                            in[i] = x[i] = blk < 40u ? rs_signal(g, i, &seed) : 0;
+                                        reson_block(&trk[0], x, CTL);
+                                        if (!rs_state_ok(&trk[0], in, x))
+                                            bad++;
+                                        ringing += trk[0].rs.ring;
+                                    }
+                                    runs++;
+                                }
+    printf("     RESON bounds: %u corner runs of 260 blocks, %u out of margin, %u ringing blocks\n", runs, bad, ringing);
+    check("RESON bounds: knob corners x 3 worst-case inputs: every state and output stays inside its margins", runs == 1728u && bad == 0u);
+    check("RESON bounds: the sweep rang (a sweep that never rings proves nothing)", ringing > runs * 40u);
+}
+
 static void test_reson_sustain_bounded(void)
 {
     uint32_t k;
@@ -4025,6 +4299,7 @@ int main(void)
     test_reson_ghost_source();
     test_reson_lfo();
     test_reson_ring_ends();
+    test_reson_bounds_proof();
     test_reson_cut_no_reexcite();
     test_reson_keyfollow_off();
     test_reson_keyfollow();
@@ -4034,6 +4309,7 @@ int main(void)
     test_idle_silence();
     test_sample_hit();
     test_declick_cut();
+    test_declick_contract();
     test_two_voices();
     test_choke();
     test_mute();
