@@ -157,9 +157,9 @@ static void refusals_and_stale(void)
     take(&before);
     key0 = be_act[SEL].key[0];
     ok &= submit_live(NTRK, BE_RHY) == GM_INVALID && submit_live(SEL, 8u) == GM_INVALID;
-    ok &= submit_live(SEL, BE_TMBR) == GM_UNSUPPORTED;              /* the timbre layer is not there yet */
+    ok &= submit_live(SEL, BE_TMBR) == GM_UNSUPPORTED;              /* the timbre layer on a track that is not on the generic FM model */
     ok &= !gmrt.ctl.has_pending;
-    check("an invalid track or mask, and the not-yet-available timbre layer, are refused and queue nothing", ok);
+    check("an invalid track or mask, and the timbre layer of a model that is not FM, are refused and queue nothing", ok);
 
     ok = submit_live(SEL, BE_RHY) == GM_OK;
     gm_touch();                                                   /* a native edit between the request and its candidate */
@@ -788,6 +788,299 @@ static void superseded_step_request_clears_now(void)
     check("a BE request that replaces a ready STEP request does not inherit its next-step boundary", ok);
 }
 
+/* BE02 T05: the timbre layer. It is metadata only: no step byte and no timing moves. */
+static void timbre_only(void)
+{
+    snap_t before;
+    uint32_t ok = 1, k;
+    be_recipe old, want;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    take(&before);
+    old = be_act[SEL];
+    ok &= be_timbre_mutate(&old, &want) == GM_OK;
+    ok &= submit_live(SEL, BE_TMBR) == GM_OK;
+    settle();
+    for (k = 0; k < NTRK; k++)
+        ok &= track_same(&before, k);                             /* all 512 step bytes and every timing field stay */
+    ok &= gm_runtime_commits() == 1u;                              /* but a commit happened: the recipe is published */
+    ok &= !memcmp(&be_act[SEL], &want, sizeof want);              /* exactly the pure mutation of the old recipe */
+    ok &= be_act[SEL].key[0] == old.key[0] && be_act[SEL].key[1] == old.key[1] && be_act[SEL].key[2] != old.key[2];
+    ok &= (be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].amount >= 1u && be_recipe_valid(&be_act[SEL]);
+    check("TMBR only: step bytes and timing stay, the track's recipe takes exactly the pure timbre mutation", ok);
+
+    ok = gm_runtime_undo() == 1;
+    ok &= !memcmp(&be_act[SEL], &old, sizeof old);                /* UNDO brings the old recipe back ... */
+    ok &= gm_runtime_undo() == 1 && !memcmp(&be_act[SEL], &want, sizeof want);   /* ... REDO the new one */
+    check("UNDO restores the timbre recipe, REDO returns it", ok);
+}
+
+static void timbre_needs_no_grid(void)
+{
+    snap_t before;
+    uint32_t ok = 1;
+    be_recipe old;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL].p[P_SDIV] = 3;                                       /* a grid the rules cannot reproduce: RHY refuses it ... */
+    take(&before);
+    old = be_act[SEL];
+    ok &= submit_live(SEL, BE_TMBR) == GM_OK;                     /* ... TIMBRE does not need a grid */
+    settle();
+    ok &= track_same(&before, SEL) && others_same(&before, SEL) && be_act[SEL].key[2] != old.key[2];
+    check("TMBR needs no grid: an unsupported division does not refuse it", ok);
+}
+
+static void timbre_with_rhythm(void)
+{
+    snap_t before;
+    uint32_t ok = 1, s, changed = 0, len;
+    be_recipe old;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    take(&before);
+    old = be_act[SEL];
+    len = (uint32_t)trk[SEL].p[P_SLEN];
+    ok &= submit_live(SEL, BE_RHY | BE_TMBR) == GM_OK;
+    settle();
+    for (s = 0; s < len; s++)
+        changed |= memcmp(&before.st[SEL][s], &trk[SEL].step[s], sizeof(step_t)) != 0;
+    ok &= changed != 0u && others_same(&before, SEL);
+    ok &= be_act[SEL].key[0] == be_key_next(old.key[0]) && be_act[SEL].key[2] != old.key[2];
+    check("RHY and TMBR together: both layers publish in one commit", ok);
+}
+
+static void timbre_refusals(void)
+{
+    snap_t before;
+    uint32_t ok = 1;
+    be_recipe old;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_K808;                                /* not the generic FM model */
+    take(&before);
+    old = be_act[SEL];
+    ok &= submit_live(SEL, BE_TMBR) == GM_UNSUPPORTED && !gmrt.ctl.has_pending;
+    ok &= !memcmp(&be_act[SEL], &old, sizeof old) && others_same(&before, SEL) && track_same(&before, SEL);
+    trk[SEL].p[P_MODEL] = DM_FM;
+    be_lock_set(SEL, BE_TMBR, 1);
+    ok &= submit_live(SEL, BE_TMBR) == GM_NO_CHANGE && !gmrt.ctl.has_pending;   /* TMBR locked: nothing to do */
+    ok &= !memcmp(&be_act[SEL].key[2], &old.key[2], sizeof old.key[2]);
+    be_lock_set(SEL, BE_TMBR, 0);
+    ok &= submit_live(SEL, BE_RHY) == GM_OK;                      /* a rhythm request leaves the timbre recipe alone */
+    settle();
+    ok &= be_act[SEL].key[2] == old.key[2] && be_act[SEL].amount == old.amount && be_act[SEL].curve == old.curve &&
+          be_act[SEL].target == old.target && !(be_act[SEL].flags & BE_FLAG_TIMBRE);
+    check("TMBR refused on a non-FM model, a locked TMBR does nothing, RHY leaves the timbre recipe alone", ok);
+}
+
+/* BE02 T07: a deliberate change of the recipe (the TIMBRE page's knobs) is live at once and makes a queued timbre
+ * candidate wrong (it would restore the old recipe at the boundary); an unrelated change and a refused one do not. */
+static void manual_recipe_edit(void)
+{
+    snap_t before;
+    uint32_t ok = 1;
+    be_recipe old;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    take(&before);
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 30) == GM_OK && be_act[SEL].amount == 30 && (be_act[SEL].flags & BE_FLAG_TIMBRE);
+    ok &= be_recipe_set(SEL, BE_SET_CURVE, BE_PULSE) == GM_OK && be_recipe_set(SEL, BE_SET_SPAN, 7) == GM_OK &&
+          be_recipe_set(SEL, BE_SET_TARGET, BE_FBK) == GM_OK;
+    ok &= be_act[SEL].curve == BE_PULSE && be_act[SEL].span == 7 && be_act[SEL].target == BE_FBK && be_recipe_valid(&be_act[SEL]);
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 101) == GM_INVALID && be_recipe_set(SEL, BE_SET_SPAN, 0) == GM_INVALID &&
+          be_recipe_set(SEL, BE_SET_SPAN, 65) == GM_INVALID && be_recipe_set(SEL, BE_SET_CURVE, BE_CURVE_N) == GM_INVALID &&
+          be_recipe_set(SEL, BE_SET_TARGET, BE_TARGET_N) == GM_INVALID && be_recipe_set(NTRK, BE_SET_AMOUNT, 1) == GM_INVALID &&
+          be_recipe_set(SEL, 9, 1) == GM_INVALID;
+    ok &= be_act[SEL].amount == 30 && be_act[SEL].span == 7;       /* a refused value changes nothing */
+    ok &= others_same(&before, SEL) && track_same(&before, SEL);   /* no step byte, no other track */
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 0) == GM_OK && !(be_act[SEL].flags & BE_FLAG_TIMBRE);
+    trk[SEL].p[P_MODEL] = DM_K808;
+    old = be_act[SEL];
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 50) == GM_UNSUPPORTED && !memcmp(&be_act[SEL], &old, sizeof old);
+    check("a manual recipe edit is bounded, live, leaves the steps alone and refuses a non-FM model", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL + 1u].p[P_MODEL] = DM_FM;
+    ok = submit_live(SEL, BE_TMBR) == GM_OK && gmrt.ctl.has_pending;
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 0) == GM_OK;           /* no change: the candidate stays */
+    ok &= gmrt.ctl.has_pending && be_candidate_valid(SEL, BE_TMBR);
+    ok &= be_recipe_set((uint8_t)(SEL + 1u), BE_SET_AMOUNT, 20) == GM_OK;   /* another track's recipe: not this candidate's business */
+    ok &= be_candidate_valid(SEL, BE_TMBR);
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 20) == GM_OK;          /* a deliberate change on this track drops it */
+    ok &= !be_candidate_valid(SEL, BE_TMBR) && gm_runtime_status() == GM_STALE;
+    settle();
+    ok &= be_act[SEL].amount == 20;                                /* ...and the recipe is the player's, not the candidate's */
+    check("a manual recipe edit drops this track's pending timbre candidate, an unrelated one does not", ok);
+}
+
+/* A rhythm mutation queued for the END must not put back a recipe the player changed while it waited, and a timbre request
+ * whose track left the FM model publishes no timbre metadata. */
+static void queued_rhythm_keeps_a_manual_timbre_edit(void)
+{
+    uint32_t ok = 1;
+    be_recipe before;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    ok &= submit_live(SEL, BE_RHY) == GM_OK;
+    song.playing = 1;
+    gm_runtime_poll();
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY;
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 40) == GM_OK && be_recipe_set(SEL, BE_SET_CURVE, BE_PULSE) == GM_OK;
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY;                 /* (the rhythm candidate is not the recipe's business) */
+    before = be_act[SEL];
+    {
+        uint32_t k, len = 0, longest = 0;
+        for (k = 0; k < NTRK; k++) {
+            trk[k].seq_pos = trk[k].seq_idx = trk[k].seq_rem = trk[k].seq_cnt = 0;
+            if ((uint32_t)trk[k].p[P_SLEN] > len) {
+                len = (uint32_t)trk[k].p[P_SLEN];
+                longest = k;
+            }
+        }
+        trk[longest].seq_idx = len - 1u;                          /* the END of the longest pattern */
+        cue_tick(64, 1u << 20, 0);
+    }
+    song.playing = 0;
+    ok &= gm_runtime_commits() == 1u && be_act[SEL].key[0] != before.key[0];   /* it went out ... */
+    ok &= be_act[SEL].amount == 40 && be_act[SEL].curve == BE_PULSE && be_act[SEL].span == before.span &&
+          (be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].key[2] == before.key[2];   /* ... and the recipe is the player's */
+    check("a queued RHY mutation keeps a TIMBRE edit made while it waited", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    ok = submit_live(SEL, BE_TMBR) == GM_OK;
+    before = be_act[SEL];
+    trk[SEL].p[P_MODEL] = DM_K808;                                /* the model changed between the submit and the build */
+    settle();
+    ok &= gm_runtime_commits() == 0u && !memcmp(&be_act[SEL], &before, sizeof before);
+    check("a timbre request for a track that left the FM model publishes nothing", ok);
+}
+
+/* UNDO / REDO swap what a commit changed, not the player's later TIMBRE settings; a model without the recipe has none. */
+static void undo_keeps_manual_timbre_and_model_resets(void)
+{
+    uint32_t ok = 1;
+    be_recipe other;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL + 1u].p[P_MODEL] = DM_FM;
+    ok &= submit_live(SEL, BE_RHY) == GM_OK;
+    settle();
+    ok &= gm_runtime_commits() == 1u;
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 40) == GM_OK && be_recipe_set(SEL + 1u, BE_SET_AMOUNT, 25) == GM_OK;
+    other = be_act[SEL + 1u];
+    ok &= gm_runtime_undo() == 1;                                 /* the rhythm goes back, the timbre settings stay */
+    ok &= be_act[SEL].amount == 40 && (be_act[SEL].flags & BE_FLAG_TIMBRE) && !memcmp(&be_act[SEL + 1u], &other, sizeof other);
+    ok &= gm_runtime_undo() == 1;                                 /* ... and REDO too */
+    ok &= be_act[SEL].amount == 40 && be_act[SEL + 1u].amount == 25;
+    check("UNDO / REDO of a rhythm mutation leave the player's later TIMBRE edits (this track and others)", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    ok = submit_live(SEL, BE_TMBR) == GM_OK;
+    settle();
+    ok &= gm_runtime_commits() == 1u && be_act[SEL].amount >= 1u;
+    ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 7) == GM_OK;          /* an edit of a field the TMBR snapshot owned */
+    ok &= gm_runtime_undo() == 1 && be_act[SEL].amount == 7;      /* the edit is not undone by the older commit's UNDO */
+    check("a manual edit of a field a TMBR commit owned is not reverted by that commit's UNDO", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    ok = be_recipe_set(SEL, BE_SET_AMOUNT, 30) == GM_OK && be_recipe_set(SEL, BE_SET_CURVE, BE_PULSE) == GM_OK;
+    drum_set_model(&trk[SEL], DM_K808);
+    ok &= be_act[SEL].amount == 0 && !(be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].curve == BE_ASCEND;
+    drum_set_model(&trk[SEL], DM_FM);
+    ok &= be_act[SEL].amount == 0 && !(be_act[SEL].flags & BE_FLAG_TIMBRE);   /* the recipe does not come back with FM */
+    be_lock_set(SEL, BE_TMBR, 1);
+    ok &= be_act[SEL].locks == BE_TMBR;
+    drum_set_model(&trk[SEL], DM_K808);
+    ok &= be_act[SEL].locks == BE_TMBR;                           /* the player's locks stay */
+    check("a MODEL change to a model without the timbre recipe resets it (locks stay); FM again does not resurrect it", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    ok = be_recipe_set(SEL, BE_SET_CURVE, BE_PULSE) == GM_OK && be_recipe_set(SEL, BE_SET_SPAN, 7) == GM_OK && be_recipe_set(SEL, BE_SET_TARGET, BE_FBK) == GM_OK;
+    ok &= be_act[SEL].amount == 0 && !(be_act[SEL].flags & BE_FLAG_TIMBRE);   /* (the knobs CURV, SPAN, TARG alone: AMT still 0) */
+    drum_set_model(&trk[SEL], DM_K808);
+    drum_set_model(&trk[SEL], DM_FM);
+    ok &= be_act[SEL].curve == BE_ASCEND && be_act[SEL].span == 16 && be_act[SEL].target == BE_INDEX;
+    check("a MODEL change resets CURV, SPAN and TARG too, not only a live recipe (AMT 0)", ok);
+
+    fresh();                                                       /* a committed PRESET load is a model change too; an audition is not */
+    {
+        preset_t pk, pf;
+        uint32_t idk = preset_first_of(DM_K808), idf = preset_first_of(DM_FM);
+        int16_t kn[8 + SENV_N];
+        uint32_t i, pre, ed;
+        be_recipe keep;
+        ok = idk != PRE_NONE && idf != PRE_NONE && preset_get(idk, &pk) && preset_get(idf, &pf);
+        trk[SEL].p[P_MODEL] = DM_FM;
+        trk[SEL].model = DM_FM;
+        ok &= be_recipe_set(SEL, BE_SET_AMOUNT, 40) == GM_OK && be_recipe_set(SEL, BE_SET_CURVE, BE_PULSE) == GM_OK;
+        keep = be_act[SEL];
+        for (i = 0; i < 8u; i++)
+            kn[i] = trk[SEL].p[P_E0 + i];
+        for (i = 0; i < SENV_N; i++)
+            kn[8u + i] = trk[SEL].p[P_SATK + i];
+        pre = trk[SEL].pre;
+        ed = trk[SEL].pre_ed;
+        preset_apply(&trk[SEL], &pk, idk);                         /* the audition: the voice is K808 for now */
+        ok &= trk[SEL].p[P_MODEL] == DM_K808 && !memcmp(&be_act[SEL], &keep, sizeof keep);
+        preset_put(&trk[SEL], DM_FM, kn, pre, ed, 0);              /* ... cancelled: the track and its recipe are as they were */
+        ok &= trk[SEL].p[P_MODEL] == DM_FM && !memcmp(&be_act[SEL], &keep, sizeof keep) && be_act[SEL].amount == 40;
+        ok &= preset_load(&trk[SEL], idk) == 0;                    /* committed: K808 */
+        ok &= be_act[SEL].amount == 0 && !(be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].curve == BE_ASCEND;
+        ok &= preset_load(&trk[SEL], idf) == 0 && trk[SEL].p[P_MODEL] == DM_FM;
+        ok &= be_act[SEL].amount == 0 && !(be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].curve == BE_ASCEND;   /* no resurrection */
+    }
+    check("a committed preset load of another voice resets the timbre recipe (FM again does not bring it back); an audition and its cancel keep it", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL].model = DM_FM;
+    ok = submit_live(SEL, BE_TMBR) == GM_OK && gmrt.ctl.has_pending && be_candidate_valid(SEL, BE_TMBR);
+    ok &= preset_load(&trk[SEL], preset_first_of(DM_K808)) == 0;
+    ok &= !be_candidate_valid(SEL, BE_TMBR) && gm_runtime_status() == GM_STALE;
+    settle();
+    ok &= be_act[SEL].amount == 0 && gm_runtime_commits() == 0u;   /* nothing of the old candidate crossed the END */
+    check("a committed preset load of another voice drops a pending timbre candidate", ok);
+
+    fresh();                                                       /* UNDO must not change the contour of a newer manual CHAOTIC edit */
+    trk[SEL].p[P_MODEL] = DM_FM;
+    {
+        be_recipe before;
+        int8_t c0[64], c1[64], c2[64];
+        uint32_t i;
+        before = be_act[SEL];
+        ok = submit_live(SEL, BE_TMBR) == GM_OK;
+        settle();
+        ok &= gm_runtime_commits() == 1u && be_act[SEL].key[2] != before.key[2];   /* the mutation moved the CHAOTIC key */
+        ok &= be_recipe_set(SEL, BE_SET_CURVE, BE_CHAOTIC) == GM_OK && be_recipe_set(SEL, BE_SET_AMOUNT, 60) == GM_OK;
+        for (i = 0; i < be_act[SEL].span; i++)
+            c0[i] = (int8_t)be_contour(&be_act[SEL], SEL, i);
+        ok &= gm_runtime_undo() == 1;
+        for (i = 0; i < be_act[SEL].span; i++)
+            c1[i] = (int8_t)be_contour(&be_act[SEL], SEL, i);
+        ok &= gm_runtime_undo() == 1;                              /* REDO */
+        for (i = 0; i < be_act[SEL].span; i++)
+            c2[i] = (int8_t)be_contour(&be_act[SEL], SEL, i);
+        ok &= !memcmp(c0, c1, be_act[SEL].span) && !memcmp(c0, c2, be_act[SEL].span);   /* the whole per-step vector, not AMT only */
+    }
+    check("UNDO and REDO keep the whole contour of a newer manual CHAOTIC edit (the key follows the edit)", ok);
+
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    ok = submit_live(SEL, BE_TMBR) == GM_OK;
+    song.playing = 1;
+    gm_runtime_poll();
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY;
+    drum_set_model(&trk[SEL], DM_K808);                           /* the candidate is READY when the model changes */
+    ok &= gmrt.ctl.stage_state != GM_STAGE_READY && cue.q_gm == 0;
+    song.playing = 0;
+    check("a model change drops a READY timbre candidate before it can cross the END", ok);
+}
+
 int main(void)
 {
     recorded_hit_survives();
@@ -818,6 +1111,13 @@ int main(void)
     refusals_and_stale();
     undo_restores();
     undo_is_atomic();
+    timbre_only();
+    timbre_needs_no_grid();
+    timbre_with_rhythm();
+    timbre_refusals();
+    manual_recipe_edit();
+    queued_rhythm_keeps_a_manual_timbre_edit();
+    undo_keeps_manual_timbre_and_model_resets();
     printf(fails ? "test_be_runtime: %d FAILED\n" : "test_be_runtime: all passed\n", fails);
     return fails != 0;
 }

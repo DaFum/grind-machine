@@ -362,8 +362,12 @@ static uint32_t hv_vel(const track_t *t, uint32_t base, uint32_t k)
         return base;                                    /* off: no hashing in the audio block; gated (ACID) tracks never vary */
     return gm_hit_velocity(base, gm_vary, gm_hit_key(0x47524Eu, (uint32_t)(t - trk), t->seq_cnt, 0, k));
 }
+#define BE_HIT_BEGIN(t, first) be_hit_ctx((t), (first))
+#define BE_HIT_END() be_hit_end()
 #else
 #define hv_vel(t, base, k) ((uint32_t)(base))
+#define BE_HIT_BEGIN(t, first) ((void)0)
+#define BE_HIT_END() ((void)0)
 #endif
 
 /* the step that came up: decided once (step_plays), then RATCH hits spread over its length len_s, the first
@@ -387,7 +391,9 @@ static void step_fire(track_t *t, uint32_t len_s)
     if (t->p[P_SRC] || !s->on || s->tie || !step_plays(t, s, len))
         return;
     t->rat_vel = (uint8_t)(s->acc ? 127u : 96u);
+    BE_HIT_BEGIN(t, 1);                             /* (BE02: this step's timbre contour, latched for its roll) */
     drum_play(t, hv_vel(t, t->rat_vel, 0), s->nt);
+    BE_HIT_END();
     t->rat_nt = t->nt;
     t->rat_n = (uint8_t)(s->rat < 3u ? s->rat + 1u : 4u);
     t->rat_k = 1;
@@ -402,7 +408,9 @@ static void rat_due(track_t *t, uint32_t cur_len)
         int32_t at = t->rat_off + (int32_t)(t->rat_k * t->rat_len / t->rat_n);
         if (at > (int32_t)t->seq_pos || at >= (int32_t)cur_len)
             break;
+        BE_HIT_BEGIN(t, 0);                         /* (the roll plays the contour its first hit latched) */
         drum_play(t, hv_vel(t, t->rat_vel, t->rat_k), t->rat_nt);
+        BE_HIT_END();
         t->rat_k++;
         if (trk_model(t)->gate)
             acid_gate_set(t, seq_next(t));          /* ACID: each hit its gate, the last one held when it slides */

@@ -18,6 +18,7 @@ static void gm_macros_reset(void);
 static volatile uint8_t gm_sink, gm_swell;      /* B3: master SINK / SWELL macro levels 0..100 (perform.c reads them, 0 = off; not stored) */
 static volatile uint8_t gm_vary;                       /* A3: natural hit variation, 0..100 (0 = off; GRIND page, not stored) */
 static void gm_touch_isr(void);
+static void gm_ui_sync_sel(void);
 static void gm_context_isr(void);
 static void gm_runtime_stop(void);
 static int gm_runtime_commit(void);
@@ -270,6 +271,14 @@ typedef struct track {
     uint16_t pre;                /* presets.c: the preset id the voice was loaded from (PRE_NONE: none; projects: FDRD) */
     uint8_t pre_ed;              /* .. a SOUND knob moved since (preset_touch) */
 } track_t;
+#if GRIND_NATIVE
+/* BE02: the timbre contour at an FM hit (grind/be_runtime.c, which is included last): the hit context a sequenced step
+ * sets around its drum_play, and the FM knobs fm_trigger reads (the track's own array when no contour applies) */
+static void be_hit_ctx(track_t *t, int first);
+static void be_hit_end(void);
+static const int16_t *be_fm_params(const track_t *t, int16_t *buf);
+static void be_model_changed(track_t *t, uint32_t model);
+#endif
 
 typedef struct {
     int16_t g[G_COUNT];

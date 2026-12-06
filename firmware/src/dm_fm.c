@@ -17,7 +17,12 @@ static const char *const N_FMRATIO[16] = {"0.5", "1", "1.41", "1.5", "2", "2.76"
 /* FM: TUNE DECAY INDEX RATIO, MDEC SWEEP FBK VEL */
 static void fm_trigger(track_t *t, dvoice_t *v)
 {
+#if GRIND_NATIVE
+    int16_t be_buf[8];
+    const int16_t *p = be_fm_params(t, be_buf);         /* (BE02: INDEX / MDEC / FBK with this hit's timbre contour) */
+#else
     const int16_t *p = &t->p[P_E0];
+#endif
     v->inc[0] = inc_tune(HZ(220), dm_tune(t));
     v->inc[1] = (uint32_t)(((uint64_t)v->inc[0] * FM_RATIO_Q8[(uint32_t)clamp(p[3], 0, 15)]) >> 8);
     v->ph[0] = v->ph[1] = 0;

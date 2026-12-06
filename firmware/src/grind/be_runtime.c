@@ -17,9 +17,101 @@ static uint8_t be_commit_was_be;       /* the commit being made is a layer mutat
 static uint8_t be_events_known;       /* be_events_seen is the mask the candidate was made with (set by be_build) */
 static uint8_t be_cfg_known, be_undo_known;   /* active_config (be_undo_cfg) made the live (undo) pattern; else it is only a boot or load default */
 
+/* The timbre contour at the actual FM hit. A sequenced step opens a context around its drum_play (be_hit_ctx), fm_trigger
+ * asks be_fm_params for its knobs, and the context closes. The step's offset is latched per track (be_lat) when the
+ * step fires, so its ratchet repeats play the same timbre however the pattern moves meanwhile; a hit with no context
+ * (a pad, MIDI note) is a plain hit. Nothing here writes a knob: the track's own array, its LFO's set value, the motion
+ * and lock banks are never touched, so what a player or automation set is exactly what it was. */
+static struct { int8_t delta; uint8_t track, target, on; } be_hit;
+static int8_t be_lat[NTRK];
+static uint8_t be_lat_target[NTRK];                    /* the knob the latched offset belongs to */
+
+static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX, MDEC, FBK of the generic FM model */
+
+static void be_hit_ctx(track_t *t, int first)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    const be_recipe *r;
+    be_hit.on = 0;
+    if (k >= NTRK)
+        return;
+    r = &be_act[k];                                    /* (formed after the track check) */
+    if (first) {
+        int32_t d = 0;
+        if (t->p[P_MODEL] == DM_FM && (r->flags & BE_FLAG_TIMBRE) && r->target < BE_TARGET_N)
+            d = be_contour(r, (uint8_t)k, (uint8_t)t->seq_idx);   /* (latched whoever owns the knob now: ownership is read per hit below, it can end mid-roll) */
+        be_lat[k] = (int8_t)d;
+        be_lat_target[k] = r->target;
+    }
+    if (!be_lat[k] || be_lat_target[k] >= BE_TARGET_N || motion_moved(k, BE_TARGET_PID[be_lat_target[k]]) || lock_held(k, BE_TARGET_PID[be_lat_target[k]]))
+        return;                                            /* (the raw offset stays latched; automation that took the knob since, e.g. at an early roll's boundary, owns it) */
+    be_hit.track = (uint8_t)k;
+    be_hit.target = be_lat_target[k];
+    be_hit.delta = be_lat[k];
+    be_hit.on = 1;
+}
+
+static void be_hit_end(void) { be_hit.on = 0; }
+
+/* FM knobs for the hit being started: t->p[P_E0..] itself, or a copy whose targeted knob is clamp(clamp(base + offset) +
+ * LFO), the LFO's contribution kept unclamped (lfo.c) so it modulates around the contoured value. */
+static const int16_t *be_fm_params(const track_t *t, int16_t *buf)
+{
+    uint32_t pid, i;
+    const param_desc_t *d;
+    int32_t base;
+    if (!be_hit.on || (uint32_t)(t - trk) != be_hit.track || be_hit.target >= BE_TARGET_N)
+        return &t->p[P_E0];
+    pid = BE_TARGET_PID[be_hit.target];
+    d = track_desc(t, pid);
+    base = t->p[pid];
+    for (i = 0; i < t->lnum; i++)
+        if (t->lpid[i] == pid)
+            base = t->lsave[i];                          /* the set value the LFO moves around */
+    memcpy(buf, &t->p[P_E0], 8u * sizeof buf[0]);
+    base = clamp(base + be_hit.delta, d->min, d->max);
+    buf[pid - P_E0] = (int16_t)clamp(base + lfo_delta_unclamped(t, pid), d->min, d->max);
+    return buf;
+}
+
+/* the recipe fields the TIMBRE page and a TMBR commit own; the keys (RHY / TIME / TMBR) and the locks are not part of it */
+static void be_group_copy(be_recipe *d, const be_recipe *s)
+{
+    d->curve = s->curve;
+    d->target = s->target;
+    d->amount = s->amount;
+    d->flags = s->flags;
+    d->span = s->span;
+    d->mode = s->mode;
+    d->brutal = s->brutal;
+}
+
+static void be_drop_pending(uint8_t track, uint8_t layers);
+static int be_candidate_valid(uint8_t track, uint8_t layers);
+
+/* drum_set_model (every MODEL change: the panel, the editor, a preset, a kit): a model without the timbre recipe has none, and
+ * what was queued for it is wrong. A recipe that was on the track does not come back when the model does. The callers hold the
+ * IRQ guard already (model_step, the editor, G_INITSND, gm_kit_roles; a boot's kit runs before the IRQs are on): this adds none,
+ * so it cannot enable the IRQs inside their update. */
+static void be_model_changed(track_t *t, uint32_t model)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    be_recipe nr;
+    if (k >= NTRK || model == DM_FM)
+        return;
+    be_recipe_init(&nr, 0, (uint8_t)k);                    /* (only its field defaults are used) */
+    be_lat[k] = 0;                                         /* a roll that is under way (rat_due) must not play the old voice's contour on the new one */
+    be_group_copy(&be_act[k], &nr);
+    be_group_copy(&be_undo[k], &nr);
+    be_drop_pending((uint8_t)k, BE_TMBR);
+}
+
 static void be_reset(void)
 {
     uint32_t k;
+    memset(be_lat, 0, sizeof be_lat);
+    memset(be_lat_target, 0, sizeof be_lat_target);
+    be_hit.on = 0;
     for (k = 0; k < NTRK; k++)
         be_recipe_init(&be_act[k], gmrt.ctl.active_config.seed, (uint8_t)k);
     memcpy(be_undo, be_act, sizeof be_undo);
@@ -44,8 +136,8 @@ static void be_context_reset(void)
 }
 
 /* Main loop. The layers the track does not lock, from a fixed base: a candidate made from a changed pattern is dropped,
- * never rebased. GM_NO_CHANGE: every asked layer is locked. GM_UNSUPPORTED: only the timbre layer was asked (it is not
- * there yet), or a song runs. */
+ * never rebased. GM_NO_CHANGE: every asked layer is locked. GM_UNSUPPORTED: only the timbre layer was asked of a track
+ * that is not on the generic FM model, or a song runs. */
 static gm_result be_submit_cfg(uint8_t track, uint8_t layers, const gm_config *panel)
 {
     gm_request r;
@@ -55,7 +147,8 @@ static gm_result be_submit_cfg(uint8_t track, uint8_t layers, const gm_config *p
     layers &= (uint8_t)~be_act[track].locks;
     if (!layers)
         return GM_NO_CHANGE;
-    layers &= (uint8_t)~BE_TMBR;
+    if (trk[track].p[P_MODEL] != DM_FM)
+        layers &= (uint8_t)~BE_TMBR;                      /* (the timbre recipe drives the generic FM model only) */
     if (!layers || chain.running)
         return GM_UNSUPPORTED;
     memset(&r, 0, sizeof r);
@@ -142,13 +235,34 @@ static gm_result be_build(const gm_request *r)
     uint64_t paired = 0, events;
     uint32_t k, s, len, changed = 0;
     uint8_t swing;
-    unsigned tr, layers;
+    unsigned tr, layers, timbre;
     gm_result res;
     if (p.request != r->revision || p.track >= NTRK)
         return GM_STALE;
     tr = p.track;
     layers = p.layers & (BE_RHY | BE_TIME);
+    timbre = trk[tr].p[P_MODEL] == DM_FM ? p.layers & BE_TMBR : 0u;   /* (the model may have changed since the submit) */
+    p.layers &= (uint8_t)~(BE_TMBR & ~timbre);
+    if (!p.layers)
+        return GM_UNSUPPORTED;
     p.next = be_act[tr];
+    len = 0;
+    if (timbre) {                                         /* (the timbre recipe: metadata only, no cell and no grid is read) */
+        be_recipe t;
+        res = be_timbre_mutate(&be_act[tr], &t);
+        if (res != GM_OK && !layers)
+            return res;                                   /* (GM_NO_CHANGE: no key picked anything new) */
+        if (res == GM_OK) {
+            p.next.key[2] = t.key[2];
+            p.next.curve = t.curve;
+            p.next.target = t.target;
+            p.next.amount = t.amount;
+            p.next.flags = t.flags;
+        } else {
+            timbre = 0;
+            p.layers &= (uint8_t)~BE_TMBR;                /* (nothing new for the timbre: the notice must not claim it) */
+        }
+    }
     if (layers & BE_RHY)
         p.next.key[0] = be_key_next(p.next.key[0]);
     if (layers & BE_TIME)
@@ -158,11 +272,13 @@ static gm_result be_build(const gm_request *r)
         if (res != GM_OK)
             return res;
     }
-    res = be_base_track(tr, &cfg, (layers & BE_RHY) ? &rules : NULL);
-    if (res != GM_OK)
-        return res;
+    if (layers) {
+        res = be_base_track(tr, &cfg, (layers & BE_RHY) ? &rules : NULL);
+        if (res != GM_OK)
+            return res;
+    }
     cfg0 = cfg;
-    for (attempt = 0;; attempt++) {                       /* (a key that changes nothing is followed by the next, a few times) */
+    for (attempt = 0; layers; attempt++) {                       /* (a key that changes nothing is followed by the next, a few times) */
         cfg = cfg0;
         paired = 0;
         changed = 0;
@@ -204,7 +320,7 @@ static gm_result be_build(const gm_request *r)
         if (layers & BE_TIME)
             p.next.key[1] = be_key_next(p.next.key[1]);
     }
-    if (!changed)
+    if (!changed && !timbre)
         return GM_NO_CHANGE;                              /* (a new key alone is not a change: it is not published) */
     for (k = 0; k < NTRK; k++) {                          /* the base is dead: the live bytes, exactly, become the stage */
         memcpy(gmrt.u.n.st[k], trk[k].step, sizeof trk[k].step);
@@ -244,9 +360,20 @@ static void be_commit_hook(void)
     if (be_last_was_be) {
         be_commit_was_be = 1;                             /* (a track's layers are not a style: the live config and its known bit stay, see be_post_commit) */
         if (be_stage.request == gmrt.ctl.stage_req.revision && be_stage.track < NTRK) {
-            uint8_t locks = be_act[be_stage.track].locks;     /* (a lock set while the candidate was made is the player's, not the patch's) */
-            be_act[be_stage.track] = be_stage.next;
-            be_act[be_stage.track].locks = locks;
+            be_recipe *a = &be_act[be_stage.track];           /* (only the fields the request's layers own: a lock or a TIMBRE knob set while the
+                                                               * candidate waited is the player's, not the patch's) */
+            const be_recipe *n = &be_stage.next;
+            if (be_stage.layers & BE_RHY)
+                a->key[0] = n->key[0];
+            if (be_stage.layers & BE_TIME)
+                a->key[1] = n->key[1];
+            if ((be_stage.layers & BE_TMBR) && trk[be_stage.track].p[P_MODEL] == DM_FM) {   /* (a model change after the build: nothing to publish) */
+                a->key[2] = n->key[2];
+                a->curve = n->curve;
+                a->target = n->target;
+                a->amount = n->amount;
+                a->flags = n->flags;
+            }
         }
         return;
     }
@@ -350,4 +477,49 @@ static void be_lock_set(uint8_t track, uint8_t bit, int on)
         be_act[track].locks &= (uint8_t)~bit;
     }
     fm1_irq_on();
+}
+
+/* The TIMBRE page's knobs: a deliberate change of one track's recipe, live at once (the contour of the next hit follows it).
+ * It is the player's setting like a lock: a mutation never undoes it, and a queued timbre candidate (made from the old
+ * recipe, it would put that back at the boundary) is dropped. AMT above 0 makes the recipe live, AMT 0 is neutral again.
+ * Only the generic FM model has a timbre recipe: another model keeps no metadata. Nothing here touches a step byte. */
+enum { BE_SET_CURVE, BE_SET_AMOUNT, BE_SET_SPAN, BE_SET_TARGET };
+static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
+{
+    be_recipe n;
+    if (track >= NTRK || field > BE_SET_TARGET)
+        return GM_INVALID;
+    fm1_irq_off();                                        /* read, check and write in one guard: a commit at the END cannot come between */
+    n = be_act[track];
+    switch (field) {
+    case BE_SET_CURVE:
+        n.curve = value;
+        break;
+    case BE_SET_AMOUNT:
+        n.amount = value;
+        n.flags = (uint8_t)(value ? n.flags | BE_FLAG_TIMBRE : n.flags & ~BE_FLAG_TIMBRE);
+        break;
+    case BE_SET_SPAN:
+        n.span = value;
+        break;
+    default:
+        n.target = value;
+        break;
+    }
+    if (!be_recipe_valid(&n)) {
+        fm1_irq_on();
+        return GM_INVALID;
+    }
+    if (trk[track].p[P_MODEL] != DM_FM) {
+        fm1_irq_on();
+        return GM_UNSUPPORTED;
+    }
+    if (memcmp(&n, &be_act[track], sizeof n)) {           /* (no change: a queued candidate and the undo snapshot are still right) */
+        be_act[track] = n;
+        be_group_copy(&be_undo[track], &n);               /* the edit is the player's: undo and redo leave it (the snapshot follows it) */
+        be_undo[track].key[2] = n.key[2];                 /* (with its CHAOTIC key: that is part of what the contour sounds like) */
+        be_drop_pending(track, BE_TMBR);
+    }
+    fm1_irq_on();
+    return GM_OK;
 }

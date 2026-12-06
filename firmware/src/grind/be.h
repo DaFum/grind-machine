@@ -12,6 +12,8 @@ enum { BE_INDEX, BE_MDEC, BE_FBK, BE_TARGET_N };
 enum { BE_OFF, BE_METAL, BE_GROWL, BE_CHAOS, BE_NOISE, BE_MODE_N };
 /* Random domains of the BE layers: 8..14 stay reserved for the DNA engine. */
 enum { BE_DOMAIN_RHY = 15, BE_DOMAIN_TIME = 16, BE_DOMAIN_TMBR = 17 };
+/* TIMBRE's own sub-domains (curve, target and amount picks, the CHAOTIC contour), kept apart from the layer keys. */
+enum { BE_DOMAIN_CURVE = 18, BE_DOMAIN_TARGET = 19, BE_DOMAIN_AMOUNT = 20, BE_DOMAIN_CHAOS = 21 };
 enum { BE_FLAG_TIMBRE = 1u, BE_FLAG_MASK = 1u, BE_SPAN_MAX = 64u, BE_AMOUNT_MAX = 100u, BE_BRUTAL_MAX = 127u };
 
 /* One track's recipe. key[] are effective 32-bit keys in the order RHY, TIME, TMBR, never the UI request id.
@@ -37,6 +39,17 @@ uint32_t be_key_next(uint32_t key);
 /* The neutral recipe of a track: keys derived from the seed, every layer free, no timbre contribution. */
 void be_recipe_init(be_recipe *r, uint32_t seed, uint8_t track);
 int be_recipe_valid(const be_recipe *r);
+
+/* sign(n) * floor((|n| + d/2) / d): halves round away from zero. d <= 0 is refused (0). */
+int32_t be_round_signed(int32_t n, int32_t d);
+/* The TIMBRE contour of one track at one logical step: the raw offset of the recipe's curve (-127..127, phase
+ * step % span) scaled by amount/100, rounded. 0 for an invalid recipe. v1 contour math (curve, range and the
+ * CHAOTIC mix are versioned with the recipe); the TIMBRE flag is the caller's switch, not read here. */
+int16_t be_contour(const be_recipe *r, uint8_t track, uint8_t step);
+/* The timbre-only mutation: the next TMBR key, one of the six curves, a supported target and an amount of 1..100,
+ * from that key alone. span, mode, brutal and locks stay; the TIMBRE flag is set. A result equal to the recipe is
+ * followed by the next key (a few times), then GM_NO_CHANGE. *next is written only on GM_OK. */
+gm_result be_timbre_mutate(const be_recipe *cur, be_recipe *next);
 
 /* Merge a candidate cell into the base for the named layers. RHY takes flags, cond and note, TIME takes micro,
  * TMBR never touches cell bytes. A protected cell stays exactly the base. *out is written only on GM_OK. */

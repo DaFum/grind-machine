@@ -237,6 +237,18 @@ static void pf_ui_feedback_poll(uint32_t now_ms)
             layers |= BE_TIME;
             any = 1;
         }
+        if (kind == GM_REQUEST_BE_LAYER && (req & BE_TMBR)) {   /* TMBR owns no step byte: its change is the recipe's timbre fields (the undo copy
+                                                                 * follows a manual edit, so only this commit shows as a difference) */
+            be_recipe ra, rb;
+            fm1_irq_off();
+            ra = be_undo[k];
+            rb = be_act[k];
+            fm1_irq_on();
+            if (ra.key[2] != rb.key[2] || ra.curve != rb.curve || ra.target != rb.target || ra.amount != rb.amount || ra.flags != rb.flags) {
+                layers |= BE_TMBR;
+                any = 1;
+            }
+        }
     }
     fm1_irq_off();                                       /* the identity again: a change meanwhile discards the marks */
     ok = gm_note.valid && gm_note.commits == c && gm_note.native_revision == gmrt.ctl.native_revision &&
@@ -435,9 +447,14 @@ static int pf_fx_lock(uint32_t track, uint32_t layer)
     if (!pf_fx_on() || track >= PF_ROLES || layer > 2u)
         return 0;
     hit = pfx.on && cur_page()->graph == GR_GLOCK && ((pfx.diff[track] >> layer) & 1u);
-    if (!hit && layer < 2u && pf_fx_commit_live() && pfn.kind == GM_REQUEST_BE_LAYER && pfn.track == track)
+    if (!hit && pf_fx_commit_live() && pfn.kind == GM_REQUEST_BE_LAYER && pfn.track == track)
         hit = (pfn.layers >> layer) & 1u;                /* an accepted mutation: the layers that really changed */
     return hit;
+}
+/* TIMBRE page: the last commit changed this track's timbre recipe (within its pulse, while it is still the live pattern's) */
+static int pf_fx_timbre(void)
+{
+    return pf_fx_commit_live() && pfn.kind == GM_REQUEST_BE_LAYER && pfn.track == (song.sel % NTRK) && (pfn.layers & BE_TMBR);
 }
 static int pf_fx_macro(uint32_t which)
 {

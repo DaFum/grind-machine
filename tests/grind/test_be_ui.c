@@ -524,6 +524,209 @@ static void undo_restores_counter_and_saves_style(void)
     check("undoing a style change restores the panel's MUT counter and schedules the style save", ok);
 }
 
+/* ---- BE02 T07: the TIMBRE page and the scoped timbre-only mutation ---- */
+static int on_timbre(void)
+{
+    return cur_page()->scope == SC_GRIND && cur_page()->id[0] == GU_TCURV;
+}
+static void open_timbre(void)
+{
+    uint32_t i;
+    for (i = 0; i < 14u && !on_timbre(); i++)
+        tap(B_ARP);
+}
+/* what the real FM trigger would be given on each of the track's 16 steps: INDEX, MDEC and FBK as fm_trigger reads them */
+static void hit_vec(uint32_t k, int16_t out[48])
+{
+    uint32_t s;
+    for (s = 0; s < 16u; s++) {
+        int16_t buf[8];
+        const int16_t *p;
+        trk[k].seq_idx = (uint16_t)s;
+        be_hit_ctx(&trk[k], 1);
+        p = be_fm_params(&trk[k], buf);
+        out[s * 3u] = p[2];
+        out[s * 3u + 1u] = p[4];
+        out[s * 3u + 2u] = p[6];
+        be_hit_end();
+    }
+}
+static int vec_eq(const int16_t *a, const int16_t *b) { return memcmp(a, b, 48u * sizeof a[0]) == 0; }
+static void fm_track(uint32_t k)
+{
+    drum_set_model(&trk[k], DM_FM);
+    trk[k].p[P_E2] = 60;
+    trk[k].p[P_E4] = 40;
+    trk[k].p[P_E6] = 20;
+}
+
+static void timbre_page_navigation(void)
+{
+    uint32_t ok = 1;
+    fresh();
+    open_locks();
+    ok &= on_locks();
+    tap(B_ARP);
+    ok &= on_timbre() && cur_page()->id[1] == GU_TAMT && cur_page()->id[2] == GU_TSPAN && cur_page()->id[3] == GU_TTARG;
+    ok &= cur_page()->graph == GR_GTM;
+    tap(B_ARP);
+    ok &= cur_page()->graph == GR_PIXEL;                          /* PIXEL FORGE stays the last page of the family */
+    check("ui: the TIMBRE page (CURV AMT SPAN TARG) follows LOCKS, PIXEL FORGE stays last", ok);
+}
+
+static void timbre_knobs_edit_the_selected_track(void)
+{
+    uint32_t ok = 1, k;
+    be_recipe before[NTRK];
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_timbre();
+    frames(2);
+    memcpy(before, be_act, sizeof before);
+    ok &= on_timbre() && gm_v[GU_TAMT] == 0 && gm_v[GU_TSPAN] == 16 && gm_v[GU_TCURV] == BE_ASCEND && gm_v[GU_TTARG] == BE_INDEX;
+    turn(EN_K1, 3);
+    turn(EN_K2, 7);
+    turn(EN_K3, -4);
+    turn(EN_K4, 2);
+    frames(2);
+    ok &= be_act[2].curve == BE_CHAOTIC && be_act[2].amount == 7 && be_act[2].span == 12 && be_act[2].target == BE_FBK;
+    ok &= (be_act[2].flags & BE_FLAG_TIMBRE) != 0;              /* an AMT above 0 makes the recipe live */
+    for (k = 0; k < NTRK; k++)
+        if (k != 2u)
+            ok &= memcmp(&be_act[k], &before[k], sizeof before[k]) == 0;
+    ok &= memcmp(be_act[2].key, before[2].key, sizeof before[2].key) == 0 && be_act[2].locks == before[2].locks;
+    check("ui: CURV AMT SPAN TARG edit the selected track's recipe only (key and locks untouched)", ok);
+
+    turn(EN_K1, 40);
+    turn(EN_K2, 500);
+    turn(EN_K3, -500);
+    turn(EN_K4, 40);
+    frames(2);
+    ok = be_act[2].curve == BE_PULSE && be_act[2].amount == 100 && be_act[2].span == 1 && be_act[2].target == BE_FBK;
+    turn(EN_K1, -40);
+    turn(EN_K2, -500);
+    turn(EN_K3, 500);
+    turn(EN_K4, -40);
+    frames(2);
+    ok &= be_act[2].curve == BE_ASCEND && be_act[2].amount == 0 && be_act[2].span == 64 && be_act[2].target == BE_INDEX;
+    ok &= (be_act[2].flags & BE_FLAG_TIMBRE) == 0 && be_recipe_valid(&be_act[2]);   /* AMT 0 is neutral again */
+    check("ui: every knob stops at its bound, the recipe stays valid and AMT 0 is neutral", ok);
+
+    song.sel = 5;
+    frames(2);
+    ok = gm_v[GU_TAMT] == be_act[5].amount && be_act[5].amount == 0;
+    check("ui: the page follows the selected track", ok);
+}
+
+static void timbre_is_unavailable_on_other_models(void)
+{
+    uint32_t ok = 1;
+    be_recipe before;
+    fresh();
+    drum_set_model(&trk[2], DM_K808);
+    song.sel = 2;
+    open_timbre();
+    frames(2);
+    before = be_act[2];
+    turn(EN_K2, 9);
+    turn(EN_K1, 2);
+    frames(2);
+    ok &= memcmp(&be_act[2], &before, sizeof before) == 0 && gm_v[GU_TAMT] == 0 && str_eq(ui.msg, "FM ONLY");
+    check("ui: a track that is not on the FM model refuses the knobs, says FM ONLY and keeps no metadata", ok);
+}
+
+static void timbre_lock_is_functional(void)
+{
+    uint32_t ok = 1, before, others[NTRK], k, commits;
+    int16_t v0[48], v1[48];
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    be_act[2].locks = BE_RHY | BE_TIME;
+    open_locks();
+    frames(2);
+    hit_vec(2, v0);
+    for (k = 0; k < NTRK; k++)
+        others[k] = track_sig(k);
+    before = track_sig(2);
+    commits = gm_runtime_commits();
+    turn(EN_K4, 1);                                               /* MUT: RHY and TIME locked, TMBR free */
+    frames(6);
+    hit_vec(2, v1);
+    ok &= gm_runtime_commits() == commits + 1u && str_eq(ui.msg, "MUTATED");
+    ok &= track_sig(2) == before;                                 /* all step and timing bytes: metadata only */
+    for (k = 0; k < NTRK; k++)
+        ok &= track_sig(k) == others[k];
+    ok &= (be_act[2].flags & BE_FLAG_TIMBRE) != 0 && be_act[2].amount >= 1 && be_act[2].locks == (BE_RHY | BE_TIME);
+    ok &= !vec_eq(v0, v1);                                        /* the hit the FM trigger would get changed, not just a display */
+    check("ui: RHY and TIME locked, TMBR free: MUT changes the timbre recipe and the resolved hit, no step or timing byte", ok);
+
+    be_act[2].locks = BE_TMBR;                                    /* the timbre layer locked: a rhythm mutation leaves it alone */
+    {
+        be_recipe rec = be_act[2];
+        before = track_sig(2);
+        commits = gm_runtime_commits();
+        frames(2);
+        turn(EN_K4, 1);
+        frames(6);
+        ok = gm_runtime_commits() == commits + 1u && track_sig(2) != before;
+        ok &= be_act[2].curve == rec.curve && be_act[2].amount == rec.amount && be_act[2].span == rec.span &&
+              be_act[2].target == rec.target && be_act[2].key[2] == rec.key[2] && be_act[2].key[0] != rec.key[0];
+    }
+    check("ui: a locked TMBR is untouched by a rhythm mutation", ok);
+}
+
+static void timbre_all_locked_or_not_fm_does_nothing(void)
+{
+    uint32_t ok = 1, commits, before;
+    be_recipe rec;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    be_act[2].locks = BE_ALL;
+    open_locks();
+    frames(2);
+    rec = be_act[2];
+    before = track_sig(2);
+    commits = gm_runtime_commits();
+    turn(EN_K4, 1);
+    frames(6);
+    ok &= gm_runtime_commits() == commits && track_sig(2) == before && memcmp(&be_act[2], &rec, sizeof rec) == 0;
+    ok &= str_eq(ui.msg, "LOCKED");
+    check("ui: all layers locked: no request, the recipe and its key stay", ok);
+
+    drum_set_model(&trk[2], DM_K808);
+    be_act[2].locks = BE_RHY | BE_TIME;                           /* only TMBR free, and the model is not FM */
+    frames(2);
+    rec = be_act[2];
+    turn(EN_K4, 1);
+    frames(6);
+    ok = gm_runtime_commits() == commits && track_sig(2) == before && memcmp(&be_act[2], &rec, sizeof rec) == 0;
+    ok &= str_eq(ui.msg, "FM ONLY");
+    check("ui: only TMBR free on a non-FM track says FM ONLY, nothing changes", ok);
+}
+
+static void selection_refreshes_the_knob_values_at_once(void)
+{
+    uint32_t ok = 1;
+    fresh();
+    fm_track(2);
+    fm_track(3);
+    be_act[2].amount = 20;
+    be_act[3].amount = 80;
+    song.sel = 2;
+    open_timbre();
+    frames(2);
+    ok &= gm_v[GU_TAMT] == 20;
+    track_select(3);                                   /* (a track key and a knob in one poll: the knob starts from track 3's value) */
+    ok &= gm_v[GU_TAMT] == 80;
+    turn(EN_K2, 1);
+    frames(2);
+    ok &= be_act[3].amount == 81 && be_act[2].amount == 20;
+    check("ui: a selection change refreshes the TIMBRE values before the knobs read them", ok);
+}
+
 int main(void)
 {
     mutation_follows_the_panel_style();
@@ -544,6 +747,12 @@ int main(void)
     mut_runs_the_free_layers();
     all_locked_and_unavailable_timbre();
     held_step_never_runs_mut();
+    timbre_page_navigation();
+    timbre_knobs_edit_the_selected_track();
+    timbre_is_unavailable_on_other_models();
+    timbre_lock_is_functional();
+    timbre_all_locked_or_not_fm_does_nothing();
+    selection_refreshes_the_knob_values_at_once();
     printf(fails ? "test_be_ui: %d FAILED\n" : "test_be_ui: all passed\n", fails);
     return fails != 0;
 }
