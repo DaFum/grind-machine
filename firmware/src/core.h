@@ -277,6 +277,7 @@ typedef struct track {
 static void be_hit_ctx(track_t *t, int first);
 static void be_hit_end(void);
 static const int16_t *be_fm_params(const track_t *t, int16_t *buf);
+static uint32_t be_fm_brutal(const track_t *t);          /* BE03: 1 << 16 | MODE << 8 | BRUT latched at the hit, 0 = legacy */
 static void be_model_changed(track_t *t, uint32_t model);
 #endif
 

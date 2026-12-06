@@ -74,6 +74,21 @@ static const int16_t *be_fm_params(const track_t *t, int16_t *buf)
     return buf;
 }
 
+_Static_assert(BE_METAL == 1 && BE_GROWL == 2 && BE_CHAOS == 3 && BE_NOISE == 4, "dm_fm.c BRUT_* mirror be.h");
+
+/* BE03: the track's BRUTAL MODE / BRUT as fm_trigger latches them into the voice; OFF or BRUT 0 is the legacy voice (0). */
+static uint32_t be_fm_brutal(const track_t *t)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    const be_recipe *r;
+    if (k >= NTRK)
+        return 0;
+    r = &be_act[k];
+    if (r->mode == BE_OFF || r->mode >= BE_MODE_N || r->brutal == 0)
+        return 0;
+    return 0x10000u | (uint32_t)r->mode << 8 | (r->brutal > BE_BRUTAL_MAX ? BE_BRUTAL_MAX : r->brutal);
+}
+
 /* the recipe fields the TIMBRE page and a TMBR commit own; the keys (RHY / TIME / TMBR) and the locks are not part of it */
 static void be_group_copy(be_recipe *d, const be_recipe *s)
 {
