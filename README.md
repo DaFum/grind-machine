@@ -10,7 +10,7 @@
 
 GRIND MACHINE builds on [Hortator](https://github.com/DeadActive/hortator) by DEADACTIVE and [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita. It combines an eight-track native drum machine with a deterministic rhythm generator. Play and edit without a computer; use the optional USB editor for detailed sound design, patterns, samples and backups.
 
-[**Pre-releases and downloads**](https://github.com/DaFum/grind-machine/releases) · [**Preview installer**](https://dafum.github.io/grind-machine/webapp/installer/) · [**GRIND controls**](docs/grind/live-pages.md) · [**Changelog**](CHANGELOG.md) · [**User manual**](docs/manual/01-welcome.md)
+[**Pre-releases and downloads**](https://github.com/DaFum/grind-machine/releases) · [**Preview installer**](https://dafum.github.io/grind-machine/webapp/installer/) · [**GRIND controls**](docs/grind/live-pages.md) · [**Changelog**](CHANGELOG.md) · [**User manual**](docs/manual/01-welcome.md) · [**Benutzerhandbuch DE**](docs/GRIND-MACHINE-Benutzerhandbuch-DE.md) ([PDF](docs/GRIND-MACHINE-Benutzerhandbuch-DE.pdf)) · [**Illustrated manual EN**](docs/GRIND-MACHINE-User-Manual-EN.md) ([PDF](docs/GRIND-MACHINE-User-Manual-EN.pdf))
 
 > [!WARNING]
 > **Development firmware. Install at your own risk.** Published GRIND packages are previews, not hardware-qualified releases. Host tests, WASM and a successful native build do not establish that your physical FM-1 is compatible. Back up your data and prepare a verified recovery route before installing. Some inherited assets have restricted or unresolved rights; see [LICENSING.md](LICENSING.md) and the [asset inventory](assets/grind/manifest.json). No automatic flashing or release approval is implied.
@@ -22,8 +22,9 @@ GRIND MACHINE builds on [Hortator](https://github.com/DeadActive/hortator) by DE
 | Portable GRIND rhythm engine | Implemented: 22 stable core algorithms and deterministic generation |
 | GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, nine GRIND pages, style preview, VARY, LIVE macros, TIMBRE and BRUTAL FM controls, PIXEL FORGE |
 | USB GRIND editor and song-excerpt tools | Implemented in source; compatible firmware required for device writes |
-| Published package | [Preview.4](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.4), commit `24cf6b7`; predates the new 23-style / LIVE expansion |
-| BLAST IGNITION and GRIND DNA ENGINE | Approved design and implementation plans, not implemented firmware |
+| Published package | [Preview .18](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.18), commit `26eb6f8` (`grind-machine-26eb6f8.fwsc`): GRIND pages up to PIXEL FORGE (nine ARP-family pages), BLAST IGNITION. TIMBRE DNA and BRUTAL PERC are on main only and not yet in a preview. Not qualified on physical FM-1 units |
+| BLAST IGNITION and PIXEL FORGE | Implemented (`GRIND_NATIVE=1`), included in Preview .18 |
+| GRIND DNA ENGINE | Approved design, not implemented firmware |
 | Physical FM-1 qualification | Not established; see [compatibility and recovery](docs/grind/compatibility.md) |
 
 This README describes **main with `GRIND_NATIVE=1`**, including the community expansion merged in [PR #19](https://github.com/DaFum/grind-machine/pull/19). GRIND remains opt-in at build time; the default `GRIND_NATIVE=0` build keeps the underlying drum-machine behavior. The published installer may contain an older commit than main. Read its version label and the package's release notes rather than assuming every feature below is in the download.
@@ -205,7 +206,7 @@ This is **not** an audio transcription model or the planned GROOVE DNA / RIFF IN
   <img src="docs/superpowers/specs/assets/grind-blast-ignition-storyboard.svg" width="620" alt="Four 240-by-240 BLAST IGNITION design panels: SYSTEM WAKE, RHYTHM IGNITION, BLAST ATTACK and MACHINE READY">
 </p>
 
-**Design only:** a dark industrial title and an interruptible, silent sequencer pulse with existing pixel glyphs and canvas rendering. SYSTEM WAKE appears at the early title hook; the moving presentation (a kernel that wakes, expands and fractures into seeded shards before the READY card) uses a one-second (1000 ms) target in the normal UI loop after the inherited boot sequence, without adding a blocking wait; the first key, encoder turn or other input ends it at once. Normal input, SAFE START, calibration, updates and error notices take priority. The storyboard is illustrative, not a real device screenshot or timing measurement.
+**Implemented** (`GRIND_NATIVE=1`, included in Preview .18; the storyboard is the original design): a dark industrial title and an interruptible, silent sequencer pulse with existing pixel glyphs and canvas rendering. SYSTEM WAKE appears at the early title hook; the moving presentation (a kernel that wakes, expands and fractures into seeded shards before the READY card) uses a one-second (1000 ms) target in the normal UI loop after the inherited boot sequence, without adding a blocking wait; the first key, encoder turn or other input ends it at once. Normal input, SAFE START, calibration, updates and error notices take priority. The storyboard is illustrative, not a real device screenshot or timing measurement.
 
 [Design specification](docs/superpowers/specs/2026-11-27-grind-blast-ignition-design.md) · [Implementation plan BA01–BA06](docs/superpowers/plans/2026-11-27-grind-blast-ignition-implementation.md)
 

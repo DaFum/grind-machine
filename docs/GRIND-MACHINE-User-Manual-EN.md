@@ -15,8 +15,10 @@ GRIND MACHINE is a fork of Hortator for the M-VAVE FM-1. The GRIND generator wri
 
 1. Open the [GRIND MACHINE Simulator](https://dafum.github.io/grind-machine/#play).
 2. Switch **Power** on.
-3. Keep pressing **ARP** past the two GRIDS pages until the GRIND knobs appear. The footer then shows `3/11`.
+3. Keep pressing **ARP** past the two GRIDS pages until the GRIND knobs appear. The footer then shows `3/11` in the local build `ac8741f` and `3/9` in the published simulator (see the note).
 4. Start playback with **PLAY** or the space bar.
+
+> **Published simulator and local build:** The public simulator is still on Preview .18 (`26eb6f8`). Its ARP family has two GRIDS pages, six GRIND pages with knobs and PIXEL FORGE: the GRIND pages carry `3/9` to `8/9` and PIXEL FORGE `9/9`. TIMBRE and BRUTAL are not there. The footers `3/11` to `11/11` in this manual apply to the local build `ac8741f` (see [Build a local simulator](#build-a-local-simulator)). You need that build to try TIMBRE or BRUTAL.
 
 A fresh browser profile contains Mathcore 7/4 in demo slot `D`. **Controls** opens the mouse, touch and keyboard help. You can drag knobs or turn them with the mouse wheel. For button combinations, a right-click or long press latches a button. Tapping it again releases it.
 
@@ -79,7 +81,7 @@ Open the [BLAST IGNITION preview](https://dafum.github.io/grind-machine/?boot=1#
 Use a test project or save your current project first. A new GRIND generation can replace the steps and grid of all eight tracks.
 
 1. Stop the transport with **PLAY** if it is running.
-2. Tap **ARP** until the GRIND page with `STYLE` appears (footer `3/11`).
+2. Tap **ARP** until the GRIND page with `STYLE` appears (footer `3/11`; `3/9` in the published Preview .18).
 3. Turn **KNOB 1** at `STYLE` to `DBET`. If `STYLE` already shows `DBET`, this step generates no new pattern: apply `DBET` through the style preview, or first choose another style and then return to `DBET`.
 4. Tap **ARP** to open the page with `KIT`.
 5. Turn **KNOB 4** at `KIT` one detent to the right.
@@ -130,7 +132,7 @@ Since Preview .9 the third GRIND page shows the protection state of the first 16
 
 With `STEP` the new pattern starts at the next step. With `END` it waits until the end of the longest running track. On the switch, all eight tracks start together at step 1. When stopped, a valid pattern is applied immediately. A newer generation replaces one that is still waiting. Stopping discards a pending change. If you change steps, `LEN`, `DIV`, `SWG` or `SRC`, the waiting generation can be discarded. If you change `KEEP` after a pattern has been prepared, the firmware discards that pattern. Generate it again so that the new protection is taken into account. [Pattern switch tests](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/tests/grind/test_cue.c)
 
-Since Preview .9 the first two GRIND pages (`3/11` and `4/11`) show the resulting pattern while you turn `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` or `MUT`. A valid change takes effect immediately when stopped, and at the chosen `WHEN` switch point during playback. The display reports `LIVE AT STEP` or `LIVE AT END`. While a change is waiting to be applied, the grid can still show the previous image. During playback a playhead frames each track's current step. The step played last appears dithered, the one before it only with its corners.
+Since Preview .9 the first two GRIND pages (`3/11` and `4/11`; `3/9` and `4/9` in the published Preview .18) show the resulting pattern while you turn `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` or `MUT`. A valid change takes effect immediately when stopped, and at the chosen `WHEN` switch point during playback. The display reports `LIVE AT STEP` or `LIVE AT END`. While a change is waiting to be applied, the grid can still show the previous image. During playback a playhead frames each track's current step. The step played last appears dithered, the one before it only with its corners.
 
 ![Generator grid with roles and LIVE AT END display](manual-lcd/generator.png)
 
@@ -152,7 +154,7 @@ The project stores the generated musical result. `STYLE` and `WHEN` belong to th
 
 ## Control reference
 
-The ARP family has eleven pages: two GRIDS pages and nine GRIND pages. The footer counts the whole family, so the GRIND pages carry `3/11` to `11/11`. Use **ARP** or **SELECT** to page forward.
+The ARP family has eleven pages: two GRIDS pages and nine GRIND pages. The footer counts the whole family, so the GRIND pages carry `3/11` to `11/11`. This applies to the local build `ac8741f`. The published Preview .18 has only nine pages (`3/9` to `9/9`, without TIMBRE and BRUTAL). Use **ARP** or **SELECT** to page forward.
 
 | GRIND page | Footer | Knob | Display | Function |
 | --- | --- | --- | --- | --- |
@@ -299,7 +301,7 @@ The eighth GRIND page, `BRUTAL` (footer `10/11`), adds one of four percussion mo
 
 The last page of the ARP family, `PIXEL FORGE` (footer `11/11`), shows music-driven graphics. Shape and colours follow the applied style; motion and track meters follow the transport and track levels. The page has no knobs and has no influence on the music.
 
-1. Press **ARP** or turn **SELECT** until the footer shows `11/11`.
+1. Press **ARP** or turn **SELECT** until the footer shows `11/11` (`9/9` in the published Preview .18).
 2. Start with **PLAY**. The image and the eight track meters move with the pattern.
 3. On the first GRIND page or in the style browser, choose another style and apply it. PIXEL FORGE follows the applied style, not the preview.
 4. Stop the transport and play a pad. The track sounds and its meter responds.

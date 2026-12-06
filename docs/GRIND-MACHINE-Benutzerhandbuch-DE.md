@@ -15,8 +15,10 @@ GRIND MACHINE ist ein Fork von Hortator für den M-VAVE FM-1. Der GRIND-Generato
 
 1. Öffne den [GRIND MACHINE Simulator](https://dafum.github.io/grind-machine/#play).
 2. Schalte **Power** ein.
-3. Drücke **ARP** nach den beiden GRIDS-Seiten weiter, bis die GRIND-Regler erscheinen. Die Fußzeile zeigt dann `3/11`.
+3. Drücke **ARP** nach den beiden GRIDS-Seiten weiter, bis die GRIND-Regler erscheinen. Die Fußzeile zeigt dann `3/11` im lokalen Build `ac8741f`, im veröffentlichten Simulator `3/9` (siehe Hinweis).
 4. Starte mit **PLAY** oder der Leertaste die Wiedergabe.
+
+> **Veröffentlichter Simulator und lokaler Build:** Der öffentliche Simulator ist noch auf Preview .18 (`26eb6f8`). Seine ARP-Familie hat zwei GRIDS-Seiten, sechs GRIND-Seiten mit Reglern und PIXEL FORGE: Die GRIND-Seiten tragen `3/9` bis `8/9`, PIXEL FORGE `9/9`. TIMBRE und BRUTAL gibt es dort nicht. Die Fußzeilen `3/11` bis `11/11` in diesem Handbuch gelten für den lokalen Build `ac8741f` (siehe [Lokalen Simulator bauen](#lokalen-simulator-bauen)). Wer TIMBRE oder BRUTAL ausprobieren will, braucht diesen Build.
 
 Ein frisches Browserprofil enthält Mathcore 7/4 in Demo-Slot `D`. **Controls** öffnet die Maus-, Touch- und Tastaturhilfe. Regler kannst du ziehen oder mit dem Mausrad drehen. Für Tastenkombinationen arretiert ein Rechtsklick oder langes Drücken eine Schaltfläche. Erneutes Antippen löst sie.
 
@@ -79,7 +81,7 @@ Seit Preview .10 optimiert BLAST IGNITION 2.0 die Display-Übertragung beim Star
 Verwende ein Testprojekt oder speichere dein aktuelles Projekt vorab. Eine neue GRIND-Erzeugung kann die Schritte und das Raster aller acht Spuren ersetzen.
 
 1. Stoppe den Transport mit **PLAY**, falls er läuft.
-2. Tippe **ARP**, bis die GRIND-Seite mit `STYLE` erscheint (Fußzeile `3/11`).
+2. Tippe **ARP**, bis die GRIND-Seite mit `STYLE` erscheint (Fußzeile `3/11`, im veröffentlichten Preview .18 `3/9`).
 3. Drehe **KNOB 1** bei `STYLE` auf `DBET`. Zeigt `STYLE` schon `DBET`, erzeugt dieser Schritt kein neues Pattern: Wende `DBET` über die Stilvorschau an oder wähle zuerst einen anderen Stil und kehre dann zu `DBET` zurück.
 4. Tippe **ARP**, um die Seite mit `KIT` zu öffnen.
 5. Drehe **KNOB 4** bei `KIT` einen Rastschritt nach rechts.
@@ -130,7 +132,7 @@ Seit Preview .9 zeigt die dritte GRIND-Seite den Schutzstatus für die ersten 16
 
 Bei `STEP` beginnt das neue Pattern am nächsten Schritt. Bei `END` wartet es bis zum Ende der längsten laufenden Spur. Beim Wechsel beginnen alle acht Spuren gemeinsam bei Schritt 1. Im Stillstand wird ein gültiges Pattern sofort übernommen. Eine neuere Erzeugung ersetzt eine noch wartende. Stoppen verwirft eine ausstehende Änderung. Änderst du Schritte, `LEN`, `DIV`, `SWG` oder `SRC`, kann die wartende Erzeugung verworfen werden. Änderst du `KEEP` nach dem Vorbereiten eines Patterns, verwirft die Firmware dieses Pattern. Erzeuge es erneut, damit der neue Schutz berücksichtigt wird. [Tests für Pattern-Wechsel](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/tests/grind/test_cue.c)
 
-Seit Preview .9 zeigen die ersten zwei GRIND-Seiten (`3/11` und `4/11`) beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`. Solange eine Änderung auf die Übernahme wartet, kann das Raster weiterhin das vorige Bild zeigen. Während der Wiedergabe umrahmt ein Playhead den aktuellen Schritt jeder Spur. Der zuletzt gespielte Schritt erscheint gerastert, der davor nur mit seinen Ecken.
+Seit Preview .9 zeigen die ersten zwei GRIND-Seiten (`3/11` und `4/11`, im veröffentlichten Preview .18 `3/9` und `4/9`) beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`. Solange eine Änderung auf die Übernahme wartet, kann das Raster weiterhin das vorige Bild zeigen. Während der Wiedergabe umrahmt ein Playhead den aktuellen Schritt jeder Spur. Der zuletzt gespielte Schritt erscheint gerastert, der davor nur mit seinen Ecken.
 
 ![Generator-Raster mit Rollen und LIVE-AT-END-Anzeige](manual-lcd/generator.png)
 
@@ -152,7 +154,7 @@ Das Projekt speichert das erzeugte musikalische Ergebnis. `STYLE` und `WHEN` geh
 
 ## Bedienreferenz
 
-Die ARP-Familie hat elf Seiten: zwei GRIDS-Seiten und neun GRIND-Seiten. Die Fußzeile zählt die ganze Familie, deshalb tragen die GRIND-Seiten `3/11` bis `11/11`. Mit **ARP** oder **SELECT** blätterst du weiter.
+Die ARP-Familie hat elf Seiten: zwei GRIDS-Seiten und neun GRIND-Seiten. Die Fußzeile zählt die ganze Familie, deshalb tragen die GRIND-Seiten `3/11` bis `11/11`. Das gilt für den lokalen Build `ac8741f`. Das veröffentlichte Preview .18 hat nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL). Mit **ARP** oder **SELECT** blätterst du weiter.
 
 | GRIND-Seite | Fußzeile | Regler | Anzeige | Funktion |
 | --- | --- | --- | --- | --- |
@@ -299,7 +301,7 @@ Die achte GRIND-Seite, `BRUTAL` (Fußzeile `10/11`), schaltet für die gewählte
 
 Die letzte Seite der ARP-Familie, `PIXEL FORGE` (Fußzeile `11/11`), zeigt eine musikgesteuerte Grafik. Form und Farben folgen dem übernommenen Stil, Bewegung und Spuranzeigen folgen Transport und Spurpegeln. Die Seite hat keine Regler und hat keinen Einfluss auf die Musik.
 
-1. Drücke **ARP** oder drehe **SELECT**, bis die Fußzeile `11/11` zeigt.
+1. Drücke **ARP** oder drehe **SELECT**, bis die Fußzeile `11/11` zeigt (im veröffentlichten Preview .18 `9/9`).
 2. Starte mit **PLAY**. Bild und die acht Spuranzeigen bewegen sich mit dem Pattern.
 3. Wähle auf der ersten GRIND-Seite oder im Stilbrowser einen anderen Stil und übernimm ihn. PIXEL FORGE folgt dem übernommenen Stil, nicht der Vorschau.
 4. Stoppe den Transport und spiele ein Pad. Die Spur erklingt, ihre Anzeige reagiert.
