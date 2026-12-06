@@ -5,12 +5,19 @@ released yet are listed under Unreleased.
 
 ## Unreleased
 
+- **BRUTAL PERC** (`GRIND_NATIVE=1`, BE03): four alternative modes for the generic FM model, METAL (detuned modulator, capped below
+  Nyquist), GROWL (a sub at half the carrier, at most 25 %), CHAOS (a bounded shaper in the feedback path) and NOISE (a seeded
+  per-voice phase noise), chosen by MODE and scaled by BRUT 0..127 on a new GRIND page after TIMBRE (MODE, BRUT, TUNE, DEC;
+  TUNE and DEC are the track's own FM knobs). The mode is latched into the voice at the hit, so a ringing voice keeps its sound.
+  MODE OFF or BRUT 0 and `GRIND_NATIVE=0` sound exactly as before. MODE and BRUT are session state (not saved); a project, slot
+  or variation switch, a model change and a committed preset load reset them. PIXEL FORGE moves to page 11 of the ARP family.
+
 - **TIMBRE DNA** (`GRIND_NATIVE=1`, BE02): a new GRIND page after LOCKS (CURV, AMT, SPAN, TARG) gives the selected generic-FM
   track a contour recipe (six curves: UP, DOWN, ALT, CHAOS, MOTIF, PULSE) that moves INDEX, MDEC or FBK step by step. The offset
   is resolved at the real FM hit: a ratchet roll plays the contour of the step that started it, MOTION and parameter-lock values
   keep priority, the LFO still modulates around the result, and no knob, lock or motion value is rewritten. With RHY and TIME
   locked and TMBR free, MUT changes only the recipe (no step or timing byte; UNDO swaps it back); other models say `FM ONLY`.
-  AMT 0 and `GRIND_NATIVE=0` sound exactly as before. PIXEL FORGE moves to page 10 of the ARP family. A commit that changed a track's timbre recipe is marked by PIXEL FORGE (LOCKS page TMBR cell, TIMBRE page corner).
+  AMT 0 and `GRIND_NATIVE=0` sound exactly as before. PIXEL FORGE moved to page 10 of the ARP family (page 11 with BRUTAL). A commit that changed a track's timbre recipe is marked by PIXEL FORGE (LOCKS page TMBR cell, TIMBRE page corner).
 
 - **BLAST IGNITION, one second** (`GRIND_NATIVE=1`): the startup presentation now runs about 1000 ms: a kernel wakes, expands and
   fractures into shards (seeded, same five colours) before the READY card. Any input still ends it at once; SYSTEM WAKE,

@@ -13,9 +13,10 @@ all stored: only STYLE and WHEN are (the settings word).
 | 6 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
 
 | 7 | CURV, AMT, SPAN, TARG | TIMBRE (BE02): the selected FM track's contour recipe; the graph is one bar per step of one SPAN pass from `be_contour` (up raises, down cuts the TARG knob). A track on another model says `FM ONLY` and keeps no recipe. Edits are live and never touch a step or timing byte; MOTION and PLOCK values keep priority at the hit |
-| 8 | none | PIXEL FORGE: the visualizer, see below |
+| 8 | MODE, BRUT, TUNE, DEC | BRUTAL (BE03): the selected generic-FM track's percussion mode (OFF, METAL, GROWL, CHAOS, NOISE) and intensity 0..127. MODE and BRUT are session state in RAM (no saved format; export is BE05/T14) and are latched into each voice at its hit: a ringing voice keeps its mode, the next hit takes the new one. OFF or BRUT 0 is exactly the legacy FM voice. TUNE and DEC are the track's own FM TUNE and DECAY (normal edit path; a held step locks them). Another model says `FM ONLY`. A project, slot or variation switch, a model change to another voice and a committed preset load reset MODE and BRUT |
+| 9 | none | PIXEL FORGE: the visualizer, see below |
 
-## PIXEL FORGE (GRIND page 8, footer 10/10, after TIMBRE)
+## PIXEL FORGE (GRIND page 9, footer 11/11, after BRUTAL)
 
 A read-only page (`GR_PIXEL`, no knob column, `pixel_ui.c`, `pixel_*.c`): a 128 x 80 px picture below the label, drawn from the committed style (the form and palette of the live pattern's origin, NEUTRAL when no style made the pattern), the transport phase and the tracks' peaks. Nothing it does reaches the music.
 
