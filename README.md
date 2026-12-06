@@ -20,7 +20,7 @@ GRIND MACHINE builds on [Hortator](https://github.com/DeadActive/hortator) by DE
 | Area | Status |
 | --- | --- |
 | Portable GRIND rhythm engine | Implemented: 22 stable core algorithms and deterministic generation |
-| GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, five GRIND pages, style preview, VARY, LIVE macros |
+| GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, nine GRIND pages, style preview, VARY, LIVE macros, TIMBRE and BRUTAL FM controls, PIXEL FORGE |
 | USB GRIND editor and song-excerpt tools | Implemented in source; compatible firmware required for device writes |
 | Published package | [Preview.4](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.4), commit `24cf6b7`; predates the new 23-style / LIVE expansion |
 | BLAST IGNITION and GRIND DNA ENGINE | Approved design and implementation plans, not implemented firmware |
@@ -66,7 +66,7 @@ The generator writes tracks 1–8 as **Kick · Snare · Hi-hat · Ride · Crash 
 
 The portable core also supports 3/4, 4/4, 5/4, 6/8, 7/8 and 9/8, within its 64-step limit and each style's constraints. See the [core contract](docs/grind/portable-core.md) and [7/4 implementation](firmware/src/grind/rules.c).
 
-### Five native GRIND pages
+### Nine native GRIND pages
 
 Press **ARP**, then **ARP again after GRIDS** to enter GRIND on a supported build. Use the existing page navigation and the four parameter knobs.
 
@@ -77,15 +77,21 @@ Press **ARP**, then **ARP again after GRIDS** to enter GRIND on a supported buil
 | 3 · Protect | KEEP | UNDO | FREE | VARY |
 | 4 · LIVE | SINK | SWELL | CUT | — |
 | 5 · Browse | STYLE | BANK | APPLY | — |
+| 6 · Locks | RHY | TIME | TMBR | MUT |
+| 7 · Timbre | CURV | AMT | SPAN | TARG |
+| 8 · Brutal | MODE | BRUT | TUNE | DEC |
+| 9 · Pixel Forge | — | — | — | — |
 
 - **AGGR / DENS / CHAOS / HUMAN:** shape accents, optional hits, controlled rhythmic variation and microtiming. A style change restores that style's factory controls.
 - **MUT:** generate another deterministic variation. **WHEN:** apply now when stopped, or at the next STEP / END of the longest pattern during playback; all tracks restart together at the native boundary.
 - **KIT / ROLE:** turn twice to confirm the role sounds while stopped; levels, pans, sends and steps stay intact. This is a sound starting point, not a claim of hardware-tuned acoustic modeling.
 - **KEEP / FREE:** protect complete ON or OFF cells (hold a step key in STEPS/ENV on a GRIND page), or protect/release the selected track; FREE releases all tracks. A protected cell that cannot fit the new grid causes refusal. KEEP is distinct from parameter locks.
 - **UNDO:** toggle the last generated pattern change back and forward (one snapshot of steps/timing). Later manual edits can be replaced by it; this is not a general edit history. Save before experimenting.
+- **TIMBRE / BRUTAL (generic FM tracks only):** TIMBRE gives the selected track a contour recipe that moves INDEX, MDEC or FBK step by step. BRUTAL adds four percussion modes (METAL, GROWL, CHAOS, NOISE) scaled by BRUT; MODE OFF or BRUT 0 is the unchanged FM voice, and TUNE and DEC are the track's own FM knobs. The mode is latched at the hit. MODE and BRUT are session state, not saved; a project, slot or variation switch, a model change and a committed preset load reset them. Other models show `FM ONLY`.
+- **PIXEL FORGE:** a read-only visualizer page with no knobs; it never changes the music.
 - **STYLE browser:** inspect all 23 styles using eight-role, 16-step banks with accents, ratchets and KEEP marks. BANK scrolls long patterns; APPLY commits through the normal STYLE request. Leaving without applying cancels the browse. PREVIEW WAITS / KEEP DOES NOT FIT / NO PREVIEW report an unavailable candidate.
 
-Live edits of steps or timing invalidate a waiting generation; a running SONG refuses generation. STYLE and WHEN are retained in device settings; other GRIND controls, KEEP, and the undo snapshot are not saved as a new recipe format. SAVE stores the actual native pattern. Read the [GRIND page reference](docs/grind/live-pages.md) for exact behavior.
+Live edits of steps or timing invalidate a waiting generation; a running SONG refuses generation. STYLE and WHEN are retained in device settings; other GRIND controls, KEEP, BRUTAL MODE and BRUT, and the undo snapshot are not saved as a new recipe format. SAVE stores the actual native pattern. Read the [GRIND page reference](docs/grind/live-pages.md) for exact behavior.
 
 ### VARY — natural hit variation
 
