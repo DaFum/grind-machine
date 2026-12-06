@@ -427,6 +427,9 @@ static void drum_set_model(track_t *t, uint32_t mi)
     uint32_t i, id = preset_first_of(mi % NMODELS);
     preset_t pr;
     drum_cut(t);
+#if GRIND_NATIVE
+    be_model_changed(t, mi % NMODELS);                 /* (BE02: no timbre recipe off the FM model) */
+#endif
     t->p[P_MODEL] = (int16_t)(mi % NMODELS);
     t->model = (uint8_t)t->p[P_MODEL];
     if (id != PRE_NONE && preset_get(id, &pr)) {

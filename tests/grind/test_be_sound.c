@@ -201,6 +201,27 @@ static void automation_taking_over_mid_roll(void)
           n >= 13u && locked >= 3u && hit_idx[12] == 80 && hit_idx[11] == 80);
 }
 
+static void ownership_ending_mid_roll(void)
+{
+    /* the inverse: a MOTION value of step 15 still owns INDEX when step 0's early roll (micro -30) starts; the boundary
+     * restores the knob and the rest of the roll must play step 0's contour (ALTERNATE: 35), not the plain 60 */
+    uint32_t i, first = 0, owned = 0, plain = 0;
+    setup();
+    recipe(BE_ALTERNATE, 20, 16, BE_INDEX);
+    trk[TR].step[0].rat = 3;
+    trk[TR].step[0].micro = -30;
+    motion_add(TR, 15, P_E2, 80);
+    mo.b.on |= 1u << TR;
+    play(3000, 0);
+    for (i = 16; i < hit_n && i < 16u + 6u; i++) {         /* the second pass: step 15's value owns the knob into step 0 */
+        first += hit_idx[i] == 80;
+        owned += hit_idx[i] == 35;
+        plain += hit_idx[i] == 60;
+    }
+    check("ownership that ends at an early roll's boundary: the rest of the roll plays the latched contour, not the plain knob",
+          first >= 1u && owned >= 1u && plain == 0u);
+}
+
 static void automation_owns_the_value(void)
 {
     static const int16_t want[8] = {35, 47, 60, 80, 60, 35, 47, 60};   /* steps 3 and 4 are locked: 80, and 60 = the base */
@@ -245,6 +266,7 @@ int main(void)
     other_targets();
     ratchet_latch();
     automation_taking_over_mid_roll();
+    ownership_ending_mid_roll();
     automation_owns_the_value();
     lfo_is_kept_unclamped();
     printf(fails ? "test_be_sound: %d FAILED\n" : "test_be_sound: all passed\n", fails);

@@ -37,10 +37,8 @@ static void be_hit_ctx(track_t *t, int first)
         return;
     if (first) {
         int32_t d = 0;
-        be_lat[k] = 0;
-        if (t->p[P_MODEL] == DM_FM && (r->flags & BE_FLAG_TIMBRE) && r->target < BE_TARGET_N &&
-            !motion_moved(k, BE_TARGET_PID[r->target]) && !lock_held(k, BE_TARGET_PID[r->target]))
-            d = be_contour(r, (uint8_t)k, (uint8_t)t->seq_idx);
+        if (t->p[P_MODEL] == DM_FM && (r->flags & BE_FLAG_TIMBRE) && r->target < BE_TARGET_N)
+            d = be_contour(r, (uint8_t)k, (uint8_t)t->seq_idx);   /* (latched whoever owns the knob now: ownership is read per hit below, it can end mid-roll) */
         be_lat[k] = (int8_t)d;
         be_lat_target[k] = r->target;
     }
@@ -73,6 +71,39 @@ static const int16_t *be_fm_params(const track_t *t, int16_t *buf)
     base = clamp(base + be_hit.delta, d->min, d->max);
     buf[pid - P_E0] = (int16_t)clamp(base + lfo_delta_unclamped(t, pid), d->min, d->max);
     return buf;
+}
+
+/* the recipe fields the TIMBRE page and a TMBR commit own; the keys (RHY / TIME / TMBR) and the locks are not part of it */
+static void be_group_copy(be_recipe *d, const be_recipe *s)
+{
+    d->curve = s->curve;
+    d->target = s->target;
+    d->amount = s->amount;
+    d->flags = s->flags;
+    d->span = s->span;
+    d->mode = s->mode;
+    d->brutal = s->brutal;
+}
+
+static void be_drop_pending(uint8_t track, uint8_t layers);
+static int be_candidate_valid(uint8_t track, uint8_t layers);
+
+/* drum_set_model (every MODEL change: the panel, the editor, a preset, a kit): a model without the timbre recipe has none, and
+ * what was queued for it is wrong. A recipe that was on the track does not come back when the model does. */
+static void be_model_changed(track_t *t, uint32_t model)
+{
+    uint32_t k = (uint32_t)(t - trk);
+    be_recipe nr;
+    if (k >= NTRK || model == DM_FM)
+        return;
+    be_recipe_init(&nr, 0, (uint8_t)k);                    /* (only its field defaults are used) */
+    if (!be_act[k].amount && !(be_act[k].flags & BE_FLAG_TIMBRE) && !be_undo[k].amount && !be_candidate_valid((uint8_t)k, BE_TMBR))
+        return;                                            /* (nothing to reset or drop: no guard; a boot's kit runs before the IRQs are on) */
+    fm1_irq_off();
+    be_group_copy(&be_act[k], &nr);
+    be_group_copy(&be_undo[k], &nr);
+    be_drop_pending((uint8_t)k, BE_TMBR);
+    fm1_irq_on();
 }
 
 static void be_reset(void)
@@ -336,7 +367,7 @@ static void be_commit_hook(void)
                 a->key[0] = n->key[0];
             if (be_stage.layers & BE_TIME)
                 a->key[1] = n->key[1];
-            if (be_stage.layers & BE_TMBR) {
+            if ((be_stage.layers & BE_TMBR) && trk[be_stage.track].p[P_MODEL] == DM_FM) {   /* (a model change after the build: nothing to publish) */
                 a->key[2] = n->key[2];
                 a->curve = n->curve;
                 a->target = n->target;
@@ -458,6 +489,7 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
     be_recipe n;
     if (track >= NTRK || field > BE_SET_TARGET)
         return GM_INVALID;
+    fm1_irq_off();                                        /* read, check and write in one guard: a commit at the END cannot come between */
     n = be_act[track];
     switch (field) {
     case BE_SET_CURVE:
@@ -474,15 +506,19 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
         n.target = value;
         break;
     }
-    if (!be_recipe_valid(&n))
+    if (!be_recipe_valid(&n)) {
+        fm1_irq_on();
         return GM_INVALID;
-    if (trk[track].p[P_MODEL] != DM_FM)
+    }
+    if (trk[track].p[P_MODEL] != DM_FM) {
+        fm1_irq_on();
         return GM_UNSUPPORTED;
-    if (!memcmp(&n, &be_act[track], sizeof n))
-        return GM_OK;                                     /* (no change: a queued candidate is still right) */
-    fm1_irq_off();
-    be_act[track] = n;
-    be_drop_pending(track, BE_TMBR);
+    }
+    if (memcmp(&n, &be_act[track], sizeof n)) {           /* (no change: a queued candidate and the undo snapshot are still right) */
+        be_act[track] = n;
+        be_group_copy(&be_undo[track], &n);               /* the edit is the player's: undo and redo leave it (the snapshot follows it) */
+        be_drop_pending(track, BE_TMBR);
+    }
     fm1_irq_on();
     return GM_OK;
 }
