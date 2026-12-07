@@ -997,6 +997,21 @@ static void sine_view(int32_t ty, int32_t a, int32_t b, int32_t c, uint16_t *out
     frames(6);
     memcpy(out, fb, sizeof gi_fb[0]);
 }
+/* only the curve's pane (graph x 100..235, y 4..88, drawn G_OY = 20 rows down), without the band where the three knob
+ * read-outs sit (frame rows 38..51): those change with every parameter, so a whole-frame compare would pass even if the
+ * curve stopped following the knobs */
+static int curve_differs(const uint16_t *p, const uint16_t *q)
+{
+    uint32_t x, y;
+    for (y = 20 + 4; y <= 20 + 88; y++) {
+        if (y >= 38 && y <= 51)
+            continue;
+        for (x = 100; x <= 235; x++)
+            if (p[y * 240 + x] != q[y * 240 + x])
+                return 1;
+    }
+    return 0;
+}
 static void insert_sine_graph(void)
 {
     uint16_t *base = gi_fb[0], *v = gi_fb[1], *w = gi_fb[2];
@@ -1004,13 +1019,13 @@ static void insert_sine_graph(void)
     sine_view(IT_SINE, 64, 64, 64, v);
     check("the SINE insert page renders the same picture for the same knobs", memcmp(base, v, sizeof gi_fb[0]) == 0);
     sine_view(IT_SINE, 120, 64, 64, v);
-    check("SINE graph: FOLD changes the curve", memcmp(base, v, sizeof gi_fb[0]) != 0);
+    check("SINE graph: FOLD changes the curve pixels", curve_differs(base, v));
     sine_view(IT_SINE, 64, 0, 64, v);
-    check("SINE graph: SYMM changes the curve", memcmp(base, v, sizeof gi_fb[0]) != 0);
+    check("SINE graph: SYMM changes the curve pixels", curve_differs(base, v));
     sine_view(IT_SINE, 64, 64, 127, v);
-    check("SINE graph: BIAS changes the curve", memcmp(base, v, sizeof gi_fb[0]) != 0);
+    check("SINE graph: BIAS changes the curve pixels", curve_differs(base, v));
     sine_view(IT_CHORUS, 64, 64, 64, w);
-    check("SINE and CHOR draw different graphs", memcmp(base, w, sizeof gi_fb[0]) != 0);
+    check("SINE and CHOR draw different curves", curve_differs(base, w));
 }
 
 int main(void)
