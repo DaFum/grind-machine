@@ -535,7 +535,7 @@
         severity: 'warn',
         cause: 'GRIND wurde beim Build nicht aktiviert (GRIND_NATIVE=1 fehlt) oder die Seitenfolge wurde nicht komplett durchlaufen.',
         check: 'Tippe ARP mehrfach hintereinander durch. Prüfe beim Simulator den Build-Schalter.',
-        fix: 'Baue den Simulator mit git fetch --tags &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview neu (Preview .19, Firmware wie ac8741f) und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
+        fix: 'Baue den Simulator mit git fetch --tags &amp;&amp; git switch main &amp;&amp; git pull --ff-only origin main &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview neu (Preview .19, Firmware wie ac8741f) und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
       },
       {
         msg: 'KEEP DOES NOT FIT',
@@ -1625,10 +1625,10 @@
               <h3 class="text-sm font-mono font-bold text-slate-200 uppercase tracking-wider">Ohne Hardware üben: Lokaler Browser-Simulator</h3>
               <span class="text-[11px] font-mono text-slate-400">Preview .19 (b926606) · IndexedDB</span>
             </div>
-            <p class="text-xs text-slate-400 mb-3">Führe den Befehl in einem GRIND-MACHINE-Checkout mit Git, Python 3 samt Pillow, C-Compiler, Docker und Node.js ab Version 18 aus. Öffne danach http://127.0.0.1:8001/. Im Simulator drehst du Regler per Ziehen oder Mausrad. Zum Halten einer Taste (z. B. SEQ oder FX) Rechtsklick oder Long-Press (600 ms).</p>
+            <p class="text-xs text-slate-400 mb-3">Führe den Befehl in einem GRIND-MACHINE-Checkout ohne lokale Änderungen (der Befehl wechselt auf main und aktualisiert es, ohne etwas zu verwerfen) mit Git, Python 3 samt Pillow, C-Compiler, Docker und Node.js ab Version 18 aus. Öffne danach http://127.0.0.1:8001/. Im Simulator drehst du Regler per Ziehen oder Mausrad. Zum Halten einer Taste (z. B. SEQ oder FX) Rechtsklick oder Long-Press (600 ms).</p>
             <div class="bg-chassis-950 rounded-xl border border-chassis-800 p-3 font-mono text-xs text-oled-emerald flex items-center justify-between gap-3 overflow-x-auto">
-              <code class="whitespace-nowrap">git fetch --tags &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
-              <button onclick="copyCommand('git fetch --tags && GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
+              <code class="whitespace-nowrap">git fetch --tags &amp;&amp; git switch main &amp;&amp; git pull --ff-only origin main &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
+              <button onclick="copyCommand('git fetch --tags && git switch main && git pull --ff-only origin main && GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
             </div>
           </div>
         `;
