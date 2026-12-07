@@ -228,6 +228,67 @@ static void render_cases(void)
     }
 }
 
+
+/* the full decay: a signal, then long digital silence. The insert must come back to exact zero (no limit cycle, no
+ * residual DC) and stay there; and the largest legal inputs (the low-cut's +-230000 clamp, the extremes of FOLD / SYMM /
+ * BIAS, every sign pattern) must stay bounded with no overflow (the sanitizer builds trap it). */
+static int32_t run_blocks(int pattern, int32_t amp, uint32_t blocks, int32_t *peak)
+{
+    uint32_t f, i, last_nonzero = 0;
+    int32_t pk = 0;
+    for (f = 0; f < blocks; f++) {
+        for (i = 0; i < CTL; i++) {
+            int32_t v = 0;
+            if (pattern == 1)                              /* full-scale square, the fastest sign changes */
+                v = ((f * CTL + i) & 1u) ? amp : -amp;
+            else if (pattern == 2)                         /* full-scale DC step (stays at the extreme) */
+                v = amp;
+            else if (pattern == 3)                         /* slow full-scale square */
+                v = (((f * CTL + i) >> 5) & 1u) ? amp : -amp;
+            blk[i] = v;
+        }
+        track_insert(&trk[0], blk, CTL);
+        for (i = 0; i < CTL; i++) {
+            int32_t o = blk[i] < 0 ? -blk[i] : blk[i];
+            if (o > pk) pk = o;
+            if (blk[i] != 0) last_nonzero = f;
+        }
+    }
+    if (peak) *peak = pk;
+    return (int32_t)last_nonzero;
+}
+
+static void decay_and_extremes(void)
+{
+    static const int32_t K[3] = {0, 64, 127};
+    static const int32_t AMP[4] = {1, 32767, 230000, (1 << 22) - 1};   /* Q15 full scale, the low cut's clamp, and the widest input the shared (x << 8) low-cut state of every drive defines */
+    uint32_t ai, bi, ci, pat, am, cases = 0, bounded = 0, silent = 0, to_zero = 0, worst_tail = 0;
+    for (ai = 0; ai < 3u; ai++)
+        for (bi = 0; bi < 3u; bi++)
+            for (ci = 0; ci < 3u; ci++)
+                for (pat = 1; pat <= 3u; pat++)
+                    for (am = 0; am < 4u; am++) {
+                        int32_t pk = 0, tail;
+                        host_init();
+                        trk[0].p[P_ITYPE] = IT_SINE;
+                        trk[0].p[P_IA] = (int16_t)K[ai];
+                        trk[0].p[P_IB] = (int16_t)K[bi];
+                        trk[0].p[P_IC] = (int16_t)K[ci];
+                        trk[0].p[P_IMIX] = 127;
+                        run_blocks((int)pat, AMP[am], 256u, &pk);
+                        cases++;
+                        bounded += pk <= AMP[am] + 65536;  /* the dry input (the MIX ramps in) plus a wet of +-32767: nothing blows up */
+                        tail = run_blocks(0, 0, 8192u, NULL);   /* then 8192 blocks of digital silence */
+                        silent += tail < 8192 - 1;        /* the last block is exactly zero */
+                        to_zero += tail < 4096;            /* and it was already zero by the middle (the whole decay is in the first half) */
+                        if ((uint32_t)tail > worst_tail) worst_tail = (uint32_t)tail;
+                    }
+    printf("     (%u cases, worst decay %u blocks)\n", cases, worst_tail);
+    check("extremes (FOLD/SYMM/BIAS 0/64/127, +-1..2^22-1, square/DC/slow) stay bounded", bounded == cases);
+    check("after a signal and 8192 blocks of silence, the output is exactly zero", silent == cases);
+    check("... and it was zero by block 4096 (the decay is finished, not a limit cycle)", to_zero == cases);
+}
+
 /* the outgoing SINE keeps ITS A B C while it fades: changing TYPE and the three knobs together must not change what the
  * fade-out block sounds like. The two runs differ only in the knobs after the switch. */
 static void outgoing_keeps_its_knobs(void)
@@ -378,6 +439,7 @@ int main(int argc, char **argv)
     render_cases();
     outgoing_keeps_its_knobs();
     type_changes();
+    decay_and_extremes();
     mn = "params";
     descriptors();
 #endif

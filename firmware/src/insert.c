@@ -169,8 +169,8 @@ static __attribute__((noinline)) void ins_sine(ins_t *s, int32_t *b, uint32_t n,
         s->hp += ((x << 8) - s->hp) >> 8;               /* ~27 Hz low cut, as the drives */
         v = clamp(x - (s->hp >> 8), -230000, 230000);
         y = ins_sine_f(&k, v);
-        s->dc += ((y << 8) - s->dc) >> 9;               /* DC blocker ~14 Hz: the signal-dependent offsets stay out */
-        y -= s->dc >> 8;
+        s->dc += ((y << 12) - s->dc) >> 9;              /* DC blocker ~14 Hz: the signal-dependent offsets stay out (Q12: a */
+        y -= (s->dc + 2048) >> 12;                      /* tail settles to a true zero, rounded; the Q8 one stalls at -511) */
         b[i] = pf_mix(x, y, s->w);
     }
 }
