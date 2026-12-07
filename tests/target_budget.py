@@ -22,8 +22,8 @@ FUNCS = ["body_render", "snare_render", "clap_render", "hat_render", "cymb_rende
          "ktrx_render", "sdtrx_render", "b2trx_render", "xt_render", "cltrx_render", "rstrx_render", "cptrx_render",
          "matrx_render", "cbtrx_render", "trxm_render", "bdefm_render", "sdefm_render", "cpefm_render",
          "rsefm_render", "cbefm_render", "hhefm_render", "cyefm_render", "cue_switch", "track_srr",
-         "ins_drive", "ins_crush", "ins_swept", "dly_pp", "rev_hall"]
-OPTIONAL = {"fm_render_brutal"}   # GRIND_NATIVE=1 only (BE03): absent from a default build, measured when present
+         "ins_drive", "ins_crush", "ins_swept", "ins_sine", "dly_pp", "rev_hall"]
+OPTIONAL = {"fm_render_brutal", "ins_sine"}   # GRIND_NATIVE=1 only (BE03, BE04): absent from a default build, measured when present
 TOL = 0.10                      # exact (no noise): small edits pass, a grown render loop does not
 DIV_W = 8                       # a divide weighs 1 + 8 instructions
 NEST = 4                        # an instruction in a loop inside a loop weighs 4, two deep 16, ...
