@@ -387,9 +387,9 @@ On both **LAYER** pages, bars show the level `LEVEL` and the decay time `DECAY`.
 
 ### Play a track with GRIDS
 
-1. Use **ARP** to open the **GRIDS 1/2** page. At **MODE**, choose with **KNOB 1** `MAP` for a rhythm map or `EUCL` for evenly spread hits.
+1. Use **ARP** to open the **GRIDS 1/11** page (`1/9` in the published Preview .18). At **MODE**, choose with **KNOB 1** `MAP` for a rhythm map or `EUCL` for evenly spread hits.
 2. Select the track with **ALGORITHM**. Open the **PATTERN 2/4** page via **SEQ** and set **SRC** to `G-KCK` (kick), `G-SNR` (snare) or `G-HAT` (hi-hat).
-3. Start playback. On **GRIDS 2/2**, change the density of the selected lane. You hear more or fewer hits. Set **SRC** back to `STEP` to hear the track's programmed steps.
+3. Start playback. On **GRIDS 2/11** (`2/9` in the published Preview .18), change the density of the selected lane. You hear more or fewer hits. Set **SRC** back to `STEP` to hear the track's programmed steps.
 
 ### Try track effects
 

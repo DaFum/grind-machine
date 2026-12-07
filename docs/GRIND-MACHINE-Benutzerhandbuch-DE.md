@@ -387,9 +387,9 @@ Auf beiden **LAYER**-Seiten zeigen Balken den Pegel `LEVEL` und die Ausklingzeit
 
 ### Eine Spur mit GRIDS spielen
 
-1. Öffne mit **ARP** die Seite **GRIDS 1/2**. Wähle bei **MODE** mit **KNOB 1** `MAP` für eine Rhythmuskarte oder `EUCL` für gleichmäßig verteilte Treffer.
+1. Öffne mit **ARP** die Seite **GRIDS 1/11** (im veröffentlichten Preview .18 `1/9`). Wähle bei **MODE** mit **KNOB 1** `MAP` für eine Rhythmuskarte oder `EUCL` für gleichmäßig verteilte Treffer.
 2. Wähle die Spur mit **ALGORITHM**. Öffne über **SEQ** die Seite **PATTERN 2/4** und stelle **SRC** auf `G-KCK` (Kick), `G-SNR` (Snare) oder `G-HAT` (Hi-Hat).
-3. Starte die Wiedergabe. Ändere auf **GRIDS 2/2** die Dichte des gewählten Kanals. Du hörst mehr oder weniger Treffer. Stelle **SRC** wieder auf `STEP`, um die programmierten Schritte der Spur zu hören.
+3. Starte die Wiedergabe. Ändere auf **GRIDS 2/11** (im veröffentlichten Preview .18 `2/9`) die Dichte des gewählten Kanals. Du hörst mehr oder weniger Treffer. Stelle **SRC** wieder auf `STEP`, um die programmierten Schritte der Spur zu hören.
 
 ### Spureffekte ausprobieren
 
