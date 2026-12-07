@@ -163,7 +163,7 @@ test('a release during start-up is queued with its press; Escape ends the power-
 test('the fault remedy for a missing GRIND tab keeps the hardware warning and the install guide', () => {
   const fix = data.SYMPTOMS.find(s => /GRIND/.test(tr(s.msg, 'en')) && /editor/i.test(tr(s.msg, 'en'))).fix;
   for (const lang of ['de', 'en']) {
-    assert.match(fix[lang], /Preview \.18/);
+    assert.match(fix[lang], /Preview \.19/);
     assert.match(fix[lang], /DEVICE_INSTALL\.md\)/);
   }
 });
@@ -187,6 +187,8 @@ test("the step count in the docs is the content's", () => {
   const total = Object.values(WORKFLOW_STEPS).flat().length;
   assert.equal(total, 35);
   assert.match(readFileSync('docs/SIMULATOR.md', 'utf8'), new RegExp(`seven chapters, ${total} steps`));
+  assert.match(readFileSync('docs/GRIND-MACHINE-User-Manual-EN.md', 'utf8'), new RegExp(`seven chapters with ${total} steps`));
+  assert.match(readFileSync('docs/GRIND-MACHINE-Benutzerhandbuch-DE.md', 'utf8'), new RegExp(`sieben Kapiteln mit ${total} Bedienschritten`));
 });
 
 test('keyboard: panel buttons are focusable and hold, Space on a page button stays native, power-off stops the scene', () => {

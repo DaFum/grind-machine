@@ -300,8 +300,8 @@ export const WORKFLOW_STEPS = {
     {
       id: 'ch7-s3',
       title: L('Firmware über GRIND-Webinstaller oder M-UPGRADE wiederherstellen', 'Restore firmware via the GRIND web installer or M-UPGRADE'),
-      detail: L('Preview .18 ist für physische FM-1-Geräte nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit 26eb6f8 und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
-        'Preview .18 is not qualified for physical FM-1 devices. Back up your data and verify the way back with the original firmware and a known-working firmware according to DEVICE_INSTALL.md. Only then compare the package, commit 26eb6f8 and SHA256SUMS.txt. For the regular return, use M-UPGRADE with the matching official FM-1 package.'),
+      detail: L('Preview .19 ist für physische FM-1-Geräte nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit b926606 und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
+        'Preview .19 is not qualified for physical FM-1 devices. Back up your data and verify the way back with the original firmware and a known-working firmware according to DEVICE_INSTALL.md. Only then compare the package, commit b926606 and SHA256SUMS.txt. For the regular return, use M-UPGRADE with the matching official FM-1 package.'),
       controls: ['SEQ', 'SAVE'], legend: 'normal',
       screen: { title: 'USB UPDATE', msg: 'WEB-INSTALLER / M-UPGRADE', sub: L('Immer vorher Projekte, Presets & .fsmp sichern!', 'Always back up projects, presets & .fsmp first!') },
     },
@@ -492,8 +492,8 @@ export const SYMPTOMS = [
     msg: L('ARP zeigt nur GRIDS', 'ARP shows only GRIDS'), severity: 'warn',
     cause: L('GRIND wurde beim Build nicht aktiviert (GRIND_NATIVE=1 fehlt) oder die Seitenfolge wurde nicht komplett durchlaufen.', 'GRIND was not enabled in the build (GRIND_NATIVE=1 missing) or the page sequence was not stepped through completely.'),
     check: L('Tippe ARP mehrfach hintereinander durch. Prüfe beim Simulator den Build-Schalter.', 'Tap ARP through several times in a row. In the simulator, check the build switch.'),
-    fix: L('Baue den Simulator mit git checkout main && GRIND_NATIVE=1 bash tools/build_sim.sh --preview neu und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.',
-      'Rebuild the simulator with git checkout main && GRIND_NATIVE=1 bash tools/build_sim.sh --preview and reload the page (clear the browser cache). On the device, check the installed build first. To change firmware, follow the device installation in the manual.'),
+    fix: L('Baue den Simulator mit git fetch --tags && git switch main && git pull --ff-only origin main && GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview neu und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.',
+      'Rebuild the simulator with git fetch --tags && git switch main && git pull --ff-only origin main && GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview and reload the page (clear the browser cache). On the device, check the installed build first. To change firmware, follow the device installation in the manual.'),
   },
   {
     msg: 'KEEP DOES NOT FIT', severity: 'warn',
@@ -541,7 +541,7 @@ export const SYMPTOMS = [
     msg: L('Reiter GRIND fehlt im Web-Editor', 'GRIND tab missing in the web editor'), severity: 'warn',
     cause: L('Die installierte Firmware auf dem FM-1 stellt die GRIND-SysEx-Befehle nicht bereit (z. B. Upstream-Hortator oder ältere Version).', 'The firmware installed on the FM-1 does not provide the GRIND SysEx commands (e.g. upstream Hortator or an older version).'),
     check: L('Vergleiche den Firmware-Build auf dem FM-1 mit der GRIND-Preview (drum-X.Y.Z+COMMIT).', 'Compare the firmware build on the FM-1 with the GRIND preview (drum-X.Y.Z+COMMIT).'),
-    fix: L('Nutze für Tests ohne Gerät die GRIND Editor-Demo. Preview .18 ist für physische FM-1-Geräte nicht qualifiziert: Bevor du einen passenden Build installierst, prüfe Qualifizierung und Rückweg in der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).', 'For tests without a device, use the GRIND editor demo. Preview .18 is not qualified for physical FM-1 units: before you install a matching build, check the qualification and the way back in the [device installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).'),
+    fix: L('Nutze für Tests ohne Gerät die GRIND Editor-Demo. Preview .19 ist für physische FM-1-Geräte nicht qualifiziert: Bevor du einen passenden Build installierst, prüfe Qualifizierung und Rückweg in der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).', 'For tests without a device, use the GRIND editor demo. Preview .19 is not qualified for physical FM-1 units: before you install a matching build, check the qualification and the way back in the [device installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/DEVICE_INSTALL.md).'),
   },
   {
     msg: 'SAVE C FIRST', severity: 'warn',
@@ -591,8 +591,8 @@ export const GRIND_PARAMS = {
     { title: 'ARP · PIXEL FORGE 11/11', body: L('Keine Regler. Grafik nach dem übernommenen Stil; Pads spielen, nehmen aber nie auf. Qualität: MENU > **MOTION**.', 'No knobs. Graphics from the applied style; the pads play but never record. Quality: MENU > **MOTION**.') },
   ],
   notes: [
-    L('Die Fußzeile zählt die beiden GRIDS-Seiten mit: 3/11–11/11 gelten für den lokalen Build `ac8741f`. Das veröffentlichte Preview .18 (`26eb6f8`) zeigt 3/9–9/9, ohne TIMBRE und BRUTAL. Auf den ersten zwei GRIND-Seiten lösen STYLE, AGGR, DENS, CHAOS, HUMAN und MUT eine Erzeugung aus. Gültige Änderungen greifen im Stillstand sofort, beim Spielen am gewählten WHEN-Umschaltpunkt. Bis dahin kann das Raster das vorige Bild zeigen.',
-      'The footer also counts the two GRIDS pages: 3/11–11/11 apply to the local build `ac8741f`. The published Preview .18 (`26eb6f8`) shows 3/9–9/9, without TIMBRE and BRUTAL. On the first two GRIND pages, STYLE, AGGR, DENS, CHAOS, HUMAN and MUT trigger a generation. Valid changes take effect immediately when stopped, and at the chosen WHEN switch point while playing. Until then the grid may still show the previous picture.'),
+    L('Die Fußzeile zählt die beiden GRIDS-Seiten mit: 3/11–11/11 gelten ab Preview .19. Die Previews .17 und .18 zeigen 3/9–9/9, ohne TIMBRE und BRUTAL; frühere Previews können abweichen. Auf den ersten zwei GRIND-Seiten lösen STYLE, AGGR, DENS, CHAOS, HUMAN und MUT eine Erzeugung aus. Gültige Änderungen greifen im Stillstand sofort, beim Spielen am gewählten WHEN-Umschaltpunkt. Bis dahin kann das Raster das vorige Bild zeigen.',
+      'The footer also counts the two GRIDS pages: 3/11–11/11 apply from Preview .19 on. Previews .17 and .18 show 3/9–9/9, without TIMBRE and BRUTAL; earlier previews may differ. On the first two GRIND pages, STYLE, AGGR, DENS, CHAOS, HUMAN and MUT trigger a generation. Valid changes take effect immediately when stopped, and at the chosen WHEN switch point while playing. Until then the grid may still show the previous picture.'),
     L('**7/11 · Stilbrowser:** Wähle STYLE mit KNOB 1 und blättere mit BANK in 16-Schritt-Bänken. NOT SET kennzeichnet die Vorschau. Drehe KNOB 3 bei APPLY nach rechts, um das Pattern zu übernehmen.',
       '**7/11 · Style browser:** Choose STYLE with KNOB 1 and page through 16-step banks with BANK. NOT SET marks the preview. Turn KNOB 3 at APPLY to the right to adopt the pattern.'),
     L('**8/11 · LOCKS (Spurmutation):** Wähle die Spur mit ALGORITHM. RHY und TIME legen fest, welche Ebenen geschützt sind; das Display zeigt für alle acht Spuren, welche Ebenen gesperrt sind (gefüllt = gesperrt). KNOB 4 bei MUT variiert die Spur. Bleibt TMBR frei, ändert MUT auch das Klangrezept einer FM-Spur (nur Metadaten, kein Step-Byte); sind RHY und TIME gesperrt, mutiert nur TMBR.',
@@ -703,9 +703,9 @@ export const MEMORY = {
 };
 
 export const HW_NOTE = {
-  title: L('Hardware-Preview Hinweis (Preview .18)', 'Hardware preview note (Preview .18)'),
-  body: L('Preview .18 ist für physische FM-1-Geräte nicht qualifiziert. Nutze bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung zuerst den [Browser-Simulator](https://dafum.github.io/grind-machine/#play). Für ein Update und den vorherigen Wiederherstellungstest folge der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/26eb6f8/docs/DEVICE_INSTALL.md).',
-    'Preview .18 is not qualified for physical FM-1 devices. With an unknown device variant or an unresolved recovery, use the [browser simulator](https://dafum.github.io/grind-machine/#play) first. For an update and the preceding recovery test, follow the [device installation](https://github.com/DaFum/grind-machine/blob/26eb6f8/docs/DEVICE_INSTALL.md).'),
+  title: L('Hardware-Preview Hinweis (Preview .19)', 'Hardware preview note (Preview .19)'),
+  body: L('Preview .19 ist für physische FM-1-Geräte nicht qualifiziert. Nutze bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung zuerst den [Browser-Simulator](https://dafum.github.io/grind-machine/#play). Für ein Update und den vorherigen Wiederherstellungstest folge der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/b926606/docs/DEVICE_INSTALL.md).',
+    'Preview .19 is not qualified for physical FM-1 devices. With an unknown device variant or an unresolved recovery, use the [browser simulator](https://dafum.github.io/grind-machine/#play) first. For an update and the preceding recovery test, follow the [device installation](https://github.com/DaFum/grind-machine/blob/b926606/docs/DEVICE_INSTALL.md).'),
 };
 
 export const PRACTICE = {
