@@ -5,17 +5,17 @@
 // controls), print a key legend on the 27 keys, and say what the screen should show. The content is playbook_data.js.
 // The panel code follows app.js (pointer, keyboard, encoders, frames); nothing is saved in this browser but the
 // checklist, the language and the page's own switches: the firmware here boots from the demos each visit.
-import { BTN, ENC, KEYS, B, HeldSet, keyEvent, contextMenuLatches } from './controls.js?v=8767cd9a11';
-import { LAYOUTS, DECO_CLASS } from './layout.js?v=8767cd9a11';
-import { needsResume, playbackSession } from './audio.js?v=8767cd9a11';
-import { esc, rich } from './playbook_text.js?v=8767cd9a11';
-import { parseReel } from './reel.js?v=8767cd9a11';
-import { Fm1Sim } from './engine.js?v=8767cd9a11';
-import { createBootPreview } from './boot-preview.js?v=8767cd9a11';
+import { BTN, ENC, KEYS, B, HeldSet, keyEvent, contextMenuLatches } from './controls.js?v=4b5c12f27a';
+import { LAYOUTS, DECO_CLASS } from './layout.js?v=4b5c12f27a';
+import { needsResume, playbackSession } from './audio.js?v=4b5c12f27a';
+import { esc, rich } from './playbook_text.js?v=4b5c12f27a';
+import { parseReel } from './reel.js?v=4b5c12f27a';
+import { Fm1Sim } from './engine.js?v=4b5c12f27a';
+import { createBootPreview } from './boot-preview.js?v=4b5c12f27a';
 import {
   CHAPTERS, WORKFLOW_STEPS, LEGENDS, CONTROL_INFO, GRIND_STYLES, TRACK_ROLES, SOUND_MODELS, SYMPTOMS, GRIND_PARAMS,
   STEP_TOOLS, LOCK_COMPARE, LIVE_CARDS, SLOT_VS_VAR, MEMORY, HW_NOTE, PRACTICE, INTRO, RULES, tr,
-} from './playbook_data.js?v=8767cd9a11';
+} from './playbook_data.js?v=4b5c12f27a';
 
 const $ = id => document.getElementById(id);
 const L = (de, en) => ({ de, en });
@@ -29,8 +29,8 @@ const UI = {
   'nav.sim': L('Simulator', 'Simulator'), 'nav.editor': L('Editor', 'Editor'), 'nav.install': L('Installieren', 'Install'),
   'foot.sim': L('Simulator', 'Simulator'), 'foot.editor': L('USB-Editor', 'USB editor'),
   'foot.manual': L('Handbuch', 'Manual'), 'foot.source': L('Quellcode (GPL-3.0)', 'Source (GPL-3.0)'),
-  'foot.text': L('GRIND MACHINE Playbook für den M-VAVE FM-1 · Stand: Preview .10 (Firmware 1.0.1) · Quellen: Benutzerhandbuch, Quick Start, Sequencer, Playing, Projects, Sounds, Web-Editor, Install, RECOVERY.',
-    'GRIND MACHINE playbook for the M-VAVE FM-1 · As of Preview .10 (firmware 1.0.1) · Sources: user manual, quick start, sequencer, playing, projects, sounds, web editor, install, RECOVERY.'),
+  'foot.text': L('GRIND MACHINE Playbook für den M-VAVE FM-1 · Stand: Preview .18 (Firmware 1.0.1); lokaler Build: Firmware ac8741f, Build-Revision 77cf7c5 · Quellen: Benutzerhandbuch, Quick Start, Sequencer, Playing, Projects, Sounds, Web-Editor, Install, RECOVERY.',
+    'GRIND MACHINE playbook for the M-VAVE FM-1 · As of Preview .18 (firmware 1.0.1); local build: firmware ac8741f, build revision 77cf7c5 · Sources: user manual, quick start, sequencer, playing, projects, sounds, web editor, install, RECOVERY.'),
   'power.label': L('Einschalten', 'Power'),
   'power.idle': L('Schalter umlegen oder ein Bedienelement drücken, um den FM-1 zu starten.', 'Flip the switch or press a control to start the FM-1.'),
   'power.starting': L('Startet …', 'Starting…'),
@@ -520,7 +520,7 @@ function endIntro() {
 let reel = null, reelPos = -1, reelT0 = 0;
 const reelFb = new Uint16Array(240 * 240);
 if (window.DecompressionStream)
-  fetch('reel.bin.gz?v=8767cd9a11')
+  fetch('reel.bin.gz?v=4b5c12f27a')
     .then(r => r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : Promise.reject())
     .then(b => { reel = parseReel(b); reelT0 = performance.now(); })
     .catch(() => { /* no reel: the screen stays dark until the power is on */ });
@@ -539,7 +539,7 @@ function reelTick(now) {
 }
 
 // ---- power
-const wasmBytes = fetch('fm1sim.wasm?v=8767cd9a11').then(r => {
+const wasmBytes = fetch('fm1sim.wasm?v=4b5c12f27a').then(r => {
   if (!r.ok) throw new Error(`fm1sim.wasm: HTTP ${r.status}`);
   return r.arrayBuffer();
 });
@@ -579,7 +579,7 @@ async function powerOn() {
     playbackSession(navigator);
     ctx = new AudioContext({ sampleRate: 44100, latencyHint: 'interactive' });
     const resumed = ctx.resume();
-    await ctx.audioWorklet.addModule('worklet.js?v=8767cd9a11');
+    await ctx.audioWorklet.addModule('worklet.js?v=4b5c12f27a');
     const wasm = await wasmBytes;
     node = new AudioWorkletNode(ctx, 'fm1', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, sectors: [] } });
     node.port.onmessage = e => {
@@ -791,7 +791,7 @@ function previewStyle(code) {
   if (!s) return;
   setLegend('grind');
   highlight(['ARP', 'KNOB1']);
-  setCaption({ title: 'GRIND 3/8', msg: `${s.code} · ${s.name.toUpperCase()}`, sub: L(tr(UI['styles.screen'], 'de'), tr(UI['styles.screen'], 'en')), knobs: [{ k: 'STYLE', v: s.code }] });
+  setCaption({ title: 'GRIND 3/11', msg: `${s.code} · ${s.name.toUpperCase()}`, sub: L(tr(UI['styles.screen'], 'de'), tr(UI['styles.screen'], 'en')), knobs: [{ k: 'STYLE', v: s.code }] });
   if (!isPinned()) stage.scrollIntoView({ block: 'nearest' });
   toast(t('styles.toast', { c: s.code, n: s.name }));
 }
