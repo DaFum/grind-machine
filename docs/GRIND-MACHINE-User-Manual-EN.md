@@ -61,7 +61,7 @@ The browser stores projects in IndexedDB. On first power-on the simulator plays 
 
 ### The playbook in the browser
 
-Besides the simulator and editor there is the page [`playbook.html`](https://dafum.github.io/grind-machine/playbook.html). It shows the same panel with the firmware in the browser next to seven chapters with 31 steps, in German and English.
+Besides the simulator and editor there is the page [`playbook.html`](https://dafum.github.io/grind-machine/playbook.html). It shows the same panel with the firmware in the browser next to seven chapters with 35 steps, in German and English.
 
 1. Open `playbook.html` and choose the language at the top.
 2. On a step, choose **Show on panel**. The page outlines the controls you need and labels the 27 keys with their function while **ENV**, **SEQ**, **FX**, **GLO** or **SAVE** is held.
