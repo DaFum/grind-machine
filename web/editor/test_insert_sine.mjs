@@ -69,12 +69,16 @@ export async function runSineTests(log = console.log) {
     await n1.s.request(CMD.SET, { scope: SCOPE.TRACK, track: 2, id: I1.IB, value: 0 });
     await n1.s.request(CMD.SET, { scope: SCOPE.TRACK, track: 2, id: I1.IC, value: 127 });
     ok([I1.IA, I1.IB, I1.IC].map((i) => n1.m.tracks[2].p[i]).join() === "127,0,127", "FOLD / SYMM / BIAS extremes stored");
-    await n1.s.request(CMD.SET, { scope: SCOPE.TRACK, track: 2, id: I1.IA, value: 200 }).catch(() => null);
-    ok(n1.m.tracks[2].p[I1.IA] <= 127, "FOLD above its range: clamped by the device");
-    await set(n1, 40).catch(() => null);
-    ok(n1.m.tracks[2].p[I1.ITYPE] === 9, "TYPE above 9: clamped to the last type (Native1)");
-    await set(n0, 9).catch(() => null);
-    ok(n0.m.tracks[2].p[I0.ITYPE] === 8, "TYPE 9 on a Native0 device: clamped to 8 (CHOR)");
+    /* out of range: the SET must succeed and clamp (not be rejected): start below the maximum so a rejection shows */
+    await n1.s.request(CMD.SET, { scope: SCOPE.TRACK, track: 2, id: I1.IA, value: 100 });
+    const rA = await n1.s.request(CMD.SET, { scope: SCOPE.TRACK, track: 2, id: I1.IA, value: 200 });
+    ok(rA.rc === 0 && n1.m.tracks[2].p[I1.IA] === 127, "FOLD above its range: the SET succeeds and clamps to exactly 127");
+    await set(n1, 5);
+    const rT = await set(n1, 40);
+    ok(rT.rc === 0 && n1.m.tracks[2].p[I1.ITYPE] === 9, "TYPE above 9: the SET succeeds and clamps to exactly 9 (Native1)");
+    await set(n0, 4);
+    const rT0 = await set(n0, 9);
+    ok(rT0.rc === 0 && n0.m.tracks[2].p[I0.ITYPE] === 8, "TYPE 9 on a Native0 device: the SET succeeds and clamps to exactly 8 (CHOR)");
 
     /* legacy types keep their ids and their parameter rows */
     for (let t = 0; t <= 8; t++) {
@@ -137,12 +141,19 @@ export async function runSineTests(log = console.log) {
     ok(await live(n1, I1) === `9,${WANT.join()}`, `restore (Native1): live TYPE 9 and A/B/C/MIX back as saved (${await live(n1, I1)})`);
     const pr = P.decodeProject(n1.m.objBytes(1));
     ok(pr.ok && pr.tracks[2].p[I1.ITYPE] === 9, "restore (Native1): TYPE 9 in the slot's bytes too");
+    /* a restore into an inactive slot keeps its stored record: clean, not "unsaved" (the clamp is at load) */
+    await pj.restoreProjectFile(file, 2);
+    const st1 = n1.m.state(), l1 = n1.m.request(CMD.BACKUP_LIST).objects[3];
+    ok(!(st1.dirty & 4) && !(l1.flags & P.BF.UNSAVED) && P.decodeProject(n1.m.objBytes(3)).tracks[2].p[I1.ITYPE] === 9, "restore into slot C (Native1): clean, TYPE 9 kept");
     /* the same file onto a Native0 device: the same four raw knob values, TYPE clamped to exactly 8 */
     await put(n0, I0, [0, 1, 2, 3, 4]);
     ok(n0.m.loaded === 0 && await live(n0, I0) === "0,1,2,3,4", "restore: the Native0 device's live values changed before the restore");
     const pj0 = new ProjectsModel(n0.s);
     await pj0.restoreProjectFile(file, 0);
     ok(await live(n0, I0) === `8,${WANT.join()}`, `restore (Native0): live TYPE exactly 8 and the same four raw values (${await live(n0, I0)})`);
+    await pj0.restoreProjectFile(file, 2);
+    const st0 = n0.m.state(), l0 = n0.m.request(CMD.BACKUP_LIST).objects[3];
+    ok(!(st0.dirty & 4) && !(l0.flags & P.BF.UNSAVED) && P.decodeProject(n0.m.objBytes(3)).tracks[2].p[I0.ITYPE] === 9, "restore into slot C (Native0): clean, the stored record keeps TYPE 9, no unsaved flag");
   } finally { n1.s.close?.(); n0.s.close?.(); }
   return { passed, failed };
 }

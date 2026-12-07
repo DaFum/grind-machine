@@ -255,7 +255,7 @@ export class MockDevice {
       var_len: vars ? vars.length : 0 });
     return { record, locks, vars };
   }
-  imageOf({ record, locks, vars }) { // (the INSERT TYPE read as project.c proj_load does: knob_in clamps it to this firmware's types)
+  imageOf({ record, locks, vars }) {
     const p = decodeProject(record);
     if (!p.full) { // an older record: kept as is in flash; the device converts it at load (not emulated). FDRF: decoded
       // as the firmware converts it (proj_xp_move: NUDGE 0), its own bytes kept in flash
@@ -264,7 +264,7 @@ export class MockDevice {
       return img;
     }
     return { name: p.name, g: p.g, sel: p.sel, song: [...p.song], old: null,
-      tracks: p.tracks.map((t) => ({ p: t.p.map((v, i) => (i === this.P.ITYPE ? clamp(v, this.d.tp[i].min, this.d.tp[i].max) : v)), pre: this.preDec(t.pre), preEd: t.preEd })),
+      tracks: p.tracks.map((t) => ({ p: t.p, pre: this.preDec(t.pre), preEd: t.preEd })),
       steps1: p.tracks.map((t) => t.steps), vars: vars ? decodeVars(vars).entries : Array(7).fill(null),
       locks: locks ? decodeLocks(locks).events : [], lockOn: locks ? decodeLocks(locks).on : 0 };
   }
@@ -309,7 +309,8 @@ export class MockDevice {
     this.loaded = s;
     const img = s < 0 ? this.kit : this.slots[s];
     this.g = [...img.g];
-    this.tracks = img.tracks.map((t) => ({ p: [...t.p], pre: t.pre, preEd: t.preEd, steps: [] }));
+    const ty = this.P.ITYPE, tt = this.d.tp[ty];   // (project.c proj_load: knob_in clamps the INSERT TYPE to this firmware's types; the slot keeps its stored record)
+    this.tracks = img.tracks.map((t) => ({ p: t.p.map((v, i) => (i === ty ? clamp(v, tt.min, tt.max) : v)), pre: t.pre, preEd: t.preEd, steps: [] }));
     this.sel = img.sel;
     this.varCur = 0;
     this.loadVar(0);
