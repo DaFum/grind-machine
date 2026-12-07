@@ -35,10 +35,10 @@ Use this procedure when you need a copy for a specific source revision. Until th
    ```
 
 2. Change into the `grind-machine` directory.
-3. Check out the revision described in this manual.
+3. Check out the revision described in this manual. The firmware is the one of `ac8741f`. Revision `77cf7c5` carries the same firmware (no firmware change against `ac8741f`) plus the corrected playbook (35 steps, ARP `3/11` to `11/11`). A build of `ac8741f` itself still contains the old playbook.
 
    ```sh
-   git checkout --detach ac8741f1213029554ed4d4eb77b40f4f9dc307e2
+   git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43
    ```
 
 4. Build the web simulator with the GRIND generator enabled.

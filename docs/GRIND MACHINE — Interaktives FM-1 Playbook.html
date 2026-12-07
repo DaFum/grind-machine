@@ -535,7 +535,7 @@
         severity: 'warn',
         cause: 'GRIND wurde beim Build nicht aktiviert (GRIND_NATIVE=1 fehlt) oder die Seitenfolge wurde nicht komplett durchlaufen.',
         check: 'Tippe ARP mehrfach hintereinander durch. Prüfe beim Simulator den Build-Schalter.',
-        fix: 'Baue den Simulator mit git checkout --detach ac8741f &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview neu und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
+        fix: 'Baue den Simulator mit git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43 &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview neu (Firmware wie ac8741f, mit korrigiertem Playbook) und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
       },
       {
         msg: 'KEEP DOES NOT FIT',
@@ -1623,12 +1623,12 @@
           <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
             <div class="flex items-center justify-between gap-2 mb-2">
               <h3 class="text-sm font-mono font-bold text-slate-200 uppercase tracking-wider">Ohne Hardware üben: Lokaler Browser-Simulator</h3>
-              <span class="text-[11px] font-mono text-slate-400">Commit ac8741f · IndexedDB</span>
+              <span class="text-[11px] font-mono text-slate-400">Firmware ac8741f, Build 77cf7c5 · IndexedDB</span>
             </div>
             <p class="text-xs text-slate-400 mb-3">Führe den Befehl in einem GRIND-MACHINE-Checkout mit Git, Python 3 samt Pillow, C-Compiler, Docker und Node.js ab Version 18 aus. Öffne danach http://127.0.0.1:8001/. Im Simulator drehst du Regler per Ziehen oder Mausrad. Zum Halten einer Taste (z. B. SEQ oder FX) Rechtsklick oder Long-Press (600 ms).</p>
             <div class="bg-chassis-950 rounded-xl border border-chassis-800 p-3 font-mono text-xs text-oled-emerald flex items-center justify-between gap-3 overflow-x-auto">
-              <code class="whitespace-nowrap">git checkout --detach ac8741f &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
-              <button onclick="copyCommand('git checkout --detach ac8741f && GRIND_NATIVE=1 bash tools/build_sim.sh --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
+              <code class="whitespace-nowrap">git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43 &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
+              <button onclick="copyCommand('git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43 && GRIND_NATIVE=1 bash tools/build_sim.sh --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
             </div>
           </div>
         `;

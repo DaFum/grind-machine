@@ -35,10 +35,10 @@ Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brau
    ```
 
 2. Wechsle in das Verzeichnis `grind-machine`.
-3. Checke den in diesem Handbuch beschriebenen Stand aus.
+3. Checke den in diesem Handbuch beschriebenen Stand aus. Die Firmware ist die von `ac8741f`. Die Revision `77cf7c5` enthält dieselbe Firmware (ohne Firmware-Änderung gegenüber `ac8741f`) und zusätzlich das korrigierte Playbook (35 Schritte, ARP `3/11` bis `11/11`). Ein Build von `ac8741f` selbst enthält noch das alte Playbook.
 
    ```sh
-   git checkout --detach ac8741f1213029554ed4d4eb77b40f4f9dc307e2
+   git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43
    ```
 
 4. Baue den Websimulator mit aktiviertem GRIND-Generator.
