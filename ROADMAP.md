@@ -7,7 +7,7 @@
 | Item | Evidence |
 | --- | --- |
 | Audited main | [`976019ecf26b5de5e4ef4c77d637bc434fd28eb9`](https://github.com/DaFum/grind-machine/commit/976019ecf26b5de5e4ef4c77d637bc434fd28eb9), merged 2026-12-02 |
-| Latest preview | [grind-v0.1.0-preview.17](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.17), published 2026-12-02 from the audited commit; hardware-unqualified |
+| Latest preview | [grind-v0.1.0-preview.19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19), published 2026-12-07 from `b926606` (includes BE02 TIMBRE DNA and BE03 BRUTAL PERC); hardware-unqualified |
 | Latest implementation merge | [#49 — RO00–RO06 and PF00–PF05](https://github.com/DaFum/grind-machine/pull/49); [#50](https://github.com/DaFum/grind-machine/pull/50) was stacked on the implementation branch before #49 |
 | Foundation CI | [46835038836](https://github.com/DaFum/grind-machine/actions/runs/46835038836): all eight jobs successful on the audited commit |
 | Preview build / publish | [46835071830](https://github.com/DaFum/grind-machine/actions/runs/46835071830): success on the same commit |
@@ -83,7 +83,7 @@ The baseline B0 is the firmware at 1c5ab57, B1 is the resource-optimization refe
 | P08 Persistence | PARTIAL | Native projects and STYLE/WHEN settings persist; full GRIND recipe/provenance metadata and compatible versioned linked storage are not complete. KEEP and other transient state must not be described as saved. |
 | P09 Integration | PARTIAL | Shared WASM, GRIND-capable USB editor, preview publishing, manuals/playbook present; original end-to-end feature coverage and export/storage compatibility matrix remain incomplete. |
 | P10 Hardware beta | BLOCKED | Need exact device identity, backup/recovery prerequisites, approved test procedure and actual authorized device evidence. |
-| P11 Final release | OPEN | Preview.17 is published; qualified v1.0 not established. Existing release rules remain. |
+| P11 Final release | OPEN | Preview.19 is published; qualified v1.0 not established. Existing release rules remain. |
 
 Evidence: [portable core](docs/grind/portable-core.md), [native runtime](firmware/src/grind/runtime.c), [live pages](docs/grind/live-pages.md), [storage layout](docs/grind/storage-layout.md), [simulator](docs/SIMULATOR.md), [editor protocol](web/EDITOR_PROTOCOL.md), [compatibility](docs/grind/compatibility.md), [changelog](CHANGELOG.md). Some of these documents include historical snapshots.
 
@@ -187,7 +187,7 @@ The following is a prioritization recommendation, not a new implementation manda
 | Priority | Workstream | Next deliverable / dependency |
 | --- | --- | --- |
 | 1 | Stabilize and measure current preview | Close the PF03/PF05 documented gaps with targeted tests; refresh README/manual status and screenshots; use an authorized hardware workstream for the existing P10 prerequisites. |
-| 2 | BE02 / BE03 / BE04 | BE02 is merged (#56; CI green, Native0 identical to 26eb6f8). Close the DSP integrity package (declick, RESON, FX bounds), then continue with BRUTAL PERC (BE03). SINE FOLDER can be independent subject to resource/compatibility review. |
+| 2 | BE02 / BE03 / BE04 | BE02 (#56), the DSP integrity package (#57) and BE03 BRUTAL PERC (#58) are merged and published in Preview .19. Next: BE04 SINE FOLDER, which can be independent subject to resource/compatibility review. |
 | 3 | BE05 / BE06 and community state features | Safe A/B and scene/anchor ownership (ANCHOR/RETURN, COMPARE, SCENE MORPH) with explicit interaction contracts; avoid duplicate full snapshots. |
 | 4 | Complete product sound and performance scope | Four factory kits, remaining LIVE ASSAULT actions; style preferences and versioned metadata only with capacity/recovery proof; UNDERGROUND FX after measured DSP/pool audit. |
 | 5 | DNA ENGINE | D01–D07 in dependency order; portable/offline modules can be parallelized per plan; native integration must retain revision/clock/lock ownership. |

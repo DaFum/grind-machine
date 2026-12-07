@@ -23,7 +23,7 @@ GRIND MACHINE builds on [Hortator](https://github.com/DeadActive/hortator) by DE
 | GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, nine GRIND pages, style preview, VARY, LIVE macros, TIMBRE and BRUTAL FM controls, PIXEL FORGE |
 | USB GRIND editor and song-excerpt tools | Implemented in source; compatible firmware required for device writes |
 | Published package | [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19), commit `b926606` (`grind-machine-b926606.fwsc`): GRIND pages up to PIXEL FORGE (eleven ARP-family pages), BLAST IGNITION. TIMBRE DNA and BRUTAL PERC are included. Not qualified on physical FM-1 units |
-| BLAST IGNITION and PIXEL FORGE | Implemented (`GRIND_NATIVE=1`), included in Preview .18 |
+| BLAST IGNITION and PIXEL FORGE | Implemented (`GRIND_NATIVE=1`), included since Preview .18 and in Preview .19 |
 | GRIND DNA ENGINE | Approved design, not implemented firmware |
 | Physical FM-1 qualification | Not established; see [compatibility and recovery](docs/grind/compatibility.md) |
 
@@ -206,7 +206,7 @@ This is **not** an audio transcription model or the planned GROOVE DNA / RIFF IN
   <img src="docs/superpowers/specs/assets/grind-blast-ignition-storyboard.svg" width="620" alt="Four 240-by-240 BLAST IGNITION design panels: SYSTEM WAKE, RHYTHM IGNITION, BLAST ATTACK and MACHINE READY">
 </p>
 
-**Implemented** (`GRIND_NATIVE=1`, included in Preview .18; the storyboard is the original design): a dark industrial title and an interruptible, silent sequencer pulse with existing pixel glyphs and canvas rendering. SYSTEM WAKE appears at the early title hook; the moving presentation (a kernel that wakes, expands and fractures into seeded shards before the READY card) uses a one-second (1000 ms) target in the normal UI loop after the inherited boot sequence, without adding a blocking wait; the first key, encoder turn or other input ends it at once. Normal input, SAFE START, calibration, updates and error notices take priority. The storyboard is illustrative, not a real device screenshot or timing measurement.
+**Implemented** (`GRIND_NATIVE=1`, included since Preview .18; the storyboard is the original design): a dark industrial title and an interruptible, silent sequencer pulse with existing pixel glyphs and canvas rendering. SYSTEM WAKE appears at the early title hook; the moving presentation (a kernel that wakes, expands and fractures into seeded shards before the READY card) uses a one-second (1000 ms) target in the normal UI loop after the inherited boot sequence, without adding a blocking wait; the first key, encoder turn or other input ends it at once. Normal input, SAFE START, calibration, updates and error notices take priority. The storyboard is illustrative, not a real device screenshot or timing measurement.
 
 [Design specification](docs/superpowers/specs/2026-11-27-grind-blast-ignition-design.md) · [Implementation plan BA01–BA06](docs/superpowers/plans/2026-11-27-grind-blast-ignition-implementation.md)
 
