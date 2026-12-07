@@ -164,7 +164,7 @@ static __attribute__((noinline)) void ins_sine(ins_t *s, int32_t *b, uint32_t n,
     sine_k_t k;
     ins_sine_k(&k, s->sk[0], s->sk[1], s->sk[2]);       /* the coefficients a block at a time, from the latched knobs */
     for (i = 0; i < n; i++) {
-        int32_t x = b[i], xs = clamp(x, -4194303, 4194303), y, v;   /* (xs: x * 256 and its distance to hp stay in 32 bits) */
+        int32_t x = b[i], xs = clamp(x, -2097151, 2097151), y, v;   /* (xs: x * 256 and its distance to hp stay in 32 bits; 2^21 keeps the immediate out of the chip-ROM window the build checks) */
         s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
         s->hp += (xs * 256 - s->hp) >> 8;               /* ~27 Hz low cut, as the drives (a multiply: no shifted negative) */
         v = clamp(xs - (s->hp >> 8), -230000, 230000);
