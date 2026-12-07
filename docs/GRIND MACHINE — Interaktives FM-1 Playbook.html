@@ -112,7 +112,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">GRIND MACHINE <span class="text-oled-cyan font-mono text-xs sm:text-sm font-semibold">FM-1 PLAYBOOK</span></h1>
-            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-chassis-800 text-slate-300 border border-chassis-600">Preview .19 · b926606</span>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-chassis-800 text-slate-300 border border-chassis-600">main ac8741f · Basis Preview .18</span>
           </div>
           <p class="text-xs text-slate-400">Interaktive Schritt-für-Schritt-Workflows für den M-VAVE FM-1</p>
         </div>
@@ -365,7 +365,7 @@
   <!-- Footer -->
   <footer class="mt-10 border-t border-chassis-800 bg-chassis-900/60 py-5 text-center text-xs text-slate-500">
     <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-      <span>GRIND MACHINE Playbook für M-VAVE FM-1 · Stand: grind-v0.1.0-preview.19 (b926606, Firmware wie ac8741f; mit TIMBRE DNA und BRUTAL PERC) · Firmware 1.0.1 / Hortator-Fork · <a class="underline" href="https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-Benutzerhandbuch-DE.md">Handbuch 1.10</a></span>
+      <span>GRIND MACHINE Playbook für M-VAVE FM-1 · Stand: main ac8741f (Basis grind-v0.1.0-preview.18; TIMBRE DNA und BRUTAL PERC noch in keinem Preview) · Firmware 1.0.1 / Hortator-Fork · <a class="underline" href="https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-Benutzerhandbuch-DE.md">Handbuch 1.9</a></span>
       <span class="font-mono text-slate-400">Quellen: Benutzerhandbuch DE, grind/live-pages.md, 02-quick-start, 04-sequencer, 05-playing, 06-projects, 07-sounds, 14-web-editor, 16-install, RECOVERY, CHANGELOG</span>
     </div>
   </footer>
@@ -535,7 +535,7 @@
         severity: 'warn',
         cause: 'GRIND wurde beim Build nicht aktiviert (GRIND_NATIVE=1 fehlt) oder die Seitenfolge wurde nicht komplett durchlaufen.',
         check: 'Tippe ARP mehrfach hintereinander durch. Prüfe beim Simulator den Build-Schalter.',
-        fix: 'Baue den Simulator mit git checkout --detach grind-v0.1.0-preview.19 &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview neu (Preview .19, Firmware wie ac8741f) und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
+        fix: 'Baue den Simulator mit git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43 &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview neu (Firmware wie ac8741f, mit korrigiertem Playbook) und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
       },
       {
         msg: 'KEEP DOES NOT FIT',
@@ -590,7 +590,7 @@
         msg: 'Reiter GRIND fehlt im Web-Editor',
         severity: 'warn',
         cause: 'Die installierte Firmware auf dem FM-1 stellt die GRIND-SysEx-Befehle nicht bereit (z. B. Upstream-Hortator oder ältere Version).',
-        check: 'Vergleiche den Firmware-Build auf dem FM-1 mit dem GRIND-Stand (grind-v0.1.0-preview.19, Commit b926606).',
+        check: 'Vergleiche den Firmware-Build auf dem FM-1 mit dem GRIND-Stand (Basis grind-v0.1.0-preview.18, Quellstand ac8741f).',
         fix: 'Nutze für Tests ohne Gerät die GRIND Editor-Demo oder installiere den passenden GRIND-Webinstaller-Build.'
       },
       {
@@ -1041,7 +1041,7 @@
         {
           id: 'ch7-s3',
           title: 'Firmware über GRIND-Webinstaller oder M-UPGRADE wiederherstellen',
-          detail: 'Preview .19 (b926606, Firmware wie ac8741f; mit TIMBRE und BRUTAL) ist auf physischen FM-1-Geräten nicht gemessen und nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
+          detail: 'Der Stand ac8741f (Basis Preview .18; TIMBRE und BRUTAL in noch keinem Preview) ist auf physischen FM-1-Geräten nicht gemessen und nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
           panel: { layer: 'normal', controls: ['SEQ', 'SAVE'], oled: { title: 'USB UPDATE', knobs: [], msg: 'WEB-INSTALLER / M-UPGRADE', sub: 'Immer vorher Projekte, Presets & .fsmp sichern!' } }
         },
         {
@@ -1623,12 +1623,12 @@
           <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
             <div class="flex items-center justify-between gap-2 mb-2">
               <h3 class="text-sm font-mono font-bold text-slate-200 uppercase tracking-wider">Ohne Hardware üben: Lokaler Browser-Simulator</h3>
-              <span class="text-[11px] font-mono text-slate-400">Preview .19 (b926606) · IndexedDB</span>
+              <span class="text-[11px] font-mono text-slate-400">Firmware ac8741f, Build 77cf7c5 · IndexedDB</span>
             </div>
             <p class="text-xs text-slate-400 mb-3">Führe den Befehl in einem GRIND-MACHINE-Checkout mit Git, Python 3 samt Pillow, C-Compiler, Docker und Node.js ab Version 18 aus. Öffne danach http://127.0.0.1:8001/. Im Simulator drehst du Regler per Ziehen oder Mausrad. Zum Halten einer Taste (z. B. SEQ oder FX) Rechtsklick oder Long-Press (600 ms).</p>
             <div class="bg-chassis-950 rounded-xl border border-chassis-800 p-3 font-mono text-xs text-oled-emerald flex items-center justify-between gap-3 overflow-x-auto">
-              <code class="whitespace-nowrap">git checkout --detach grind-v0.1.0-preview.19 &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
-              <button onclick="copyCommand('git checkout --detach grind-v0.1.0-preview.19 && GRIND_NATIVE=1 bash tools/build_sim.sh --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
+              <code class="whitespace-nowrap">git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43 &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
+              <button onclick="copyCommand('git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43 && GRIND_NATIVE=1 bash tools/build_sim.sh --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
             </div>
           </div>
         `;
@@ -1883,7 +1883,7 @@
           </div>
 
           <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5 text-xs">
-            <h3 class="text-sm font-mono font-bold text-oled-amber uppercase tracking-wider mb-2">Hardware-Hinweis (Preview .19 / b926606)</h3>
+            <h3 class="text-sm font-mono font-bold text-oled-amber uppercase tracking-wider mb-2">Hardware-Hinweis (main ac8741f / Basis Preview .18)</h3>
             <p class="text-slate-300 leading-relaxed">
               Dieser Stand ist für physische FM-1-Geräte nicht qualifiziert; TIMBRE, BRUTAL, PIXEL FORGE und BLAST IGNITION sind nur im Host-Test und Simulator geprüft. Nutze bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung zuerst den <a class="text-oled-cyan underline" href="https://dafum.github.io/grind-machine/#play">Browser-Simulator</a>. Für ein Update und den vorherigen Wiederherstellungstest folge der <a class="text-oled-cyan underline" href="https://github.com/DaFum/grind-machine/blob/ac8741f/docs/DEVICE_INSTALL.md">Geräteinstallation</a>.
             </p>

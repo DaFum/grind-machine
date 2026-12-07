@@ -2,8 +2,8 @@
 
 | Item | Status |
 | --- | --- |
-| Edition | 1.10 of the manual, 7 December 2026 |
-| Applies to | M-VAVE FM-1, GRIND MACHINE with `GRIND_NATIVE=1`, preview `grind-v0.1.0-preview.19` (commit `b926606`, firmware as `ac8741f`). TIMBRE and BRUTAL are included. |
+| Edition | 1.9 of the manual, 6 December 2026 |
+| Applies to | M-VAVE FM-1, GRIND MACHINE with `GRIND_NATIVE=1`, source revision `ac8741f` (main) based on the preview `grind-v0.1.0-preview.18` (`26eb6f8`). TIMBRE and BRUTAL are not yet released in any preview. |
 | Audience | Musicians who want to generate, edit and switch drum patterns live |
 | Time needed | Getting started depends on whether a suitable simulator or build is already available |
 
@@ -15,10 +15,10 @@ GRIND MACHINE is a fork of Hortator for the M-VAVE FM-1. The GRIND generator wri
 
 1. Open the [GRIND MACHINE Simulator](https://dafum.github.io/grind-machine/#play).
 2. Switch **Power** on.
-3. Keep pressing **ARP** past the two GRIDS pages until the GRIND knobs appear. The footer then shows `3/11` (for older previews, see the note).
+3. Keep pressing **ARP** past the two GRIDS pages until the GRIND knobs appear. The footer then shows `3/11` in the local build `ac8741f` and `3/9` in the published simulator (see the note).
 4. Start playback with **PLAY** or the space bar.
 
-> **Older previews:** Preview .19 and the public simulator show the GRIND pages as `3/11` to `11/11`. Older previews up to .18 have only nine pages (`3/9` to `9/9`, without TIMBRE and BRUTAL).
+> **Published simulator and local build:** The public simulator is still on Preview .18 (`26eb6f8`). Its ARP family has two GRIDS pages, six GRIND pages with knobs and PIXEL FORGE: the GRIND pages carry `3/9` to `8/9` and PIXEL FORGE `9/9`. TIMBRE and BRUTAL are not there. The footers `3/11` to `11/11` in this manual apply to the local build `ac8741f` (see [Build a local simulator](#build-a-local-simulator)). You need that build to try TIMBRE or BRUTAL.
 
 A fresh browser profile contains Mathcore 7/4 in demo slot `D`. **Controls** opens the mouse, touch and keyboard help. You can drag knobs or turn them with the mouse wheel. For button combinations, a right-click or long press latches a button. Tapping it again releases it.
 
@@ -26,7 +26,7 @@ A fresh browser profile contains Mathcore 7/4 in demo slot `D`. **Controls** ope
 
 ### Build a local simulator
 
-Use this procedure when you need a copy for a specific source revision. For the local browser build you need Git, Python 3 with Pillow, a C compiler, Docker and Node.js version 18 or later.
+Use this procedure when you need a copy for a specific source revision. Until the next preview, TIMBRE and BRUTAL exist only in such a local build. For the local browser build you need Git, Python 3 with Pillow, a C compiler, Docker and Node.js version 18 or later.
 
 1. Clone the repository.
 
@@ -35,10 +35,10 @@ Use this procedure when you need a copy for a specific source revision. For the 
    ```
 
 2. Change into the `grind-machine` directory.
-3. Check out the revision described in this manual, the Preview .19 tag.
+3. Check out the revision described in this manual. The firmware is the one of `ac8741f`. Revision `77cf7c5` carries the same firmware (no firmware change against `ac8741f`) plus the corrected playbook (35 steps, ARP `3/11` to `11/11`). A build of `ac8741f` itself still contains the old playbook.
 
    ```sh
-   git checkout --detach grind-v0.1.0-preview.19
+   git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43
    ```
 
 4. Build the web simulator with the GRIND generator enabled.
@@ -81,7 +81,7 @@ Open the [BLAST IGNITION preview](https://dafum.github.io/grind-machine/?boot=1#
 Use a test project or save your current project first. A new GRIND generation can replace the steps and grid of all eight tracks.
 
 1. Stop the transport with **PLAY** if it is running.
-2. Tap **ARP** until the GRIND page with `STYLE` appears (footer `3/11`).
+2. Tap **ARP** until the GRIND page with `STYLE` appears (footer `3/11`; `3/9` in the published Preview .18).
 3. Turn **KNOB 1** at `STYLE` to `DBET`. If `STYLE` already shows `DBET`, this step generates no new pattern: apply `DBET` through the style preview, or first choose another style and then return to `DBET`.
 4. Tap **ARP** to open the page with `KIT`.
 5. Turn **KNOB 4** at `KIT` one detent to the right.
@@ -132,7 +132,7 @@ Since Preview .9 the third GRIND page shows the protection state of the first 16
 
 With `STEP` the new pattern starts at the next step. With `END` it waits until the end of the longest running track. On the switch, all eight tracks start together at step 1. When stopped, a valid pattern is applied immediately. A newer generation replaces one that is still waiting. Stopping discards a pending change. If you change steps, `LEN`, `DIV`, `SWG` or `SRC`, the waiting generation can be discarded. If you change `KEEP` after a pattern has been prepared, the firmware discards that pattern. Generate it again so that the new protection is taken into account. [Pattern switch tests](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/tests/grind/test_cue.c)
 
-Since Preview .9 the first two GRIND pages (`3/11` and `4/11`) show the resulting pattern while you turn `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` or `MUT`. A valid change takes effect immediately when stopped, and at the chosen `WHEN` switch point during playback. The display reports `LIVE AT STEP` or `LIVE AT END`. While a change is waiting to be applied, the grid can still show the previous image. During playback a playhead frames each track's current step. The step played last appears dithered, the one before it only with its corners.
+Since Preview .9 the first two GRIND pages (`3/11` and `4/11`; `3/9` and `4/9` in the published Preview .18) show the resulting pattern while you turn `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` or `MUT`. A valid change takes effect immediately when stopped, and at the chosen `WHEN` switch point during playback. The display reports `LIVE AT STEP` or `LIVE AT END`. While a change is waiting to be applied, the grid can still show the previous image. During playback a playhead frames each track's current step. The step played last appears dithered, the one before it only with its corners.
 
 ![Generator grid with roles and LIVE AT END display](manual-lcd/generator.png)
 
@@ -154,7 +154,7 @@ The project stores the generated musical result. `STYLE` and `WHEN` belong to th
 
 ## Control reference
 
-The ARP family has eleven pages: two GRIDS pages and nine GRIND pages. The footer counts the whole family, so the GRIND pages carry `3/11` to `11/11`. This applies from Preview .19 on. Older previews up to .18 have only nine pages (`3/9` to `9/9`, without TIMBRE and BRUTAL). Use **ARP** or **SELECT** to page forward.
+The ARP family has eleven pages: two GRIDS pages and nine GRIND pages. The footer counts the whole family, so the GRIND pages carry `3/11` to `11/11`. This applies to the local build `ac8741f`. The published Preview .18 has only nine pages (`3/9` to `9/9`, without TIMBRE and BRUTAL). Use **ARP** or **SELECT** to page forward.
 
 | GRIND page | Footer | Knob | Display | Function |
 | --- | --- | --- | --- | --- |
@@ -301,7 +301,7 @@ The eighth GRIND page, `BRUTAL` (footer `10/11`), adds one of four percussion mo
 
 The last page of the ARP family, `PIXEL FORGE` (footer `11/11`), shows music-driven graphics. Shape and colours follow the applied style; motion and track meters follow the transport and track levels. The page has no knobs and has no influence on the music.
 
-1. Press **ARP** or turn **SELECT** until the footer shows `11/11`.
+1. Press **ARP** or turn **SELECT** until the footer shows `11/11` (`9/9` in the published Preview .18).
 2. Start with **PLAY**. The image and the eight track meters move with the pattern.
 3. On the first GRIND page or in the style browser, choose another style and apply it. PIXEL FORGE follows the applied style, not the preview.
 4. Stop the transport and play a pad. The track sounds and its meter responds.
@@ -387,9 +387,9 @@ On both **LAYER** pages, bars show the level `LEVEL` and the decay time `DECAY`.
 
 ### Play a track with GRIDS
 
-1. Use **ARP** to open the **GRIDS 1/11** page. At **MODE**, choose with **KNOB 1** `MAP` for a rhythm map or `EUCL` for evenly spread hits.
+1. Use **ARP** to open the **GRIDS 1/11** page (`1/9` in the published Preview .18). At **MODE**, choose with **KNOB 1** `MAP` for a rhythm map or `EUCL` for evenly spread hits.
 2. Select the track with **ALGORITHM**. Open the **PATTERN 2/4** page via **SEQ** and set **SRC** to `G-KCK` (kick), `G-SNR` (snare) or `G-HAT` (hi-hat).
-3. Start playback. On **GRIDS 2/11**, change the density of the selected lane. You hear more or fewer hits. Set **SRC** back to `STEP` to hear the track's programmed steps.
+3. Start playback. On **GRIDS 2/11** (`2/9` in the published Preview .18), change the density of the selected lane. You hear more or fewer hits. Set **SRC** back to `STEP` to hear the track's programmed steps.
 
 ### Try track effects
 
@@ -599,10 +599,10 @@ With `show` and a title from the list you display a single window. `--bar` sets 
 1. Determine the exact device variant and the previous firmware. Back up projects, presets, samples and settings as far as your starting system supports it.
 2. Charge the FM-1. Use a USB data cable known to work.
 3. Have the official updater, the matching original firmware and the recovery guide ready. Before step 4, complete the original firmware reinstallation (section 1) and the round trip with known-good firmware (section 2) from the [device installation guide](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) in full.
-4. Compare the package with **Preview .19** (`grind-machine-b926606.fwsc`), source revision `b926606`, and the published checksums. TIMBRE and BRUTAL are included in this package. GRIND packages carry the identity `FM-1_984`. A USB port name alone does not identify the firmware package.
+4. Compare the package with **Preview .18**, source revision `26eb6f8`, and the published checksums. TIMBRE and BRUTAL are not yet included in this package. GRIND packages carry the identity `FM-1_984`. A USB port name alone does not identify the firmware package.
 5. Open the [GRIND web installer](https://dafum.github.io/grind-machine/webapp/installer/) in Chrome or Edge. The installer file identifies the firmware as `drum-X.Y.Z+<Commit>`. Check that the commit matches the chosen preview. Follow the display and keep the device connected while writing. Stop at unexpected messages.
 
-[Preview package](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) · [Device installation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) · [Compatibility](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/grind/compatibility.md)
+[Preview package](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.18) · [Device installation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) · [Compatibility](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/grind/compatibility.md)
 
 ### SAFE START and return to the original firmware
 
@@ -654,7 +654,7 @@ A detected USB MIDI device, a loaded firmware container or `Resuming OTA recover
 
 ## Verification status
 
-This edition documents [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) (`grind-v0.1.0-preview.19`, commit `b926606`). Its firmware matches source revision `ac8741f`. Compared with Preview .18 (`26eb6f8`) it adds TIMBRE DNA, DSP integrity evidence and BRUTAL PERC. Between Preview .10 and .18 there were also fixes to the cue handover, project restore and LFO sync, with no new control steps. The firmware shows `1.0.1`; the preview tag identifies the GRIND build. The control procedures were checked against the firmware source code, the web editor and the published GitHub Pages files. The illustrations use LCD captures from the host test's firmware renderer. The captures in `docs/manual-lcd/` still show the state of Preview .10. Page footers, colours and the LOCKS matrix therefore differ from the current display. There are no illustrations yet for TIMBRE, BRUTAL and PIXEL FORGE.
+This edition documents source revision `ac8741f` on main. It builds on [Preview .18](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.18) (`grind-v0.1.0-preview.18`, commit `26eb6f8`) and adds TIMBRE DNA, DSP integrity evidence and BRUTAL PERC. TIMBRE and BRUTAL are not yet released in any preview. Between Preview .10 and .18 there were also fixes to the cue handover, project restore and LFO sync, with no new control steps. The firmware shows `1.0.1`; the preview tag identifies the GRIND build. The control procedures were checked against the firmware source code, the web editor and the published GitHub Pages files. The illustrations use LCD captures from the host test's firmware renderer. The captures in `docs/manual-lcd/` still show the state of Preview .10. Page footers, colours and the LOCKS matrix therefore differ from the current display. There are no illustrations yet for TIMBRE, BRUTAL and PIXEL FORGE.
 
 Automated browser checks in the release workflow do not replace a check on a physical FM-1. No firmware package was installed on hardware for this edition. The behaviour of TIMBRE, BRUTAL and PIXEL FORGE is derived from source code and host tests, not measured or heard on the device. [Release workflow](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/.github/workflows/grind-preview.yml)
 

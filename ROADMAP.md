@@ -7,7 +7,7 @@
 | Item | Evidence |
 | --- | --- |
 | Audited main | [`976019ecf26b5de5e4ef4c77d637bc434fd28eb9`](https://github.com/DaFum/grind-machine/commit/976019ecf26b5de5e4ef4c77d637bc434fd28eb9), merged 2026-12-02 |
-| Latest preview | [grind-v0.1.0-preview.17](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.17), published 2026-12-02 from the audited commit; hardware-unqualified |
+| Latest preview | [grind-v0.1.0-preview.19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19), published 2026-12-07 from `b926606` (includes BE02 TIMBRE DNA and BE03 BRUTAL PERC); hardware-unqualified |
 | Latest implementation merge | [#49 — RO00–RO06 and PF00–PF05](https://github.com/DaFum/grind-machine/pull/49); [#50](https://github.com/DaFum/grind-machine/pull/50) was stacked on the implementation branch before #49 |
 | Foundation CI | [46835038836](https://github.com/DaFum/grind-machine/actions/runs/46835038836): all eight jobs successful on the audited commit |
 | Preview build / publish | [46835071830](https://github.com/DaFum/grind-machine/actions/runs/46835071830): success on the same commit |
@@ -65,7 +65,7 @@ The baseline B0 is the firmware at 1c5ab57, B1 is the resource-optimization refe
 | [Community feature expansion](docs/superpowers/plans/2026-11-27-grind-community-feature-expansion.md) | PARTIAL | 4 of 9 selected features implemented; 5 deferred. |
 | [BLAST IGNITION](docs/superpowers/plans/2026-11-27-grind-blast-ignition-implementation.md) | IMPLEMENTED | Original startup presentation merged in #23; dirty-column improvements #42; superseded by the one-second generative PF04 presentation in #49. |
 | [GRIND DNA ENGINE](docs/superpowers/plans/2026-11-27-grind-dna-engine-implementation.md) | PLANNED | D01–D07 not implemented as a standalone DNA engine; existing rhythm core and song-pattern utility are prerequisites, not completion. |
-| [BRUTAL EVOLUTION](docs/superpowers/plans/2026-11-28-brutal-evolution-implementation-v2.md) | PARTIAL | BE00 static baseline and BE01 RHY/TIME locks and mutation implemented on main; BE02 merged (#56) and BE03 merged, both released in Preview .19; BE04–BE06 open. |
+| [BRUTAL EVOLUTION](docs/superpowers/plans/2026-11-28-brutal-evolution-implementation-v2.md) | PARTIAL | BE00 static baseline and BE01 RHY/TIME locks and mutation implemented on main; BE02 merged (#56); BE03 in review (branch, PR pending CI); BE04–BE06 open. |
 | [FM-1 UI spec adoption](docs/superpowers/plans/2026-11-29-fm1-ui-spec-adoption.md) | IMPLEMENTED | PADS 4×2 grid, meters and step counter (#39); subsequent live graphs, role colours and motion (#40, #41, #47, #49). |
 | [RESOURCE OPTIMIZATION + PIXEL FORGE v1.1](docs/superpowers/plans/2026-11-30-grind-pixel-forge-implementation.md) | IMPLEMENTED WITH GAPS | RO00–RO06 and PF00–PF05 merged in #49; host/native/WASM evidence available; documented deviations and all real-device timing remain open. |
 
@@ -83,7 +83,7 @@ The baseline B0 is the firmware at 1c5ab57, B1 is the resource-optimization refe
 | P08 Persistence | PARTIAL | Native projects and STYLE/WHEN settings persist; full GRIND recipe/provenance metadata and compatible versioned linked storage are not complete. KEEP and other transient state must not be described as saved. |
 | P09 Integration | PARTIAL | Shared WASM, GRIND-capable USB editor, preview publishing, manuals/playbook present; original end-to-end feature coverage and export/storage compatibility matrix remain incomplete. |
 | P10 Hardware beta | BLOCKED | Need exact device identity, backup/recovery prerequisites, approved test procedure and actual authorized device evidence. |
-| P11 Final release | OPEN | Preview.17 is published; qualified v1.0 not established. Existing release rules remain. |
+| P11 Final release | OPEN | Preview.19 is published; qualified v1.0 not established. Existing release rules remain. |
 
 Evidence: [portable core](docs/grind/portable-core.md), [native runtime](firmware/src/grind/runtime.c), [live pages](docs/grind/live-pages.md), [storage layout](docs/grind/storage-layout.md), [simulator](docs/SIMULATOR.md), [editor protocol](web/EDITOR_PROTOCOL.md), [compatibility](docs/grind/compatibility.md), [changelog](CHANGELOG.md). Some of these documents include historical snapshots.
 
@@ -109,8 +109,8 @@ The earlier ~3 KiB memory constraint is now historical. The new reserve makes th
 | --- | --- | --- |
 | BE00 Resource baseline | IMPLEMENTED (static) | Previous evidence exists; refresh against the post-PF main baseline before new work. Hardware evidence still absent. |
 | BE01 LAYER LOCKS | IMPLEMENTED | RHY/TIME mutations, per-layer locks, known-config provenance, undo and matrix UI; TMBR can be locked but its mutation is unsupported. |
-| BE02 TIMBRE DNA | IMPLEMENTED (merged in #56; released in Preview .19; host and CI evidence, no device check) | T05 six contours + timbre-only mutation (`be_contour`, `be_timbre_mutate`, TMBR layer in `be_submit_cfg`/`be_build`); T06 hit context and ratchet latch (`be_hit_ctx`, `be_fm_params`, unclamped LFO delta, call sites in `step_fire`/`rat_due`, `fm_trigger`); T07 TIMBRE page (CURV AMT SPAN TARG, `be_recipe_set`, FM-only gating, TMBR lock functional). Details below. |
-| BE03 BRUTAL PERC | IMPLEMENTED (released in Preview .19; host evidence only; native RAM/flash, WASM and target DSP cost come from the PR's CI, device unmeasured) | T08 four latched FM modes (`fm_render_brutal`, `be_fm_brutal`; OFF or BRUT 0 is the legacy render, pinned by a pre-change PCM hash); T09 BRUTAL page after TIMBRE (approved deviation from the planned EDIT location: it edits the same BE recipe). MODE/BRUT are session RAM state without a saved format; export stays in BE05/T14. |
+| BE02 TIMBRE DNA | IMPLEMENTED (merged in #56; host and CI evidence, no device check) | T05 six contours + timbre-only mutation (`be_contour`, `be_timbre_mutate`, TMBR layer in `be_submit_cfg`/`be_build`); T06 hit context and ratchet latch (`be_hit_ctx`, `be_fm_params`, unclamped LFO delta, call sites in `step_fire`/`rat_due`, `fm_trigger`); T07 TIMBRE page (CURV AMT SPAN TARG, `be_recipe_set`, FM-only gating, TMBR lock functional). Details below. |
+| BE03 BRUTAL PERC | IMPLEMENTED on branch (host evidence only; native RAM/flash, WASM and target DSP cost come from the PR's CI, device unmeasured) | T08 four latched FM modes (`fm_render_brutal`, `be_fm_brutal`; OFF or BRUT 0 is the legacy render, pinned by a pre-change PCM hash); T09 BRUTAL page after TIMBRE (approved deviation from the planned EDIT location: it edits the same BE recipe). MODE/BRUT are session RAM state without a saved format; export stays in BE05/T14. |
 | BE04 SINE FOLDER | PLANNED | Fixed-point insert model and compatible type/dispatch; can be prepared independently of BE02 per plan. |
 | BE05 SOUND MORPH | PLANNED | A/B endpoints, hit-wise interpolation, scoped ownership, session export/import. Depends on BE02/BE03. |
 | BE06 MOVEMENT | PLANNED | Shared integration of motion, morph and applicable SINE targets; follows BE02/BE05. |
@@ -187,7 +187,7 @@ The following is a prioritization recommendation, not a new implementation manda
 | Priority | Workstream | Next deliverable / dependency |
 | --- | --- | --- |
 | 1 | Stabilize and measure current preview | Close the PF03/PF05 documented gaps with targeted tests; refresh README/manual status and screenshots; use an authorized hardware workstream for the existing P10 prerequisites. |
-| 2 | BE02 / BE03 / BE04 | BE02 is merged (#56; CI green, Native0 identical to 26eb6f8). Close the DSP integrity package (declick, RESON, FX bounds), then continue with BRUTAL PERC (BE03). SINE FOLDER can be independent subject to resource/compatibility review. |
+| 2 | BE02 / BE03 / BE04 | BE02 (#56), the DSP integrity package (#57) and BE03 BRUTAL PERC (#58) are merged and published in Preview .19. Next: BE04 SINE FOLDER, which can be independent subject to resource/compatibility review. |
 | 3 | BE05 / BE06 and community state features | Safe A/B and scene/anchor ownership (ANCHOR/RETURN, COMPARE, SCENE MORPH) with explicit interaction contracts; avoid duplicate full snapshots. |
 | 4 | Complete product sound and performance scope | Four factory kits, remaining LIVE ASSAULT actions; style preferences and versioned metadata only with capacity/recovery proof; UNDERGROUND FX after measured DSP/pool audit. |
 | 5 | DNA ENGINE | D01–D07 in dependency order; portable/offline modules can be parallelized per plan; native integration must retain revision/clock/lock ownership. |
