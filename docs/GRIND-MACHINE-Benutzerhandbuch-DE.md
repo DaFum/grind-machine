@@ -2,8 +2,8 @@
 
 | Merkmal | Stand |
 | --- | --- |
-| Ausgabe | 1.9 des Handbuchs, 6. Dezember 2026 |
-| Gültig für | M-VAVE FM-1, GRIND MACHINE mit `GRIND_NATIVE=1`, Quellstand `ac8741f` (main) auf Basis der Vorschau `grind-v0.1.0-preview.18` (`26eb6f8`). TIMBRE und BRUTAL sind noch in keiner Vorschau veröffentlicht. |
+| Ausgabe | 1.10 des Handbuchs, 7. Dezember 2026 |
+| Gültig für | M-VAVE FM-1, GRIND MACHINE mit `GRIND_NATIVE=1`, Vorschau `grind-v0.1.0-preview.19` (Commit `b926606`, Firmware wie `ac8741f`). TIMBRE und BRUTAL sind darin enthalten. |
 | Zielgruppe | Musikerinnen und Musiker, die Drum-Patterns erzeugen, bearbeiten und live wechseln möchten |
 | Zeitbedarf | Der Einstieg hängt davon ab, ob bereits ein passender Simulator oder Build vorliegt |
 
@@ -15,10 +15,10 @@ GRIND MACHINE ist ein Fork von Hortator für den M-VAVE FM-1. Der GRIND-Generato
 
 1. Öffne den [GRIND MACHINE Simulator](https://dafum.github.io/grind-machine/#play).
 2. Schalte **Power** ein.
-3. Drücke **ARP** nach den beiden GRIDS-Seiten weiter, bis die GRIND-Regler erscheinen. Die Fußzeile zeigt dann `3/11` im lokalen Build `ac8741f`, im veröffentlichten Simulator `3/9` (siehe Hinweis).
+3. Drücke **ARP** nach den beiden GRIDS-Seiten weiter, bis die GRIND-Regler erscheinen. Die Fußzeile zeigt dann `3/11` (zu älteren Previews siehe Hinweis).
 4. Starte mit **PLAY** oder der Leertaste die Wiedergabe.
 
-> **Veröffentlichter Simulator und lokaler Build:** Der öffentliche Simulator ist noch auf Preview .18 (`26eb6f8`). Seine ARP-Familie hat zwei GRIDS-Seiten, sechs GRIND-Seiten mit Reglern und PIXEL FORGE: Die GRIND-Seiten tragen `3/9` bis `8/9`, PIXEL FORGE `9/9`. TIMBRE und BRUTAL gibt es dort nicht. Die Fußzeilen `3/11` bis `11/11` in diesem Handbuch gelten für den lokalen Build `ac8741f` (siehe [Lokalen Simulator bauen](#lokalen-simulator-bauen)). Wer TIMBRE oder BRUTAL ausprobieren will, braucht diesen Build.
+> **Ältere Previews:** Preview .19 und der öffentliche Simulator zeigen die GRIND-Seiten als `3/11` bis `11/11`. Ältere Previews bis .18 haben nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL).
 
 Ein frisches Browserprofil enthält Mathcore 7/4 in Demo-Slot `D`. **Controls** öffnet die Maus-, Touch- und Tastaturhilfe. Regler kannst du ziehen oder mit dem Mausrad drehen. Für Tastenkombinationen arretiert ein Rechtsklick oder langes Drücken eine Schaltfläche. Erneutes Antippen löst sie.
 
@@ -26,7 +26,7 @@ Ein frisches Browserprofil enthält Mathcore 7/4 in Demo-Slot `D`. **Controls** 
 
 ### Lokalen Simulator bauen
 
-Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brauchst. TIMBRE und BRUTAL gibt es bis zur nächsten Vorschau nur in einem solchen lokalen Build. Für den lokalen Browser-Build brauchst du Git, Python 3 mit Pillow, einen C-Compiler, Docker und Node.js ab Version 18.
+Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brauchst. Für den lokalen Browser-Build brauchst du Git, Python 3 mit Pillow, einen C-Compiler, Docker und Node.js ab Version 18.
 
 1. Klone das Repository.
 
@@ -35,10 +35,10 @@ Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brau
    ```
 
 2. Wechsle in das Verzeichnis `grind-machine`.
-3. Checke den in diesem Handbuch beschriebenen Stand aus. Die Firmware ist die von `ac8741f`. Die Revision `77cf7c5` enthält dieselbe Firmware (ohne Firmware-Änderung gegenüber `ac8741f`) und zusätzlich das korrigierte Playbook (35 Schritte, ARP `3/11` bis `11/11`). Ein Build von `ac8741f` selbst enthält noch das alte Playbook.
+3. Checke den in diesem Handbuch beschriebenen Stand aus, den Tag von Preview .19.
 
    ```sh
-   git checkout --detach 77cf7c513d383fc3677f8bfa11569ef6d7ae5d43
+   git checkout --detach grind-v0.1.0-preview.19
    ```
 
 4. Baue den Websimulator mit aktiviertem GRIND-Generator.
@@ -81,7 +81,7 @@ Seit Preview .10 optimiert BLAST IGNITION 2.0 die Display-Übertragung beim Star
 Verwende ein Testprojekt oder speichere dein aktuelles Projekt vorab. Eine neue GRIND-Erzeugung kann die Schritte und das Raster aller acht Spuren ersetzen.
 
 1. Stoppe den Transport mit **PLAY**, falls er läuft.
-2. Tippe **ARP**, bis die GRIND-Seite mit `STYLE` erscheint (Fußzeile `3/11`, im veröffentlichten Preview .18 `3/9`).
+2. Tippe **ARP**, bis die GRIND-Seite mit `STYLE` erscheint (Fußzeile `3/11`).
 3. Drehe **KNOB 1** bei `STYLE` auf `DBET`. Zeigt `STYLE` schon `DBET`, erzeugt dieser Schritt kein neues Pattern: Wende `DBET` über die Stilvorschau an oder wähle zuerst einen anderen Stil und kehre dann zu `DBET` zurück.
 4. Tippe **ARP**, um die Seite mit `KIT` zu öffnen.
 5. Drehe **KNOB 4** bei `KIT` einen Rastschritt nach rechts.
@@ -132,7 +132,7 @@ Seit Preview .9 zeigt die dritte GRIND-Seite den Schutzstatus für die ersten 16
 
 Bei `STEP` beginnt das neue Pattern am nächsten Schritt. Bei `END` wartet es bis zum Ende der längsten laufenden Spur. Beim Wechsel beginnen alle acht Spuren gemeinsam bei Schritt 1. Im Stillstand wird ein gültiges Pattern sofort übernommen. Eine neuere Erzeugung ersetzt eine noch wartende. Stoppen verwirft eine ausstehende Änderung. Änderst du Schritte, `LEN`, `DIV`, `SWG` oder `SRC`, kann die wartende Erzeugung verworfen werden. Änderst du `KEEP` nach dem Vorbereiten eines Patterns, verwirft die Firmware dieses Pattern. Erzeuge es erneut, damit der neue Schutz berücksichtigt wird. [Tests für Pattern-Wechsel](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/tests/grind/test_cue.c)
 
-Seit Preview .9 zeigen die ersten zwei GRIND-Seiten (`3/11` und `4/11`, im veröffentlichten Preview .18 `3/9` und `4/9`) beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`. Solange eine Änderung auf die Übernahme wartet, kann das Raster weiterhin das vorige Bild zeigen. Während der Wiedergabe umrahmt ein Playhead den aktuellen Schritt jeder Spur. Der zuletzt gespielte Schritt erscheint gerastert, der davor nur mit seinen Ecken.
+Seit Preview .9 zeigen die ersten zwei GRIND-Seiten (`3/11` und `4/11`) beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`. Solange eine Änderung auf die Übernahme wartet, kann das Raster weiterhin das vorige Bild zeigen. Während der Wiedergabe umrahmt ein Playhead den aktuellen Schritt jeder Spur. Der zuletzt gespielte Schritt erscheint gerastert, der davor nur mit seinen Ecken.
 
 ![Generator-Raster mit Rollen und LIVE-AT-END-Anzeige](manual-lcd/generator.png)
 
@@ -154,7 +154,7 @@ Das Projekt speichert das erzeugte musikalische Ergebnis. `STYLE` und `WHEN` geh
 
 ## Bedienreferenz
 
-Die ARP-Familie hat elf Seiten: zwei GRIDS-Seiten und neun GRIND-Seiten. Die Fußzeile zählt die ganze Familie, deshalb tragen die GRIND-Seiten `3/11` bis `11/11`. Das gilt für den lokalen Build `ac8741f`. Das veröffentlichte Preview .18 hat nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL). Mit **ARP** oder **SELECT** blätterst du weiter.
+Die ARP-Familie hat elf Seiten: zwei GRIDS-Seiten und neun GRIND-Seiten. Die Fußzeile zählt die ganze Familie, deshalb tragen die GRIND-Seiten `3/11` bis `11/11`. Das gilt ab Preview .19. Ältere Previews bis .18 haben nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL). Mit **ARP** oder **SELECT** blätterst du weiter.
 
 | GRIND-Seite | Fußzeile | Regler | Anzeige | Funktion |
 | --- | --- | --- | --- | --- |
@@ -301,7 +301,7 @@ Die achte GRIND-Seite, `BRUTAL` (Fußzeile `10/11`), schaltet für die gewählte
 
 Die letzte Seite der ARP-Familie, `PIXEL FORGE` (Fußzeile `11/11`), zeigt eine musikgesteuerte Grafik. Form und Farben folgen dem übernommenen Stil, Bewegung und Spuranzeigen folgen Transport und Spurpegeln. Die Seite hat keine Regler und hat keinen Einfluss auf die Musik.
 
-1. Drücke **ARP** oder drehe **SELECT**, bis die Fußzeile `11/11` zeigt (im veröffentlichten Preview .18 `9/9`).
+1. Drücke **ARP** oder drehe **SELECT**, bis die Fußzeile `11/11` zeigt.
 2. Starte mit **PLAY**. Bild und die acht Spuranzeigen bewegen sich mit dem Pattern.
 3. Wähle auf der ersten GRIND-Seite oder im Stilbrowser einen anderen Stil und übernimm ihn. PIXEL FORGE folgt dem übernommenen Stil, nicht der Vorschau.
 4. Stoppe den Transport und spiele ein Pad. Die Spur erklingt, ihre Anzeige reagiert.
@@ -387,9 +387,9 @@ Auf beiden **LAYER**-Seiten zeigen Balken den Pegel `LEVEL` und die Ausklingzeit
 
 ### Eine Spur mit GRIDS spielen
 
-1. Öffne mit **ARP** die Seite **GRIDS 1/11** (im veröffentlichten Preview .18 `1/9`). Wähle bei **MODE** mit **KNOB 1** `MAP` für eine Rhythmuskarte oder `EUCL` für gleichmäßig verteilte Treffer.
+1. Öffne mit **ARP** die Seite **GRIDS 1/11**. Wähle bei **MODE** mit **KNOB 1** `MAP` für eine Rhythmuskarte oder `EUCL` für gleichmäßig verteilte Treffer.
 2. Wähle die Spur mit **ALGORITHM**. Öffne über **SEQ** die Seite **PATTERN 2/4** und stelle **SRC** auf `G-KCK` (Kick), `G-SNR` (Snare) oder `G-HAT` (Hi-Hat).
-3. Starte die Wiedergabe. Ändere auf **GRIDS 2/11** (im veröffentlichten Preview .18 `2/9`) die Dichte des gewählten Kanals. Du hörst mehr oder weniger Treffer. Stelle **SRC** wieder auf `STEP`, um die programmierten Schritte der Spur zu hören.
+3. Starte die Wiedergabe. Ändere auf **GRIDS 2/11** die Dichte des gewählten Kanals. Du hörst mehr oder weniger Treffer. Stelle **SRC** wieder auf `STEP`, um die programmierten Schritte der Spur zu hören.
 
 ### Spureffekte ausprobieren
 
@@ -599,10 +599,10 @@ Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--
 1. Ermittle die genaue Gerätevariante und die bisherige Firmware. Sichere Projekte, Presets, Samples und Einstellungen, soweit dein Ausgangssystem das unterstützt.
 2. Lade den FM-1 auf. Verwende ein bekannt funktionierendes USB-Datenkabel.
 3. Halte den offiziellen Updater, die passende Originalfirmware und die Wiederherstellungsanleitung bereit. Führe vor Schritt 4 die Originalfirmware-Neuinstallation (Abschnitt 1) und den Rundlauf mit bekannt funktionierender Firmware (Abschnitt 2) aus der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) vollständig durch.
-4. Vergleiche das Paket mit **Preview .18**, Quellstand `26eb6f8`, und den veröffentlichten Prüfsummen. TIMBRE und BRUTAL sind in diesem Paket noch nicht enthalten. GRIND-Pakete tragen die Identität `FM-1_984`. Ein USB-Portname allein identifiziert das Firmwarepaket nicht.
+4. Vergleiche das Paket mit **Preview .19** (`grind-machine-b926606.fwsc`), Quellstand `b926606`, und den veröffentlichten Prüfsummen. TIMBRE und BRUTAL sind in diesem Paket enthalten. GRIND-Pakete tragen die Identität `FM-1_984`. Ein USB-Portname allein identifiziert das Firmwarepaket nicht.
 5. Öffne den [GRIND-Webinstaller](https://dafum.github.io/grind-machine/webapp/installer/) in Chrome oder Edge. Die Installer-Datei weist die Firmware als `drum-X.Y.Z+<Commit>` aus. Prüfe, ob der Commit zum gewählten Preview passt. Folge der Anzeige und lass das Gerät während des Schreibens verbunden. Halte bei unerwarteten Meldungen an.
 
-[Preview-Paket](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.18) · [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) · [Kompatibilität](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/grind/compatibility.md)
+[Preview-Paket](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) · [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) · [Kompatibilität](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/grind/compatibility.md)
 
 ### SAFE START und Rückkehr zur Originalfirmware
 
@@ -654,7 +654,7 @@ Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming O
 
 ## Prüfstand
 
-Diese Ausgabe dokumentiert den Quellstand `ac8741f` auf main. Er baut auf [Preview .18](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.18) (`grind-v0.1.0-preview.18`, Commit `26eb6f8`) auf und ergänzt TIMBRE DNA, Nachweise zur DSP-Integrität und BRUTAL PERC. TIMBRE und BRUTAL sind noch in keiner Preview veröffentlicht. Zwischen Preview .10 und .18 kamen außerdem Korrekturen an der Cue-Übergabe, der Projektwiederherstellung und dem LFO-Sync hinzu, ohne neue Bedienschritte. Die Firmware zeigt `1.0.1`, der Preview-Tag identifiziert den GRIND-Build. Die Bedienabläufe wurden mit Firmware-Quellcode, Webeditor und den veröffentlichten GitHub-Pages-Dateien abgeglichen. Die Abbildungen verwenden LCD-Aufnahmen aus dem Firmware-Renderer des Host-Tests. Die Aufnahmen in `docs/manual-lcd/` zeigen noch den Stand von Preview .10. Seitenfußzeilen, Farben und die LOCKS-Matrix weichen deshalb vom aktuellen Display ab. Für TIMBRE, BRUTAL und PIXEL FORGE gibt es noch keine Abbildungen.
+Diese Ausgabe dokumentiert [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) (`grind-v0.1.0-preview.19`, Commit `b926606`). Seine Firmware entspricht dem Quellstand `ac8741f`. Gegenüber Preview .18 (`26eb6f8`) ergänzt es TIMBRE DNA, Nachweise zur DSP-Integrität und BRUTAL PERC. Zwischen Preview .10 und .18 kamen außerdem Korrekturen an der Cue-Übergabe, der Projektwiederherstellung und dem LFO-Sync hinzu, ohne neue Bedienschritte. Die Firmware zeigt `1.0.1`, der Preview-Tag identifiziert den GRIND-Build. Die Bedienabläufe wurden mit Firmware-Quellcode, Webeditor und den veröffentlichten GitHub-Pages-Dateien abgeglichen. Die Abbildungen verwenden LCD-Aufnahmen aus dem Firmware-Renderer des Host-Tests. Die Aufnahmen in `docs/manual-lcd/` zeigen noch den Stand von Preview .10. Seitenfußzeilen, Farben und die LOCKS-Matrix weichen deshalb vom aktuellen Display ab. Für TIMBRE, BRUTAL und PIXEL FORGE gibt es noch keine Abbildungen.
 
 Automatisierte Browser-Prüfungen in der Veröffentlichungsroutine ersetzen keine Prüfung auf einem physischen FM-1. Für diese Ausgabe wurde kein Firmwarepaket auf Hardware installiert. Das Verhalten von TIMBRE, BRUTAL und PIXEL FORGE ist aus Quellcode und Host-Tests abgeleitet, nicht am Gerät gemessen oder gehört. [Veröffentlichungsroutine](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/.github/workflows/grind-preview.yml)
 

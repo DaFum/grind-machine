@@ -22,7 +22,7 @@ GRIND MACHINE builds on [Hortator](https://github.com/DeadActive/hortator) by DE
 | Portable GRIND rhythm engine | Implemented: 22 stable core algorithms and deterministic generation |
 | GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, nine GRIND pages, style preview, VARY, LIVE macros, TIMBRE and BRUTAL FM controls, PIXEL FORGE |
 | USB GRIND editor and song-excerpt tools | Implemented in source; compatible firmware required for device writes |
-| Published package | [Preview .18](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.18), commit `26eb6f8` (`grind-machine-26eb6f8.fwsc`): GRIND pages up to PIXEL FORGE (nine ARP-family pages), BLAST IGNITION. TIMBRE DNA and BRUTAL PERC are on main only and not yet in a preview. Not qualified on physical FM-1 units |
+| Published package | [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19), commit `b926606` (`grind-machine-b926606.fwsc`): GRIND pages up to PIXEL FORGE (eleven ARP-family pages), BLAST IGNITION. TIMBRE DNA and BRUTAL PERC are included. Not qualified on physical FM-1 units |
 | BLAST IGNITION and PIXEL FORGE | Implemented (`GRIND_NATIVE=1`), included in Preview .18 |
 | GRIND DNA ENGINE | Approved design, not implemented firmware |
 | Physical FM-1 qualification | Not established; see [compatibility and recovery](docs/grind/compatibility.md) |
