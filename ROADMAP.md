@@ -111,7 +111,7 @@ The earlier ~3 KiB memory constraint is now historical. The new reserve makes th
 | BE01 LAYER LOCKS | IMPLEMENTED | RHY/TIME mutations, per-layer locks, known-config provenance, undo and matrix UI; TMBR can be locked but its mutation is unsupported. |
 | BE02 TIMBRE DNA | IMPLEMENTED (merged in #56; released in Preview .19; host and CI evidence, no device check) | T05 six contours + timbre-only mutation (`be_contour`, `be_timbre_mutate`, TMBR layer in `be_submit_cfg`/`be_build`); T06 hit context and ratchet latch (`be_hit_ctx`, `be_fm_params`, unclamped LFO delta, call sites in `step_fire`/`rat_due`, `fm_trigger`); T07 TIMBRE page (CURV AMT SPAN TARG, `be_recipe_set`, FM-only gating, TMBR lock functional). Details below. |
 | BE03 BRUTAL PERC | IMPLEMENTED (released in Preview .19; host evidence only; native RAM/flash, WASM and target DSP cost come from the PR's CI, device unmeasured) | T08 four latched FM modes (`fm_render_brutal`, `be_fm_brutal`; OFF or BRUT 0 is the legacy render, pinned by a pre-change PCM hash); T09 BRUTAL page after TIMBRE (approved deviation from the planned EDIT location: it edits the same BE recipe). MODE/BRUT are session RAM state without a saved format; export stays in BE05/T14. |
-| BE04 SINE FOLDER | PLANNED | Fixed-point insert model and compatible type/dispatch; can be prepared independently of BE02 per plan. |
+| BE04 SINE FOLDER | IMPLEMENTED (branch, not merged) | IT_SINE appended after CHOR (native only): zero-centred sine fold on the existing table, FOLD/SYMM/BIAS, latched A/B/C during the fade-out, graph and stored TYPE through the existing field. Suite `be_sine` (both builds); native RAM/flash cost still to be measured by CI. |
 | BE05 SOUND MORPH | PLANNED | A/B endpoints, hit-wise interpolation, scoped ownership, session export/import. Depends on BE02/BE03. |
 | BE06 MOVEMENT | PLANNED | Shared integration of motion, morph and applicable SINE targets; follows BE02/BE05. |
 
@@ -187,7 +187,7 @@ The following is a prioritization recommendation, not a new implementation manda
 | Priority | Workstream | Next deliverable / dependency |
 | --- | --- | --- |
 | 1 | Stabilize and measure current preview | Close the PF03/PF05 documented gaps with targeted tests; refresh README/manual status and screenshots; use an authorized hardware workstream for the existing P10 prerequisites. |
-| 2 | BE02 / BE03 / BE04 | BE02 (#56), the DSP integrity package (#57) and BE03 BRUTAL PERC (#58) are merged and published in Preview .19. Next: BE04 SINE FOLDER, which can be independent subject to resource/compatibility review. |
+| 2 | BE02 / BE03 / BE04 | BE02 (#56), the DSP integrity package (#57) and BE03 BRUTAL PERC (#58) are merged and published in Preview .19. BE04 SINE FOLDER is implemented on a branch (not merged; target RAM/flash still to be measured by CI). |
 | 3 | BE05 / BE06 and community state features | Safe A/B and scene/anchor ownership (ANCHOR/RETURN, COMPARE, SCENE MORPH) with explicit interaction contracts; avoid duplicate full snapshots. |
 | 4 | Complete product sound and performance scope | Four factory kits, remaining LIVE ASSAULT actions; style preferences and versioned metadata only with capacity/recovery proof; UNDERGROUND FX after measured DSP/pool audit. |
 | 5 | DNA ENGINE | D01–D07 in dependency order; portable/offline modules can be parallelized per plan; native integration must retain revision/clock/lock ownership. |

@@ -50,6 +50,10 @@ typedef struct {
     int32_t w;                          /* the wet share now, Q15 */
     uint8_t type;                       /* the type running */
     uint8_t cnt;                        /* CRUSH: samples left of the held one */
+#if GRIND_NATIVE
+    uint8_t sk[3];                      /* SINE: its A B C as last run (latched: the fade-out keeps them, not the new TYPE's) */
+    uint8_t sk_pad;
+#endif
     uint16_t wp;                        /* FLANG / CHOR: the line's next write */
     uint32_t ph;                        /* the sweep's phase */
     int32_t hp, lp1, lp2, dc, hold;     /* low cut (Q8), the two low-passes, DC blocker (Q8), CRUSH's held sample */
@@ -127,6 +131,50 @@ static inline int32_t ins_shape(uint32_t ty, int32_t v, uint32_t sh)
     }
 }
 static inline uint32_t ins_bits_sh(int32_t a) { return 15u - (uint32_t)(clamp(a, 0, 127) >> 3); }   /* BITS 1..16 */
+
+#if GRIND_NATIVE
+/* SINE (BE04): f(v) = (sin(phase(v) + BIAS) - sin(BIAS)) / 2 on the existing sine table, so f(0) == 0 for every FOLD /
+ * SYMM / BIAS (no static offset: a BIAS turn cannot make a pulse out of silence). A = FOLD: 1x .. 4x (Q12); B = SYMM:
+ * the positive and negative halves' gain 1 +- 0.246 (64 = equal); C = BIAS: the phase offset +- a quarter cycle (64 = 0).
+ * The phase is the input times the gain, a quarter cycle at a voice's full scale 32768 and gain 1: (v * g) << 3 in
+ * Q12 / 2^32, an intended unsigned wrap (a fold): the multiply is on uint32, so no signed overflow. The range is
+ * +-32767 (half of two sine values). */
+typedef struct {
+    uint32_t gp, gn;                    /* the gains, Q12: positive / negative input */
+    uint32_t bph;                       /* the phase offset */
+    int32_t bsin;                       /* sine_i of it: the offset taken out */
+} sine_k_t;
+static inline void ins_sine_k(sine_k_t *k, int32_t a, int32_t b, int32_t c)
+{
+    int32_t fold = 4096 + clamp(a, 0, 127) * 12288 / 127, sym = (clamp(b, 0, 127) - 64) * 16;   /* Q12, +-1008 */
+    k->gp = (uint32_t)((fold * (4096 + sym)) >> 12);      /* (<= 16384 * 5104: 32 bits) */
+    k->gn = (uint32_t)((fold * (4096 - sym)) >> 12);
+    k->bph = (uint32_t)((clamp(c, 0, 127) - 64) * 16777216);   /* 2^24 a step: +-2^30 = a quarter cycle */
+    k->bsin = sine_i(k->bph);
+}
+static inline int32_t ins_sine_f(const sine_k_t *k, int32_t v)
+{
+    uint32_t ph = (uint32_t)v * (v >= 0 ? k->gp : k->gn) * 8u;   /* (v: the unsigned wrap of a negative is the product's) */
+    return (sine_i(ph + k->bph) - k->bsin) / 2;
+}
+/* SINE: low cut -> fold -> DC blocker, the wet mixed at s->w (the drives' path without TONE and LEVEL) */
+static __attribute__((noinline)) void ins_sine(ins_t *s, int32_t *b, uint32_t n, int32_t tw)
+{
+    uint32_t i;
+    sine_k_t k;
+    ins_sine_k(&k, s->sk[0], s->sk[1], s->sk[2]);       /* the coefficients a block at a time, from the latched knobs */
+    for (i = 0; i < n; i++) {
+        int32_t x = b[i], y, v;
+        s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
+        s->hp += ((x << 8) - s->hp) >> 8;               /* ~27 Hz low cut, as the drives */
+        v = clamp(x - (s->hp >> 8), -230000, 230000);
+        y = ins_sine_f(&k, v);
+        s->dc += ((y << 8) - s->dc) >> 9;               /* DC blocker ~14 Hz: the signal-dependent offsets stay out */
+        y -= s->dc >> 8;
+        b[i] = pf_mix(x, y, s->w);
+    }
+}
+#endif
 
 /* TONE / LPF: two one-pole low-passes on y (x16 inside: the low cutoffs' rounding leaves no offset) */
 #define INS_TONE(y)                                                                                                  \
@@ -259,6 +307,16 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint3
         memset(s, 0, sizeof *s);                        /* starting: no stale line or filter */
         s->type = (uint8_t)ty;
     }
+#if GRIND_NATIVE
+    if (s->type == IT_SINE) {                           /* (before >= IT_PHASER: SINE is appended behind the swept ones) */
+        if (ty == IT_SINE) {                            /* running as selected: the knobs now; a fade-out keeps its own */
+            s->sk[0] = (uint8_t)clamp(t->p[P_IA], 0, 127);
+            s->sk[1] = (uint8_t)clamp(t->p[P_IB], 0, 127);
+            s->sk[2] = (uint8_t)clamp(t->p[P_IC], 0, 127);
+        }
+        ins_sine(s, b, n, tw);
+    } else
+#endif
     if (s->type >= IT_PHASER)
         ins_swept(s, t, b, n, tw);
     else if (s->type == IT_CRUSH)

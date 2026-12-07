@@ -5,6 +5,13 @@ released yet are listed under Unreleased.
 
 ## Unreleased
 
+- **SINE FOLDER** (`GRIND_NATIVE=1`, BE04): a tenth INSERT type, SINE, appended after CHOR (the old types keep their ids and
+  their sound). FOLD (1x to 4x), SYMM (the positive and negative halves' gain, 64 equal) and BIAS (a phase offset of up to a
+  quarter cycle, 64 none) fold the track through the existing sine table with the static value at zero taken out, so f(0) = 0 for
+  every setting and silence stays exactly silent. It reuses the insert's wet fade, MIX and DC blocker; a TYPE change away from
+  SINE fades out with the A B C it had, not the new type's. The graph draws the same shape. Stored in the project like any TYPE
+  (no format change); `GRIND_NATIVE=0` has nine types and sounds exactly as before.
+
 - **BRUTAL PERC** (`GRIND_NATIVE=1`, BE03): four alternative modes for the generic FM model, METAL (detuned modulator, capped below
   Nyquist), GROWL (a sub at half the carrier, at most 25 %), CHAOS (a bounded shaper in the feedback path) and NOISE (a seeded
   per-voice phase noise), chosen by MODE and scaled by BRUT 0..127 on a new GRIND page after TIMBRE (MODE, BRUT, TUNE, DEC;

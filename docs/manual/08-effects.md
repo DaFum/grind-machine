@@ -43,6 +43,9 @@ An effect on every track, after DIST and before the SLICER.
 | SOFT, HARD, FOLD, FUZZ | DRIVE (50 %) | TONE (cutoff, default 96) | LEVEL (dB, default 96) |
 | CRUSH | BITS (1 to 16, default 9) | RATE (689 Hz to 44 kHz, default about 11 kHz) | LPF (cutoff) |
 | PHASR, FLANG, CHOR | RATE (Hz) | DEPTH (default 75 %) | FDBK (75 %) |
+| SINE (GRIND builds only, after CHOR) | FOLD (1x to 4x) | SYMM (64 = equal halves) | BIAS (64 = none) |
+
+SINE folds the track through a sine curve that is zero at zero: a BIAS turn adds no offset and digital silence stays silent. Louder inputs fold back more; FOLD 0 is a gentle curve, not a bypass. SINE shares the other types' fade, MIX and the DC blocker, and is saved as a TYPE value in the project (an older firmware shows it as CHOR).
 
 **5/8:** [[KNOB 1]] **MIX** (dry to wet, 100 % by default; for the swept types the wet is the effect added to the dry, so 100 % is the whole effect), [[KNOB 2]] **SRR**.
 
