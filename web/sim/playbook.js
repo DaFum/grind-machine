@@ -29,8 +29,8 @@ const UI = {
   'nav.sim': L('Simulator', 'Simulator'), 'nav.editor': L('Editor', 'Editor'), 'nav.install': L('Installieren', 'Install'),
   'foot.sim': L('Simulator', 'Simulator'), 'foot.editor': L('USB-Editor', 'USB editor'),
   'foot.manual': L('Handbuch', 'Manual'), 'foot.source': L('Quellcode (GPL-3.0)', 'Source (GPL-3.0)'),
-  'foot.text': L('GRIND MACHINE Playbook für den M-VAVE FM-1 · Stand: Preview .10 (Firmware 1.0.1) · Quellen: Benutzerhandbuch, Quick Start, Sequencer, Playing, Projects, Sounds, Web-Editor, Install, RECOVERY.',
-    'GRIND MACHINE playbook for the M-VAVE FM-1 · As of Preview .10 (firmware 1.0.1) · Sources: user manual, quick start, sequencer, playing, projects, sounds, web editor, install, RECOVERY.'),
+  'foot.text': L('GRIND MACHINE Playbook für den M-VAVE FM-1 · Stand: Preview .18 (Firmware 1.0.1); lokaler Build: Firmware ac8741f, Build-Revision 77cf7c5 · Quellen: Benutzerhandbuch, Quick Start, Sequencer, Playing, Projects, Sounds, Web-Editor, Install, RECOVERY.',
+    'GRIND MACHINE playbook for the M-VAVE FM-1 · As of Preview .18 (firmware 1.0.1); local build: firmware ac8741f, build revision 77cf7c5 · Sources: user manual, quick start, sequencer, playing, projects, sounds, web editor, install, RECOVERY.'),
   'power.label': L('Einschalten', 'Power'),
   'power.idle': L('Schalter umlegen oder ein Bedienelement drücken, um den FM-1 zu starten.', 'Flip the switch or press a control to start the FM-1.'),
   'power.starting': L('Startet …', 'Starting…'),
@@ -791,7 +791,7 @@ function previewStyle(code) {
   if (!s) return;
   setLegend('grind');
   highlight(['ARP', 'KNOB1']);
-  setCaption({ title: 'GRIND 3/8', msg: `${s.code} · ${s.name.toUpperCase()}`, sub: L(tr(UI['styles.screen'], 'de'), tr(UI['styles.screen'], 'en')), knobs: [{ k: 'STYLE', v: s.code }] });
+  setCaption({ title: 'GRIND 3/11', msg: `${s.code} · ${s.name.toUpperCase()}`, sub: L(tr(UI['styles.screen'], 'de'), tr(UI['styles.screen'], 'en')), knobs: [{ k: 'STYLE', v: s.code }] });
   if (!isPinned()) stage.scrollIntoView({ block: 'nearest' });
   toast(t('styles.toast', { c: s.code, n: s.name }));
 }

@@ -49,7 +49,7 @@ test('no markup but the three marks: no HTML tags, no entities, balanced marks, 
 
 test('the content is complete: chapters, steps, models, styles, symptoms, controls', () => {
   assert.equal(CHAPTERS.length, 7);
-  assert.deepEqual(CHAPTERS.map(c => (WORKFLOW_STEPS[c.id] ?? []).length), [5, 4, 5, 5, 4, 4, 4]);
+  assert.deepEqual(CHAPTERS.map(c => (WORKFLOW_STEPS[c.id] ?? []).length), [5, 6, 5, 7, 4, 4, 4]);
   assert.equal(data.SOUND_MODELS.length, 45);
   assert.equal(data.GRIND_STYLES.length, 23);
   assert.equal(data.TRACK_ROLES.length, 8);
@@ -163,7 +163,7 @@ test('a release during start-up is queued with its press; Escape ends the power-
 test('the fault remedy for a missing GRIND tab keeps the hardware warning and the install guide', () => {
   const fix = data.SYMPTOMS.find(s => /GRIND/.test(tr(s.msg, 'en')) && /editor/i.test(tr(s.msg, 'en'))).fix;
   for (const lang of ['de', 'en']) {
-    assert.match(fix[lang], /Preview \.10/);
+    assert.match(fix[lang], /Preview \.18/);
     assert.match(fix[lang], /DEVICE_INSTALL\.md\)/);
   }
 });
@@ -185,7 +185,7 @@ test('review fixes: link destinations are opaque, card titles are localised, sta
 
 test("the step count in the docs is the content's", () => {
   const total = Object.values(WORKFLOW_STEPS).flat().length;
-  assert.equal(total, 31);
+  assert.equal(total, 35);
   assert.match(readFileSync('docs/SIMULATOR.md', 'utf8'), new RegExp(`seven chapters, ${total} steps`));
 });
 
