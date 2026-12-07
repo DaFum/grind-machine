@@ -59,5 +59,6 @@ track_srr 7
 ins_drive 351
 ins_crush 62
 ins_swept 230
+ins_sine 75
 dly_pp 75
 rev_hall 1995

@@ -10,7 +10,7 @@ released yet are listed under Unreleased.
   quarter cycle, 64 none) fold the track through the existing sine table with the static value at zero taken out, so f(0) = 0 for
   every setting and silence stays exactly silent. It reuses the insert's wet fade, MIX and DC blocker; a TYPE change away from
   SINE fades out with the A B C it had, not the new type's. The graph draws the same shape. Stored in the project like any TYPE
-  (no format change); `GRIND_NATIVE=0` has nine types and sounds exactly as before.
+  (no format change); `GRIND_NATIVE=0` has nine types and sounds exactly as before. Its own DC blocker runs in Q12 so a tail after a signal settles to exactly zero (the drives' Q8 one stalls at a constant 2 LSB; left as it is, Native0 identity). The web editor and its mock device take the SINE type from the firmware's own descriptors, with separate Native0 and Native1 data. Target cost 75 (`ins_drive` 351), native RAM 86,320 B of 98,304.
 
 - **BRUTAL PERC** (`GRIND_NATIVE=1`, BE03): four alternative modes for the generic FM model, METAL (detuned modulator, capped below
   Nyquist), GROWL (a sub at half the carrier, at most 25 %), CHAOS (a bounded shaper in the feedback path) and NOISE (a seeded
