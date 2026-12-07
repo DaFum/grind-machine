@@ -18,7 +18,7 @@ GRIND MACHINE ist ein Fork von Hortator für den M-VAVE FM-1. Der GRIND-Generato
 3. Drücke **ARP** nach den beiden GRIDS-Seiten weiter, bis die GRIND-Regler erscheinen. Die Fußzeile zeigt dann `3/11` (zu älteren Previews siehe Hinweis).
 4. Starte mit **PLAY** oder der Leertaste die Wiedergabe.
 
-> **Ältere Previews:** Preview .19 und der öffentliche Simulator zeigen die GRIND-Seiten als `3/11` bis `11/11`. Ältere Previews bis .18 haben nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL).
+> **Ältere Previews:** Preview .19 und der öffentliche Simulator zeigen die GRIND-Seiten als `3/11` bis `11/11`. Preview .18 hat nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL); frühere Previews haben weniger.
 
 Ein frisches Browserprofil enthält Mathcore 7/4 in Demo-Slot `D`. **Controls** öffnet die Maus-, Touch- und Tastaturhilfe. Regler kannst du ziehen oder mit dem Mausrad drehen. Für Tastenkombinationen arretiert ein Rechtsklick oder langes Drücken eine Schaltfläche. Erneutes Antippen löst sie.
 
@@ -35,16 +35,16 @@ Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brau
    ```
 
 2. Wechsle in das Verzeichnis `grind-machine`.
-3. Checke den in diesem Handbuch beschriebenen Stand aus, den Tag von Preview .19.
+3. Stelle sicher, dass der Tag von Preview .19 vorhanden ist. Ein frischer Klon hat ihn bereits, ein älterer Klon braucht den Abruf.
 
    ```sh
-   git checkout --detach grind-v0.1.0-preview.19
+   git fetch --tags
    ```
 
 4. Baue den Websimulator mit aktiviertem GRIND-Generator.
 
    ```sh
-   GRIND_NATIVE=1 bash tools/build_sim.sh --preview
+   GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview
    ```
 
 5. Starte den lokalen Webserver.
@@ -154,7 +154,7 @@ Das Projekt speichert das erzeugte musikalische Ergebnis. `STYLE` und `WHEN` geh
 
 ## Bedienreferenz
 
-Die ARP-Familie hat elf Seiten: zwei GRIDS-Seiten und neun GRIND-Seiten. Die Fußzeile zählt die ganze Familie, deshalb tragen die GRIND-Seiten `3/11` bis `11/11`. Das gilt ab Preview .19. Ältere Previews bis .18 haben nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL). Mit **ARP** oder **SELECT** blätterst du weiter.
+Die ARP-Familie hat elf Seiten: zwei GRIDS-Seiten und neun GRIND-Seiten. Die Fußzeile zählt die ganze Familie, deshalb tragen die GRIND-Seiten `3/11` bis `11/11`. Das gilt ab Preview .19. Preview .18 hat nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL); frühere Previews haben weniger. Mit **ARP** oder **SELECT** blätterst du weiter.
 
 | GRIND-Seite | Fußzeile | Regler | Anzeige | Funktion |
 | --- | --- | --- | --- | --- |

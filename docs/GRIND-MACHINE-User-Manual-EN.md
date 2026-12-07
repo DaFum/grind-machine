@@ -18,7 +18,7 @@ GRIND MACHINE is a fork of Hortator for the M-VAVE FM-1. The GRIND generator wri
 3. Keep pressing **ARP** past the two GRIDS pages until the GRIND knobs appear. The footer then shows `3/11` (for older previews, see the note).
 4. Start playback with **PLAY** or the space bar.
 
-> **Older previews:** Preview .19 and the public simulator show the GRIND pages as `3/11` to `11/11`. Older previews up to .18 have only nine pages (`3/9` to `9/9`, without TIMBRE and BRUTAL).
+> **Older previews:** Preview .19 and the public simulator show the GRIND pages as `3/11` to `11/11`. Preview .18 has only nine pages (`3/9` to `9/9`, without TIMBRE and BRUTAL); earlier previews have fewer.
 
 A fresh browser profile contains Mathcore 7/4 in demo slot `D`. **Controls** opens the mouse, touch and keyboard help. You can drag knobs or turn them with the mouse wheel. For button combinations, a right-click or long press latches a button. Tapping it again releases it.
 
@@ -35,16 +35,16 @@ Use this procedure when you need a copy for a specific source revision. For the 
    ```
 
 2. Change into the `grind-machine` directory.
-3. Check out the revision described in this manual, the Preview .19 tag.
+3. Make sure the Preview .19 tag is available. A fresh clone already has it; an older clone needs the fetch.
 
    ```sh
-   git checkout --detach grind-v0.1.0-preview.19
+   git fetch --tags
    ```
 
 4. Build the web simulator with the GRIND generator enabled.
 
    ```sh
-   GRIND_NATIVE=1 bash tools/build_sim.sh --preview
+   GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview
    ```
 
 5. Start the local web server.
@@ -154,7 +154,7 @@ The project stores the generated musical result. `STYLE` and `WHEN` belong to th
 
 ## Control reference
 
-The ARP family has eleven pages: two GRIDS pages and nine GRIND pages. The footer counts the whole family, so the GRIND pages carry `3/11` to `11/11`. This applies from Preview .19 on. Older previews up to .18 have only nine pages (`3/9` to `9/9`, without TIMBRE and BRUTAL). Use **ARP** or **SELECT** to page forward.
+The ARP family has eleven pages: two GRIDS pages and nine GRIND pages. The footer counts the whole family, so the GRIND pages carry `3/11` to `11/11`. This applies from Preview .19 on. Preview .18 has only nine pages (`3/9` to `9/9`, without TIMBRE and BRUTAL); earlier previews have fewer. Use **ARP** or **SELECT** to page forward.
 
 | GRIND page | Footer | Knob | Display | Function |
 | --- | --- | --- | --- | --- |
