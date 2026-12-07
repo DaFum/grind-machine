@@ -289,6 +289,66 @@ static void decay_and_extremes(void)
     check("... and it was zero by block 4096 (the decay is finished, not a limit cycle)", to_zero == cases);
 }
 
+/* the real mixer lifecycle (fx.c mix_part): a hit, the voice ends, the track's 64-block tail runs out and the mixer stops
+ * calling the insert. The SINE's filters must rest at zero then (not part-settled until the next hit), the cut must be
+ * inaudible, and a hit after a long silence must start from that rest. */
+static void mixer_tail(void)
+{
+    uint32_t f, i, last_nz = 0, stopped = 0;
+    int32_t cut = 0, pk = 0;
+    host_init();
+    old_set_model(&trk[0], DM_FM);
+    trk[0].p[P_E5] = 40;
+    trk[0].p[P_E6] = 100;
+    trk[0].p[P_ITYPE] = IT_SINE;
+    trk[0].p[P_IA] = 127;
+    trk[0].p[P_IB] = 127;
+    trk[0].p[P_IC] = 127;
+    trk[0].p[P_IMIX] = 127;
+    trk[0].p[P_DIST] = 0;
+    trk[0].p[P_CHOR] = trk[0].p[P_DLY] = trk[0].p[P_REV] = 0;
+    drum_hit(&trk[0], 100);
+    for (f = 0; f < 6000u; f++) {
+        int32_t m = 0;
+        memset(mix_l, 0, sizeof mix_l);
+        memset(mix_r, 0, sizeof mix_r);
+        drum_block_begin();
+        mix_part(&trk[0], CTL, NTRK);
+        for (i = 0; i < CTL; i++) {
+            int32_t a = mix_l[i] < 0 ? -mix_l[i] : mix_l[i];
+            if (a > m) m = a;
+        }
+        if (m > pk) pk = m;
+        if (m) { last_nz = f; cut = m; }
+        if (!stopped && !trk[0].tail && f > 8u)
+            stopped = f;
+    }
+    printf("     (mixer: peak %d, last sound block %u, tail expired at %u, last block's peak %d, hp %d dc %d)\n", pk, last_nz, stopped, cut, ins[0].hp, ins[0].dc);
+    check("the mixer's tail expired in the run", stopped && stopped < 6000u);
+    check("... and the SINE's low cut and DC blocker rest at exactly zero then (nothing part-settled kept)", ins[0].hp == 0 && ins[0].dc == 0);
+    check("... the last audible block is a tiny fraction of the hit (the cut at the tail's end is inaudible)", pk > 0 && cut * 1000 < pk);
+    /* the next hit after the long silence: it starts from that rest (hp, dc zero), keeps the insert as selected (wet at its
+     * target, the latched knobs) and sounds like the first one */
+    {
+        int32_t pk2 = 0, w0 = ins[0].w;
+        uint8_t k0 = ins[0].sk[0];
+        drum_hit(&trk[0], 100);
+        for (f = 0; f < 60u; f++) {
+            int32_t m = 0;
+            memset(mix_l, 0, sizeof mix_l);
+            drum_block_begin();
+            mix_part(&trk[0], CTL, NTRK);
+            for (i = 0; i < CTL; i++) {
+                int32_t a = mix_l[i] < 0 ? -mix_l[i] : mix_l[i];
+                if (a > m) m = a;
+            }
+            if (m > pk2) pk2 = m;
+        }
+        check("the next hit keeps the wet and the knobs and sounds like the first (no stale state, no lost insert)",
+              w0 == ins[0].w && ins[0].sk[0] == k0 && w0 > 0 && pk2 * 4 > pk && pk2 < pk * 4);
+    }
+}
+
 /* the outgoing SINE keeps ITS A B C while it fades: changing TYPE and the three knobs together must not change what the
  * fade-out block sounds like. The two runs differ only in the knobs after the switch. */
 static void outgoing_keeps_its_knobs(void)
@@ -440,6 +500,7 @@ int main(int argc, char **argv)
     outgoing_keeps_its_knobs();
     type_changes();
     decay_and_extremes();
+    mixer_tail();
     mn = "params";
     descriptors();
 #endif

@@ -164,12 +164,12 @@ static __attribute__((noinline)) void ins_sine(ins_t *s, int32_t *b, uint32_t n,
     sine_k_t k;
     ins_sine_k(&k, s->sk[0], s->sk[1], s->sk[2]);       /* the coefficients a block at a time, from the latched knobs */
     for (i = 0; i < n; i++) {
-        int32_t x = b[i], y, v;
+        int32_t x = b[i], xs = clamp(x, -4194303, 4194303), y, v;   /* (xs: x * 256 and its distance to hp stay in 32 bits) */
         s->w += clamp(tw - s->w, -SL_SLOPE, SL_SLOPE);
-        s->hp += ((x << 8) - s->hp) >> 8;               /* ~27 Hz low cut, as the drives */
-        v = clamp(x - (s->hp >> 8), -230000, 230000);
+        s->hp += (xs * 256 - s->hp) >> 8;               /* ~27 Hz low cut, as the drives (a multiply: no shifted negative) */
+        v = clamp(xs - (s->hp >> 8), -230000, 230000);
         y = ins_sine_f(&k, v);
-        s->dc += ((y << 12) - s->dc) >> 9;              /* DC blocker ~14 Hz: the signal-dependent offsets stay out (Q12: a */
+        s->dc += (y * 4096 - s->dc) >> 9;               /* DC blocker ~14 Hz: the signal-dependent offsets stay out (Q12: a */
         y -= (s->dc + 2048) >> 12;                      /* tail settles to a true zero, rounded; the Q8 one stalls at -511) */
         b[i] = pf_mix(x, y, s->w);
     }
@@ -330,6 +330,10 @@ static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint3
 static __attribute__((noinline)) void ins_idle(track_t *t)
 {
     ins_t *s = &ins[(uint32_t)(t - trk) % NTRK];
+#if GRIND_NATIVE
+    if (s->type == IT_SINE)                             /* the mixer stops the insert after its 64-block tail: the SINE's filters */
+        s->hp = s->dc = 0;                              /* rest at zero with it, not part-settled for the next hit (MIX stays on) */
+#endif
     if (s->w && !ins_on(t))
         memset(s, 0, sizeof *s);
 }

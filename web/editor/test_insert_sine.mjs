@@ -109,24 +109,40 @@ export async function runSineTests(log = console.log) {
     await pm0.write();
     ok(n0.m.upr[slot] && n0.m.upr[slot].fx[k17] === 8, "preset: TYPE 9 written to a Native0 device is clamped to 8");
 
-    /* project backup / restore */
-    const pj = new ProjectsModel(n1.s);
-    await set(n1, 9);
+    /* project backup / restore: known live values, saved; then all five changed; a restore of the loaded slot reloads it at once
+     * (mock_device.mjs: as the firmware loads the loaded slot again), and the live values are read back with GET */
+    const live = async (dev, I) => {
+      const out = [];
+      for (const id of [I.ITYPE, I.IA, I.IB, I.IC, I.IMIX]) out.push((await dev.s.request(CMD.GET, { scope: SCOPE.TRACK, track: 2, id, count: 1 })).values[0].value);
+      return out.join();
+    };
+    const put = async (dev, I, v) => {
+      for (const [k, x] of [["ITYPE", v[0]], ["IA", v[1]], ["IB", v[2]], ["IC", v[3]], ["IMIX", v[4]]]) {
+        const r = await dev.s.request(CMD.SET, { scope: SCOPE.TRACK, track: 2, id: I[k], value: x });
+        if (r.rc) throw new Error(`SET ${k}=${x}: rc ${r.rc}`);
+      }
+    };
+    const pj = new ProjectsModel(n1.s), WANT = [100, 20, 7, 55];
+    await put(n1, I1, [9, ...WANT]);
+    ok(n1.m.loaded === 0, "restore: slot A is the loaded slot (a restore of it reloads the live state at once)");
     await n1.s.request(CMD.SAVE, { slot: 0 });
     const bk = await pj.backupProject(0);
     const file = JSON.parse(JSON.stringify(bk.file)), rd = P.readProjectFile(file), proj = P.decodeProject(rd.record);
-    ok(proj.ok && proj.tracks[2].p[I1.ITYPE] === 9 && proj.tracks[2].p[I1.IA] === 100, "backup: the project record holds TYPE 9 and FOLD");
+    ok(proj.ok && proj.tracks[2].p[I1.ITYPE] === 9 && proj.tracks[2].p[I1.IA] === 100 && proj.tracks[2].p[I1.IB] === 20
+      && proj.tracks[2].p[I1.IC] === 7 && proj.tracks[2].p[I1.IMIX] === 55, "backup: the project record holds TYPE 9, A/B/C and MIX");
     ok(P.encodeProject(proj).every((b, i) => b === rd.record[i]), "backup: the record re-encodes byte for byte");
-    n1.m.tracks[2].p[I1.ITYPE] = 0;
+    await put(n1, I1, [3, 11, 99, 100, 9]);
+    ok(await live(n1, I1) === "3,11,99,100,9", "restore: all five live insert values changed before the restore");
     await pj.restoreProjectFile(file, 0);
-    await n1.s.request(CMD.SET, { scope: SCOPE.GLOBAL, track: 0, id: d1.G.indexOf("LOAD"), value: 1 }).catch(() => null);
-    const obj = n1.m.objBytes(1), pr = P.decodeProject(obj);
-    ok(pr.ok && pr.tracks[2].p[I1.ITYPE] === 9, "restore: TYPE 9 in the slot after RESTORE (Native1)");
-    /* the same file restored onto a Native0 device: the record is read, TYPE clamped by the device when loaded */
+    ok(await live(n1, I1) === `9,${WANT.join()}`, `restore (Native1): live TYPE 9 and A/B/C/MIX back as saved (${await live(n1, I1)})`);
+    const pr = P.decodeProject(n1.m.objBytes(1));
+    ok(pr.ok && pr.tracks[2].p[I1.ITYPE] === 9, "restore (Native1): TYPE 9 in the slot's bytes too");
+    /* the same file onto a Native0 device: the same four raw knob values, TYPE clamped to exactly 8 */
+    await put(n0, I0, [0, 1, 2, 3, 4]);
+    ok(n0.m.loaded === 0 && await live(n0, I0) === "0,1,2,3,4", "restore: the Native0 device's live values changed before the restore");
     const pj0 = new ProjectsModel(n0.s);
     await pj0.restoreProjectFile(file, 0);
-    await n0.s.request(CMD.SET, { scope: SCOPE.GLOBAL, track: 0, id: d0.G.indexOf("LOAD"), value: 1 }).catch(() => null);
-    ok(n0.m.tracks[2].p[I0.ITYPE] <= 8, "restore on Native0: TYPE never exceeds 8 on the device");
+    ok(await live(n0, I0) === `8,${WANT.join()}`, `restore (Native0): live TYPE exactly 8 and the same four raw values (${await live(n0, I0)})`);
   } finally { n1.s.close?.(); n0.s.close?.(); }
   return { passed, failed };
 }

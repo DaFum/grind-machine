@@ -112,6 +112,36 @@ with tempfile.TemporaryDirectory() as tmp:
     make_site.sim_page(out, sim)
     sys.stdout.buffer.write((out / "index.html").read_bytes())`, HERE, source).toString();
   checkLanding(assembled, bundledEditor, "assembled landing");
+  /* build_sim.sh --ref overlays this make_site.py on an older ref's editor tree: one without device_data_native.json (and the
+   * real Preview .19 tree, when the repository has it) still assembles, with no native data inlined and none invented */
+  const mixed = py(`import json, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import make_site
+here = Path(sys.argv[1])
+out = {}
+def built(root):
+    make_site.HERE = root
+    html = make_site.editor_html()
+    return json.loads(re.search(r'id="editor-src">([^<]*)</script>', html).group(1)), html
+with tempfile.TemporaryDirectory() as tmp:
+    old = Path(tmp) / "old"
+    shutil.copytree(here, old, ignore=shutil.ignore_patterns("device_data_native.json", "node_modules"))
+    src, html = built(old)
+    out["synthetic"] = ["dataNative" not in src, "if (src.dataNative)" in html, "data" in src]
+    ref = "b926606094b2df27f3cf496e67690292ed6916c3"
+    arc = subprocess.run(["git", "-C", str(here.parent), "archive", ref, "web"], capture_output=True)
+    if arc.returncode == 0:
+        tar = Path(tmp) / "p19.tar"
+        tar.write_bytes(arc.stdout)
+        (Path(tmp) / "p19").mkdir()
+        subprocess.run(["tar", "-xf", str(tar), "-C", str(Path(tmp) / "p19")], check=True)
+        src, html = built(Path(tmp) / "p19" / "web")
+        out["preview19"] = ["dataNative" not in src, "data" in src]
+print(json.dumps(out))`, HERE).toString();
+  const mx = JSON.parse(mixed);
+  ok(mx.synthetic.every(Boolean), "editor site: an editor tree without device_data_native.json (a --ref build) assembles with no native data");
+  if (mx.preview19) ok(mx.preview19.every(Boolean), "editor site: the Preview .19 editor tree assembles with its own data only");
   for (const where of ["build/sim", "build/sim/preview", "build/site"]) {
     const dir = join(HERE, "..", where), front = join(dir, "index.html");
     if (!existsSync(join(dir, "fm1sim.wasm")) || !existsSync(front)) continue;

@@ -70,7 +70,7 @@ function linkModules(mods, urlOf) {
 try {
   const src = JSON.parse(document.getElementById("editor-src").textContent);
   globalThis.HORTATOR_DEVICE_DATA = src.data;
-  globalThis.HORTATOR_DEVICE_DATA_NATIVE = src.dataNative;
+  if (src.dataNative) globalThis.HORTATOR_DEVICE_DATA_NATIVE = src.dataNative;   // (only an editor revision that has Native1 data)
   const urls = linkModules(src.modules, (code) => URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
   await import(urls["app.mjs"]);
 } catch (e) {
@@ -102,8 +102,11 @@ def editor_html():
         raise SystemExit("editor.html must contain </body>, its app.mjs script and its @font-face src once; update make_site.py")
     mods = {f.name: f.read_text(encoding="utf-8") for f in sorted((HERE / "editor").glob("*.mjs")) if not f.name.startswith("test_")}
     data = json.loads((HERE / "editor" / "device_data.json").read_text(encoding="utf-8"))
-    data_native = json.loads((HERE / "editor" / "device_data_native.json").read_text(encoding="utf-8"))
-    payload = json.dumps({"modules": mods, "data": data, "dataNative": data_native}, separators=(",", ":")).replace("<", "\\u003c")  # (no </script>)
+    native = HERE / "editor" / "device_data_native.json"   # (an older editor revision, as build_sim.sh --ref packages one, has none: its modules never ask)
+    src = {"modules": mods, "data": data}
+    if native.is_file():
+        src["dataNative"] = json.loads(native.read_text(encoding="utf-8"))
+    payload = json.dumps(src, separators=(",", ":")).replace("<", "\\u003c")  # (no </script>)
     html = html.replace(EDITOR_TAG, f'<script type="application/json" id="editor-src">{payload}</script>\n'
                                      f'<script type="module">\n{EDITOR_LOADER}\n</script>')
     font = editor_font()
