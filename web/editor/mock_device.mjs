@@ -36,10 +36,12 @@ import {
 } from "./proto.mjs";
 import { DATA_OFF, HDR_SIZE, SECTOR, SLOT_MAX, SLOT_SIZE, WINDOW, WINDOW_N, crc16, headerProblem, parseHeader } from "./sample.mjs";
 
-export async function loadDeviceData() {
-  const inlined = globalThis.HORTATOR_DEVICE_DATA; // the published page carries it (web/make_site.py inlines it)
+/** the firmware's tables as the mock answers from them: the default GRIND_NATIVE=0 ones (device_data.json), or with
+ * { native: true } those of a GRIND_NATIVE=1 build (device_data_native.json: the appended INSERT type SINE, the GRIND pages) */
+export async function loadDeviceData({ native = false } = {}) {
+  const inlined = native ? globalThis.HORTATOR_DEVICE_DATA_NATIVE : globalThis.HORTATOR_DEVICE_DATA; // the published page carries both (web/make_site.py inlines them)
   if (inlined) return JSON.parse(JSON.stringify(inlined));
-  const url = new URL("./device_data.json", import.meta.url);
+  const url = new URL(native ? "./device_data_native.json" : "./device_data.json", import.meta.url);
   if (typeof process !== "undefined" && process.versions && process.versions.node) {
     const { readFile } = await import("node:fs/promises");
     return JSON.parse(await readFile(url, "utf8"));
@@ -253,7 +255,7 @@ export class MockDevice {
       var_len: vars ? vars.length : 0 });
     return { record, locks, vars };
   }
-  imageOf({ record, locks, vars }) {
+  imageOf({ record, locks, vars }) { // (the INSERT TYPE read as project.c proj_load does: knob_in clamps it to this firmware's types)
     const p = decodeProject(record);
     if (!p.full) { // an older record: kept as is in flash; the device converts it at load (not emulated). FDRF: decoded
       // as the firmware converts it (proj_xp_move: NUDGE 0), its own bytes kept in flash
@@ -262,7 +264,7 @@ export class MockDevice {
       return img;
     }
     return { name: p.name, g: p.g, sel: p.sel, song: [...p.song], old: null,
-      tracks: p.tracks.map((t) => ({ p: t.p, pre: this.preDec(t.pre), preEd: t.preEd })),
+      tracks: p.tracks.map((t) => ({ p: t.p.map((v, i) => (i === this.P.ITYPE ? clamp(v, this.d.tp[i].min, this.d.tp[i].max) : v)), pre: this.preDec(t.pre), preEd: t.preEd })),
       steps1: p.tracks.map((t) => t.steps), vars: vars ? decodeVars(vars).entries : Array(7).fill(null),
       locks: locks ? decodeLocks(locks).events : [], lockOn: locks ? decodeLocks(locks).on : 0 };
   }
@@ -387,7 +389,10 @@ export class MockDevice {
     const P = this.P;
     if (id >= P.IA && id <= P.IC) {
       const ty = t.p[P.ITYPE];
-      return ty <= 0 || ty >= 9 ? this.d.tp[id] : this.d.insDesc[ty < 5 ? 0 : ty === 5 ? 1 : 2][id - P.IA];
+      /* the TYPE's last value and its INS_DESC row are the firmware's (the data's TYPE max, insRow: ins_desc itself); data
+       * without insRow (GRIND_NATIVE=0: nine types, three rows) is the older rule */
+      const row = this.d.insRow ? this.d.insRow[ty] : ty < 5 ? 0 : ty === 5 ? 1 : 2;
+      return ty <= 0 || ty > this.d.tp[P.ITYPE].max || row < 0 ? this.d.tp[id] : this.d.insDesc[row][id - P.IA];
     }
     if (id >= P.E0 && id <= P.E7) return this.d.models[t.p[P.MODEL]].edit[id - P.E0];
     if (id === P.RSTRCT && t.p[P.RMODEL] === 3) return this.d.rsChordDesc;

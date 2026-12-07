@@ -60,8 +60,9 @@ async function editorSite() {
     const src = m ? JSON.parse(m[1]) : { modules: {}, data: null }, rest = m ? page.replace(m[0], "") : page;
     ok(!!m && Object.keys(src.modules).sort().join() === want.join()
       && want.every((f) => src.modules[f] === readFileSync(join(HERE, "editor", f), "utf8"))
-      && JSON.stringify(src.data) === JSON.stringify(JSON.parse(readFileSync(join(HERE, "editor/device_data.json"), "utf8"))),
-    `editor site (${where}): one file, every module and device_data.json inlined`);
+      && JSON.stringify(src.data) === JSON.stringify(JSON.parse(readFileSync(join(HERE, "editor/device_data.json"), "utf8")))
+      && JSON.stringify(src.dataNative) === JSON.stringify(JSON.parse(readFileSync(join(HERE, "editor/device_data_native.json"), "utf8"))),
+    `editor site (${where}): one file, every module and both device data files (GRIND_NATIVE 0 and 1) inlined`);
     const urls = [...rest.replace(/url\("data:[^"]*"\)/g, "").matchAll(/\b(?:https?:)?\/\/[^\s"'`)<>]+/g)].map((x) => x[0]);
     const anchors = new Set([...rest.matchAll(/<a [^>]*href="([^"]+)"/g)].map((x) => x[1]));
     const counter = (u) => /^https:\/\/(gc\.zgo\.at\/count\.js$|(www|\$\{code\})\.goatcounter\.com\b)/.test(u); // sim/counter.js
@@ -76,13 +77,14 @@ async function editorSite() {
       const linkModules = new Function(`${lm[1]}; return linkModules;`)();
       const map = linkModules(src.modules, (code) => `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
       globalThis.HORTATOR_DEVICE_DATA = src.data;
+      globalThis.HORTATOR_DEVICE_DATA_NATIVE = src.dataNative;
       try {
         const loaded = Object.fromEntries(await Promise.all(Object.entries(map).filter(([f]) => f !== "app.mjs")
           .map(async ([f, u]) => [f, await import(u)])));
         const { runPageTests } = await import("./editor/test_page.mjs");
         r = await runPageTests((x) => console.log(x), loaded);
         r.failed += loaded["proto.mjs"] === undefined || (await loaded["mock_device.mjs"].loadDeviceData()).P.length !== src.data.P.length ? 1 : 0;
-      } finally { delete globalThis.HORTATOR_DEVICE_DATA; }
+      } finally { delete globalThis.HORTATOR_DEVICE_DATA; delete globalThis.HORTATOR_DEVICE_DATA_NATIVE; }
     }
     ok(!r.failed && /params\.has\("mock"\)/.test(src.modules["app.mjs"]),
       `editor site (${where}): the inlined modules pass the page tests (${r.passed} checks); ?mock kept`);
@@ -354,6 +356,7 @@ await simCue();
 await editorPage();
 await editorSite();
 await (async () => { const r = await (await import("./editor/test_tab_projects.mjs")).runProjectsTests((s) => console.log(s)); ok(!r.failed, `editor: Projects tab against the mock device (${r.passed} checks)`); })();
+await import("./editor/test_insert_sine.mjs").then(async (t) => { const r = await t.runSineTests((s) => console.log(s)); ok(!r.failed && r.passed > 40, `editor: INSERT TYPE 9 SINE (Native0 / Native1 data, protocol, presets, backup, restore; ${r.passed} checks)`); });
 await import("./editor/test_tab_presets.mjs").then(async (t) => { const r = await t.runPresetsTests((s) => console.log(s)); ok(!r.failed, `editor: Presets tab against the mock device (${r.passed} checks)`); });
 { const r = await (await import("./editor/test_tab_patterns.mjs")).runPatternTests((x) => console.log(x)); ok(!r.failed, `editor: Patterns tab against the mock device (${r.passed} checks)`); }
 { const r = await (await import("./editor/test_tab_samples.mjs")).runSamplesTests((x) => console.log(x)); ok(!r.failed, `editor: Samples tab against the mock device (${r.passed} checks)`); }

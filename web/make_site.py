@@ -15,7 +15,7 @@
                               both, the plain one first (2026-10-09)
   webapp/installer/index.html index_pkg.html with fm1pkg.js, fm1ota.js, sim/counter.js and the metadata inlined
   webapp/editor/index.html    editor.html (Hortator's editor) in one file: its modules (editor/*.mjs but the tests)
-                              and device_data.json (for ?mock) inlined, the typeface embedded, sim/counter.js's
+                              and device_data.json / device_data_native.json (for ?mock) inlined, the typeface embedded, sim/counter.js's
                               visit count; nothing else is fetched, so a saved copy works offline
   manual/index.html           the manual (docs/manual/*.md, built by tools/build_manual.py; search is in the page)
   src/                        not touched
@@ -70,6 +70,7 @@ function linkModules(mods, urlOf) {
 try {
   const src = JSON.parse(document.getElementById("editor-src").textContent);
   globalThis.HORTATOR_DEVICE_DATA = src.data;
+  globalThis.HORTATOR_DEVICE_DATA_NATIVE = src.dataNative;
   const urls = linkModules(src.modules, (code) => URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
   await import(urls["app.mjs"]);
 } catch (e) {
@@ -101,7 +102,8 @@ def editor_html():
         raise SystemExit("editor.html must contain </body>, its app.mjs script and its @font-face src once; update make_site.py")
     mods = {f.name: f.read_text(encoding="utf-8") for f in sorted((HERE / "editor").glob("*.mjs")) if not f.name.startswith("test_")}
     data = json.loads((HERE / "editor" / "device_data.json").read_text(encoding="utf-8"))
-    payload = json.dumps({"modules": mods, "data": data}, separators=(",", ":")).replace("<", "\\u003c")  # (no </script>)
+    data_native = json.loads((HERE / "editor" / "device_data_native.json").read_text(encoding="utf-8"))
+    payload = json.dumps({"modules": mods, "data": data, "dataNative": data_native}, separators=(",", ":")).replace("<", "\\u003c")  # (no </script>)
     html = html.replace(EDITOR_TAG, f'<script type="application/json" id="editor-src">{payload}</script>\n'
                                      f'<script type="module">\n{EDITOR_LOADER}\n</script>')
     font = editor_font()
