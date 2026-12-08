@@ -792,6 +792,21 @@ static void dup_guard_case(void)                           /* DUPLICATE's epoch 
     check_("the transaction's guard stays closed over the epoch check (the first IRQ-on comes after the writes)", irq_dup_seen == 2);
     check_("(and the step was copied)", trk[0].step[16].nt == 3);
 }
+static void one_bump_case(void)                            /* a step whose cell and locks both change moves the revision once */
+{
+    uint32_t e0, r0, e1, r1;
+    step_t x = trk[K].step[ST];
+    uint8_t id = P_LEVEL;
+    int8_t v = 77;
+    song.sel = (uint8_t)K;
+    lock_clear_step(K, ST, 0);
+    x.nt = (int8_t)(x.nt + 5);
+    be_sx_token(&e0, &r0);
+    tl_put_step(K, ST, &x, &id, &v, 1, 0);
+    be_sx_token(&e1, &r1);
+    cur_name = "paste";
+    check_("a step with its cell and its locks changed: the revision moves once", e1 == e0 && r1 == r0 + 1u);
+}
 static void switch_tests(void)                             /* (last: the loaded project is another one afterwards) */
 {
     staged_switch_case("paste step, real slot switch after the last lock", 0, 3);
@@ -810,6 +825,7 @@ int main(void)
     context_tests();
     playback_tests();
     token_tests();
+    one_bump_case();
     switch_tests();
     dup_guard_case();
     printf("test_be_revision: %d/%d ok\n", total - fails, total);

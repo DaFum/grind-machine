@@ -149,10 +149,10 @@ static int tl_put_step(uint32_t k, uint32_t s, const step_t *st, const uint8_t *
     {
         be_sx_step_decl(be_o, &trk[k].step[s]);
         trk[k].step[s] = cell;
-        be_sx_step_chk_isr(be_o, &trk[k].step[s]);
+        chg = memcmp(&be_o, &trk[k].step[s], sizeof be_o) != 0;
     }
-    chg = (uint32_t)lk_step_put(&mo.b, k, s, u, uv, ord, nu, &refused);
-    be_sx_n_isr(chg);                               /* (moved or not: one bump for the set) */
+    chg |= (uint32_t)lk_step_put(&mo.b, k, s, u, uv, ord, nu, &refused);
+    be_sx_n_isr(chg);                               /* (the cell or the set moved: one bump for the step) */
     if (nu > refused)
         gm_events_changed_isr(k, s);
     fm1_irq_on();
