@@ -154,9 +154,9 @@ static int tl_clip_locks_same(uint32_t k, uint32_t s, uint32_t j)   /* the clipb
 /* A paste runs as one pass in one context: when a cue's switch (the epoch moves) fell inside it, the pass is made again from
  * the comparison, so no decision taken against the old bank is left on the new one. Three tries; a switch every pass is
  * not a thing that happens. */
-#define be_sx_pass_decl() uint32_t be_pe; int be_pn = 0;
-#define be_sx_pass_open() be_pass: be_pe = be_sx_epoch_now();
-#define be_sx_pass_close() do { if (be_sx_epoch_now() != be_pe && ++be_pn < 3) goto be_pass; } while (0)
+#define be_sx_pass_decl() uint32_t be_pe; uint8_t be_pf; int be_pn = 0;
+#define be_sx_pass_open() be_pass: be_pe = be_sx_epoch_now(); be_pf = tl.full;   /* (LOCKS FULL from before the pass stays, the cut pass's own goes with it) */
+#define be_sx_pass_close() do { if (be_sx_epoch_now() != be_pe && ++be_pn < 3) { tl.full = be_pf; goto be_pass; } } while (0)
 #define be_sx_not_kept() && !tl_keep_now()
 #else
 #define be_sx_keep_buf(k, s) ((void)0)

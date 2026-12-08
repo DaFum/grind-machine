@@ -292,12 +292,15 @@ static void paste_across_switch(void)                      /* a cue's context sw
     check_("a context switch between the comparison and the paste: the other lock is cleared", !lock_get(K, ST, P_PAN, &v));
     check_("(and the pasted one is there)", lock_get(K, ST, P_LEVEL, &v) && v == 40);
 }
+static int race_full;                                      /* the cut pass leaves LOCKS FULL behind */
 static int race_at;                                        /* the window the next paste is hit in: 1 after the epoch was read, 2 between the cell and the locks */
 static void tl_race(int where)
 {
     if (where != race_at)
         return;
     race_at = 0;
+    if (race_full)
+        tl.full = 1;                                       /* the pass that is cut short had met a full bank */
     lock_clear_step(K, ST, 0);                             /* a cue's switch: a bank with another lock on this step */
     lock_set(K, ST, P_PAN, 7);
     ctx_isr();
@@ -319,6 +322,21 @@ static void race_case(const char *what, int where, int clip)
     check_("the switch happened", race_at == 0);
     check_("no foreign lock is left on the step", !lock_get(K, ST, P_PAN, &v));
     check_("the pasted lock is there", lock_get(K, ST, P_LEVEL, &v) && v == 40);
+}
+static void race_full_case(const char *what, int before)   /* LOCKS FULL: only what the final pass met, plus what came before it */
+{
+    song.sel = (uint8_t)K;
+    lock_clear_step(K, ST, 0);
+    lock_set(K, ST, P_LEVEL, 40);
+    tl_copy(K, ST, 1);
+    tl.full = (uint8_t)before;
+    race_full = 1;
+    race_at = 2;
+    tl_clip_in(K, ST, 0);                                  /* (the clipboard path leaves the flag for its caller's message) */
+    race_full = 0;
+    cur_name = what;
+    check_(before ? "an earlier step's LOCKS FULL is kept" : "the cut pass's LOCKS FULL is dropped", tl.full == (uint8_t)before);
+    tl.full = 0;
 }
 static uint32_t cms;
 static void clock_beats(uint32_t step_ms)                                 /* 25 external clock pulses: one measured beat */
@@ -525,6 +543,8 @@ static void step_tests(void)
     race_case("paste step, switch between the cell and the locks", 2, 0);
     race_case("clipboard step, switch after the epoch read", 1, 1);
     race_case("clipboard step, switch between the cell and the locks", 2, 1);
+    race_full_case("a full bank met by the cut pass", 0);
+    race_full_case("a full bank met earlier", 1);
     cur_name = "steps";
     run("an external clock moves the tempo", 1, clock_140);
     run("the same external beat again", 0, clock_140);
