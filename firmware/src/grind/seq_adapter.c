@@ -94,26 +94,30 @@ static gm_result gm_native_export(gm_pattern *out)
  * running song refuses. */
 static gm_result gm_native_publish(const gm_pattern *p)
 {
-    uint32_t t, s, sx_fp;
+    uint32_t t, s, sx_chg = 0;
     gm_result r = gm_native_check(p);
     if (r != GM_OK)
         return r;
     if (song.playing || transport_req == 1u || chain.running)   /* (a queued PLAY starts next block) */
         return GM_UNSUPPORTED;
     fm1_irq_off();                                    /* (no ISR reads a half-written track) */
-    sx_fp = be_sx_pat_fp();
     for (t = 0; t < GM_TRACKS; t++) {
         uint8_t id;
+        int16_t len = (int16_t)p->timing[t].length, div, sw = (int16_t)p->timing[t].swing, src = (int16_t)p->timing[t].source;
         gm_native_division(p->timing[t].division, &id);
-        trk[t].p[P_SLEN] = p->timing[t].length;
-        trk[t].p[P_SDIV] = id;
-        trk[t].p[P_SSWING] = p->timing[t].swing;
-        trk[t].p[P_SRC] = p->timing[t].source;
-        for (s = 0; s < GM_STEPS; s++)
+        div = (int16_t)id;
+        sx_chg |= (uint32_t)(trk[t].p[P_SLEN] != len || trk[t].p[P_SDIV] != div || trk[t].p[P_SSWING] != sw || trk[t].p[P_SRC] != src);
+        trk[t].p[P_SLEN] = len;
+        trk[t].p[P_SDIV] = div;
+        trk[t].p[P_SSWING] = sw;
+        trk[t].p[P_SRC] = src;
+        for (s = 0; s < GM_STEPS; s++) {
+            step_t old = trk[t].step[s];
             gm_to_native(&trk[t].step[s], p->cell[t][s]);
+            sx_chg |= (uint32_t)(memcmp(&old, &trk[t].step[s], sizeof old) != 0);
+        }
     }
-    if (sx_fp != be_sx_pat_fp())
-        be_sx_bump_isr();                             /* BE05 T14: a whole pattern published (stopped only) that differs from the live one */
+    be_sx_n_isr(sx_chg);                              /* BE05 T14: a whole pattern published (stopped only) that differs from the live one: exact, per cell and per timing byte */
     fm1_irq_on();
     return GM_OK;
 }

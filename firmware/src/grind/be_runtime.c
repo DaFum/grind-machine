@@ -84,55 +84,44 @@ static int be_sx_current(uint32_t epoch, uint32_t rev)
     return ok;
 }
 
-/* FNV-1a of track t's pattern cells (every one, the ones past LEN too): for a writer that rewrites many cells (CLEAR) */
-static uint32_t be_sx_steps_fp(uint32_t k)
-{
-    uint32_t h = 2166136261u, i;
-    const uint8_t *b = (const uint8_t *)trk[k].step;
-    for (i = 0; i < sizeof trk[k].step; i++)
-        h = (h ^ b[i]) * 16777619u;
-    return h;
-}
-
 static int be_sx_recipes_differ(void) { return memcmp(be_act, be_undo, sizeof be_act) != 0; }
 
-/* FNV-1a of every track's pattern cells and timing (LEN DIV SWG SRC): for the whole-pattern writers (publish) */
-static uint32_t be_sx_pat_fp(void)
+/* What track k's sound export reads, as bytes: the resting knobs (never an LFO's or a lock's transient), the recipe with its
+ * layer locks, the morph endpoints, POS and ON, the preset the sound is a copy of and whether it was edited. A copy and a
+ * byte compare, not a hash: for the compound writers (a model, a preset, a recipe) that touch many bytes. */
+typedef struct {
+    int16_t rest[P_COUNT];
+    be_recipe act;
+    be_endpoint ep[2];
+    uint8_t pos, on, pre_lo, pre_hi, pre_ed;
+} be_sx_snap_real;
+typedef char be_sx_snap_fits[sizeof(be_sx_snap_real) <= sizeof(be_sx_snap_t) ? 1 : -1];   /* (the opaque copy in core.h holds it) */
+static void be_sx_snap_take(be_sx_snap_t *o, uint32_t k)
 {
-    uint32_t h = 2166136261u, k;
-    for (k = 0; k < NTRK; k++) {
-        h = (h ^ be_sx_steps_fp(k)) * 16777619u;
-        h = (h ^ (uint16_t)trk[k].p[P_SLEN]) * 16777619u;
-        h = (h ^ (uint16_t)trk[k].p[P_SDIV]) * 16777619u;
-        h = (h ^ (uint16_t)trk[k].p[P_SSWING]) * 16777619u;
-        h = (h ^ (uint16_t)trk[k].p[P_SRC]) * 16777619u;
-    }
-    return h;
+    be_sx_snap_real *s = (be_sx_snap_real *)o;
+    uint32_t i;
+    memset(o, 0, sizeof *o);                              /* (the padding is the same bytes every time) */
+    for (i = 0; i < P_COUNT; i++)
+        s->rest[i] = be_sx_rest(k, i);
+    s->act = be_act[k];
+    s->ep[0] = be_ep[k][0];
+    s->ep[1] = be_ep[k][1];
+    s->pos = be_mpos[k];
+    s->on = be_mon[k];
+    s->pre_lo = (uint8_t)(trk[k].pre & 0xFFu);
+    s->pre_hi = (uint8_t)(trk[k].pre >> 8);
+    s->pre_ed = trk[k].pre_ed;
 }
-
-/* FNV-1a of what track k's sound export reads: the resting knobs (never an LFO's or a lock's transient), the recipe with its
- * layer locks, the morph endpoints, POS and ON. For compound writers (a model, a preset, a recipe) that touch many bytes. */
-static uint32_t be_sx_track_fp(uint32_t k)
+static int be_sx_snap_differs(const be_sx_snap_t *o, uint32_t k)
 {
-    uint32_t h = 2166136261u, i;
-    const uint8_t *b;
-    for (i = 0; i < P_COUNT; i++) {
-        uint32_t v = (uint16_t)be_sx_rest(k, i);
-        h = (h ^ (v & 0xFFu)) * 16777619u;
-        h = (h ^ (v >> 8)) * 16777619u;
-    }
-    b = (const uint8_t *)&be_act[k];
-    for (i = 0; i < sizeof be_act[k]; i++)
-        h = (h ^ b[i]) * 16777619u;
-    b = (const uint8_t *)be_ep[k];
-    for (i = 0; i < sizeof be_ep[k]; i++)
-        h = (h ^ b[i]) * 16777619u;
-    h = (h ^ be_mpos[k]) * 16777619u;
-    h = (h ^ be_mon[k]) * 16777619u;
-    h = (h ^ (trk[k].pre & 0xFFu)) * 16777619u;           /* the preset the sound is a copy of, and whether it was edited */
-    h = (h ^ (trk[k].pre >> 8)) * 16777619u;
-    h = (h ^ trk[k].pre_ed) * 16777619u;
-    return h;
+    const be_sx_snap_real *s = (const be_sx_snap_real *)o;
+    uint32_t i;
+    for (i = 0; i < P_COUNT; i++)
+        if (s->rest[i] != be_sx_rest(k, i))
+            return 1;
+    return memcmp(&s->act, &be_act[k], sizeof s->act) != 0 || memcmp(&s->ep[0], &be_ep[k][0], sizeof s->ep[0]) != 0 ||
+           memcmp(&s->ep[1], &be_ep[k][1], sizeof s->ep[1]) != 0 || s->pos != be_mpos[k] || s->on != be_mon[k] ||
+           s->pre_lo != (uint8_t)(trk[k].pre & 0xFFu) || s->pre_hi != (uint8_t)(trk[k].pre >> 8) || s->pre_ed != trk[k].pre_ed;
 }
 
 static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX, MDEC, FBK of the generic FM model */
