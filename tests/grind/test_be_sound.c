@@ -683,6 +683,13 @@ static void real_edit_paths_end_on(void)
     ml_set(&trk[TR], P_E1, 70);
     check("a learned CC on a morphed knob (DECAY) ends ON", be_mon[TR] == 0);
     be_morph_set_on(TR, 1);
+    mo.base_ok |= 1u << TR;                              /* MOTION holds INDEX at 80 over a resting base of 20: a CC of 80 changes the base only */
+    mo.base[TR][P_E2] = 20;
+    trk[TR].p[P_E2] = 80;
+    ml_set(&trk[TR], P_E2, 80);
+    check("a learned CC that changes only MOTION's resting base ends ON (the knob already shows that value)", be_mon[TR] == 0 && mo.base[TR][P_E2] == 80);
+    mo.base_ok &= ~(1u << TR);
+    be_morph_set_on(TR, 1);
     motion_capture(&trk[TR], P_LEVEL);
     check("a panel knob turn of an unrelated parameter keeps ON", be_mon[TR] == 1);
     motion_capture(&trk[TR], P_E0);

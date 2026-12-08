@@ -713,6 +713,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         for (id = P_FTYPE; id <= P_FDEC; id++)
             TSEL->p[id] = TP[id].def;                   /* the FILTER too (spec 2026-10-08 §3) */
         motion_rebase(song.sel);
+        be_base_edited(song.sel, P_E0);                 /* BE05: the base knobs are replaced (SOUND MORPH's ON would hide them) */
         fm1_irq_on();
         ui_message("SOUND INIT");
         ui.force = 1;

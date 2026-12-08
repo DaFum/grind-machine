@@ -1149,6 +1149,28 @@ static void morph_is_suspended_during_a_preset_audition(void)
     check("ui: when the audition ends the morph is back (ON kept, POS 50 resolves INDEX 20)", be_mon[2] == 1 && q[2] == 20);
 }
 
+static void morph_ends_with_init_sound(void)
+{
+    uint32_t ok = 1, k;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    trk[2].p[P_E2] = 10;
+    be_morph_capture(2, 0);
+    trk[2].p[P_E2] = 30;
+    be_morph_capture(2, 1);
+    be_morph_set_pos(2, 50);
+    ok &= be_morph_set_on(2, 1) == 0;
+    for (k = 0; k < NPAGES && (ui.home || !str_eq(cur_page()->title, "TOOLS")); k++)
+        tap(B_SAVE);
+    turn(EN_K1 + 1, 1);                                           /* INIT SOUND: one detent arms, */
+    frames(2);
+    turn(EN_K1 + 1, 1);                                           /* a second acts */
+    frames(2);
+    check("ui: INIT SOUND replaces the FM base: ON ends, the endpoints stay", ok && str_eq(ui.msg, "SOUND INIT") && be_mon[2] == 0 &&
+          (be_ep[2][0].flags & BE_EP_VALID) && (be_ep[2][1].flags & BE_EP_VALID));
+}
+
 static void morph_with_a_held_step_makes_no_lock(void)
 {
     uint32_t ok = 1, id;
@@ -1289,6 +1311,7 @@ int main(void)
     morph_mismatch_is_said();
     morph_manual_edit_turns_on_off();
     morph_is_suspended_during_a_preset_audition();
+    morph_ends_with_init_sound();
     morph_with_a_held_step_makes_no_lock();
     tmbr_commit_keeps_newer_morph_and_undo_swaps_only_its_own();
     morph_page_draws_its_state();
