@@ -153,12 +153,20 @@ export async function runSineTests(log = console.log) {
     const pj0 = new ProjectsModel(n0.s);
     await pj0.restoreProjectFile(file, 0);
     ok(await live(n0, I0) === `8,${WANT.join()}`, `restore (Native0): live TYPE exactly 8 and the same four raw values (${await live(n0, I0)})`);
+    const fl0 = () => n0.m.request(CMD.BACKUP_LIST).objects;
+    ok(!(fl0()[1].flags & P.BF.UNSAVED) && !(n0.m.state().dirty & 1), "restore into the loaded slot (Native0): the normalised load is clean, not unsaved");
+    await put(n0, I0, [7, WANT[0], WANT[1], WANT[2], WANT[3]]);
+    ok(!!(fl0()[1].flags & P.BF.UNSAVED), "restore into the loaded slot (Native0): a later live TYPE edit marks it unsaved");
+    await pj0.restoreProjectFile(file, 0);
     await pj0.restoreProjectFile(file, 2);
     const st0 = n0.m.state(), l0 = n0.m.request(CMD.BACKUP_LIST).objects[3];
     ok(!(st0.dirty & 4) && !(l0.flags & P.BF.UNSAVED) && P.decodeProject(n0.m.objBytes(3)).tracks[2].p[I0.ITYPE] === 9, "restore into slot C (Native0): clean, the stored record keeps TYPE 9, no unsaved flag");
     const c0 = await n0.s.request(CMD.CUE, { kind: P.CUE.SLOT, n: 2 });
     ok(c0.rc === 0 && n0.m.state().slot === 2 && await live(n0, I0) === `8,${WANT.join()}`, `CUE into slot C (Native0): the switch succeeded, live TYPE exactly 8 and the same four raw values (${await live(n0, I0)})`);
     ok(P.decodeProject(n0.m.objBytes(3)).tracks[2].p[I0.ITYPE] === 9, "CUE into slot C (Native0): the stored record still holds TYPE 9");
+    ok(!(fl0()[3].flags & P.BF.UNSAVED) && !(n0.m.state().dirty & 4), "CUE into slot C (Native0): the normalised load is clean, not unsaved");
+    await put(n0, I0, [7, WANT[0], WANT[1], WANT[2], WANT[3]]);
+    ok(!!(fl0()[3].flags & P.BF.UNSAVED), "CUE into slot C (Native0): a later live TYPE edit marks it unsaved");
   } finally { n1.s.close?.(); n0.s.close?.(); }
   return { passed, failed };
 }

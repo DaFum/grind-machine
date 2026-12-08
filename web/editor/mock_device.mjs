@@ -371,7 +371,12 @@ export class MockDevice {
     const f = this.flashObjects(s);
     if (!f) return true;
     const o = this.objectsOf(s === this.loaded ? this.liveImage() : this.slots[s], s), eq = (a, b) => (!a && !b) || (a && b && a.length === b.length && a.every((x, i) => x === b[i]));
-    const fp = decodeProject(f.record), fr = fp.old && fp.full ? encodeProject(fp) : f.record; // (FDRF: as converted at load)
+    const fp = decodeProject(f.record);
+    let fr = fp.old && fp.full ? encodeProject(fp) : f.record; // (FDRF: as converted at load)
+    if (s === this.loaded && fp.full && fp.tracks.some((t) => this.liveParams(t.p).some((v, i) => v !== t.p[i]))) {
+      fp.tracks = fp.tracks.map((t) => ({ ...t, p: this.liveParams(t.p) })); // the loaded slot's baseline is the record as normalised at load
+      fr = encodeProject(fp);                                                // (project.c live_sum0); flash itself is unchanged
+    }
     return !eq(o.record, fr) || !eq(o.locks, f.locks) || !eq(o.vars, f.vars);
   }
   vmask(s) {
