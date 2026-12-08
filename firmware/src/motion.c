@@ -185,8 +185,7 @@ static void motion_add(uint32_t k, uint32_t s, uint32_t id, int32_t v)   /* repl
         return;
     }
     be_sx_chg_isr(r);                              /* BE05: an event of a new value, or a new place */
-    if (!((mo.b.on >> k) & 1u))
-        be_sx_bump_isr();                          /* (the play mask changed with it) */
+    be_sx_if_isr(!((mo.b.on >> k) & 1u));          /* (the play mask changed with it) */
     mo.b.on |= (uint8_t)(1u << k);
     gm_events_changed_isr(k, s);                   /* (a queued BRUTAL mutation made without this event is dropped) */
 }
@@ -247,8 +246,7 @@ static void motion_capture(track_t *t, uint32_t id)
 static void motion_set_play(uint32_t k, int on)   /* the MOTION page's PLAY */
 {
     fm1_irq_off();
-    if (((mo.b.on >> k) & 1u) != (uint32_t)(on != 0))
-        be_sx_bump_isr();                          /* BE05: the play mask really changes */
+    be_sx_if_isr(((mo.b.on >> k) & 1u) != (uint32_t)(on != 0));   /* BE05: the play mask really changes */
     if (on) {
         mo.b.on |= (uint8_t)(1u << k);
     } else {
@@ -264,8 +262,7 @@ static void motion_clear(uint32_t k)              /* track k's motion events gon
     motion_restore(k);
     gone = lk_clear_track(&mo.b, k, LK_MOTION);
     be_sx_n_isr(gone);                             /* BE05: events removed ... */
-    if ((mo.b.on >> k) & 1u)
-        be_sx_bump_isr();                          /* ... or the play mask */
+    be_sx_if_isr((mo.b.on >> k) & 1u);             /* ... or the play mask */
     mo.b.on &= (uint8_t)~(1u << k);
     mo.full = 0;
     fm1_irq_on();
