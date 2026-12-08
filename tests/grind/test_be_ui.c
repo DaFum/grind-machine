@@ -1121,6 +1121,34 @@ static void morph_manual_edit_turns_on_off(void)
     check("ui: a manual edit of a morphed base knob ends ON; the endpoints stay and CAP still works", ok);
 }
 
+static void morph_is_suspended_during_a_preset_audition(void)
+{
+    int16_t buf[8];
+    const int16_t *q;
+    uint32_t ok = 1;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    trk[2].p[P_E2] = 10;
+    be_morph_capture(2, 0);
+    trk[2].p[P_E2] = 30;
+    be_morph_capture(2, 1);
+    be_morph_set_pos(2, 50);
+    ok &= be_morph_set_on(2, 1) == 0;
+    trk[2].p[P_E2] = 77;
+    q = be_fm_params(&trk[2], buf);
+    ok &= q[2] == 20;                                             /* morph on: the knob is not what a hit plays */
+    preset_list_open();
+    pl_audition(0u, 0u);
+    ok &= ui.pr.pv == 1u;
+    trk[2].p[P_E2] = 60;                                          /* what the auditioned preset sets */
+    q = be_fm_params(&trk[2], buf);
+    check("ui: a preset audition plays the preset's own knobs, not the morph", ok && be_mon[2] == 1 && q[2] == 60);
+    pl_restore();
+    q = be_fm_params(&trk[2], buf);
+    check("ui: when the audition ends the morph is back (ON kept, POS 50 resolves INDEX 20)", be_mon[2] == 1 && q[2] == 20);
+}
+
 static void morph_with_a_held_step_makes_no_lock(void)
 {
     uint32_t ok = 1, id;
@@ -1260,6 +1288,7 @@ int main(void)
     morph_state_is_per_track();
     morph_mismatch_is_said();
     morph_manual_edit_turns_on_off();
+    morph_is_suspended_during_a_preset_audition();
     morph_with_a_held_step_makes_no_lock();
     tmbr_commit_keeps_newer_morph_and_undo_swaps_only_its_own();
     morph_page_draws_its_state();

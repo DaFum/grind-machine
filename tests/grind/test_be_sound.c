@@ -546,6 +546,31 @@ static void ratchet_latches_pos(void)
     check("the next step plays the new POS (INDEX 100)", hit_n > 13u && hit_idx[13] == 100 && p37.x0 == 50 && p100.x0 == 100);
 }
 
+static void ratchet_latch_ends_with_compatibility(void)
+{
+    uint32_t i, ok = 1, b;
+    setup();
+    morph_on(37);
+    trk[TR].step[9].rat = 3;
+    transport_req = 1;
+    for (b = 0; b < 1500u && hit_n < MAXHITS; b++) {
+        render_mix(0, 0, CTL);
+        scan();
+        if (hit_n == 10u && be_mon[TR]) {
+            trk[TR].p[P_E3] = 7;                         /* RATIO: the recaptured B no longer matches A */
+            check("the incompatible recapture is accepted as a capture", be_morph_capture(TR, 1) == 0);
+            check("...and turns ON off", be_mon[TR] == 0 && !be_morph_ready(TR));
+        }
+    }
+    scan();
+    for (i = 9; i < 10u; i++)
+        ok &= hit_n > i && hit_idx[i] == 50;
+    check("the hit before the recapture played the morph", ok);
+    for (ok = 1, i = 10; i < 13u; i++)
+        ok &= hit_n > i && hit_idx[i] == 77;
+    check("a roll's remaining hits do not resolve the newly incompatible pair: they play the plain knob", ok);
+}
+
 static void automation_precedence(void)
 {
     vstate got;
@@ -688,6 +713,7 @@ int main(void)
     compatibility_and_refusals();
     tracks_are_isolated();
     ratchet_latches_pos();
+    ratchet_latch_ends_with_compatibility();
     automation_precedence();
     lfo_around_the_morph_center();
     capture_takes_resting_values();

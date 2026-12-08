@@ -67,13 +67,16 @@ static void be_hit_ctx(track_t *t, int first)
 
 static void be_hit_end(void) { be_hit.on = 0; be_mctx = 0; }
 
+static int be_morph_ready(uint32_t k);
+static int be_morph_auditioning(uint32_t k);               /* ui_preset.c: a PRESETS audition holds the track's knobs (the harness without a UI: 0) */
+
 /* The POS this hit plays: the step's latched one inside a sequenced context, else the live one; -1 = no morph. */
 static int be_morph_hit_pos(uint32_t k)
 {
-    if (k >= NTRK)
-        return -1;
-    if (be_mctx == k + 1u)
-        return be_mlat[k] == 0xFFu ? -1 : (int)be_mlat[k];
+    if (k >= NTRK || be_morph_auditioning(k))
+        return -1;                                         /* (an audition plays the preset's own knobs; the morph is back when it ends) */
+    if (be_mctx == k + 1u)                                 /* (a latched POS meets a pair that stopped matching since: plain knobs for the rest of the roll) */
+        return be_mlat[k] == 0xFFu || !be_morph_ready(k) ? -1 : (int)be_mlat[k];
     return be_mon[k] ? (int)be_mpos[k] : -1;
 }
 
