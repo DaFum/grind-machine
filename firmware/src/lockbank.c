@@ -142,6 +142,57 @@ static uint32_t lk_clear_step(lk_bank_t *b, uint32_t trk, uint32_t step, const u
 {
     return lk_compact(b, lk_seek(b, trk, step), lk_seek(b, trk, step + 1u), trk, step, LK_LOCK, ids);
 }
+#if GRIND_NATIVE
+/* BE05: a step's lock set replaced by n locks in one pass over the bank (a paste: the IRQ is off, so a cue's switch cannot
+ * fall between the clear and the puts). id[] / v[] are unique knobs in the order the puts would have come; ord[] their
+ * indices by ascending knob. As many as fit go in, the first ones (the bank full: the rest refused, *refused); the other
+ * kinds and steps stay. Returns 1 when the bank's bytes changed, 0 when the step held exactly that set already. */
+static int lk_step_put(lk_bank_t *b, uint32_t trk, uint32_t step, const uint8_t *id, const int8_t *v, const uint8_t *ord,
+                       uint32_t n, uint32_t *refused)
+{
+    uint32_t a = lk_seek(b, trk, step), z = lk_seek(b, trk, step + 1u), i, j = 0, have = 0, m, same = 1, w, rem;
+    for (i = a; i < z; i++)
+        have += (uint32_t)lk_is_lock(b, i);
+    m = LK_MAX - (b->count - have);
+    if (m > n)
+        m = n;
+    *refused = n - m;
+    if (have == m) {                                  /* the set the step has, against the one it would get: both by knob */
+        for (i = a; i < z && same; i++) {
+            if (!lk_is_lock(b, i))
+                continue;
+            while (j < n && ord[j] >= m)
+                j++;
+            same = j < n && (b->key[i] & 127u) == id[ord[j]] && b->val[i] == v[ord[j]];
+            j++;
+        }
+        if (same)
+            return 0;
+    }
+    (void)lk_compact(b, a, z, trk, step, LK_LOCK, 0);
+    for (i = b->count, w = b->count + m, rem = m, j = n; rem;) {   /* backwards: the tail moves up once, the new ones fall between */
+        uint32_t nk = 0;
+        while (j && ord[j - 1u] >= m)
+            j--;
+        nk = lk_key(trk, step, id[ord[j - 1u]]) << 1 | 1u;
+        if (i > 0 && lk_ord(b, i - 1u) > nk) {
+            b->key[w - 1u] = b->key[i - 1u];
+            b->val[w - 1u] = b->val[i - 1u];
+            lk_set_lock(b, w - 1u, lk_is_lock(b, i - 1u));
+            i--;
+        } else {
+            b->key[w - 1u] = (uint16_t)(nk >> 1);
+            b->val[w - 1u] = v[ord[j - 1u]];
+            lk_set_lock(b, w - 1u, 1);
+            j--;
+            rem--;
+        }
+        w--;
+    }
+    b->count = (uint16_t)(b->count + m);
+    return 1;
+}
+#endif
 static uint32_t lk_count(const lk_bank_t *b, uint32_t trk, uint32_t kinds)   /* track trk's events of the kinds */
 {
     uint32_t i, z = lk_seek(b, trk + 1u, 0), n = 0;

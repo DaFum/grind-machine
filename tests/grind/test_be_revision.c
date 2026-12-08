@@ -235,8 +235,8 @@ static void srec_rest_on_step(void) { ui.sr_cur = ST; srec_rest(); }
 static void srec_note_on_step(void) { ui.sr_cur = ST; ui.sr_key = 0; srec_note(5); }
 static void clear_track(void) { track_clear(&trk[K]); }
 static void clear_all(void) { seq_clear_all(); }
-static void tl_paste_same(void) { step_t x = trk[K].step[ST]; tl_step_in(K, ST, &x); }
-static void tl_paste_other(void) { step_t x = trk[K].step[ST]; x.nt = (int8_t)(x.nt + 3); tl_step_in(K, ST, &x); }
+static void tl_paste_same(void) { step_t x = trk[K].step[ST]; tl_put_step(K, ST, &x, 0, 0, 0, 0); }
+static void tl_paste_other(void) { step_t x = trk[K].step[ST]; x.nt = (int8_t)(x.nt + 3); tl_put_step(K, ST, &x, 0, 0, 0, 0); }
 static void set_step_on(void) { trk[K].step[ST].on = 1; trk[K].step[ST].nt = 2; }
 static void edp_steps_at(uint32_t at, uint32_t same)
 {
@@ -268,75 +268,113 @@ static void rec_hit_step(void) { arm_rec(); input_hit(&trk[K], 100u); }
 static void tie_blank(void) { }
 static void midi_note_rec(void) { arm_rec(); midi_play(&trk[K], 100u, 12); }
 static void keys_note_rec(void) { arm_rec(); keys_rec(&trk[K], 12, 0); }
-static void lock_paste(void) { tl_lock_in(K, ST, P_LEVEL, 40); }
-static void lock_paste_other(void) { tl_lock_in(K, ST, P_LEVEL, 41); }
+static void lock_put_one(int8_t v) { uint8_t id = P_LEVEL; step_t x = trk[K].step[ST]; tl_put_step(K, ST, &x, &id, &v, 1, 0); }
+static void lock_paste(void) { lock_put_one(40); }
+static void lock_paste_other(void) { lock_put_one(41); }
 static void dup_all(void) { tl_duplicate(); }
 static void clip_prep(void) { song.sel = (uint8_t)K; tl_copy_step(ST); tl_copy(K, ST, 1); }
 static void paste_step_self(void) { tl_paste_step(ST); }                  /* the buffer onto the step it came from: clear the locks, put them back */
 static void paste_step_other_lock(void) { tl.st_v[0] = (int8_t)(tl.st_v[0] + 1); tl_paste_step(ST); }
 static void paste_clip_self(void) { tl_clip_in(K, ST, 0); }
 static void ctx_isr(void);
-static void paste_across_switch(void)                      /* a cue's context switch between the lock comparison and the paste */
-{
-    int16_t v;
-    song.sel = (uint8_t)K;
-    lock_clear_step(K, ST, 0);
-    lock_set(K, ST, P_LEVEL, 40);
-    tl_copy_step(ST);                                      /* the buffer: {LEVEL 40} */
-    be_sx_keep_buf(K, ST);                                 /* the paste's comparison: the step holds the same set, keep it */
-    lock_clear_step(K, ST, 0);                             /* the switch brings a bank with another lock on this step ... */
-    lock_set(K, ST, P_PAN, 7);
-    ctx_isr();
-    tl_step_in(K, ST, &tl.st);                             /* ... which the paste must clear, the comparison being stale */
-    tl_lock_in(K, ST, tl.st_id[0], tl.st_v[0]);
-    check_("a context switch between the comparison and the paste: the other lock is cleared", !lock_get(K, ST, P_PAN, &v));
-    check_("(and the pasted one is there)", lock_get(K, ST, P_LEVEL, &v) && v == 40);
-}
-static int race_full;                                      /* the cut pass leaves LOCKS FULL behind */
-static int race_at;                                        /* the window the next paste is hit in: 1 after the epoch was read, 2 between the cell and the locks */
+static int race_cue;                                       /* the next paste's window (1 before the transaction, 3 after it) holds a real staged slot switch */
 static void tl_race(int where)
 {
-    if (where != race_at)
+    if (where != race_cue)
         return;
-    race_at = 0;
-    if (race_full)
-        tl.full = 1;                                       /* the pass that is cut short had met a full bank */
-    lock_clear_step(K, ST, 0);                             /* a cue's switch: a bank with another lock on this step */
-    lock_set(K, ST, P_PAN, 7);
-    ctx_isr();
+    race_cue = 0;                                          /* a cue's boundary: the ISR's swap, then the main loop files the outgoing slot */
+    fm1_irq_off();
+    (void)proj_cue_apply();
+    fm1_irq_on();
+    cue_poll();
 }
-static void race_case(const char *what, int where, int clip)
+/* a real slot switch (cue_stage + proj_cue_apply + cue_poll) right after a paste's last write: the paste is in exactly one
+ * project, the other keeps its cell and its lock set; slots A and B differ in cell and locks on the pasted step */
+static void staged_switch_case(const char *what, int clip, int when)   /* when: 1 the switch comes before the paste, 3 after it */
 {
     int16_t v;
+    step_t a, b;
     song.sel = (uint8_t)K;
+    song.playing = 0;                                      /* (SAVE needs the transport stopped) */
+    transport_req = 0;
+    memset(&b, 0, sizeof b);
+    b.on = 1;
+    b.nt = 4;
+    trk[K].step[ST] = b;
     lock_clear_step(K, ST, 0);
-    lock_set(K, ST, P_LEVEL, 40);
-    tl_copy_step(ST);
-    tl_copy(K, ST, 1);
-    race_at = where;
+    lock_set(K, ST, P_PAN, 9);
+    lock_set(K, ST, P_DIST, 33);
+    project_save_go(1);                                     /* B: cell NT 4, locks {PAN 9, DIST 33} */
+    memset(&a, 0, sizeof a);
+    a.on = 1;
+    a.nt = 1;
+    trk[K].step[ST] = a;
+    lock_clear_step(K, ST, 0);
+    lock_set(K, ST, P_PAN, 5);
+    project_save_go(0);                                     /* A: cell NT 1, lock {PAN 5} */
+    (void)proj_load(0, 1);
+    check_("(slot A is the loaded one)", proj_loaded() == 0);
+    memset(&tl, 0, sizeof tl);
+    tl.st = b;
+    tl.st.nt = 7;
+    tl.cs[0] = tl.st;
+    tl.cn = 1;
+    tl.st_n = 1;
+    tl.st_id[0] = P_LEVEL;
+    tl.st_v[0] = 40;
+    tl.lkn = 1;
+    tl.lk[0] = (uint16_t)(0u << 7 | P_LEVEL);
+    tl.lv[0] = 40;
+    check_("(the switch is staged)", cue_stage(1, 0) == 0);
+    cue.q_slot = 2;
+    race_cue = when;
     if (clip)
         tl_clip_in(K, ST, 0);
     else
         tl_paste_step(ST);
     cur_name = what;
-    check_("the switch happened", race_at == 0);
-    check_("no foreign lock is left on the step", !lock_get(K, ST, P_PAN, &v));
-    check_("the pasted lock is there", lock_get(K, ST, P_LEVEL, &v) && v == 40);
+    check_("the switch happened", race_cue == 0 && proj_loaded() == 1);
+    if (when == 3) {
+            check_("the incoming slot kept its cell", trk[K].step[ST].nt == 4);
+        check_("the incoming slot kept its locks", lock_get(K, ST, P_PAN, &v) && v == 9 && lock_get(K, ST, P_DIST, &v) && v == 33 &&
+                                                    !lock_get(K, ST, P_LEVEL, &v));
+        check_("the outgoing slot holds the paste: its cell", proj_slot[0].t[K].step[ST].nt == 7);
+        check_("the outgoing slot holds the paste: its lock set",
+               lk_find(&lk_slot[0], lk_key(K, ST, P_LEVEL), 1) >= 0 && lk_find(&lk_slot[0], lk_key(K, ST, P_PAN), 1) < 0);
+    } else {
+        check_("the incoming slot holds the paste: its cell", trk[K].step[ST].nt == 7);
+        check_("the incoming slot holds the paste: its lock set", lock_get(K, ST, P_LEVEL, &v) && v == 40 && !lock_get(K, ST, P_PAN, &v) &&
+                                                                  !lock_get(K, ST, P_DIST, &v));
+        check_("the outgoing slot keeps its cell", proj_slot[0].t[K].step[ST].nt == 1);
+        check_("the outgoing slot keeps its locks", lk_find(&lk_slot[0], lk_key(K, ST, P_PAN), 1) >= 0 &&
+                                                     lk_find(&lk_slot[0], lk_key(K, ST, P_LEVEL), 1) < 0);
+    }
 }
-static void race_full_case(const char *what, int before)   /* LOCKS FULL: only what the final pass met, plus what came before it */
+/* the paste's bank is the one the old clear + puts made, byte for byte: the same bank, the same refusals */
+static void bank_case(const char *what, const uint8_t *id, const int8_t *v, uint32_t n, uint32_t fill, int mo_level)
 {
+    static lk_bank_t ref;
+    step_t x = trk[K].step[ST];
+    uint32_t i;
     song.sel = (uint8_t)K;
     lock_clear_step(K, ST, 0);
-    lock_set(K, ST, P_LEVEL, 40);
-    tl_copy(K, ST, 1);
-    tl.full = (uint8_t)before;
-    race_full = 1;
-    race_at = 2;
-    tl_clip_in(K, ST, 0);                                  /* (the clipboard path leaves the flag for its caller's message) */
-    race_full = 0;
-    cur_name = what;
-    check_(before ? "an earlier step's LOCKS FULL is kept" : "the cut pass's LOCKS FULL is dropped", tl.full == (uint8_t)before);
+    lk_clear_track(&mo.b, K, LK_LOCK | LK_MOTION);
+    for (i = 0; mo.b.count < fill && i < 48u * 64u; i++)    /* others fill the bank (track 0 .. 2, any step) */
+        (void)lk_put(&mo.b, lk_key(i % 3u, i / 48u % 64u, i % 48u), 1, 1);
+    lk_put(&mo.b, lk_key(K, ST, P_PAN), 5, 1);             /* the step's own lock ... */
+    lk_put(&mo.b, lk_key(K, ST, P_DIST), 6, 1);            /* ... two */
+    if (mo_level)
+        lk_put(&mo.b, lk_key(K, ST, P_LEVEL), 9, 0);       /* a motion event of a pasted knob stays */
+    ref = mo.b;
+    (void)lk_clear_step(&ref, K, ST, 0);
+    for (i = 0; i < n; i++)
+        (void)lk_put(&ref, lk_key(K, ST, id[i]), v[i], 1);
     tl.full = 0;
+    tl_put_step(K, ST, &x, id, v, n, 0);
+    cur_name = what;
+    check_("the bank is the one the clear and the puts made", ref.count == mo.b.count && !memcmp(ref.key, mo.b.key, sizeof ref.key) &&
+                                                               !memcmp(ref.val, mo.b.val, sizeof ref.val) &&
+                                                               !memcmp(ref.lock, mo.b.lock, sizeof ref.lock));
 }
 static uint32_t cms;
 static void clock_beats(uint32_t step_ms)                                 /* 25 external clock pulses: one measured beat */
@@ -538,13 +576,28 @@ static void step_tests(void)
     run("PASTE STEP with another lock value", 1, paste_step_other_lock);
     clip_prep();
     run("a clipboard step with locks pasted onto itself (TOOLS)", 0, paste_clip_self);
-    paste_across_switch();
-    race_case("paste step, switch after the epoch read", 1, 0);
-    race_case("paste step, switch between the cell and the locks", 2, 0);
-    race_case("clipboard step, switch after the epoch read", 1, 1);
-    race_case("clipboard step, switch between the cell and the locks", 2, 1);
-    race_full_case("a full bank met by the cut pass", 0);
-    race_full_case("a full bank met earlier", 1);
+    {
+        static const uint8_t i3[3] = {P_DIST, P_LEVEL, P_PAN};
+        static const int8_t v3[3] = {1, 2, 3};
+        static const uint8_t i2[2] = {P_DIST, P_LEVEL};
+        static const int8_t v2[2] = {33, 40};
+        static const uint8_t id1[1] = {P_PAN};
+        static const int8_t v1[1] = {5};
+        static const uint8_t idd[3] = {P_LEVEL, P_DIST, P_LEVEL};
+        static const int8_t vd[3] = {10, 11, 12};
+        static const uint8_t idk[2] = {P_PAN, P_DIST};
+        static const int8_t vk[2] = {5, 6};
+        bank_case("bank: a set in any order", i3, v3, 3, 0, 0);
+        bank_case("bank: with a motion event of a pasted knob on the step", i3, v3, 3, 0, 1);
+        bank_case("bank: nothing pasted clears the step", i3, v3, 0, 0, 1);
+        bank_case("bank: one lock", id1, v1, 1, 0, 0);
+        bank_case("bank: a knob twice (the last value)", idd, vd, 3, 0, 0);
+        bank_case("bank: the set the step already has", idk, vk, 2, 0, 1);
+        bank_case("bank: full, two fit after the clear", i2, v2, 2, 1024 - 2 - 2, 0);
+        bank_case("bank: full, one fits (the first in order)", i2, v2, 2, 1024 - 2 - 1, 0);
+        bank_case("bank: full, none fits", i2, v2, 2, 1024 - 2, 0);
+        bank_case("bank: full, the same set it holds", idk, vk, 2, 1024 - 2, 0);
+    }
     cur_name = "steps";
     run("an external clock moves the tempo", 1, clock_140);
     run("the same external beat again", 0, clock_140);
@@ -709,6 +762,13 @@ static void token_tests(void)
     }
 }
 
+static void switch_tests(void)                             /* (last: the loaded project is another one afterwards) */
+{
+    staged_switch_case("paste step, real slot switch after the last lock", 0, 3);
+    staged_switch_case("clipboard step, real slot switch after the last lock", 1, 3);
+    staged_switch_case("paste step, real slot switch just before it", 0, 1);
+    staged_switch_case("clipboard step, real slot switch just before it", 1, 1);
+}
 int main(void)
 {
     resting_tests();
@@ -720,6 +780,7 @@ int main(void)
     context_tests();
     playback_tests();
     token_tests();
+    switch_tests();
     printf("test_be_revision: %d/%d ok\n", total - fails, total);
     return fails ? 1 : 0;
 }

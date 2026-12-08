@@ -105,90 +105,87 @@ static uint32_t tl_locks_of(uint32_t k, uint32_t s, uint8_t *id, int8_t *v, uint
 #define BE_TL_RACE_HOOK(w) ((void)0)                 /* (host tests only: a cue's context switch inside a paste, be_revision) */
 #endif
 #if GRIND_NATIVE
-/* BE05: a paste whose locks are the ones the step already has leaves them alone: clearing and putting them back would move
- * the session revision twice for the bytes it started with (the cell itself is compared in tl_step_in). */
-static uint8_t be_tl_keep;
-static uint32_t be_tl_keep_ep;                      /* (the context the comparison was made in: a cue's switch since then makes it stale) */
+/* BE05: a paste's step is one transaction, the cell and the lock set together with the IRQ off: a cue's switch (the ISR's
+ * swap of the steps and the lock bank) falls before it or after it, never between, so a step goes whole into one project
+ * and the other keeps its own. The set is replaced in one pass over the bank (lk_step_put: the compaction and the merge,
+ * about two of the longest single puts under the same guard), and the session revision moves once, only when a byte did.
+ * Bank full: the first locks in the order given go in, the rest are refused (LOCKS FULL, tl.full).
+ * ep: 0, or a context epoch the step's sources were read in (DUPLICATE reads them from the project itself): a switch since
+ * then and nothing is written, 0 is returned and the caller reads them again. */
 static uint32_t be_sx_epoch_now(void)
 {
     uint32_t e, r;
     be_sx_token(&e, &r);
     return e;
 }
-static int tl_keep_now(void)
+static int tl_put_step(uint32_t k, uint32_t s, const step_t *st, const uint8_t *id, const int8_t *v, uint32_t n, uint32_t ep)
 {
-    int keep = be_tl_keep && be_tl_keep_ep == be_sx_epoch_now();
-    BE_TL_RACE_HOOK(1);                                 /* (a switch from here is caught by the pass's epoch check) */
-    return keep;
-}
-static int tl_locks_same(uint32_t k, uint32_t s, const uint8_t *id, const int8_t *v, uint32_t n)
-{
-    uint8_t cid[TL_SLK];
-    int8_t cv[TL_SLK];
-    uint32_t i;
-    if (tl_locks_of(k, s, cid, cv, TL_SLK) != n || n > TL_SLK)
+    uint8_t u[TL_SLK], ord[TL_SLK];
+    int8_t uv[TL_SLK];
+    uint32_t i, j, nu = 0, refused = 0, chg = 0;
+    step_t cell = *st;                              /* (a source inside the project is read inside the guard below) */
+    for (i = 0; i < n && i < TL_SLK; i++) {        /* each knob once, the last value of it, in the order they came */
+        for (j = 0; j < nu && u[j] != id[i]; j++) {
+        }
+        if (j == nu)
+            u[nu++] = id[i];
+        uv[j] = v[i];
+    }
+    for (i = 0; i < nu; i++) {                     /* their indices by knob (insertion sort) */
+        for (j = i; j > 0 && u[ord[j - 1u]] > u[i]; j--)
+            ord[j] = ord[j - 1u];
+        ord[j] = (uint8_t)i;
+    }
+    BE_TL_RACE_HOOK(1);                             /* (host tests: a switch before the transaction) */
+    fm1_irq_off();
+    if (ep && be_sx_epoch_now() != ep) {
+        fm1_irq_on();
         return 0;
-    for (i = 0; i < n; i++)
-        if (cid[i] != id[i] || cv[i] != v[i])
-            return 0;
+    }
+    if (ep)
+        cell = *st;
+    gm_touch_isr();
+    {
+        be_sx_step_decl(be_o, &trk[k].step[s]);
+        trk[k].step[s] = cell;
+        be_sx_step_chk_isr(be_o, &trk[k].step[s]);
+    }
+    chg = (uint32_t)lk_step_put(&mo.b, k, s, u, uv, ord, nu, &refused);
+    be_sx_n_isr(chg);                               /* (moved or not: one bump for the set) */
+    if (nu > refused)
+        gm_events_changed_isr(k, s);
+    fm1_irq_on();
+    if (refused)
+        tl.full = 1;                                /* the bank full: those refused (LOCKS FULL) */
+    BE_TL_RACE_HOOK(3);                             /* (host tests: a switch after it) */
     return 1;
 }
-static int tl_clip_locks_same(uint32_t k, uint32_t s, uint32_t j)   /* the clipboard's step j against track k's step s */
+static void tl_clip_in(uint32_t k, uint32_t s, uint32_t j)   /* the clipboard's step j -> track k's step s */
 {
     uint8_t id[TL_SLK];
     int8_t v[TL_SLK];
     uint32_t i, n = 0;
-    for (i = 0; i < tl.lkn; i++)
+    for (i = 0; i < tl.lkn && n < TL_SLK; i++)
         if ((uint32_t)(tl.lk[i] >> 7) == j) {
-            if (n >= TL_SLK)
-                return 0;
             id[n] = (uint8_t)(tl.lk[i] & 127u);
             v[n++] = tl.lv[i];
         }
-    return tl_locks_same(k, s, id, v, n);
+    (void)tl_put_step(k, s, &tl.cs[j], id, v, n, 0);
 }
-#define be_sx_keep_buf(k, s) (be_tl_keep_ep = be_sx_epoch_now(), be_tl_keep = (uint8_t)tl_locks_same((k), (s), tl.st_id, tl.st_v, tl.st_n))
-#define be_sx_keep_clip(k, s, j) (be_tl_keep_ep = be_sx_epoch_now(), be_tl_keep = (uint8_t)tl_clip_locks_same((k), (s), (j)))
-#define be_sx_keep_clr() (be_tl_keep = 0)
-#define be_sx_mid_hook() BE_TL_RACE_HOOK(2)
-/* A paste runs as one pass in one context: when a cue's switch (the epoch moves) fell inside it, the pass is made again from
- * the comparison, so no decision taken against the old bank is left on the new one. Three tries; a switch every pass is
- * not a thing that happens. */
-#define be_sx_pass_decl() uint32_t be_pe; uint8_t be_pf; int be_pn = 0;
-#define be_sx_pass_open() be_pass: be_pe = be_sx_epoch_now(); be_pf = tl.full;   /* (LOCKS FULL from before the pass stays, the cut pass's own goes with it) */
-#define be_sx_pass_close() do { if (be_sx_epoch_now() != be_pe && ++be_pn < 3) { tl.full = be_pf; goto be_pass; } } while (0)
-#define be_sx_not_kept() && !tl_keep_now()
 #else
-#define be_sx_keep_buf(k, s) ((void)0)
-#define be_sx_keep_clip(k, s, j) ((void)0)
-#define be_sx_keep_clr() ((void)0)
-#define be_sx_mid_hook() ((void)0)
-#define be_sx_pass_decl()
-#define be_sx_pass_open()
-#define be_sx_pass_close() ((void)0)
-#define be_sx_not_kept()
-#endif
 static void tl_step_in(uint32_t k, uint32_t s, const step_t *st)   /* the step whole, the target's locks gone */
 {
-    if (tl_has_locks(k, s) be_sx_not_kept())
+    if (tl_has_locks(k, s))
         lock_clear_step(k, s, 0);
-    be_sx_keep_clr();
     gm_touch();
-    {
-        be_sx_step_decl(be_o, &trk[k].step[s]);
-        trk[k].step[s] = *st;
-        be_sx_step_chk(be_o, &trk[k].step[s]);      /* BE05: a paste of the step it already has moves nothing */
-    }
+    trk[k].step[s] = *st;
 }
 static void tl_lock_in(uint32_t k, uint32_t s, uint32_t id, int32_t v)
 {
-    int r;
     fm1_irq_off();
-    r = be_lk_put(&mo.b, lk_key(k, s, id), v, 1);
-    if (r < 0) {
+    if (lk_put(&mo.b, lk_key(k, s, id), v, 1) < 0) {
         tl.full = 1;                                /* the bank full: this one refused (LOCKS FULL) */
     } else {
-        be_sx_chg_isr(r);                           /* BE05 */
         gm_events_changed_isr(k, s);
     }
     fm1_irq_on();
@@ -196,16 +193,12 @@ static void tl_lock_in(uint32_t k, uint32_t s, uint32_t id, int32_t v)
 static void tl_clip_in(uint32_t k, uint32_t s, uint32_t j)   /* the clipboard's step j -> track k's step s */
 {
     uint32_t i;
-    be_sx_pass_decl()
-    be_sx_pass_open()
-    be_sx_keep_clip(k, s, j);
     tl_step_in(k, s, &tl.cs[j]);
-    be_sx_mid_hook();
     for (i = 0; i < tl.lkn; i++)
         if ((uint32_t)(tl.lk[i] >> 7) == j)
             tl_lock_in(k, s, tl.lk[i] & 127u, tl.lv[i]);
-    be_sx_pass_close();
 }
+#endif
 /* the clipboard <- n steps of track k from step a, their locks with them; 1: more than TL_LK locks (the rest cut) */
 static int tl_copy(uint32_t k, uint32_t a, uint32_t n)
 {
@@ -265,17 +258,18 @@ static void tl_copy_step(uint32_t s)              /* COPY STEP: step s of the se
 }
 static void tl_paste_step(uint32_t s)             /* PASTE STEP: the step buffer into step s */
 {
+#if !GRIND_NATIVE
     uint32_t i;
-    be_sx_pass_decl()
+#endif
     if (song_lock())
         return;
-    be_sx_pass_open()
-    be_sx_keep_buf(song.sel, s);
+#if GRIND_NATIVE
+    (void)tl_put_step(song.sel, s, &tl.st, tl.st_id, tl.st_v, tl.st_n, 0);
+#else
     tl_step_in(song.sel, s, &tl.st);
-    be_sx_mid_hook();
     for (i = 0; i < tl.st_n; i++)
         tl_lock_in(song.sel, s, tl.st_id[i], tl.st_v[i]);
-    be_sx_pass_close();
+#endif
     tl_pasted("PASTED ", s, s);
 }
 /* PASTE REPLACE / MERGE (merge: the clipboard's set steps only): its first 16 steps over the bank, inside LEN */
@@ -322,10 +316,19 @@ static void tl_duplicate(void)
         track_t *t = &trk[k];
         uint32_t len = tl_len(t), to = 2u * len > NSTEP ? NSTEP : 2u * len;
         for (s = len; s < to; s++) {
+#if GRIND_NATIVE
+            for (i = 0; i < 3u; i++) {                /* (the sources are the project's: read again if a cue's switch moved it) */
+                uint32_t ep = be_sx_epoch_now();
+                n = tl_locks_of(k, s - len, id, v, TL_SLK);
+                if (tl_put_step(k, s, &t->step[s - len], id, v, n, ep))
+                    break;
+            }
+#else
             n = tl_locks_of(k, s - len, id, v, TL_SLK);
             tl_step_in(k, s, &t->step[s - len]);
             for (i = 0; i < n && i < TL_SLK; i++)
                 tl_lock_in(k, s, id[i], v[i]);
+#endif
         }
         gm_touch();
         {
