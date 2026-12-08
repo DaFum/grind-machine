@@ -57,7 +57,7 @@ static void bt_fml_rx(const uint8_t *p, uint32_t len, uint32_t t)
     fm1_irq_off();
     fml_rx(&bt_fml, p, len, t);
     if (bt_fml.role == FML_FOLLOWER && bt_fml.l_valid && bt_fml.l_bpm >= GP[G_BPM].min && bt_fml.l_bpm <= GP[G_BPM].max)
-        song.g[G_BPM] = bt_fml.l_bpm;               /* (CLK LINK: the leader's tempo) */
+        be_sx_store16_isr(&song.g[G_BPM], bt_fml.l_bpm);               /* (CLK LINK: the leader's tempo) */
     fm1_irq_on();
 }
 

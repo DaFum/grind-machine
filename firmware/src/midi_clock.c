@@ -85,7 +85,7 @@ static __attribute__((noinline)) void midi_clock_pulse(uint32_t ms)
                 midi_clock.rendered = midi_clock.pos + (uint32_t)(int32_t)((d * (int64_t)r + 16384) >> 15);
             }
             midi_beat_samples = new_beat;
-            song.g[G_BPM] = (int16_t)clamp((int32_t)(((uint32_t)FS * 60u + new_beat / 2u) / new_beat), 40, 240);
+            be_sx_store16_isr(&song.g[G_BPM], (int16_t)clamp((int32_t)(((uint32_t)FS * 60u + new_beat / 2u) / new_beat), 40, 240));        /* (BE05: an external tempo is a global of the export: the revision moves when it really changes) */
         }
     }
     if (song.playing) {

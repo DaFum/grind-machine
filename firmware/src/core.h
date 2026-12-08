@@ -55,6 +55,7 @@ static uint32_t be_sx_steps_fp(uint32_t k);              /* ... and of track k's
 #define be_sx_global(id) ((id) < G_COUNT && ((id) >= 32u || !((((1u << G_MIDI) | (1u << G_INFO) | (1u << G_SLOT) | (1u << G_NAME) | (1u << G_LOAD) | (1u << G_SAVE) | (1u << G_CLRSEQ) | (1u << G_INITSND)) >> (id)) & 1u)))   /* (ids past 31 are all exported: the shift stays below the mask's width) */
 #define be_sx_rh_hold(t, i) (be_rh_trk = (uint8_t)trk_index(t), be_rh_idx = (uint8_t)(i), be_rh_old = (t)->step[i])   /* rec_hit: the cell before a recorded hit ... */
 #define be_sx_rh_chk() do { if (memcmp(&be_rh_old, &trk[be_rh_trk].step[be_rh_idx], sizeof be_rh_old)) be_sx_bump_isr(); } while (0)   /* ... and after the caller's own write too (IRQ off, or the ISR) */
+#define be_sx_store16_isr(p, v) do { int16_t o_ = *(p); *(p) = (int16_t)(v); if (o_ != *(p)) be_sx_bump_isr(); } while (0)   /* ... the same in the ISR or with the IRQ off */
 #define be_sx_store16(p, v) do { int16_t o_ = *(p); *(p) = (int16_t)(v); if (o_ != *(p)) be_sx_bump(); } while (0)   /* a global's store, bumped when it changed */
 #define GM_TIMING_ID(id) ((id) == P_SLEN || (id) == P_SDIV || (id) == P_SSWING || (id) == P_SRC)
 #define gm_touch_param(id) do { if (GM_TIMING_ID(id)) gm_touch(); } while (0)          /* LEN DIV SWG SRC */
@@ -80,6 +81,7 @@ static uint32_t be_sx_steps_fp(uint32_t k);              /* ... and of track k's
 #define be_sx_fp_chk_isr(v, k) ((void)0)
 #define be_sx_fp_chk(v, k) ((void)0)
 #define be_sx_store16(p, v) (*(p) = (int16_t)(v))
+#define be_sx_store16_isr(p, v) (*(p) = (int16_t)(v))
 #define be_sx_pat_fp() 0u
 #define be_sx_recipes_differ() 0
 #define be_sx_rh_hold(t, i) ((void)0)

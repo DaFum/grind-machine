@@ -269,6 +269,21 @@ static void keys_note_rec(void) { arm_rec(); keys_rec(&trk[K], 12, 0); }
 static void lock_paste(void) { tl_lock_in(K, ST, P_LEVEL, 40); }
 static void lock_paste_other(void) { tl_lock_in(K, ST, P_LEVEL, 41); }
 static void dup_all(void) { tl_duplicate(); }
+static void clip_prep(void) { song.sel = (uint8_t)K; tl_copy_step(ST); tl_copy(K, ST, 1); }
+static void paste_step_self(void) { tl_paste_step(ST); }                  /* the buffer onto the step it came from: clear the locks, put them back */
+static void paste_step_other_lock(void) { tl.st_v[0] = (int8_t)(tl.st_v[0] + 1); tl_paste_step(ST); }
+static void paste_clip_self(void) { tl_clip_in(K, ST, 0); }
+static uint32_t cms;
+static void clock_beats(uint32_t step_ms)                                 /* 25 external clock pulses: one measured beat */
+{
+    uint32_t i;
+    for (i = 0; i < 25u; i++) {
+        cms += step_ms;
+        midi_clock_pulse(cms);
+    }
+}
+static void clock_140(void) { clock_beats(18u); }
+static void clock_100(void) { clock_beats(25u); }
 static void ed_csrc_up(void) { ed_set(0, knob_of(K), ED_SC_GLOBAL, G_CSRC, song.g[G_CSRC] + 1); }
 static void ed_dmode_up(void) { ed_set(0, knob_of(K), ED_SC_GLOBAL, G_DMODE, song.g[G_DMODE] ? 0 : 1); }
 
@@ -453,6 +468,14 @@ static void step_tests(void)
     run("TOOLS lock paste", 1, lock_paste);
     run("TOOLS lock paste of the same lock", 0, lock_paste);
     run("TOOLS lock paste of another value", 1, lock_paste_other);
+    clip_prep();
+    run("PASTE STEP of a step with locks onto itself", 0, paste_step_self);
+    run("PASTE STEP with another lock value", 1, paste_step_other_lock);
+    clip_prep();
+    run("a clipboard step with locks pasted onto itself (TOOLS)", 0, paste_clip_self);
+    run("an external clock moves the tempo", 1, clock_140);
+    run("the same external beat again", 0, clock_140);
+    run("another external tempo", 1, clock_100);
     run("DUPLICATE doubles LEN", 1, dup_all);
     {
         uint32_t k;

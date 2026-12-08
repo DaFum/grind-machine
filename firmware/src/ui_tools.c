@@ -101,10 +101,51 @@ static uint32_t tl_locks_of(uint32_t k, uint32_t s, uint8_t *id, int8_t *v, uint
         }
     return n;
 }
+#if GRIND_NATIVE
+/* BE05: a paste whose locks are the ones the step already has leaves them alone: clearing and putting them back would move
+ * the session revision twice for the bytes it started with (the cell itself is compared in tl_step_in). */
+static uint8_t be_tl_keep;
+static int tl_locks_same(uint32_t k, uint32_t s, const uint8_t *id, const int8_t *v, uint32_t n)
+{
+    uint8_t cid[TL_SLK];
+    int8_t cv[TL_SLK];
+    uint32_t i;
+    if (tl_locks_of(k, s, cid, cv, TL_SLK) != n || n > TL_SLK)
+        return 0;
+    for (i = 0; i < n; i++)
+        if (cid[i] != id[i] || cv[i] != v[i])
+            return 0;
+    return 1;
+}
+static int tl_clip_locks_same(uint32_t k, uint32_t s, uint32_t j)   /* the clipboard's step j against track k's step s */
+{
+    uint8_t id[TL_SLK];
+    int8_t v[TL_SLK];
+    uint32_t i, n = 0;
+    for (i = 0; i < tl.lkn; i++)
+        if ((uint32_t)(tl.lk[i] >> 7) == j) {
+            if (n >= TL_SLK)
+                return 0;
+            id[n] = (uint8_t)(tl.lk[i] & 127u);
+            v[n++] = tl.lv[i];
+        }
+    return tl_locks_same(k, s, id, v, n);
+}
+#define be_sx_keep_buf(k, s) (be_tl_keep = (uint8_t)tl_locks_same((k), (s), tl.st_id, tl.st_v, tl.st_n))
+#define be_sx_keep_clip(k, s, j) (be_tl_keep = (uint8_t)tl_clip_locks_same((k), (s), (j)))
+#define be_sx_keep_clr() (be_tl_keep = 0)
+#define be_sx_not_kept() && !be_tl_keep
+#else
+#define be_sx_keep_buf(k, s) ((void)0)
+#define be_sx_keep_clip(k, s, j) ((void)0)
+#define be_sx_keep_clr() ((void)0)
+#define be_sx_not_kept()
+#endif
 static void tl_step_in(uint32_t k, uint32_t s, const step_t *st)   /* the step whole, the target's locks gone */
 {
-    if (tl_has_locks(k, s))
+    if (tl_has_locks(k, s) be_sx_not_kept())
         lock_clear_step(k, s, 0);
+    be_sx_keep_clr();
     gm_touch();
     {
         be_sx_step_decl(be_o, &trk[k].step[s]);
@@ -128,6 +169,7 @@ static void tl_lock_in(uint32_t k, uint32_t s, uint32_t id, int32_t v)
 static void tl_clip_in(uint32_t k, uint32_t s, uint32_t j)   /* the clipboard's step j -> track k's step s */
 {
     uint32_t i;
+    be_sx_keep_clip(k, s, j);
     tl_step_in(k, s, &tl.cs[j]);
     for (i = 0; i < tl.lkn; i++)
         if ((uint32_t)(tl.lk[i] >> 7) == j)
@@ -195,6 +237,7 @@ static void tl_paste_step(uint32_t s)             /* PASTE STEP: the step buffer
     uint32_t i;
     if (song_lock())
         return;
+    be_sx_keep_buf(song.sel, s);
     tl_step_in(song.sel, s, &tl.st);
     for (i = 0; i < tl.st_n; i++)
         tl_lock_in(song.sel, s, tl.st_id[i], tl.st_v[i]);
