@@ -35,6 +35,9 @@ static uint32_t ota_now_ms(void) { return fm1_ms; }
 static void ota_idle(void) { usb_host_take(); }
 #include "../../firmware/src/editor_proto.h"
 #include "../../firmware/src/editor_pattern.c"
+#if GRIND_NATIVE
+#include "../../firmware/src/editor_be.c"
+#endif
 #include "../../firmware/src/editor.c"
 #include "../../firmware/src/grind/boot_ui.c"
 

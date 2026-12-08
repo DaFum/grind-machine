@@ -64,6 +64,7 @@ static void be_sx_context_isr(void)
 }
 
 static uint32_t be_sx_epoch_isr(void) { return be_sx_epoch; }
+static int be_sx_is_isr(uint32_t epoch, uint32_t rev) { return epoch == be_sx_epoch && rev == be_sx_rev; }
 
 /* the token, both halves read under one guard */
 static void be_sx_token(uint32_t *epoch, uint32_t *rev)

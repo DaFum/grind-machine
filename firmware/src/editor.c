@@ -391,7 +391,7 @@ static void ed_info(void)
     caps |= ED_CAP_SAMPLES;
 #endif
 #if GRIND_NATIVE
-    caps |= ED_CAP_GRIND;
+    caps |= ED_CAP_GRIND | ED_CAP_BE;
 #endif
     if (fw[0] == 'D' && fw[1] == 'R' && fw[2] == 'U' && fw[3] == 'M' && fw[4] == '-')
         fw += 5;                           /* as VERSION.txt holds it */
@@ -742,6 +742,10 @@ static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
     case ED_GRIND_GET:
     case ED_GRIND_SET:
         ed_grind_cmd(cmd, a, n);
+        return;
+    case ED_BE_GET:
+    case ED_BE_SET:
+        ed_be_cmd(cmd, a, n);
         return;
 #endif
     case ED_INFO:

@@ -11,6 +11,7 @@
 #include "serialize.c"
 #include "be_math.c"
 #include "be_layers.c"
+#include "be_session.c"
 #include "controller.c"
 #include "pixel_core.c"
 #include "pixel_palette.c"

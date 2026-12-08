@@ -25,7 +25,12 @@
 #define ED_HDR_N 3u                 /* sx_frame holds the bytes between F0 and F7: [0..2] header, [3] cmd, [4] seq */
 #define ED_MIN_FRAME 5u             /* header + cmd + seq; shorter frames are dropped unanswered */
 #define ED_PROTO_MAJOR 1u
-#define ED_PROTO_MINOR 4u           /* 1: NUDGE (ED_CAP_NUDGE: STEPS_GET / STEPS_SET carry each step's micro);
+#if GRIND_NATIVE
+#define ED_PROTO_MINOR 6u           /* 5 is GRIND DNA's (cap 0x200, commands 30 / 31): not claimed here; 6: BE_GET / BE_SET (ED_CAP_BE) */
+#else
+#define ED_PROTO_MINOR 4u
+#endif
+                                    /* 1: NUDGE (ED_CAP_NUDGE: STEPS_GET / STEPS_SET carry each step's micro);
                                      * 2: user presets "UPR2" (ED_CAP_UPR2: 96 slots with their FX);
                                      * 3: the user sample slots (ED_CAP_SAMPLES: SMP_INFO .. SMP_RENAME) */
 #define ED_MAGIC "HORTATOR"         /* INFO's first field */
@@ -52,6 +57,10 @@ enum {
     ED_TEXT,                                                                        /* 20 */
     ED_SMP_INFO, ED_SMP_BEGIN, ED_SMP_DATA, ED_SMP_END, ED_SMP_READ, ED_SMP_CLEAR, ED_SMP_RENAME,   /* 21..27 */
     ED_GRIND_GET, ED_GRIND_SET,                                                      /* 28, 29 */
+#if GRIND_NATIVE
+    ED_DNA_RESERVED_GET, ED_DNA_RESERVED_SET,                                        /* 30, 31: kept for GRIND DNA (cap 0x200, minor 5) */
+    ED_BE_GET, ED_BE_SET,                                                            /* 32, 33: BRUTAL EVOLUTION session (cap 0x400, minor 6) */
+#endif
     ED_CMD_N
 };
 enum { ED_P_CHANGED = 0x40, ED_P_STATE, ED_P_STEPS_CHANGED, ED_P_LOCKS_CHANGED };   /* pushes (seq 0x7F) */
@@ -101,7 +110,8 @@ enum {
     ED_D_REFUSED_DATA = 35,                              /* rc 2: a sample piece the update loader's sweep could take */
     ED_D_RESTORING = 40, ED_D_NOT_RESTORING,             /* rc 6 / rc 1 */
     ED_D_STOP = 42,                                      /* rc 3 */
-    ED_D_UNKNOWN = 43, ED_D_LENGTH, ED_D_RANGE, ED_D_NO_CAP   /* rc 1 */
+    ED_D_UNKNOWN = 43, ED_D_LENGTH, ED_D_RANGE, ED_D_NO_CAP,  /* rc 1 */
+    ED_D_BE_BUSY = 48                                    /* rc 6: + ED_BE_CHAIN .. ED_BE_EXTCLK (49..53) */
 };
 
 /* -------------------------------------------------------- capability bits --- */
@@ -115,8 +125,19 @@ enum {
 #define ED_CAP_SAMPLES 0x80u        /* SMP_INFO .. SMP_RENAME, the user sample slots, minor 3 (editor_sample.c) */
 
 #define ED_CAP_GRIND 0x100u          /* GRIND_GET / GRIND_SET, minor 4 (GRIND_NATIVE builds) */
+#define ED_CAP_BE 0x400u             /* BE_GET / BE_SET: the revision-bound session transfer, minor 6 (GRIND_NATIVE builds; 0x200: GRIND DNA) */
 #define ED_LEN_GRIND_GET 1u          /* track */
 #define ED_LEN_GRIND_SET 4u          /* track, action, index, value */
+/* BE_GET ops and their request bytes after the seq (u35 token pair: epoch, revision) */
+enum { ED_BE_STATUS, ED_BE_READ_META, ED_BE_READ_BASE, ED_BE_END };
+#define ED_LEN_BE_GET_MIN 1u         /* op; STATUS 1, READ_META 15 (token, offset u14, count u14), READ_BASE 17 (token, section, track, offset, count), END 11 */
+#define ED_LEN_BE_STATUS 1u
+#define ED_LEN_BE_READ_META 15u
+#define ED_LEN_BE_READ_BASE 17u
+#define ED_LEN_BE_END 11u
+enum { ED_BE_SEC_GLOBAL, ED_BE_SEC_PARAMS, ED_BE_SEC_STEPS, ED_BE_SEC_AUTOMATION, ED_BE_SEC_REFS, ED_BE_SEC_N };
+enum { ED_BE_READY, ED_BE_CHAIN, ED_BE_RESTORE, ED_BE_UPLOAD, ED_BE_OTA, ED_BE_EXTCLK, ED_BE_NSTATUS };   /* STATUS's status; refused as rc 6 detail ED_D_BE_BUSY + it */
+#define ED_BE_SCHEMA 1u
 enum { ED_GRIND_KNOB, ED_GRIND_KIT, ED_GRIND_KEEP_STEP, ED_GRIND_KEEP_TRACK, ED_GRIND_FREE, ED_GRIND_UNDO };
 
  /* -------------------------------------------------------------- fields --- */
@@ -171,6 +192,7 @@ static uint32_t ed_room(void);                      /* bytes left before ED_REPL
 static void ed_send(void);                          /* F7, into the SysEx out ring */
 static void ed_fail(uint32_t cmd, uint32_t rc, uint32_t detail, const char *msg);   /* a whole error reply */
 static uint32_t ed_get_u14(const uint8_t *a);
+static int ed_len(uint32_t cmd, uint32_t n, uint32_t want);        /* 1, or rc 1 detail BAD LENGTH sent */
 static int32_t ed_get_v14(const uint8_t *a);
 static uint32_t ed_get_u35(const uint8_t *a);
 static uint32_t ed_unpack7(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t max);   /* bytes out, 0 malformed */

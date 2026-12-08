@@ -36,6 +36,7 @@ static void be_sx_context_isr(void);                   /* ... the whole context 
 typedef struct be_sx_snap_s be_sx_snap_t;                /* (complete below, once P_COUNT is known) */
 static void be_sx_snap_take(be_sx_snap_t *s, uint32_t k);
 static int be_sx_snap_differs(const be_sx_snap_t *s, uint32_t k);   /* 1: any byte of it is not what the copy holds */
+static int be_sx_is_isr(uint32_t epoch, uint32_t rev);           /* 1: the token is current (IRQ off, or in the ISR) */
 static uint32_t be_sx_epoch_isr(void);                          /* (its epoch alone: IRQ off, or in the ISR; the guard is not nestable) */
 static void be_sx_token(uint32_t *epoch, uint32_t *rev);       /* (the session token: epoch moves with a context change) */
 static int be_sx_recipes_differ(void);                   /* (the live recipes against the ones kept for UNDO) */

@@ -33,6 +33,9 @@ static void usb_host_take(void)
 static uint32_t ota_now_ms(void) { return fm1_ms; }
 static void ota_idle(void) { usb_host_take(); }
 #include "../firmware/src/editor_proto.h"
+#if GRIND_NATIVE
+#include "../firmware/src/editor_be.c"
+#endif
 #include "../firmware/src/editor.c"
 #if GRIND_NATIVE
 #include "../firmware/src/grind/boot_ui.c"
@@ -228,7 +231,7 @@ static void t_info(void)
     rd_str(&r, fw, sizeof fw);
     const uint32_t caps = ED_CAP_LIVE | ED_CAP_UPR2
 #if GRIND_NATIVE
-                          | ED_CAP_GRIND
+                          | ED_CAP_GRIND | ED_CAP_BE
 #endif
     ;
     v[0] = rd_b(&r);                                   /* major, minor, caps */
@@ -248,10 +251,10 @@ static void t_info(void)
     v[14] = rd_b(&r);
     for (i = 0; i < ED_STATE_N; i++)
         rd_b(&r);
-    check("INFO: HORTATOR, the firmware version without DRUM-, protocol 1.4 and the build capabilities, the "
+    check("INFO: HORTATOR, the firmware version without DRUM-, protocol 1.4 (1.6 native) and the build capabilities, the "
           "sizes, the state block",
           rc_is(f, 0, 0) && ends_ok(f, &r) && !strcmp(magic, "HORTATOR") && !strcmp(fw, "DEV") && v[0] == 1u &&
-              v[1] == ED_PROTO_MINOR && ED_PROTO_MINOR == 4u && v[2] == caps && v[3] == 8u && v[4] == 64u && v[5] == P_COUNT && v[6] == G_COUNT &&
+              v[1] == ED_PROTO_MINOR && ED_PROTO_MINOR == (GRIND_NATIVE ? 6u : 4u) && v[2] == caps && v[3] == 8u && v[4] == 64u && v[5] == P_COUNT && v[6] == G_COUNT &&
               v[7] == NMODELS && v[8] == 151u && v[9] == 96u && v[10] == 3u && v[11] == 4u && v[12] == 8u &&
               v[13] == 640u && v[14] == 0u && f->b[f->n - 1u - ED_STATE_N + 1u] == ED_NONE &&
               f->b[f->n - 1u - ED_STATE_N + 5u] == song.sel);
@@ -1022,6 +1025,220 @@ static void t_boot_update_priority(void)
 }
 #endif
 
+#if GRIND_NATIVE
+/* ---- BE_GET (cmd 32): the revision-bound session read */
+static void be_req(uint32_t op, uint32_t e, uint32_t r)
+{
+    uint32_t i;
+    rq_begin(ED_BE_GET, seqn++ % 127u);
+    rq_b(op);
+    if (op != ED_BE_STATUS) {
+        for (i = 0; i < 5u; i++)
+            rq_b(e >> (7u * i));
+        for (i = 0; i < 5u; i++)
+            rq_b(r >> (7u * i));
+    }
+}
+static uint32_t rd_u35(rd_t *r)
+{
+    uint32_t v = 0, i;
+    for (i = 0; i < 5u; i++)
+        v |= rd_b(r) << (7u * i);
+    return v;
+}
+typedef struct { uint32_t e, r, schema, len, slot, var, busy, crc; int ok; } be_st_t;
+static be_st_t be_status(void)
+{
+    be_st_t s;
+    const frame_t *f;
+    rd_t r;
+    memset(&s, 0, sizeof s);
+    rq_begin(ED_BE_GET, seqn++ % 127u);
+    rq_b(ED_BE_STATUS);
+    f = ask();
+    r = rd_of(f, 7);
+    s.e = rd_u35(&r);
+    s.r = rd_u35(&r);
+    s.schema = rd_b(&r);
+    s.len = rd_u14(&r);
+    s.slot = rd_b(&r);
+    s.var = rd_b(&r);
+    s.busy = rd_b(&r);
+    s.crc = rd_u35(&r);
+    s.ok = rc_is(f, 0, 0) && ends_ok(f, &r);
+    return s;
+}
+/* a slice reply: 1 ok (bytes in out), 0 other; the token it carries in *e, *r */
+static int be_slice(const frame_t *f, uint32_t skip, uint32_t cnt, uint8_t *out, uint32_t *e, uint32_t *r)
+{
+    rd_t rd = rd_of(f, 7);
+    uint32_t i;
+    if (!rc_is(f, 0, 0))
+        return 0;
+    *e = rd_u35(&rd);
+    *r = rd_u35(&rd);
+    for (i = 0; i < skip; i++)
+        rd_b(&rd);
+    if (rd_u14(&rd) != cnt && 0)
+        return 0;
+    return !rd.bad && ed_unpack7(f->b + rd.i, f->n - 1u - rd.i, out, cnt) == cnt;
+}
+static int be_meta_all(uint32_t e, uint32_t r, uint8_t rec[BE_SESSION_LEN])
+{
+    uint32_t off, cnt, e2, r2;
+    for (off = 0; off < BE_SESSION_LEN; off += cnt) {
+        const frame_t *f;
+        cnt = BE_SESSION_LEN - off > 256u ? 256u : BE_SESSION_LEN - off;
+        be_req(ED_BE_READ_META, e, r);
+        rq_u14(off);
+        rq_u14(cnt);
+        f = ask();
+        if (!all_short() || !be_slice(f, 2, cnt, rec + off, &e2, &r2) || e2 != e || r2 != r)
+            return 0;
+    }
+    return 1;
+}
+static const frame_t *be_base(uint32_t e, uint32_t r, uint32_t sec, uint32_t tk, uint32_t off, uint32_t cnt)
+{
+    be_req(ED_BE_READ_BASE, e, r);
+    rq_b(sec);
+    rq_b(tk);
+    rq_u14(off);
+    rq_u14(cnt);
+    return ask();
+}
+static int be_base_bytes(uint32_t e, uint32_t r, uint32_t sec, uint32_t tk, uint32_t off, uint32_t cnt, uint8_t *out)
+{
+    uint32_t e2, r2;
+    const frame_t *f = be_base(e, r, sec, tk, off, cnt);
+    return all_short() && be_slice(f, 4, cnt, out, &e2, &r2) && e2 == e && r2 == r;
+}
+static void t_be_get(void)
+{
+    be_st_t a, b;
+    uint8_t rec[BE_SESSION_LEN], sec[300];
+    const frame_t *f;
+    be_session s;
+    uint32_t e, r, i;
+    ed_reset();
+    gm_runtime_reset();
+    check("BE: CRC-32/ISO-HDLC check vector", be_crc32(0, (const uint8_t *)"123456789", 9) == 0xCBF43926u);
+
+    a = be_status();
+    check("BE_GET STATUS: ok, schema 1, length 576, ready, no project loaded", a.ok && a.schema == 1u && a.len == 576u &&
+          a.busy == ED_BE_READY && a.slot == ED_NONE && a.var == ED_NONE);
+    b = be_status();
+    check("BE_GET STATUS: twice with no writer, the same token and CRC", b.ok && b.e == a.e && b.r == a.r && b.crc == a.crc);
+
+    check("BE_GET META: three slices of the token reassemble the record, whose CRC is STATUS's, and it decodes",
+          be_meta_all(a.e, a.r, rec) && be_crc32(0, rec, BE_SESSION_LEN) == a.crc && be_session_decode(rec, BE_SESSION_LEN, &s) == BE_SES_OK);
+    check("BE_GET META: a record of a fresh runtime has the magic, version and neutral MOVE", rec[0] == 'B' && rec[1] == 'E' && rec[2] == 'V' &&
+          rec[3] == '1' && s.move == BE_MOVE_NEUTRAL);
+
+    /* a writer between reads: the old token is STALE, the new one reads the new bytes, and GET itself changed nothing */
+    {
+        uint32_t crc0 = a.crc;
+        be_sx_rest_decl(v0, 2, P_DIST);
+        trk[2].p[P_DIST] = (int16_t)(v0 == 33 ? 44 : 33);
+        be_sx_rest_chk(v0, 2, P_DIST);
+        b = be_status();
+        check("BE_GET: a real resting-knob change moves the token; the BEV1 record (recipes, endpoints, KEEP) is untouched, its CRC the same",
+              b.ok && b.e == a.e && b.r != a.r && b.crc == crc0);
+        be_req(ED_BE_READ_META, a.e, a.r);
+        rq_u14(0);
+        rq_u14(16);
+        f = ask();
+        check("BE_GET META: the old token is STALE (rc 5, CHANGED), no bytes", rc_is(f, ED_E_STALE, ED_D_CHANGED));
+        be_req(ED_BE_END, a.e, a.r);
+        f = ask();
+        check("BE_GET END: the old token is STALE", rc_is(f, ED_E_STALE, ED_D_CHANGED));
+        be_req(ED_BE_END, b.e, b.r);
+        f = ask();
+        check("BE_GET END: the current token is ok and echoes it", rc_is(f, 0, 0));
+        check("BE_GET: reading changed no session state", (be_status(), be_sx_rev == b.r && be_sx_epoch == b.e));
+    }
+    e = b.e;
+    r = b.r;
+
+    /* the base sections, golden: independent of the firmware's encoder */
+    trk[1].step[5] = (step_t){0};
+    trk[1].step[5].on = 1;
+    trk[1].step[5].acc = 1;
+    trk[1].step[5].rat = 2;
+    trk[1].step[5].cond = 3;
+    trk[1].step[5].nt = -7;
+    trk[1].step[5].micro = -2;
+    b = be_status();
+    e = b.e;
+    r = b.r;
+    check("BE_GET BASE STEPS: header and the step 5 cell are the golden bytes",
+          be_base_bytes(e, r, ED_BE_SEC_STEPS, 1, 0, 4u + 4u * 6u, sec) && sec[0] == 1 && sec[1] == 1 && sec[2] == 64 && sec[3] == 0 &&
+              sec[4 + 20] == (ED_STEP_ON | ED_STEP_ACC | (2u << ED_STEP_RAT_SHIFT)) && sec[4 + 21] == 3 && sec[4 + 22] == (uint8_t)-7 &&
+              sec[4 + 23] == (uint8_t)-2);
+    check("BE_GET BASE STEPS: the whole section is 4 + 256 bytes, one slice past the end is OUT OF RANGE",
+          be_base_bytes(e, r, ED_BE_SEC_STEPS, 1, 4, 256, sec) && rc_is(be_base(e, r, ED_BE_SEC_STEPS, 1, 4, 257), ED_E_BAD, ED_D_RANGE) &&
+              rc_is(be_base(e, r, ED_BE_SEC_STEPS, 1, 260, 1), ED_E_BAD, ED_D_RANGE) && rc_is(be_base(e, r, ED_BE_SEC_STEPS, 8, 0, 4), ED_E_BAD, ED_D_RANGE));
+    check("BE_GET BASE: an unknown section, a zero count and a global's track are OUT OF RANGE",
+          rc_is(be_base(e, r, 9, 0, 0, 4), ED_E_BAD, ED_D_RANGE) && rc_is(be_base(e, r, ED_BE_SEC_GLOBAL, ED_NONE, 0, 0), ED_E_BAD, ED_D_RANGE) &&
+              rc_is(be_base(e, r, ED_BE_SEC_GLOBAL, 0, 0, 4), ED_E_BAD, ED_D_RANGE));
+    check("BE_GET BASE PARAMS: the DIST byte is the resting value, little-endian",
+          be_base_bytes(e, r, ED_BE_SEC_PARAMS, 2, 0, 4u + 2u * P_COUNT, sec) && sec[1] == 2 && sec[2] == P_COUNT && sec[3] == 0 &&
+              (int16_t)(sec[4 + 2 * P_DIST] | sec[5 + 2 * P_DIST] << 8) == be_sx_rest(2, P_DIST));
+    check("BE_GET BASE GLOBAL: header, and a non-exported global reads zero",
+          be_base_bytes(e, r, ED_BE_SEC_GLOBAL, ED_NONE, 0, 3u + 2u * G_COUNT, sec) && sec[0] == 1 && sec[1] == G_COUNT && sec[2] == 0);
+    check("BE_GET BASE AUTOMATION: schema, mask, count 0 on an empty bank",
+          be_base_bytes(e, r, ED_BE_SEC_AUTOMATION, ED_NONE, 0, 4, sec) && sec[0] == 1 && sec[1] == 0 && sec[2] == 0 && sec[3] == 0);
+    check("BE_GET BASE REFS: not in this firmware (refused, no invented bytes)", rc_is(be_base(e, r, ED_BE_SEC_REFS, ED_NONE, 0, 4), ED_E_REFUSED, ED_D_NOT_PRESENT));
+    check("BE_GET: wrong lengths are BAD LENGTH", (be_req(ED_BE_READ_META, e, r), rc_is(ask(), ED_E_BAD, ED_D_LENGTH)) &&
+          (rq_begin(ED_BE_GET, seqn++ % 127u), rq_b(ED_BE_STATUS), rq_b(0), rc_is(ask(), ED_E_BAD, ED_D_LENGTH)) &&
+          (rq_begin(ED_BE_GET, seqn++ % 127u), rq_b(9), rc_is(ask(), ED_E_BAD, ED_D_RANGE)));
+
+    /* the worst case frame (256 B packed) stays under ED_REPLY_MAX */
+    f = be_base(e, r, ED_BE_SEC_STEPS, 1, 0, 256);
+    check("BE_GET: a 256-byte slice (worst pack7 case) fits one reply frame", f && f->n <= ED_REPLY_MAX && all_short() && rc_is(f, 0, 0));
+
+
+    /* refusals: STATUS always answers and names the reason; the reads are rc 6 with ED_D_BE_BUSY + the reason */
+    {
+        be_st_t st;
+        const frame_t *g;
+        be_session ss;
+        (void)ss;
+        chain.running = 1;
+        st = be_status();
+        check("BE_GET STATUS: a running song chain is named (CHAIN), CRC 0", st.ok && st.busy == ED_BE_CHAIN && st.crc == 0u);
+        g = be_base(st.e, st.r, ED_BE_SEC_STEPS, 1, 0, 4);
+        check("BE_GET BASE: refused while a chain runs (rc 6, BE_BUSY + CHAIN)", rc_is(g, ED_E_BUSY, ED_D_BE_BUSY + ED_BE_CHAIN));
+        be_req(ED_BE_READ_META, st.e, st.r);
+        rq_u14(0);
+        rq_u14(4);
+        check("BE_GET META: refused while a chain runs", rc_is(ask(), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_CHAIN));
+        be_req(ED_BE_END, st.e, st.r);
+        check("BE_GET END: refused while a chain runs", rc_is(ask(), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_CHAIN));
+        chain.running = 0;
+        song.g[G_CLOCK] = 1;
+        st = be_status();
+        check("BE_GET STATUS: an external clock is named (EXTCLK)", st.ok && st.busy == ED_BE_EXTCLK);
+        check("BE_GET BASE: refused under an external clock (CLK INT REQUIRED)", rc_is(be_base(st.e, st.r, ED_BE_SEC_GLOBAL, ED_NONE, 0, 4), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_EXTCLK));
+        song.g[G_CLOCK] = 0;
+        st = be_status();
+        check("BE_GET: ready again once the clock is internal", st.ok && st.busy == ED_BE_READY && st.crc != 0u);
+        usb.ota_req = 1;                                   /* (the editor is silent then: the rule is edbe_busy's) */
+        check("BE_GET: an update under way is named (OTA)", edbe_busy() == ED_BE_OTA);
+        usb.ota_req = 0;
+    }
+
+    /* the token is bound to the context: a switch changes the epoch */
+    fm1_irq_off();
+    be_sx_context_isr();
+    fm1_irq_on();
+    check("BE_GET: after a context switch every earlier token is STALE", rc_is(be_base(e, r, ED_BE_SEC_STEPS, 1, 0, 4), ED_E_STALE, ED_D_CHANGED));
+    (void)i;
+}
+#else
+static void t_be_get(void) {}
+#endif
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && !(dump = fopen(argv[1], "w")))
@@ -1041,6 +1258,7 @@ int main(int argc, char **argv)
     t_clock_pause();
     t_grind();
     t_morph_edit();
+    t_be_get();
     if (dump)
         fclose(dump);
     printf(fails ? "editor_test: %d FAILED\n" : "editor_test: all passed\n", fails);
