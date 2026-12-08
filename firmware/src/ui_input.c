@@ -1714,12 +1714,12 @@ static void ui_input(void)
             const param_desc_t *d = home_param(k, &vp);
             if (d->max > d->min) {
                 int32_t v = knob_turn(EN_K1 + k, d, *vp, s);
+                be_sx_fp_decl(be_fp, song.sel);         /* BE05: before the edited mark moves (it is exported too) */
                 if (v != *vp)
                     preset_touch(TSEL);                 /* (TUNE DECAY TONE CHAR: the voice edited; not at a limit) */
 #if GRIND_NATIVE
                 be_old = vp >= TSEL->p && vp < TSEL->p + P_COUNT ? motion_rest(song.sel, (uint32_t)(vp - TSEL->p)) : 0;   /* BE05 */
 #endif
-                be_sx_fp_decl(be_fp, song.sel);
                 *vp = (int16_t)v;
                 if (vp >= TSEL->p && vp < TSEL->p + P_COUNT) {
                     be_base_moved(be_old, song.sel, (uint32_t)(vp - TSEL->p), v);   /* BE05 */

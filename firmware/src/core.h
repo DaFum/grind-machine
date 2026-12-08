@@ -33,8 +33,10 @@ static void be_sx_bump(void);                          /* ... the same from the 
 static void be_sx_context_isr(void);                   /* ... the whole context was replaced (IRQ off, or in the ISR): a new epoch */
 static uint32_t be_sx_track_fp(uint32_t k);
 static uint32_t be_sx_steps_fp(uint32_t k);              /* ... and of track k's pattern cells (be_runtime.c) */
-#define be_sx_rest_chk_isr(v, k, id) do { if ((v) != motion_rest((k), (id))) be_sx_bump_isr(); } while (0)   /* a resting knob compared with its value before the write (be_rest_decl) */
-#define be_sx_rest_chk(v, k, id) do { if ((v) != motion_rest((k), (id))) be_sx_bump(); } while (0)
+#define be_sx_rest(k, id) (motion_param(id) ? motion_rest((k), (id)) : *motion_slot(&trk[k], (id)))   /* what the export reads: a knob motion can record rests in motion's base, any other in its own byte (the base is a stale copy of it) */
+#define be_sx_rest_decl(v, k, id) int16_t v = be_sx_rest((k), (id))
+#define be_sx_rest_chk_isr(v, k, id) do { if ((v) != be_sx_rest((k), (id))) be_sx_bump_isr(); } while (0)   /* a resting knob compared with its value before the write (be_rest_decl) */
+#define be_sx_rest_chk(v, k, id) do { if ((v) != be_sx_rest((k), (id))) be_sx_bump(); } while (0)
 #define be_sx_if_isr(cond) do { if (cond) be_sx_bump_isr(); } while (0)   /* a condition that exists only for the revision (IRQ off) */
 #define be_lk_put(b, key, v, lock) lk_put_diff((b), (key), (v), (lock))   /* the lock bank's put: -1 full, 0 the bytes are as they were, 1 changed */
 #define be_sx_chg_isr(r) do { if ((r) > 0) be_sx_bump_isr(); } while (0)  /* a bank edit's verdict (IRQ off) */
@@ -58,6 +60,7 @@ static uint32_t be_sx_steps_fp(uint32_t k);              /* ... and of track k's
 #define be_sx_bump_isr() ((void)0)
 #define be_sx_bump() ((void)0)
 #define be_sx_context_isr() ((void)0)
+#define be_sx_rest_decl(v, k, id)
 #define be_sx_rest_chk_isr(v, k, id) ((void)0)
 #define be_sx_rest_chk(v, k, id) ((void)0)
 #define be_sx_if_isr(cond) ((void)0)

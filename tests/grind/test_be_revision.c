@@ -54,8 +54,8 @@ static uint32_t oracle(void)
     uint32_t k, id;
     H = 2166136261u;
     for (k = 0; k < NTRK; k++) {
-        for (id = 0; id < P_COUNT; id++)
-            hv(motion_rest(k, id));                       /* the resting knob, not an LFO's or a lock's value */
+        for (id = 0; id < P_COUNT; id++)                  /* the resting knob, not an LFO's or a lock's value: a knob motion can record */
+            hv(motion_param(id) ? motion_rest(k, id) : *motion_slot(&trk[k], id));   /* rests in motion's base, any other in its own byte (the base is a stale copy) */
         hb(trk[k].step, sizeof trk[k].step);              /* every cell, the ones past LEN too */
         hb(&be_act[k], sizeof be_act[k]);
         hb(be_ep[k], sizeof be_ep[k]);
@@ -381,6 +381,26 @@ static void resting_tests(void)
     run("an audition ended again", 0, audition_restore);
 }
 
+static void stop_motion(void) { fm1_irq_off(); motion_end(); fm1_irq_on(); }
+static void live_knob_minus1(void) { trk[K].p[P_E0] = -1; }     /* what motion's playback wrote to the live knob */
+static void motion_tests(void)
+{
+    fresh("playing: non-motion writers");
+    play_base();                                          /* base_ok: motion_rest() answers from a snapshot taken at PLAY */
+    run("a mute toggled while motion plays", 1, mute_toggle);
+    run("a duck toggled while motion plays", 1, duck_toggle);
+    run("LEN changed while motion plays", 1, ed_len_down);
+    run("playback stops: nothing more changes", 0, stop_motion);
+    fresh("playing: metadata only");
+    trk[K].p[P_E0] = 0;
+    trk[K].pre_ed = 0;
+    play_base();
+    live_knob_minus1();                                   /* motion modulates the knob: its rest is the base, 0 */
+    ui.home = 1;
+    run("HOME's turn returns the knob to its base and marks the preset edited", 1, home_turn_up);
+    check_("(the preset's edited mark is what changed)", trk[K].pre_ed == 1);
+}
+
 static void step_tests(void)
 {
     fresh("steps");
@@ -554,6 +574,7 @@ static void token_tests(void)
 int main(void)
 {
     resting_tests();
+    motion_tests();
     step_tests();
     lock_tests();
     sound_tests();

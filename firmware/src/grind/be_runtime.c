@@ -99,7 +99,7 @@ static uint32_t be_sx_track_fp(uint32_t k)
     uint32_t h = 2166136261u, i;
     const uint8_t *b;
     for (i = 0; i < P_COUNT; i++) {
-        uint32_t v = (uint16_t)motion_rest(k, i);
+        uint32_t v = (uint16_t)be_sx_rest(k, i);
         h = (h ^ (v & 0xFFu)) * 16777619u;
         h = (h ^ (v >> 8)) * 16777619u;
     }

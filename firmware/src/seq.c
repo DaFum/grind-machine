@@ -1023,7 +1023,7 @@ static __attribute__((noinline)) uint32_t mute_bar(uint32_t adv, uint32_t lead)
     bar = song.playing && ((gclk.cnt + 1u) & 15u) == 0u;
     if (bar && (song.mute_q & sb) && gclk.pos + adv + lead >= l16) {
         if (!trk[src].p[P_MUTE]) {
-            be_rest_decl(be_om, src, P_MUTE);       /* BE05: the session revision (in the ISR) */
+            be_sx_rest_decl(be_om, src, P_MUTE);       /* BE05: the session revision (in the ISR) */
             trk[src].p[P_MUTE] = 1;                 /* mute: its 5 ms fade (fx.c) ends before the bar's first hit */
             be_sx_rest_chk_isr(be_om, src, P_MUTE);
             song.mute_q &= (uint8_t)~sb;
@@ -1034,7 +1034,7 @@ static __attribute__((noinline)) uint32_t mute_bar(uint32_t adv, uint32_t lead)
     if (!song.playing || (bar && gclk.pos + adv >= l16)) {
         for (i = 0; i < NTRK; i++)
             if ((song.mute_q >> i) & 1u) {
-                be_rest_decl(be_om, i, P_MUTE);     /* BE05 */
+                be_sx_rest_decl(be_om, i, P_MUTE);     /* BE05 */
                 trk[i].p[P_MUTE] = (int16_t)!trk[i].p[P_MUTE];
                 be_sx_rest_chk_isr(be_om, i, P_MUTE);
                 if (trk[i].p[P_MUTE])
