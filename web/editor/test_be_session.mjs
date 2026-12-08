@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Drum machine fork: 2026 DEADACTIVE
+//
+// The BRUTAL EVOLUTION session transfer (be_session.mjs, BE_GET / BE_SET) against the mock device: node, no browser.
+//   node web/editor/test_be_session.mjs          (also run by node web/test_web.mjs)
+// - the BEV1 codec against bytes the C encoder (firmware/src/grind/be_session.c) wrote: an independent oracle, not a self-loop
+// - the frame schemas; export: coherent under the token, STALE when a writer moves it, refusals; import: all or nothing,
+//   matched base, read-back, duplicate retry, ABORT; the model's states
+
+import { pathToFileURL } from "node:url";
+import * as P from "./proto.mjs";
+import { BEV1, BeError, SessionModel, decodeSession, encodeSession, readExport, readStatus, writeImport } from "./be_session.mjs";
+import { createMockDevice, loadDeviceData } from "./mock_device.mjs";
+import { connect } from "./session.mjs";
+
+const { BE, CMD, DETAIL, RC, STEP } = P;
+// written by the C encoder (firmware/src/grind/be_session.c be_session_encode) for the session below; CRC-32 of the whole record f2eae0fb
+const GOLDEN_HEX = "424556310108000040026400f375e80057083326fd633022a4249479000010000000000080dfd126f4199605c9c346b305281000024d0201f4bd85db158d97e189d55630000010000000000036eabbeea6df23852d9eb9600000100000000000785b13fad99540d339da588300001000000000002074bf8d60e818d441f498cf00001000000000007e72a2dfda32e2c85233ffad00001000000000006bfc47bf5f9bf38b8626bd08000010000000000018000a0014000200280032003c00460003010901e8ff0b0064000200290033003d00470003010901000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003201000000000000000064000000000000000005000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000080";
+const GOLDEN_CRC = 0xf2eae0fb;
+const FAST = { timeout: 25, longTimeout: 60, tries: 3, silence: 60, backoff: 25, backoffMax: 100, giveUp: 100000, keepAlive: 100000 };
+const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
+
+export async function runBeTests(log = console.log) {
+  let passed = 0, failed = 0;
+  const ok = (cond, what) => { if (cond) passed++; else { failed++; log(`FAIL be_session: ${what}`); } };
+  const data = await loadDeviceData();
+  const code = async (p) => { try { await p; return "none"; } catch (e) { return e instanceof BeError ? e.code : `other:${e.message}`; } };
+
+  /* ---- the record: bytes of the C encoder */
+  const gold = unhex(GOLDEN_HEX);
+  ok(gold.length === 576 && P.crc32(gold) === GOLDEN_CRC, "the golden record is 576 bytes, its CRC-32 the C one");
+  const g = decodeSession(gold);
+  ok(g.move === 100 && g.recipes[1].curve === 5 && g.recipes[1].amount === 40 && g.recipes[1].span === 16 && g.recipes[1].locks === 2
+    && g.recipes[1].flags === 1 && g.recipes[1].mode === 2 && g.recipes[1].brutal === 77, "decoded: the recipe fields (curve PULSE, amount 40, span 16, TIME locked, GROWL, BRUT 77)");
+  ok(g.endpoints[0][0].p[2] === 20 && g.endpoints[0][1].p[2] === 100 && g.endpoints[0][0].p[0] === 24 && g.endpoints[0][1].p[0] === -24
+    && g.endpoints[0][0].model === 3 && g.endpoints[0][0].flags === 1 && g.endpoints[1][0].flags === 0 && g.endpoints[1][0].p.every((x) => x === 0),
+  "decoded: the morph example A INDEX 20 / B INDEX 100, signed TUNE, an uncaptured endpoint all zero");
+  ok(g.on[0] === 1 && g.pos[0] === 50 && g.pos[5] === 100 && g.on[5] === 0 && g.keep[3] === 5 && g.keep[63] === 0x80 && g.keep[0] === 0, "decoded: POS / ON and KEEP bits");
+  ok(hex(encodeSession(g)) === GOLDEN_HEX, "re-encoded: byte for byte the C record");
+  ok(hex(gold.subarray(0, 12)) === "424556310108000040026400", "header: BEV1, version 1, 8 tracks, flags 0, length 576, MOVE 100, reserved 0");
+  const bad = (f) => { const b = Uint8Array.from(gold); f(b); return b; };
+  const reseal = (b) => { const z = Uint8Array.from(b); z.fill(0, 12, 16); const c = P.crc32(z); b.set([c & 255, (c >>> 8) & 255, (c >>> 16) & 255, c >>> 24], 12); return b; };
+  const rej = (b) => { try { decodeSession(b); return null; } catch (e) { return e instanceof BeError && e.code === "invalid" ? e.message : "other"; } };
+  ok(rej(gold.subarray(0, 575)) && rej(bad((b) => { b[0] = 0x58; })) && rej(bad((b) => { b[4] = 2; })) && rej(bad((b) => { b[300] ^= 1; })),
+    "rejected: a short record, magic, version, a flipped byte (CRC)");
+  ok(/MOVE 150/.test(rej(reseal(bad((b) => { b[10] = 150; })))) && /MOVE out/.test(rej(reseal(bad((b) => { b[10] = 201; })))),
+    "rejected: a MOVE other than 100 (sealed): not before BE06");
+  ok(/recipe 3/.test(rej(reseal(bad((b) => { b[BEV1.REC + 40 + 12] = 99; })))) && /recipe 1/.test(rej(reseal(bad((b) => { b[BEV1.REC + 14] = 0; })))),
+    "rejected: a recipe curve outside its range, a span of 0 (sealed)");
+  ok(/endpoint 1A/.test(rej(reseal(bad((b) => { b[BEV1.EP + 4] = 200; })))) && /endpoint 2A/.test(rej(reseal(bad((b) => { b[BEV1.EP + 40 + 3] = 1; })))),
+    "rejected: an endpoint value out of its domain; an uncaptured endpoint that is not all zero (sealed)");
+  ok(/position 1/.test(rej(reseal(bad((b) => { b[BEV1.PO] = 101; })))) && /compatible/.test(rej(reseal(bad((b) => { b[BEV1.PO + 11] = 1; })))) &&
+    /compatible/.test(rej(reseal(bad((b) => { b[BEV1.EP + 20 + 6] = 4; })))), "rejected: POS above 100; ON without endpoints; ON with different RATIO (sealed)");
+
+  /* ---- the frames */
+  {
+    const t = { epoch: 4000000000, rev: 3 };
+    const f = P.encodeRequest(CMD.BE_GET, 9, { op: BE.GET.READ_BASE, ...t, section: 2, track: 5, offset: 130, count: 100 });
+    const q = P.decodeRequest(f);
+    ok(q.cmd === 32 && q.args.op === 2 && q.args.epoch === t.epoch && q.args.rev === 3 && q.args.section === 2 && q.args.track === 5 && q.args.offset === 130 && q.args.count === 100,
+      "BE_GET READ_BASE: request frame round trip (a u35 above 2^31)");
+    const d = Uint8Array.from({ length: 256 }, (_, i) => (i * 7 + 3) & 255);
+    const r = P.decodeFrame(P.encodeReply(CMD.BE_GET, 9, RC.OK, { op: BE.GET.READ_META, ...t, offset: 0, count: 256, data: d }));
+    ok(r.op === 1 && r.epoch === t.epoch && r.count === 256 && r.data.every((x, i) => x === d[i]), "BE_GET READ_META: a 256-byte reply round trip");
+    ok(P.encodeReply(CMD.BE_GET, 9, RC.OK, { op: BE.GET.READ_META, ...t, offset: 0, count: 256, data: d }).length <= P.LIMITS.reply, "a 256-byte piece fits the reply limit");
+    ok(P.encodeRequest(CMD.BE_SET, 3, { op: BE.SET.DATA, ...t, offset: 0, count: 256, data: d }).length - 2 <= P.LIMITS.req && P.WRITES.has(CMD.BE_SET) && !P.WRITES.has(CMD.BE_GET)
+      && P.CMD_CAP[CMD.BE_GET] === 0x400 && P.CMD_CAP[CMD.BE_SET] === 0x400, "BE_SET DATA fits the request limit; BE_SET is a write (duplicate rule), BE_GET is not; both need cap 0x400");
+  }
+
+  /* ---- against the mock */
+  const start = async (o = {}) => {
+    const m = createMockDevice(data, { be: true, ...o }), r = await connect(m.access, { timing: FAST });
+    return { m, s: r.session };
+  };
+  const calls = (m, from, cmd) => m.received.slice(from).map((f) => { try { return P.decodeRequest(f); } catch { return null; } }).filter((x) => x && x.cmd === cmd);
+  {
+    const { m, s } = await start();
+    ok(s.info.minor === 6 && (s.info.caps & P.CAP.BE) && s.has(CMD.BE_GET) && s.has(CMD.BE_SET), "INFO: minor 6, capability 0x400");
+    const st = await readStatus(s);
+    ok(st.len === 576 && st.busy === 0 && st.epoch === 1 && st.rev === 0 && st.crc === P.crc32(m.be.rec), "STATUS: token, length, the record's CRC");
+    const ex = await readExport(s);
+    ok(ex.record.length === 576 && P.crc32(ex.record) === st.crc && ex.session.move === 100 && ex.token.rev === 0, "export: the record under the token, CRC as STATUS said");
+    ok(ex.base.global.values.length === data.G.length && ex.base.params.length === 8 && ex.base.params[0].values.length === data.tp.length
+      && ex.base.steps.every((x) => x.steps.length === 64) && ex.base.automation.events.length === m.img().locks.length, "export: every base section, sized from the device");
+    ok(ex.base.params[3].values.every((v, i) => v === (m.tracks[3].p[i] << 16 >> 16)) && ex.base.steps[1].steps.every((c, i) => c.flags === ((m.tracks[1].steps[i] || P.emptyStep()).flags & 255)),
+      "export: the base is what the mock holds (knobs, steps)");
+    const n0 = m.received.length;
+    await readExport(s, { base: false });
+    ok(calls(m, n0, CMD.BE_GET).map((x) => x.args.op).join() === "0,1,1,1,3" && calls(m, n0, CMD.BE_GET).every((x) => x.args.op === 0 || (x.args.epoch === 1 && x.args.rev === 0)),
+      "export: STATUS, three record pieces, END; every request carries the token");
+    s.close();
+  }
+  {
+    /* a writer moves the session between pieces: stale, never a mix */
+    const { m, s } = await start();
+    let n = 0;
+    const feed = m.feed.bind(m);
+    m.feed = (f) => { if (f[4] === CMD.BE_GET && P.decodeRequest(f).args.op === BE.GET.READ_BASE && ++n === 5) m.editStep(2, 7, { flags: STEP.ON, note: 61 }); return feed(f); };
+    ok(await code(readExport(s)) === "stale", "export: a step edited between pieces is STALE (rc 5), not a mixed record");
+    m.feed = feed;
+    const ex = await readExport(s);
+    ok(ex.token.rev === 1 && ex.base.steps[2].steps[7].flags === STEP.ON && ex.base.steps[2].steps[7].note === 61, "export again: the new token, the new step");
+    m.be.rev += 1; // the writer lands after the last piece, before END
+    let seen = 0;
+    m.feed = (f) => { if (f[4] === CMD.BE_GET && P.decodeRequest(f).args.op === BE.GET.END && !seen++) m.be.rev++; return feed(f); };
+    ok(await code(readExport(s, { base: false })) === "stale", "export: a change after the last piece is caught by END");
+    m.feed = feed;
+    s.close();
+  }
+  {
+    const { m, s } = await start();
+    const reasons = [[BE.BUSY.CHAIN, () => { m.setSong(true); }, () => m.setSong(false)], [BE.BUSY.EXTCLK, () => { m.g[m.G.CLOCK] = 1; }, () => { m.g[m.G.CLOCK] = 0; }],
+      [BE.BUSY.UPLOAD, () => { m.be.busy = BE.BUSY.UPLOAD; }, () => { m.be.busy = 0; }]];
+    for (const [reason, on, off] of reasons) {
+      on();
+      const st = await readStatus(s), e = await readExport(s).catch((x) => x);
+      ok(st.busy === reason && st.crc === 0 && e instanceof BeError && e.code === "busy" && e.reason === reason && e.message.length > 10, `busy ${reason}: STATUS names it, the export is refused with words`);
+      off();
+    }
+    ok((await readExport(s)).token.rev >= 0, "ready again once the reason is gone");
+    s.close();
+  }
+
+  /* ---- import */
+    {
+    const { m, s } = await start();
+    const ex = await readExport(s);
+    const rec = gold;
+    let n0 = m.received.length;
+    const r = await writeImport(s, rec, { expectBase: ex.base });
+    ok(r.changed && r.verified && r.token.rev === 1 && hex(m.be.rec) === GOLDEN_HEX && !m.be.imp, "import: the record is live, read back equal, one revision, the owner released");
+    ok(calls(m, n0, CMD.BE_SET).map((x) => x.args.op).join() === "0,1,1,1,2", "import: BEGIN, three DATA pieces (256 256 64), COMMIT");
+    n0 = m.received.length;
+    const again = await writeImport(s, rec);
+    ok(!again.changed && again.token.rev === 1, "import of the identical record: changed 0, the revision stays");
+    const back = await readExport(s, { base: false });
+    ok(hex(back.record) === GOLDEN_HEX && back.session.endpoints[0][0].p[2] === 20 && back.session.endpoints[0][1].p[2] === 100 && back.session.on[0] === 1,
+      "export after import: the same bytes; INDEX A 20 / B 100, ON");
+    s.close();
+  }
+  {
+    const { m, s } = await start();
+    const ex = await readExport(s);
+    m.editStep(3, 2, { flags: STEP.ON, note: 64 }); // the device's patterns changed since the export
+    const n0 = m.received.length;
+    ok(await code(writeImport(s, gold, { expectBase: ex.base })) === "mismatch" && calls(m, n0, CMD.BE_SET).length === 0 && m.be.rec[0] === 0x42 && m.be.rev === 1,
+      "import: a device whose base moved since the export is a mismatch, nothing sent, nothing changed");
+    const n1 = m.received.length;
+    ok(await code(writeImport(s, bad((b) => { b[20] ^= 1; }))) === "invalid" && m.received.length === n1, "import: an invalid file is refused before any frame is sent");
+    // a writer between DATA and COMMIT
+    let hit = false;
+    const feed = m.feed.bind(m);
+    m.feed = (f) => { if (f[4] === CMD.BE_SET && !hit && P.decodeRequest(f).args.op === BE.SET.COMMIT) { hit = true; m.editStep(5, 1, { flags: STEP.ON }); } return feed(f); };
+    const before = hex(m.be.rec);
+    ok(await code(writeImport(s, gold)) === "stale" && hex(m.be.rec) === before && !m.be.imp, "import: a change between DATA and COMMIT is STALE, nothing applied, the owner released");
+    m.feed = feed;
+    // PLAY during the import
+    m.playing = true;
+    ok(await code(writeImport(s, gold)) === "busy" && !m.be.imp && hex(m.be.rec) === before, "import: refused while the FM-1 plays");
+    m.playing = false;
+    s.close();
+  }
+  {
+    /* a reply lost: the page retries with the same seq, the device does not apply twice */
+    const { m, s } = await start();
+    const feed = m.feed.bind(m);
+    let dropped = 0;
+    m.feed = (f) => { const out = feed(f); if (f[4] === CMD.BE_SET && P.decodeRequest(f).args.op === BE.SET.COMMIT && dropped < 1 && ++dropped) return []; return out; };
+    const r = await writeImport(s, gold);
+    ok(dropped === 1 && r.changed && m.be.rev === 1 && hex(m.be.rec) === GOLDEN_HEX, "import: a lost COMMIT reply is retried (same seq): replayed, applied once, one revision");
+    s.close();
+  }
+  {
+    /* a bad CRC and a sealed-but-refused record go through the device's own checks */
+    const { m, s } = await start();
+    const st = await readStatus(s), t = { epoch: st.epoch, rev: st.rev };
+    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: (P.crc32(gold) ^ 1) >>> 0 });
+    for (let o = 0; o < 576; o += 256) await s.request(CMD.BE_SET, { op: BE.SET.DATA, ...t, offset: o, count: Math.min(256, 576 - o), data: gold.subarray(o, o + 256) });
+    const e = await s.request(CMD.BE_SET, { op: BE.SET.COMMIT, ...t }).catch((x) => x);
+    ok(e.rc === RC.REFUSED && e.detail === DETAIL.CRC && hex(m.be.rec) !== GOLDEN_HEX && !m.be.imp, "device: a CRC other than the record's is refused (rc 2), nothing applied");
+    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: P.crc32(gold) });
+    await s.request(CMD.BE_SET, { op: BE.SET.DATA, ...t, offset: 100, count: 10, data: gold.subarray(100, 110) }).then(() => ok(false, "out of order accepted"), (x) => ok(x.rc === RC.STALE && x.detail === DETAIL.ORDER, "device: DATA out of order is ORDER (rc 5)"));
+    m.advance(BE.IDLE_MS + 1);
+    ok(!m.be.imp, "device: an import left idle is dropped");
+    s.close();
+  }
+
+  /* ---- the model */
+  {
+    const { m, s } = await start();
+    const mo = new SessionModel(s);
+    ok(mo.available && mo.state === "idle", "model: available with the capability, idle");
+    ok(!mo.loadFile(gold.subarray(0, 100)) && mo.state === "error" && /576/.test(mo.message), "model: a short file is an error with words, nothing waits");
+    ok(await mo.apply() === null && mo.state === "error" && /No session file/.test(mo.message), "model: Apply without a file does nothing");
+    ok((await mo.exportNow()) && mo.state === "held" && mo.fileOf().bytes.length === 576 && mo.fileOf().name === "session.bev1", "model: export held, its file offered");
+    ok(mo.loadFile(gold) && mo.state === "loaded", "model: a file read waits for Apply (nothing is written yet)");
+    ok(m.be.rev === 0 && hex(m.be.rec) !== GOLDEN_HEX, "model: loading wrote nothing");
+    m.editStep(1, 1, { flags: STEP.ON });
+    ok(await mo.apply() === null && mo.state === "mismatch" && m.be.rev === 1, "model: Apply after the device moved on: mismatch shown, nothing changed");
+    const r = await mo.apply({ matchBase: false });
+    ok(r && mo.state === "done" && /verified/.test(mo.message) && hex(m.be.rec) === GOLDEN_HEX, "model: Apply without the base match: done, verified");
+    m.setSong(true);
+    await mo.refresh();
+    ok(mo.state === "busy" && /chain/.test(mo.message), "model: busy shown with the reason");
+    m.setSong(false);
+    await mo.refresh();
+    ok(mo.state !== "busy", "model: busy cleared when the reason is gone");
+    s.close();
+    const o = await start({ be: false });
+    ok(!new SessionModel(o.s).available && o.s.info.minor === 4, "model: a firmware without the capability: not available");
+    o.s.close();
+  }
+  return { passed, failed };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { passed, failed } = await runBeTests();
+  console.log(failed ? `BE SESSION TESTS FAILED (${failed} of ${passed + failed})` : `be session tests passed (${passed})`);
+  process.exit(failed ? 1 : 0);
+}

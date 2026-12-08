@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { CAP, CMD, GRIND, GRIND_MAX, SF } from "./proto.mjs";
+import { SessionModel } from "./be_session.mjs";
 
 const STYLES = [
   "Traditional", "Hammer", "Bomb", "Gravity", "Grind Blast", "D-Beat", "Skank", "Doublebass",
@@ -22,6 +23,14 @@ function mount(panel, { session, confirm }) {
       <div class="grind-actions"><button type="button" data-protect>Keep track</button>
         <button type="button" data-clear>Free track</button><button type="button" data-free>Free all tracks</button></div>
       <div class="grind-steps" data-steps></div>
+    </fieldset>
+    <fieldset data-session hidden><legend>Session (BRUTAL EVOLUTION)</legend>
+      <p>The recipes, SOUND MORPH endpoints and KEEP as one file. A read is one consistent state: if the FM-1 changes meanwhile it says so and you read again. Nothing is sent to the FM-1 until you press Apply.</p>
+      <div class="grind-actions"><button type="button" data-sx-read>Read session</button>
+        <button type="button" data-sx-save>Save file</button>
+        <label>Session file <input type="file" data-sx-file accept=".bev1,application/octet-stream"></label>
+        <button type="button" data-sx-apply>Apply file</button></div>
+      <p data-sx-status role="status"></p>
     </fieldset>
     <p data-status role="status"></p>`;
   const get = (s) => panel.querySelector(s);
@@ -91,7 +100,43 @@ function mount(panel, { session, confirm }) {
     return node;
   });
 
+  const sx = new SessionModel(session);
+  let sxBusy = false;
+  const sxRun = async (fn) => { sxBusy = true; render(); try { await fn(); } finally { sxBusy = false; render(); } };
+  get("[data-sx-read]").addEventListener("click", () => sxRun(() => sx.exportNow()));
+  get("[data-sx-save]").addEventListener("click", () => {
+    const f = sx.fileOf();
+    if (!f) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([f.bytes], { type: "application/octet-stream" }));
+    a.download = f.name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  get("[data-sx-file]").addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    sx.loadFile(new Uint8Array(await file.arrayBuffer()));
+    render();
+  });
+  get("[data-sx-apply]").addEventListener("click", () => {
+    if (confirm("Replace the recipes, morph endpoints and KEEP on the FM-1 with this session? Its UNDO is dropped.")) sxRun(() => sx.apply());
+  });
+  function renderSession() {
+    const box = get("[data-session]");
+    box.hidden = !sx.available;
+    if (!sx.available) return;
+    const off = sxBusy || writing || session.busy || !!session.restoring;
+    get("[data-sx-read]").disabled = off;
+    get("[data-sx-save]").disabled = off || !sx.held;
+    get("[data-sx-file]").disabled = off;
+    get("[data-sx-apply]").disabled = off || !sx.file;
+    const text = sx.message || "No session read yet.";
+    if (get("[data-sx-status]").textContent !== text) get("[data-sx-status]").textContent = text;
+    box.dataset.state = sx.state;
+  }
   function render() {
+    renderSession();
     const flags = session.state?.flags ?? 0;
     const blocked = !state || writing || session.busy || !!session.restoring || !!(flags & SF.RESTORING);
     const song = !!(flags & SF.SONG);
@@ -171,6 +216,7 @@ function mount(panel, { session, confirm }) {
     show() {
       hide();
       active = true;
+      if (sx.available) sx.refresh().then(render);
       refresh();
       timer = setInterval(refresh, 500);
     },

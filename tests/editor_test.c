@@ -1056,7 +1056,7 @@ static be_st_t be_status(void)
     rq_begin(ED_BE_GET, seqn++ % 127u);
     rq_b(ED_BE_STATUS);
     f = ask();
-    r = rd_of(f, 7);
+    r = rd_of(f, 8);                                   /* (the op is echoed first) */
     s.e = rd_u35(&r);
     s.r = rd_u35(&r);
     s.schema = rd_b(&r);
@@ -1071,7 +1071,7 @@ static be_st_t be_status(void)
 /* a slice reply: 1 ok (bytes in out), 0 other; the token it carries in *e, *r */
 static int be_slice(const frame_t *f, uint32_t skip, uint32_t cnt, uint8_t *out, uint32_t *e, uint32_t *r)
 {
-    rd_t rd = rd_of(f, 7);
+    rd_t rd = rd_of(f, 8);
     uint32_t i;
     if (!rc_is(f, 0, 0))
         return 0;
@@ -1382,7 +1382,7 @@ static void t_be_set(void)
     check("BE_SET DATA: the first piece at 0, then out of order (offset 512 before 256) is ORDER and changes nothing",
           rc_is(bs_data(e, r, 0, rec, 256), 0, 0) && rc_is(bs_data(e, r, 512, rec + 512, 64), ED_E_STALE, ED_D_ORDER) && bs_same(&before));
     f = bs_data(e, r, 0, rec, 256);
-    check("BE_SET DATA: the exact duplicate of a taken piece (a retry) is ok and takes nothing twice", rc_is(f, 0, 0) && f->b[7] == 0 && f->b[8] == 2);
+    check("BE_SET DATA: the exact duplicate of a taken piece (a retry) is ok and takes nothing twice", rc_is(f, 0, 0) && f->b[8] == 0 && f->b[9] == 2);
     {
         uint8_t other[256];
         memcpy(other, rec, 256);
@@ -1395,7 +1395,7 @@ static void t_be_set(void)
     f = bs_op(ED_BE_SET_COMMIT, e, r);
     be_sx_token(&e1, &r1);
     {
-        rd_t rd = rd_of(f, 7);
+        rd_t rd = rd_of(f, 8);
         uint32_t ne = rd_u35(&rd), nr = rd_u35(&rd), chg = rd_b(&rd);
         check("BE_SET COMMIT: ok, the new token is the live one, one revision more, changed", rc_is(f, 0, 0) && ends_ok(f, &rd) && ne == e1 && nr == r1 && e1 == e && r1 == r + 1u && chg == 1u);
     }
@@ -1419,7 +1419,7 @@ static void t_be_set(void)
     /* the same record again: no change, the revision does not move */
     bs_snap(&before);
     check("BE_SET: importing the identical record changes nothing, the revision stays, changed 0",
-          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, rec) && (f = bs_op(ED_BE_SET_COMMIT, e1, r1), rc_is(f, 0, 0) && f->b[7 + 10] == 0) &&
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, rec) && (f = bs_op(ED_BE_SET_COMMIT, e1, r1), rc_is(f, 0, 0) && f->b[8 + 10] == 0) &&
               bs_same(&before));
 
     /* nothing partial: CRC, MOVE and field faults, and writers, all leave the state as it was */

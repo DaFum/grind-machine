@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Drum machine fork: 2026 DEADACTIVE
+//
+// BRUTAL EVOLUTION session transfer, the page's side (BE_GET 32 / BE_SET 33, capability BE 0x400, protocol minor 6;
+// firmware/src/editor_be.c, firmware/src/grind/be_session.c). No DOM here: node tests drive it against the mock.
+//
+// The device keeps a session token {epoch, revision}: it moves when an exported byte really changes (a knob, a step, a lock,
+// a recipe, a morph, KEEP) and the epoch when the context is replaced (a project load, a cue's pattern, INIT ALL). Every read
+// and every import step names the token the page read first, so what arrives is one state or "stale", never a mix:
+//   export: STATUS -> the BEV1 record in pieces -> the base sections in pieces -> END (still current?) -> save
+//   import: STATUS -> (matched base: read the device's base, it must be the one the file was made against) -> BEGIN ->
+//           DATA pieces -> COMMIT (all or nothing, one revision) -> read the record back: it must equal what was sent
+// BEV1 (576 bytes, little-endian): header 16 { "BEV1", version 1, tracks 8, flags u16 0, length u16 576, MOVE u8 (100 until
+// BE06), reserved 0, CRC-32 u32 over the record with these four bytes read as zero }, 8 recipes x 20, 8 x 2 endpoints x 20,
+// 8 x { POS, ON }, KEEP 64 bytes (8 tracks x 64 steps, one bit each, dormant bits too). The device validates again: it
+// is the authority; this check only keeps a broken file from being sent.
+import { BE, CMD, DETAIL, RC, crc32 } from "./proto.mjs";
+import { DeviceError } from "./link.mjs";
+
+export const BEV1 = { LEN: 576, HEAD: 16, REC: 16, EP: 176, PO: 496, KEEP: 512, TRACKS: 8, MOVE_NEUTRAL: 100, MOVE_MAX: 200 };
+const LIMIT = { curve: 6, target: 3, mode: 5, amount: 100, spanMax: 64, brutal: 127, locks: 7, flags: 1, pos: 100 };
+
+/** why the transfer is not offered (BE.BUSY) */
+export const BUSY_TEXT = {
+  [BE.BUSY.CHAIN]: "A song chain is running on the FM-1: stop it first.",
+  [BE.BUSY.RESTORE]: "A restore is writing to the FM-1: wait for it to finish.",
+  [BE.BUSY.UPLOAD]: "A sample upload is under way on the FM-1: wait for it to finish.",
+  [BE.BUSY.OTA]: "An update is under way.",
+  [BE.BUSY.EXTCLK]: "The FM-1 follows an external clock (its tempo moves with every beat): set CLK to INT.",
+  [BE.BUSY.PLAYING]: "The FM-1 is playing: stop it first.",
+  [BE.BUSY.GEN]: "A GRIND pattern is waiting or being made: wait for it or cancel it on the FM-1.",
+  [BE.BUSY.PREVIEW]: "A preset is being auditioned on the FM-1: leave the list first.",
+};
+
+/** code: "stale" (the session changed: read again), "busy" (reason: a BE.BUSY), "refused" (the device refused the record:
+ * detail), "invalid" (the record or a reply is not a valid session), "mismatch" (the device's base is not the file's, or the
+ * read-back differs) */
+export class BeError extends Error {
+  constructor(code, message, extra = {}) { super(message); this.name = "BeError"; this.code = code; Object.assign(this, extra); }
+}
+const staleError = () => new BeError("stale", "The FM-1's session changed while it was read: read it again.");
+
+const rd32 = (b, o) => (b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24) >>> 0;
+const wr32 = (b, o, v) => { b[o] = v & 255; b[o + 1] = (v >>> 8) & 255; b[o + 2] = (v >>> 16) & 255; b[o + 3] = (v >>> 24) & 255; };
+const i16 = (b, o) => ((b[o] | b[o + 1] << 8) << 16) >> 16;
+
+/* ---------------------------------------------------------------- the record --- */
+export const recipeValid = (r) => r.curve < LIMIT.curve && r.target < LIMIT.target && r.mode < LIMIT.mode && r.amount <= LIMIT.amount
+  && r.span >= 1 && r.span <= LIMIT.spanMax && r.brutal <= LIMIT.brutal && (r.locks & ~LIMIT.locks) === 0 && (r.flags & ~LIMIT.flags) === 0;
+export function endpointValid(e) {
+  if (e.flags !== 1 || e.mode >= LIMIT.mode || e.brutal > LIMIT.brutal) return false;
+  if (e.p[0] < -24 || e.p[0] > 24 || e.p[3] < 0 || e.p[3] > 15) return false;
+  return e.p.every((v, i) => i === 0 || i === 3 || (v >= 0 && v <= 127));
+}
+export const morphCompatible = (a, b) => endpointValid(a) && endpointValid(b) && a.model === b.model && a.mode === b.mode && a.p[3] === b.p[3];
+
+/** the session as plain data: { recipes[8] {key[3], curve, amount, span, target, mode, brutal, locks, flags},
+ * endpoints[8][2] {p[8], model, mode, brutal, flags} (flags 0 = never captured: all zero), pos[8], on[8], keep[64], move } */
+export function neutralSession() {
+  return {
+    recipes: Array.from({ length: 8 }, () => ({ key: [0, 0, 0], curve: 0, amount: 0, span: 1, target: 0, mode: 0, brutal: 0, locks: 0, flags: 0 })),
+    endpoints: Array.from({ length: 8 }, () => [0, 1].map(() => ({ p: Array(8).fill(0), model: 0, mode: 0, brutal: 0, flags: 0 }))),
+    pos: Array(8).fill(0), on: Array(8).fill(0), keep: Array(64).fill(0), move: BEV1.MOVE_NEUTRAL,
+  };
+}
+export function encodeSession(s) {
+  const o = new Uint8Array(BEV1.LEN);
+  o.set([0x42, 0x45, 0x56, 0x31, 1, 8, 0, 0, BEV1.LEN & 255, BEV1.LEN >> 8, s.move, 0]);
+  for (let i = 0; i < 8; i++) {
+    const r = s.recipes[i], b = BEV1.REC + 20 * i;
+    r.key.forEach((k, j) => wr32(o, b + 4 * j, k));
+    o.set([r.curve, r.amount, r.span, r.target, r.mode, r.brutal, r.locks, r.flags], b + 12);
+    for (let j = 0; j < 2; j++) {
+      const e = s.endpoints[i][j], q = BEV1.EP + 40 * i + 20 * j;
+      if (!(e.flags & 1)) continue; // (canonical: a never-captured endpoint is all zero)
+      e.p.forEach((v, k) => { o[q + 2 * k] = v & 255; o[q + 2 * k + 1] = (v >> 8) & 255; });
+      o.set([e.model, e.mode, e.brutal, e.flags], q + 16);
+    }
+    o[BEV1.PO + 2 * i] = s.pos[i];
+    o[BEV1.PO + 2 * i + 1] = s.on[i];
+  }
+  o.set(s.keep, BEV1.KEEP);
+  wr32(o, 12, crc32(o));
+  return o;
+}
+const recordCrc = (b) => { const z = Uint8Array.from(b); wr32(z, 12, 0); return crc32(z); };
+/** the session of a record, or a BeError("invalid") naming the first thing wrong (the device checks the same, and more) */
+export function decodeSession(b) {
+  const bad = (m) => new BeError("invalid", `Not a valid session record: ${m}.`);
+  if (!(b instanceof Uint8Array)) b = Uint8Array.from(b);
+  if (b.length !== BEV1.LEN) throw bad(`${b.length} bytes, not ${BEV1.LEN}`);
+  if (b[0] !== 0x42 || b[1] !== 0x45 || b[2] !== 0x56 || b[3] !== 0x31) throw bad("no BEV1 magic");
+  if (b[4] !== 1) throw bad(`version ${b[4]}`);
+  if ((b[8] | b[9] << 8) !== BEV1.LEN) throw bad("length field");
+  if (rd32(b, 12) !== recordCrc(b)) throw bad("CRC");
+  if (b[5] !== 8 || b[6] || b[7] || b[11]) throw bad("header field");
+  if (b[10] > BEV1.MOVE_MAX) throw bad("MOVE out of range");
+  if (b[10] !== BEV1.MOVE_NEUTRAL) throw bad(`MOVE ${b[10]}: only 100 until BE06`);
+  const s = neutralSession();
+  s.move = b[10];
+  for (let i = 0; i < 8; i++) {
+    const q = BEV1.REC + 20 * i, r = s.recipes[i];
+    r.key = [rd32(b, q), rd32(b, q + 4), rd32(b, q + 8)];
+    [r.curve, r.amount, r.span, r.target, r.mode, r.brutal, r.locks, r.flags] = b.subarray(q + 12, q + 20);
+    if (!recipeValid(r)) throw bad(`recipe ${i + 1}`);
+    for (let j = 0; j < 2; j++) {
+      const m = BEV1.EP + 40 * i + 20 * j, e = s.endpoints[i][j];
+      e.p = Array.from({ length: 8 }, (_, k) => i16(b, m + 2 * k));
+      [e.model, e.mode, e.brutal, e.flags] = b.subarray(m + 16, m + 20);
+      if (e.flags & 1 ? !endpointValid(e) : b.subarray(m, m + 20).some((x) => x)) throw bad(`morph endpoint ${i + 1}${"AB"[j]}`);
+    }
+    s.pos[i] = b[BEV1.PO + 2 * i];
+    s.on[i] = b[BEV1.PO + 2 * i + 1];
+    if (s.pos[i] > LIMIT.pos || s.on[i] > 1) throw bad(`morph position ${i + 1}`);
+    if (s.on[i] && !morphCompatible(s.endpoints[i][0], s.endpoints[i][1])) throw bad(`morph ${i + 1} is ON without two compatible endpoints`);
+  }
+  s.keep = Array.from(b.subarray(BEV1.KEEP, BEV1.KEEP + 64));
+  return s;
+}
+
+/* -------------------------------------------------------------------- the base --- */
+/** the canonical base sections the device reads from its tracks (what the record does not carry): GLOBAL u8 schema, u16 count,
+ * i16[count]; PARAMS u8 schema, u8 track, u16 count, i16[count]; STEPS u8 schema, u8 track, u16 64, 64 x [flags, cond, note, micro];
+ * AUTOMATION u8 schema, u8 PLAY mask, u16 count, count x [key u16, kind, value]. Plain data out */
+export function decodeBase(sec, bytes, track) {
+  const u16 = (o) => bytes[o] | bytes[o + 1] << 8;
+  if (bytes[0] !== BE.SCHEMA) throw new BeError("invalid", "A base section with another schema.");
+  if (sec === BE.SEC.GLOBAL) return { values: Array.from({ length: u16(1) }, (_, k) => i16(bytes, 3 + 2 * k)) };
+  if (bytes[1] !== (sec === BE.SEC.AUTOMATION ? bytes[1] : track)) throw new BeError("invalid", "A base section of another track.");
+  if (sec === BE.SEC.PARAMS) return { track, values: Array.from({ length: u16(2) }, (_, k) => i16(bytes, 4 + 2 * k)) };
+  if (sec === BE.SEC.STEPS)
+    return { track, steps: Array.from({ length: u16(2) }, (_, k) => ({ flags: bytes[4 + 4 * k], cond: bytes[5 + 4 * k],
+      note: (bytes[6 + 4 * k] << 24 >> 24) + 60, micro: bytes[7 + 4 * k] << 24 >> 24 })) };
+  return { play: bytes[1], events: Array.from({ length: u16(2) }, (_, k) => ({ key: u16(4 + 4 * k), kind: bytes[6 + 4 * k], value: bytes[7 + 4 * k] << 24 >> 24 })) };
+}
+export const baseDigest = (base) => JSON.stringify(base);
+
+/* ------------------------------------------------------------------ transport --- */
+function fail(e) {
+  if (!(e instanceof DeviceError)) return e;
+  if (e.rc === RC.STALE && e.detail === DETAIL.CHANGED) return staleError();
+  if (e.rc === RC.STALE && e.detail === DETAIL.ORDER) return new BeError("stale", "The import was dropped on the FM-1 (it waited too long or was reordered): start again.", { detail: e.detail });
+  if (e.rc === RC.BUSY && e.detail > DETAIL.BE_BUSY) {
+    const reason = e.detail - DETAIL.BE_BUSY;
+    return new BeError("busy", BUSY_TEXT[reason] || "The FM-1 cannot do this now.", { reason });
+  }
+  if (e.rc === RC.REFUSED) return new BeError("refused", e.detail === DETAIL.CRC ? "The FM-1 found the record damaged (CRC)." :
+    e.detail === DETAIL.INVALID ? "The FM-1 refused the record (a field outside its range, or MOVE not 100)." : e.message, { detail: e.detail });
+  return e;
+}
+const get = (session, args) => session.request(CMD.BE_GET, args).catch((e) => { throw fail(e); });
+const set = (session, args) => session.request(CMD.BE_SET, args).catch((e) => { throw fail(e); });
+const sameToken = (r, t) => r.epoch === t.epoch && r.rev === t.rev;
+
+/** { epoch, rev, schema, len, slot, var, busy, crc } (busy: BE.BUSY; the record's CRC is 0 while busy) */
+export async function readStatus(session) {
+  const r = await get(session, { op: BE.GET.STATUS });
+  if (r.schema !== BE.SCHEMA || r.len !== BEV1.LEN) throw new BeError("invalid", `The FM-1 speaks session schema ${r.schema} (${r.len} bytes): update the editor.`);
+  return { epoch: r.epoch, rev: r.rev, schema: r.schema, len: r.len, slot: r.slot, var: r.var, busy: r.busy, crc: r.crc };
+}
+async function readSlices(session, token, total, one) { // total bytes in pieces of at most BE.PIECE, every reply under the token
+  const out = new Uint8Array(total);
+  for (let off = 0; off < total; off += BE.PIECE) {
+    const n = Math.min(BE.PIECE, total - off), r = await one(off, n);
+    if (!sameToken(r, token)) throw staleError();
+    if (r.offset !== off || r.count !== n || r.data.length !== n) throw new BeError("invalid", "A piece of another range than asked.");
+    out.set(r.data, off);
+  }
+  return out;
+}
+const readMeta = (session, token) => readSlices(session, token, BEV1.LEN,
+  (offset, count) => get(session, { op: BE.GET.READ_META, ...token, offset, count }));
+async function readSection(session, token, sec, track) {
+  const first = (n) => get(session, { op: BE.GET.READ_BASE, ...token, section: sec, track, offset: 0, count: n });
+  const head = await first(sec === BE.SEC.GLOBAL ? 3 : 4);
+  if (!sameToken(head, token)) throw staleError();
+  const u16 = (o) => head.data[o] | head.data[o + 1] << 8;
+  const n = u16(sec === BE.SEC.GLOBAL ? 1 : 2);
+  const total = sec === BE.SEC.GLOBAL ? 3 + 2 * n : sec === BE.SEC.PARAMS ? 4 + 2 * n : sec === BE.SEC.STEPS ? 4 + 4 * n : 4 + 4 * n;
+  const bytes = await readSlices(session, token, total, (offset, count) =>
+    get(session, { op: BE.GET.READ_BASE, ...token, section: sec, track, offset, count }));
+  return decodeBase(sec, bytes, track);
+}
+/** the base: { global, params[8], steps[8], automation } read under the token */
+export async function readBase(session, token) {
+  const base = { params: [], steps: [] };
+  base.global = await readSection(session, token, BE.SEC.GLOBAL, 0x7f);
+  for (let t = 0; t < 8; t++) base.params.push(await readSection(session, token, BE.SEC.PARAMS, t));
+  for (let t = 0; t < 8; t++) base.steps.push(await readSection(session, token, BE.SEC.STEPS, t));
+  base.automation = await readSection(session, token, BE.SEC.AUTOMATION, 0x7f);
+  return base;
+}
+async function confirmToken(session, token) { // END: nothing moved since the first read
+  const r = await get(session, { op: BE.GET.END, ...token });
+  if (!sameToken(r, token)) throw staleError();
+}
+/** Export: STATUS, the record, (the base), END. Resolves { token, status, record (Uint8Array), session, base }; BeError "busy" (the
+ * reason: BUSY_TEXT), "stale" (read again: a writer moved the session) or "invalid" (the record does not match its CRC) */
+export async function readExport(session, { base = true } = {}) {
+  const status = await readStatus(session);
+  if (status.busy) throw new BeError("busy", BUSY_TEXT[status.busy] || "The FM-1 cannot export now.", { reason: status.busy });
+  const token = { epoch: status.epoch, rev: status.rev };
+  const record = await readMeta(session, token);
+  if (crc32(record) !== status.crc) throw new BeError("invalid", "The record read does not match the CRC the FM-1 gave.");
+  const data = base ? await readBase(session, token) : null;
+  await confirmToken(session, token);
+  return { token, status, record, session: decodeSession(record), base: data };
+}
+
+/** Import: the record (Uint8Array, checked here first) taken over by the FM-1 in one step. opts.expectBase: the base the file
+ * was made against (readExport's `base`): the FM-1's current base must equal it (BeError "mismatch", nothing sent).
+ * Resolves { changed, token, verified }: the record read back equals what was sent. Any failure after BEGIN sends ABORT. */
+export async function writeImport(session, record, { expectBase = null } = {}) {
+  record = Uint8Array.from(record);
+  decodeSession(record);
+  const status = await readStatus(session);
+  if (status.busy) throw new BeError("busy", BUSY_TEXT[status.busy] || "The FM-1 cannot import now.", { reason: status.busy });
+  const token = { epoch: status.epoch, rev: status.rev };
+  if (expectBase) {
+    const now = await readBase(session, token);
+    await confirmToken(session, token);
+    if (baseDigest(now) !== baseDigest(expectBase))
+      throw new BeError("mismatch", "The FM-1's patterns and knobs are not the ones this session was exported with: nothing was changed.");
+  }
+  await set(session, { op: BE.SET.BEGIN, ...token, total: BEV1.LEN, crc: crc32(record) });
+  try {
+    for (let offset = 0; offset < BEV1.LEN; offset += BE.PIECE) {
+      const count = Math.min(BE.PIECE, BEV1.LEN - offset);
+      const r = await set(session, { op: BE.SET.DATA, ...token, offset, count, data: record.subarray(offset, offset + count) });
+      if (r.received < offset + count) throw new BeError("invalid", "The FM-1 took fewer bytes than sent.");
+    }
+    const done = await set(session, { op: BE.SET.COMMIT, ...token });
+    const next = { epoch: done.epoch, rev: done.rev };
+    const back = await readMeta(session, next);
+    const verified = back.length === record.length && back.every((x, i) => x === record[i]);
+    if (!verified) throw new BeError("mismatch", "The FM-1 reads back another session than the one sent.");
+    return { changed: !!done.changed, token: next, verified };
+  } catch (e) {
+    if (!(e instanceof BeError) || e.code !== "busy") await session.request(CMD.BE_SET, { op: BE.SET.ABORT }).catch(() => {});
+    throw e;
+  }
+}
+
+/* ---------------------------------------------------------------------- model --- */
+/** What the tab shows: one state at a time. idle | reading | held (an export is held) | loaded (a file waits for Apply) |
+ * applying | done | stale | busy | mismatch | error, with `message`. Nothing is written without apply(). */
+export class SessionModel {
+  constructor(session) { this.session = session; this.state = "idle"; this.message = ""; this.held = null; this.file = null; this.base = null; }
+  get available() { return this.session.has(CMD.BE_GET) && this.session.has(CMD.BE_SET); }
+  #fail(e) {
+    if (!(e instanceof BeError)) { this.state = "error"; this.message = e.message || String(e); return false; }
+    this.state = e.code === "stale" || e.code === "busy" || e.code === "mismatch" ? e.code : "error";
+    this.message = e.message;
+    return false;
+  }
+  /** the live state of the transfer (STATUS) */
+  async refresh() {
+    try {
+      const st = await readStatus(this.session);
+      if (st.busy) { this.state = "busy"; this.message = BUSY_TEXT[st.busy] || "Not now."; }
+      else if (this.state === "busy" || this.state === "stale") { this.state = this.file ? "loaded" : this.held ? "held" : "idle"; this.message = ""; }
+      return st;
+    } catch (e) { this.#fail(e); return null; }
+  }
+  async exportNow() {
+    this.state = "reading"; this.message = "Reading the session from the FM-1…";
+    try {
+      this.held = await readExport(this.session);
+      this.base = this.held.base;
+      this.state = "held"; this.message = "Session read: BEV1 record and base are consistent.";
+      return this.held;
+    } catch (e) { this.#fail(e); return null; }
+  }
+  /** the held export's record as a file { name, bytes } */
+  fileOf() {
+    return this.held ? { name: "session.bev1", bytes: this.held.record } : null;
+  }
+  /** a file chosen by the user: checked, then waits for apply() */
+  loadFile(bytes) {
+    try {
+      decodeSession(bytes);
+      this.file = Uint8Array.from(bytes);
+      this.state = "loaded"; this.message = "Session file read: press Apply to send it to the FM-1.";
+      return true;
+    } catch (e) { return this.#fail(e); }
+  }
+  /** the explicit Apply of a loaded file (matched base when this tab holds an export to compare the FM-1 with) */
+  async apply({ matchBase = true } = {}) {
+    if (!this.file) { this.state = "error"; this.message = "No session file loaded."; return null; }
+    this.state = "applying"; this.message = "Sending the session to the FM-1…";
+    try {
+      const r = await writeImport(this.session, this.file, { expectBase: matchBase ? this.base : null });
+      this.state = "done"; this.message = r.changed ? "Applied and verified on the FM-1." : "The FM-1 already had this session: nothing changed.";
+      this.held = null; this.base = null;
+      return r;
+    } catch (e) { this.#fail(e); return null; }
+  }
+}

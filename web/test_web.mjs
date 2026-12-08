@@ -389,6 +389,7 @@ await (async () => { const r = await (await import("./editor/test_tab_projects.m
 await import("./editor/test_insert_sine.mjs").then(async (t) => { const r = await t.runSineTests((s) => console.log(s)); ok(!r.failed && r.passed > 40, `editor: INSERT TYPE 9 SINE (Native0 / Native1 data, protocol, presets, backup, restore; ${r.passed} checks)`); });
 await import("./editor/test_tab_presets.mjs").then(async (t) => { const r = await t.runPresetsTests((s) => console.log(s)); ok(!r.failed, `editor: Presets tab against the mock device (${r.passed} checks)`); });
 { const r = await (await import("./editor/test_tab_patterns.mjs")).runPatternTests((x) => console.log(x)); ok(!r.failed, `editor: Patterns tab against the mock device (${r.passed} checks)`); }
+{ const r = await (await import("./editor/test_be_session.mjs")).runBeTests((x) => console.log(x)); ok(!r.failed, `editor: BRUTAL EVOLUTION session transfer against the mock device (${r.passed} checks)`); }
 { const r = await (await import("./editor/test_tab_samples.mjs")).runSamplesTests((x) => console.log(x)); ok(!r.failed, `editor: Samples tab against the mock device (${r.passed} checks)`); }
 await packages();
 await updater();

@@ -30,6 +30,7 @@ export const CMD = {
   RESTORE: 19, TEXT: 20,
   SMP_INFO: 21, SMP_BEGIN: 22, SMP_DATA: 23, SMP_END: 24, SMP_READ: 25, SMP_CLEAR: 26, SMP_RENAME: 27, // minor 3 (§2.7)
   GRIND_GET: 28, GRIND_SET: 29,
+  BE_GET: 32, BE_SET: 33, // minor 6 (CAP.BE, GRIND_NATIVE builds); 30 / 31 stay GRIND DNA's
 };
 export const PUSH = { CHANGED: 0x40, STATE: 0x41, STEPS_CHANGED: 0x42, LOCKS_CHANGED: 0x43 };
 export const RC = { OK: 0, BAD: 1, REFUSED: 2, STOP: 3, FLASH: 4, STALE: 5, BUSY: 6 };
@@ -39,8 +40,17 @@ export const DETAIL = {
   NEWER: 23, BAD_OBJECT: 24, CRC: 25, INVALID: 26, INCOMPLETE: 27, NO_FLASH: 28, BLOCKED: 29, NOT_PRESENT: 30,
   TOO_BIG: 31, CUE_FIRST: 32, CHANGED: 33, ORDER: 34, REFUSED_DATA: 35, RESTORING: 40, NOT_RESTORING: 41, STOP: 42,
   UNKNOWN: 43, LENGTH: 44, RANGE: 45, NO_CAP: 46,
+  BE_BUSY: 48, // rc 6: + a BE.BUSY reason
 };
-export const CAP = { LIVE: 0x01, PRESETS: 0x02, PATTERNS: 0x04, BACKUP: 0x08, RESTORE: 0x10, NUDGE: 0x20, UPR2: 0x40, SAMPLES: 0x80, GRIND: 0x100 };
+export const CAP = { LIVE: 0x01, PRESETS: 0x02, PATTERNS: 0x04, BACKUP: 0x08, RESTORE: 0x10, NUDGE: 0x20, UPR2: 0x40, SAMPLES: 0x80, GRIND: 0x100, BE: 0x400 };
+/** the BRUTAL EVOLUTION session transfer (BE_GET / BE_SET, minor 6): ops, base sections, the reasons it is not offered */
+export const BE = {
+  MINOR: 6, SCHEMA: 1, LEN: 576, PIECE: 256, IDLE_MS: 5000,
+  GET: { STATUS: 0, READ_META: 1, READ_BASE: 2, END: 3 },
+  SET: { BEGIN: 0, DATA: 1, COMMIT: 2, ABORT: 3 },
+  SEC: { GLOBAL: 0, PARAMS: 1, STEPS: 2, AUTOMATION: 3, REFS: 4 },
+  BUSY: { READY: 0, CHAIN: 1, RESTORE: 2, UPLOAD: 3, OTA: 4, EXTCLK: 5, PLAYING: 6, GEN: 7, PREVIEW: 8 },
+};
 export const GRIND = { KNOB: 0, KIT: 1, KEEP_STEP: 2, KEEP_TRACK: 3, FREE: 4, UNDO: 5 };
 export const GRIND_MAX = [22, 100, 100, 100, 100, 99, 1];
 export const CMD_CAP = {
@@ -52,11 +62,11 @@ export const CMD_CAP = {
   [CMD.BACKUP_LIST]: CAP.BACKUP, [CMD.BACKUP_GET]: CAP.BACKUP, [CMD.RESTORE]: CAP.RESTORE,
   [CMD.SMP_INFO]: CAP.SAMPLES, [CMD.SMP_BEGIN]: CAP.SAMPLES, [CMD.SMP_DATA]: CAP.SAMPLES, [CMD.SMP_END]: CAP.SAMPLES,
   [CMD.SMP_READ]: CAP.SAMPLES, [CMD.SMP_CLEAR]: CAP.SAMPLES, [CMD.SMP_RENAME]: CAP.SAMPLES,
-  [CMD.GRIND_GET]: CAP.GRIND, [CMD.GRIND_SET]: CAP.GRIND,
+  [CMD.GRIND_GET]: CAP.GRIND, [CMD.GRIND_SET]: CAP.GRIND, [CMD.BE_GET]: CAP.BE, [CMD.BE_SET]: CAP.BE,
 };
 /** commands that change the device: a repeated (cmd, seq) is not executed twice (the duplicate rule) */
 export const WRITES = new Set([CMD.SET, CMD.SELECT, CMD.PRESET_LOAD, CMD.STEPS_SET, CMD.LOCK_EDIT, CMD.CUE, CMD.SAVE,
-  CMD.RESTORE, CMD.SMP_BEGIN, CMD.SMP_DATA, CMD.SMP_END, CMD.SMP_CLEAR, CMD.SMP_RENAME, CMD.GRIND_SET]);
+  CMD.RESTORE, CMD.SMP_BEGIN, CMD.SMP_DATA, CMD.SMP_END, CMD.SMP_CLEAR, CMD.SMP_RENAME, CMD.GRIND_SET, CMD.BE_SET]);
 /** TIMING.longTimeout (+ RESTORE COMMIT): flash writes */
 export const LONG = new Set([CMD.SAVE, CMD.SMP_BEGIN, CMD.SMP_DATA, CMD.SMP_END, CMD.SMP_CLEAR, CMD.SMP_RENAME]);
 export const SCOPE = { TRACK: 0, GLOBAL: 1, MODEL: 2 };
@@ -196,11 +206,33 @@ const NUDGE_F = ["micro", "nudge", "steps"];
 const VALUE = [["value", "v14"], ["text", "str"], ["unit", "str"]];
 const KNOB = [["scope", "u7"], ["track", "u7"], ["id", "u14"]];
 const PART_F = [["size", "u14"], ["crc", "u35"]];
+const TOKEN = [["epoch", "u35"], ["rev", "u35"]]; // the session token: the context epoch and the revision
 const GRIND_STATE = [["knobs", "u7", 7], ["length", "u7"], ["kept", "u7", 64], ["pending", "u7"],
   ["undo", "u7"], ["redo", "u7"], ["commits", "u35"], ["message", "str"]];
 export const SCHEMA = {
   [CMD.GRIND_GET]: { req: [["track", "u7"]], rep: GRIND_STATE },
   [CMD.GRIND_SET]: { req: [["track", "u7"], ["action", "u7"], ["index", "u7"], ["value", "u7"]], rep: [] },
+  [CMD.BE_GET]: {
+    req: { on: "op", cases: {
+      [BE.GET.STATUS]: [],
+      [BE.GET.READ_META]: [...TOKEN, ["offset", "u14"], ["count", "u14"]],
+      [BE.GET.READ_BASE]: [...TOKEN, ["section", "u7"], ["track", "u7"], ["offset", "u14"], ["count", "u14"]],
+      [BE.GET.END]: TOKEN } },
+    rep: { on: "op", cases: {
+      [BE.GET.STATUS]: [...TOKEN, ["schema", "u7"], ["len", "u14"], ["slot", "u7"], ["var", "u7"], ["busy", "u7"], ["crc", "u35"]],
+      [BE.GET.READ_META]: [...TOKEN, ["offset", "u14"], ["count", "u14"], ["data", "pack"]],
+      [BE.GET.READ_BASE]: [...TOKEN, ["section", "u7"], ["track", "u7"], ["offset", "u14"], ["count", "u14"], ["data", "pack"]],
+      [BE.GET.END]: TOKEN } },
+  },
+  [CMD.BE_SET]: {
+    req: { on: "op", cases: {
+      [BE.SET.BEGIN]: [...TOKEN, ["total", "u14"], ["crc", "u35"]],
+      [BE.SET.DATA]: [...TOKEN, ["offset", "u14"], ["count", "u14"], ["data", "pack"]],
+      [BE.SET.COMMIT]: TOKEN, [BE.SET.ABORT]: [] } },
+    rep: { on: "op", cases: {
+      [BE.SET.BEGIN]: [["received", "u14"]], [BE.SET.DATA]: [["received", "u14"]],
+      [BE.SET.COMMIT]: [...TOKEN, ["changed", "u7"]], [BE.SET.ABORT]: [] } },
+  },
   [CMD.INFO]: { req: [], rep: [["magic", "str"], ["firmware", "str"], ["major", "u7"], ["minor", "u7"], ["caps", "u14"],
     ["ntrk", "u7"], ["nstep", "u7"], ["pcount", "u7"], ["gcount", "u7"], ["nmodels", "u7"], ["nfact", "u14"],
     ["nuser", "u14"], ["nbanks", "u7"], ["nslot", "u7"], ["nvar", "u7"], ["maxreq", "u14"], ["ble", "u7"],

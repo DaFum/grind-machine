@@ -73,6 +73,11 @@ static void edbe_token(uint32_t e, uint32_t r)
     ed_u35(e);
     ed_u35(r);
 }
+static void edbe_ok(uint32_t cmd, uint32_t op)         /* an ok reply starts with the op it answers (the page decodes by it, as RESTORE's) */
+{
+    ed_reply(cmd, ED_OK);
+    ed_b(op);
+}
 
 static void edbe_status(uint32_t cmd)
 {
@@ -94,7 +99,7 @@ static void edbe_status(uint32_t cmd)
         slot = (uint32_t)ld;
         var = var_cur;
     }
-    ed_reply(cmd, ED_OK);
+    edbe_ok(cmd, ED_BE_STATUS);
     edbe_token(e, r);
     ed_b(ED_BE_SCHEMA);
     ed_u14(BE_SESSION_LEN);
@@ -214,7 +219,7 @@ static void edbe_read_base(uint32_t cmd, const uint8_t *a)
         ed_fail(cmd, ED_E_BAD, ED_D_RANGE, "OUT OF RANGE");
         return;
     }
-    ed_reply(cmd, ED_OK);
+    edbe_ok(cmd, ED_BE_READ_BASE);
     edbe_token(e, r);
     ed_b(sec);
     ed_b(tk);
@@ -238,7 +243,7 @@ static void edbe_read_meta(uint32_t cmd, const uint8_t *a)
         return;
     }
     be_session_encode(&s, rec);
-    ed_reply(cmd, ED_OK);
+    edbe_ok(cmd, ED_BE_READ_META);
     edbe_token(e, r);
     ed_u14(off);
     ed_u14(cnt);
@@ -275,7 +280,7 @@ static void edbe_get(uint32_t cmd, const uint8_t *a, uint32_t n)
         else if (!be_sx_current(ed_get_u35(a + 1), ed_get_u35(a + 6)))
             edbe_stale(cmd);
         else {
-            ed_reply(cmd, ED_OK);
+            edbe_ok(cmd, ED_BE_END);
             edbe_token(ed_get_u35(a + 1), ed_get_u35(a + 6));
             ed_send();
         }
@@ -344,9 +349,9 @@ static int edbs_gate(uint32_t cmd, const uint8_t *a)
     edbs.ms = fm1_ms;
     return 1;
 }
-static void edbs_received(uint32_t cmd)
+static void edbs_received(uint32_t cmd, uint32_t op)
 {
-    ed_reply(cmd, ED_OK);
+    edbe_ok(cmd, op);
     ed_u14(edbs.got);
     ed_send();
 }
@@ -374,7 +379,7 @@ static void edbs_begin(uint32_t cmd, const uint8_t *a)
     edbs.next_rev = gmrt.next_rev;
     edbs.ms = fm1_ms;
     gmrt.scratch = 1;
-    edbs_received(cmd);
+    edbs_received(cmd, ED_BE_SET_BEGIN);
 }
 static void edbs_data(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
@@ -400,7 +405,7 @@ static void edbs_data(uint32_t cmd, const uint8_t *a, uint32_t n)
         ed_fail(cmd, ED_E_STALE, ED_D_ORDER, "OUT OF ORDER");
         return;
     }
-    edbs_received(cmd);
+    edbs_received(cmd, ED_BE_SET_DATA);
 }
 static void edbs_commit(uint32_t cmd, const uint8_t *a)
 {
@@ -456,7 +461,7 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
         return;
     }
     be_sx_token(&e, &r);
-    ed_reply(cmd, ED_OK);
+    edbe_ok(cmd, ED_BE_SET_COMMIT);
     edbe_token(e, r);
     ed_b(changed ? 1u : 0u);
     ed_send();
@@ -486,7 +491,7 @@ static void edbe_set(uint32_t cmd, const uint8_t *a, uint32_t n)
     case ED_BE_SET_ABORT:
         if (ed_len(cmd, n, ED_LEN_BE_SET_ABORT)) {
             edbs_release();
-            ed_reply(cmd, ED_OK);
+            edbe_ok(cmd, ED_BE_SET_ABORT);
             ed_send();
         }
         return;
