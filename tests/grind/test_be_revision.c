@@ -262,8 +262,15 @@ static void arm_rec(void)
     trk[K].seq_idx = 2;
     trk[K].seq_pos = 0;
 }
-static void rec_hit_step(void) { arm_rec(); rec_hit(&trk[K], 100u); }
+static void rec_hit_step(void) { arm_rec(); input_hit(&trk[K], 100u); }
 static void tie_blank(void) { }
+static void midi_note_rec(void) { arm_rec(); midi_play(&trk[K], 100u, 12); }
+static void keys_note_rec(void) { arm_rec(); keys_rec(&trk[K], 12, 0); }
+static void lock_paste(void) { tl_lock_in(K, ST, P_LEVEL, 40); }
+static void lock_paste_other(void) { tl_lock_in(K, ST, P_LEVEL, 41); }
+static void dup_all(void) { tl_duplicate(); }
+static void ed_csrc_up(void) { ed_set(0, knob_of(K), ED_SC_GLOBAL, G_CSRC, song.g[G_CSRC] + 1); }
+static void ed_dmode_up(void) { ed_set(0, knob_of(K), ED_SC_GLOBAL, G_DMODE, song.g[G_DMODE] ? 0 : 1); }
 
 /* ---- locks, motion, KEEP */
 static void lock_new(void) { lock_set(K, ST, P_LEVEL, 40); }
@@ -316,6 +323,13 @@ static void be_commit(void)                                /* a RHYTHM mutation 
         gm_runtime_poll();
     (void)r;
 }
+static void style_commit(void)                             /* the same STYLE request again: same seed, same cells and recipes */
+{
+    uint32_t i;
+    (void)gm_runtime_submit(&gmrt.ctl.active_config, GM_BOUNDARY_PATTERN, GM_REQUEST_STYLE);
+    for (i = 0; i < 4u; i++)
+        gm_runtime_poll();
+}
 static void undo_it(void) { gm_runtime_undo(); }
 static void publish_factory(void)
 {
@@ -343,6 +357,8 @@ static void resting_tests(void)
     run("ed_set LEVEL to the same value", 0, ed_level_same);
     run("ed_set E0 (a model knob)", 1, ed_e0_up);
     run("ed_set BPM to a new value", 1, ed_bpm_up);
+    run("ed_set COMP SOURCE (a global past bit 31 of the exclusion mask)", 1, ed_csrc_up);
+    run("ed_set DLY MODE (the last stored global)", 1, ed_dmode_up);
     run("ed_set BPM to the same value", 0, ed_bpm_same);
     run("ed_set LEN to a new value", 1, ed_len_down);
     run("ed_set LEN to the same value", 0, ed_len_same);
@@ -429,6 +445,21 @@ static void step_tests(void)
     run("ALL PATTERNS CLEAR of empty patterns", 0, clear_all);
     run("a recorded hit", 1, rec_hit_step);
     run("the same hit recorded onto the same step", 0, rec_hit_step);
+    run("a played note recorded (MIDI)", 1, midi_note_rec);
+    run("the same note played and recorded again (MIDI)", 0, midi_note_rec);
+    clear_track();
+    run("a key's note recorded", 1, keys_note_rec);
+    run("the same key recorded again", 0, keys_note_rec);
+    run("TOOLS lock paste", 1, lock_paste);
+    run("TOOLS lock paste of the same lock", 0, lock_paste);
+    run("TOOLS lock paste of another value", 1, lock_paste_other);
+    run("DUPLICATE doubles LEN", 1, dup_all);
+    {
+        uint32_t k;
+        for (k = 0; k < NTRK; k++)
+            trk[k].p[P_SLEN] = 64;
+    }
+    run("DUPLICATE at LEN 64 (nothing to double)", 0, dup_all);
     (void)tie_blank;
 }
 
@@ -509,6 +540,17 @@ static void engine_tests(void)
     }
     fresh("publish");
     run("a factory pattern published", 1, publish_factory);
+    run("the same pattern published again", 0, publish_factory);
+    fresh("engine identical");
+    publish_factory();
+    gm_runtime_reset();
+    style_commit();
+    {
+        uint32_t c0 = gmrt.ctl.commits;
+        run("the same STYLE committed again (same cells, timing, recipes)", 0, style_commit);
+        check_("(a commit did take place)", gmrt.ctl.commits == c0 + 1u);
+    }
+    run("UNDO between two identical patterns", 0, undo_it);
 }
 
 static void context_tests(void)

@@ -92,6 +92,22 @@ static uint32_t be_sx_steps_fp(uint32_t k)
     return h;
 }
 
+static int be_sx_recipes_differ(void) { return memcmp(be_act, be_undo, sizeof be_act) != 0; }
+
+/* FNV-1a of every track's pattern cells and timing (LEN DIV SWG SRC): for the whole-pattern writers (publish) */
+static uint32_t be_sx_pat_fp(void)
+{
+    uint32_t h = 2166136261u, k;
+    for (k = 0; k < NTRK; k++) {
+        h = (h ^ be_sx_steps_fp(k)) * 16777619u;
+        h = (h ^ (uint16_t)trk[k].p[P_SLEN]) * 16777619u;
+        h = (h ^ (uint16_t)trk[k].p[P_SDIV]) * 16777619u;
+        h = (h ^ (uint16_t)trk[k].p[P_SSWING]) * 16777619u;
+        h = (h ^ (uint16_t)trk[k].p[P_SRC]) * 16777619u;
+    }
+    return h;
+}
+
 /* FNV-1a of what track k's sound export reads: the resting knobs (never an LFO's or a lock's transient), the recipe with its
  * layer locks, the morph endpoints, POS and ON. For compound writers (a model, a preset, a recipe) that touch many bytes. */
 static uint32_t be_sx_track_fp(uint32_t k)
