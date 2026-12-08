@@ -122,6 +122,7 @@ static void gm_runtime_cancel(void)
 static int gm_runtime_commit(void)
 {
     uint32_t k, rev = gmrt.ctl.stage_req.revision;
+    int sx_chg = 0;                                       /* BE05 T14: the exported session really differs after the swap */
     if (!gm_ctl_consume(&gmrt.ctl, rev))
         return CUE_E_SAME;
     for (k = 0; k < NTRK; k++) {
@@ -130,6 +131,9 @@ static int gm_runtime_commit(void)
         gmrt.undo.div[k] = (uint8_t)trk[k].p[P_SDIV];
         gmrt.undo.swing[k] = (uint8_t)trk[k].p[P_SSWING];
         gmrt.undo.src[k] = (uint8_t)trk[k].p[P_SRC];
+        sx_chg |= memcmp(trk[k].step, gmrt.u.n.st[k], sizeof trk[k].step) != 0 ||
+                  trk[k].p[P_SLEN] != gmrt.u.n.len[k] || trk[k].p[P_SDIV] != gmrt.u.n.div[k] ||
+                  trk[k].p[P_SSWING] != gmrt.u.n.swing[k] || trk[k].p[P_SRC] != gmrt.u.n.src[k];
         memcpy(trk[k].step, gmrt.u.n.st[k], sizeof trk[k].step);
         trk[k].p[P_SLEN] = gmrt.u.n.len[k];
         trk[k].p[P_SDIV] = gmrt.u.n.div[k];
@@ -137,6 +141,9 @@ static int gm_runtime_commit(void)
         trk[k].p[P_SRC] = gmrt.u.n.src[k];
     }
     be_commit_hook();
+    sx_chg |= be_sx_recipes_differ();    /* (be_commit_hook kept the recipes it replaced in be_undo) */
+    if (sx_chg)
+        be_sx_bump_isr();                                 /* BE05 T14: the pattern, its timing or a recipe differs (an identical commit moves nothing) */
     gmrt.undo_ok = 1;
     gmrt.undo_id++;                                       /* (a new snapshot: an undo that observed the old one must refuse) */
     gmrt.undo_was_undo = 0;
@@ -151,7 +158,7 @@ static int gm_runtime_commit(void)
 static int gm_runtime_undo(void)
 {
     uint32_t k, wanted;
-    int observed;
+    int observed, sx_chg = 0;                         /* (BE05 T14: the swap brings other bytes back) */
     step_t tmp[NSTEP];
     fm1_irq_off();
     wanted = gmrt.undo_id;                            /* the snapshot this call is about to swap, observed in a guard */
@@ -171,6 +178,9 @@ static int gm_runtime_undo(void)
     gm_runtime_stop();
     for (k = 0; k < NTRK; k++) {
         uint8_t t8;
+        sx_chg |= memcmp(trk[k].step, gmrt.undo.st[k], sizeof tmp) != 0 ||
+                  trk[k].p[P_SLEN] != gmrt.undo.len[k] || trk[k].p[P_SDIV] != gmrt.undo.div[k] ||
+                  trk[k].p[P_SSWING] != gmrt.undo.swing[k] || trk[k].p[P_SRC] != gmrt.undo.src[k];
         memcpy(tmp, trk[k].step, sizeof tmp);
         memcpy(trk[k].step, gmrt.undo.st[k], sizeof tmp);
         memcpy(gmrt.undo.st[k], tmp, sizeof tmp);
@@ -180,6 +190,9 @@ static int gm_runtime_undo(void)
         t8 = (uint8_t)trk[k].p[P_SRC]; trk[k].p[P_SRC] = gmrt.undo.src[k]; gmrt.undo.src[k] = t8;
     }
     be_undo_hook();
+    sx_chg |= be_sx_recipes_differ();    /* (after the swap the two differ exactly when the recipes did) */
+    if (sx_chg)
+        be_sx_bump_isr();                                 /* BE05 T14: the swap brings another pattern, timing or recipe back */
     gmrt.undo_was_undo ^= 1u;
     gmrt.undo_id++;                                   /* (its own snapshot stays valid for the REDO, as a new identity) */
     gm_stage_touch_isr();                             /* the live pattern is another one: a revision (the browser's cached preview, a stage) */
@@ -207,8 +220,10 @@ static int gm_keep_bit(uint32_t t, uint32_t s, int on)
 /* Call with IRQs disabled so the old candidate cannot publish during a mask change. */
 static void gm_keep_set(uint32_t t, uint32_t s, int on)
 {
-    if (gm_keep_bit(t, s, on))
+    if (gm_keep_bit(t, s, on)) {
+        be_sx_bump_isr();                                 /* BE05 T14: KEEP is part of the exported session, a bit really changed */
         gm_stage_touch_isr();
+    }
 }
 static uint32_t gm_keep_count(uint32_t t)
 {
@@ -223,8 +238,10 @@ static void gm_keep_track(uint32_t t, int on)             /* the steps the track
     int changed = 0;
     for (s = 0; s < NSTEP; s++)
         changed |= gm_keep_bit(t, s, on && s < n);
-    if (changed)
+    if (changed) {
+        be_sx_bump_isr();                                 /* BE05 T14 */
         gm_stage_touch_isr();
+    }
 }
 static void gm_keep_free(void)
 {
@@ -232,6 +249,7 @@ static void gm_keep_free(void)
     for (i = 0; i < sizeof gmrt.lock; i++)
         if (gmrt.lock[i]) {
             memset(gmrt.lock, 0, sizeof gmrt.lock);
+            be_sx_bump_isr();                             /* BE05 T14 (only when a bit was set) */
             gm_stage_touch_isr();
             break;
         }

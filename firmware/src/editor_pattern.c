@@ -323,7 +323,11 @@ static int edp_steps_set(uint32_t cmd, const uint8_t *a, uint32_t n)
             else if (x.on | x.acc | x.slide | x.tie | x.rat | x.cond | x.nt)
                 x.micro = trk[k].step[first + i].micro;
             gm_touch_isr();                           /* (the IRQ is off: fm1_irq_off above) */
-            trk[k].step[first + i] = x;
+            {
+                be_sx_step_decl(be_o, &trk[k].step[first + i]);   /* BE05: the editor writing the step it already holds moves nothing */
+                trk[k].step[first + i] = x;
+                be_sx_step_chk_isr(be_o, &trk[k].step[first + i]);
+            }
         }
         done = 1;
     }

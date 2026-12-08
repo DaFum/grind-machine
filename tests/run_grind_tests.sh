@@ -95,6 +95,7 @@ case "${1:-all}" in
     be_runtime) run_native be_runtime ;;
     be_ui) run_native be_ui ;;
     be_sound) run_native be_sound ;;
+    be_revision) run_native be_revision ;;
     be_perc) run_native be_perc ;;
     be_sine) run_boot_native be_sine ;;
     master_fx) run_native master_fx ;;
@@ -106,6 +107,7 @@ case "${1:-all}" in
         "$CORE/locks.c" "$CORE/rng.c" "$CORE/serialize.c" ;;
     be_timbre) run_test be_timbre "$CORE/be_math.c" "$CORE/rng.c" ;;
     be_morph) run_test be_morph "$CORE/be_math.c" "$CORE/rng.c" ;;
+    be_session) run_test be_session "$CORE/be_math.c" "$CORE/be_session.c" "$CORE/rng.c" ;;
     grid) run_test grid "$CORE/grid.c" ;;
     boot_anim) run_test boot_anim "$CORE/boot_anim.c" ;;
     boot_draw) run_boot_native boot_draw ;;
@@ -130,6 +132,7 @@ case "${1:-all}" in
             "$CORE/locks.c" "$CORE/rng.c" "$CORE/serialize.c"
         run_test be_timbre "$CORE/be_math.c" "$CORE/rng.c"
         run_test be_morph "$CORE/be_math.c" "$CORE/rng.c"
+        run_test be_session "$CORE/be_math.c" "$CORE/be_session.c" "$CORE/rng.c"
         run_test boot_anim "$CORE/boot_anim.c"
         run_test hit_variation
         run_test pixel_core "$CORE/pixel_core.c" "$CORE/pixel_palette.c"
@@ -151,6 +154,7 @@ case "${1:-all}" in
         run_native be_runtime
         run_native be_ui
         run_native be_sound
+        run_native be_revision
         run_native be_perc
         run_boot_native be_sine
         run_native master_fx

@@ -92,14 +92,17 @@ static __attribute__((noinline)) void ml_set(track_t *t, uint32_t id, uint32_t v
     if (id == P_SRC && chain_busy())
         return;
     nv = ml_value(d, v);
+    be_sx_fp_decl(be_fp, k);                        /* BE05: the session revision (a CC that stores the same value moves nothing) */
     be_rest_decl(be_old, k, id);                    /* BE05: the resting base this CC replaces */
     if ((mo.base_ok >> k) & 1u)
         mo.base[k][id] = (int16_t)nv;
     if (lock_held(k, id))
         mo.under[k][id] = (int16_t)nv;              /* (a locked step: what the knob goes back to) */
     be_base_moved(be_old, k, id, nv);               /* BE05: ON ends when the resting base really changed (MOTION or a lock may show nv already) */
-    if (*motion_slot(t, id) == nv)
+    if (*motion_slot(t, id) == nv) {
+        be_sx_fp_chk_isr(be_fp, k);                 /* (MOTION's base or a lock's value may still have moved) */
         return;
+    }
     lf = song.lfo_in && (t->lon || lfo_own(id));    /* (lfo_track: lon, the LFOs on; an LFO's or a slot's knob) */
     if (lf)
         lfo_restore_track(t);
@@ -110,6 +113,7 @@ static __attribute__((noinline)) void ml_set(track_t *t, uint32_t id, uint32_t v
         preset_touch(t);                            /* presets.c: the preset edited (a SOUND knob; its FX: a user one) */
     if (lf)
         lfo_track(t, 0);
+    be_sx_fp_chk_isr(be_fp, k);
 }
 
 /* perf_mh: the PERFORM effects whose learned button is down (perform.c: perf_held = the keys' | these). The ISR, or

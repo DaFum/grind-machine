@@ -356,6 +356,7 @@ static int preset_load(track_t *t, uint32_t id)
     if (!preset_ok(t, id, &p))
         return -1;
     fm1_irq_off();
+    be_sx_fp_decl(be_fp, (uint32_t)(t - trk));            /* BE05: the session revision: a load of the sound it already has moves nothing */
     preset_apply(t, &p, id);
 #if GRIND_NATIVE
     be_model_changed(t, p.model % NMODELS);               /* a committed load (not the audition: preset_apply alone): a voice without the timbre recipe has none */
@@ -364,6 +365,7 @@ static int preset_load(track_t *t, uint32_t id)
     motion_rebase((uint32_t)(t - trk));
     if (f)
         preset_fx_put(t, f);
+    be_sx_fp_chk_isr(be_fp, (uint32_t)(t - trk));
     fm1_irq_on();
     return 0;
 }
@@ -380,6 +382,7 @@ static void preset_put(track_t *t, uint32_t model, const int16_t *k, uint32_t pr
 {
     uint32_t i;
     fm1_irq_off();
+    be_sx_fp_decl(be_fp, (uint32_t)(t - trk));            /* BE05: the audition's end puts the bytes back: a revision step if they differ */
     if ((uint32_t)t->p[P_MODEL] != model || t->model != model)
         drum_cut(t);
     t->p[P_MODEL] = (int16_t)(model % NMODELS);
@@ -397,6 +400,7 @@ static void preset_put(track_t *t, uint32_t model, const int16_t *k, uint32_t pr
     if (over)
         *over = 0;                                      /* (BE05: the audition's end, published with the restored sound: the audio side never sees one without the other) */
 #endif
+    be_sx_fp_chk_isr(be_fp, (uint32_t)(t - trk));
     fm1_irq_on();
 }
 

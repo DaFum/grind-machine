@@ -374,14 +374,17 @@ static int step_edit(uint32_t knob, int32_t steps)
                                                      * track, a restore */
         return 1;
     s = &TSEL->step[ui.step_si[k]];
+    be_sx_step_decl(be_o, s);                         /* BE05: the session revision (a turn at a limit stores the same bytes) */
     gm_touch();
     step_hold_on(k);
     if (knob == 2u) {
         s->acc = steps > 0;                           /* (absolute: a fast turn's detents never flicker it) */
+        be_sx_step_chk(be_o, s);
         return 1;
     }
     if (knob == 3u) {
         s->micro = (int8_t)clamp(s->micro + accel(EN_K4, steps, 2 * MICRO_MAX), -MICRO_MAX, MICRO_MAX);
+        be_sx_step_chk(be_o, s);
         return 1;
     }
     if (knob == 0u)
@@ -389,6 +392,7 @@ static int step_edit(uint32_t knob, int32_t steps)
                                                       (int32_t)COND_MAX));
     else
         s->rat = (uint8_t)clamp((int32_t)s->rat + (steps > 0 ? 1 : -1), 0, 3);
+    be_sx_step_chk(be_o, s);
     return 1;
 }
 
@@ -402,7 +406,9 @@ static void tracks_edit(uint32_t slot, int32_t steps)
         return;
     }
     if (slot == 1u && t->p[P_MUTE]) {
+        be_sx_fp_decl(be_fp, song.sel);
         t->p[P_MUTE] = 0;
+        be_sx_fp_chk(be_fp, song.sel);              /* BE05: the session revision */
         ml_knob(song.sel, P_LEVEL);                 /* (MIDI LEARN: picked) */
         return;
     }
@@ -410,8 +416,12 @@ static void tracks_edit(uint32_t slot, int32_t steps)
         return;
     id = slot == 1u ? P_LEVEL : slot == 2u ? P_SLEN : P_PAN;
     gm_touch_param(id);
-    t->p[id] = (int16_t)clamp(t->p[id] + accel(EN_K1 + slot, steps, TP[id].max - TP[id].min), TP[id].min, TP[id].max);
-    motion_capture(t, id);                          /* motion.c: LEVEL / PAN recorded (LEN never) */
+    {
+        be_sx_fp_decl(be_fp, song.sel);
+        t->p[id] = (int16_t)clamp(t->p[id] + accel(EN_K1 + slot, steps, TP[id].max - TP[id].min), TP[id].min, TP[id].max);
+        motion_capture(t, id);                      /* motion.c: LEVEL / PAN recorded (LEN never) */
+        be_sx_fp_chk(be_fp, song.sel);              /* BE05: a turn at a limit stores the same value and moves nothing */
+    }
     ml_knob(song.sel, id);                          /* (MIDI LEARN: picked) */
 }
 
@@ -623,7 +633,9 @@ static void edit_param(uint32_t slot, int32_t steps)
 
 #if GRIND_NATIVE
     int16_t be_old = EP_TRK(pg, id, vp) ? motion_rest(song.sel, (uint32_t)(vp - TSEL->p)) : 0;   /* BE05: the resting base this turn replaces */
+    int16_t be_gold = *vp;                           /* BE05: a global's value before the turn */
 #endif
+    be_sx_fp_decl(be_fp, song.sel);                  /* BE05: the session revision: the track's sound state before the turn */
     if (EP_TRK(pg, id, vp) && preset_marks(TSEL, (uint32_t)(vp - TSEL->p)) &&
         v != *vp)
         preset_touch(TSEL);                           /* presets.c: the preset edited (not a turn at its limit) */
@@ -631,6 +643,8 @@ static void edit_param(uint32_t slot, int32_t steps)
         gm_touch_param((uint32_t)(vp - TSEL->p));      /* GRIND: LEN DIV SWG SRC are part of the pattern */
     *vp = (int16_t)v;
 #if GRIND_NATIVE
+    if (pg->scope == SC_GLOBAL && be_sx_global(id) && be_gold != *vp)
+        be_sx_bump();                                /* BE05: a session global really changed (not a GO button's arming value, not a device setting) */
     if (pg->scope == SC_GRIND && !EP_TRK(pg, id, vp)) {
         gm_ui_changed(id);
         return;
@@ -642,6 +656,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         fm1_irq_on();
         be_base_moved(be_old, song.sel, (uint32_t)(vp - TSEL->p), v);   /* BE05: a turn that changes a morphed knob's resting base ends SOUND MORPH's ON */
         motion_capture(TSEL, (uint32_t)(vp - TSEL->p));   /* motion.c: recorded when armed and playing */
+        be_sx_fp_chk(be_fp, song.sel);               /* BE05: the sound state (the knob's resting value, SLOT, ON, the preset's edited mark) really moved */
         ml_knob(song.sel, (uint32_t)(vp - TSEL->p));      /* (MIDI LEARN: picked) */
     }
     if (pg->scope == SC_GLOBAL && id == G_MUTEBAR) {
@@ -713,11 +728,13 @@ static void edit_param(uint32_t slot, int32_t steps)
     case G_INITSND:
         *vp = 0;
         fm1_irq_off();
+        be_sx_fp_decl(be_fp2, song.sel);                /* BE05: the session revision (INIT SND on a default sound moves nothing) */
         drum_set_model(TSEL, (uint32_t)TSEL->p[P_MODEL]);
         for (id = P_FTYPE; id <= P_FDEC; id++)
             TSEL->p[id] = TP[id].def;                   /* the FILTER too (spec 2026-10-08 §3) */
         motion_rebase(song.sel);
         be_base_edited(song.sel, P_E0);                 /* BE05: the base knobs are replaced (SOUND MORPH's ON would hide them) */
+        be_sx_fp_chk_isr(be_fp2, song.sel);
         fm1_irq_on();
         ui_message("SOUND INIT");
         ui.force = 1;
@@ -1046,6 +1063,7 @@ static void srec_note(uint32_t key)                    /* a key pressed: its not
     int32_t nt;
     if (!keys_note(t, key, &nt))
         return;                                        /* (a black key on a CHOP track: nothing) */
+    be_sx_steps_decl(be_sp, t);                        /* BE05: the session revision (the cursor's slide and the new note are two cells) */
     gm_touch();
     if (ui.sr_key) {                                   /* the cursor's key still held: its step slides into this one */
         t->step[ui.sr_cur].slide = 1;
@@ -1056,6 +1074,7 @@ static void srec_note(uint32_t key)                    /* a key pressed: its not
     s->tie = 0;
     s->micro = 0;                                      /* (step record has no timing: on the step) */
     s->nt = (int8_t)nt;                                /* (a CHOP track: the key's chop, + 0..15) */
+    be_sx_steps_chk(be_sp, t);
     t->key_nt = s->nt;
     ui.sr_key = (uint8_t)(key + 1u);
 }
@@ -1075,6 +1094,7 @@ static void srec_rest(void)                            /* EDIT: the cursor step 
                                                         * MICRO left for a later note), the cursor on */
 {
     step_t *s = &TSEL->step[ui.sr_cur];
+    be_sx_step_decl(be_o, s);                          /* BE05: a rest on a rest changes nothing */
     gm_touch();
     s->on = 0;
     s->micro = 0;
@@ -1083,6 +1103,7 @@ static void srec_rest(void)                            /* EDIT: the cursor step 
     s->rat = 0;
     s->acc = 0;
     s->slide = 0;
+    be_sx_step_chk(be_o, s);
     srec_next();
 }
 static void srec_knob(uint32_t k, int32_t s)
@@ -1097,6 +1118,7 @@ static void srec_knob(uint32_t k, int32_t s)
         return;
     }
     st = &t->step[ui.sr_cur];
+    be_sx_step_decl(be_o, st);                         /* BE05 */
     gm_touch();
     if (k == 1u) {
         st->nt = (int8_t)clamp(st->nt + accel(EN_K2, s, NT_MAX - NT_MIN), NT_MIN, NT_MAX);
@@ -1109,6 +1131,7 @@ static void srec_knob(uint32_t k, int32_t s)
         st->acc = (uint8_t)(v & 1);
         st->slide = (uint8_t)(v >> 1);
     }
+    be_sx_step_chk(be_o, st);
 }
 
 #include "ui_preset.c"                             /* PRESETS: the encoder's popup, the list on a long EDIT */
@@ -1652,7 +1675,7 @@ static void ui_input(void)
         else if (song.g[G_CLOCK])                       /* following a clock: its tempo, not the knob */
             ui_say("CLK ", N_CLOCK[song.g[G_CLOCK]]);
         else {
-            song.g[G_BPM] = (int16_t)clamp(song.g[G_BPM] + accel(EN_SELECT, s, 200), GP[G_BPM].min, GP[G_BPM].max);
+            be_sx_store16(&song.g[G_BPM], clamp(song.g[G_BPM] + accel(EN_SELECT, s, 200), GP[G_BPM].min, GP[G_BPM].max));   /* BE05: the revision moves only on a real change */
             ui.bpm_t = 40;
         }
     }
@@ -1691,6 +1714,7 @@ static void ui_input(void)
             const param_desc_t *d = home_param(k, &vp);
             if (d->max > d->min) {
                 int32_t v = knob_turn(EN_K1 + k, d, *vp, s);
+                be_sx_fp_decl(be_fp, song.sel);         /* BE05: before the edited mark moves (it is exported too) */
                 if (v != *vp)
                     preset_touch(TSEL);                 /* (TUNE DECAY TONE CHAR: the voice edited; not at a limit) */
 #if GRIND_NATIVE
@@ -1700,6 +1724,7 @@ static void ui_input(void)
                 if (vp >= TSEL->p && vp < TSEL->p + P_COUNT) {
                     be_base_moved(be_old, song.sel, (uint32_t)(vp - TSEL->p), v);   /* BE05 */
                     motion_capture(TSEL, (uint32_t)(vp - TSEL->p));
+                    be_sx_fp_chk(be_fp, song.sel);               /* BE05: the session revision */
                     ml_knob(song.sel, (uint32_t)(vp - TSEL->p));   /* (MIDI LEARN: picked) */
                 }
             }

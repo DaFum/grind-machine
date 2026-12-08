@@ -425,6 +425,10 @@ static int32_t step_micro(const step_t *s) { return clamp(s->micro, -MICRO_MAX, 
  * micro 0; 1/32 the nearest step, micro 0 or +-50 (the nearest half step); OFF the nearest step, the hit's own offset
  * as its micro (/ 100 of the playing step). The next step: it sounds now, so it must not hit again (rskip); the playing
  * one: its late hit still to come is this one (MIC_DUE off). Returns the step */
+#if GRIND_NATIVE
+static step_t be_rh_old;                            /* BE05: the cell a recorded hit started from (the caller closes the bracket: its own NOTE write belongs to the same operation) */
+static uint8_t be_rh_trk, be_rh_idx;
+#endif
 static uint32_t rec_hit(track_t *t, uint32_t vel)
 {
     uint32_t len = t->p[P_SLEN] > 0 ? (uint32_t)t->p[P_SLEN] : 1u, idx = t->seq_idx % len, pos = t->seq_pos;
@@ -458,6 +462,7 @@ static uint32_t rec_hit(track_t *t, uint32_t vel)
     } else if (idx == t->seq_idx % len) {
         t->mic &= (uint8_t)~MIC_DUE;
     }
+    be_sx_rh_hold(t, idx);                               /* BE05: the session revision: a hit recorded onto the step as it already is moves nothing */
     gm_touch_isr();                                      /* GRIND: a recorded hit changes the pattern (the ISR) */
     t->step[idx].micro = (int8_t)m;
     t->step[idx].on = 1;
@@ -474,8 +479,10 @@ static uint32_t rec_hit(track_t *t, uint32_t vel)
 
 static void input_hit(track_t *t, uint32_t vel)
 {
-    if (((song.rec >> trk_index(t)) & 1u) && song.playing && !t->p[P_SRC] && !REC_LOCKED())
+    if (((song.rec >> trk_index(t)) & 1u) && song.playing && !t->p[P_SRC] && !REC_LOCKED()) {
         rec_hit(t, vel);
+        be_sx_rh_chk();
+    }
     drum_hit(t, vel);
 }
 
@@ -520,6 +527,7 @@ static __attribute__((noinline)) void keys_off(void)
  * NOTE only */
 static __attribute__((noinline)) void keys_rec(track_t *t, int32_t nt, int legato)
 {
+    be_sx_step_decl(be_ol, &t->step[kz.last % NSTEP]); /* BE05: the legato cell it slides from, before rec_hit touches it (the key's own: rec_hit's bracket, closed below) */
     uint32_t idx = rec_hit(t, 100u);
     step_t *s = &t->step[idx];
     int gated = DMODELS[(uint32_t)t->p[P_MODEL] % NMODELS].gate != 0;
@@ -528,6 +536,8 @@ static __attribute__((noinline)) void keys_rec(track_t *t, int32_t nt, int legat
     s->slide = 0;
     if (gated && legato && kz.rec && kz.last != idx)
         t->step[kz.last % NSTEP].slide = 1;
+    be_sx_rh_chk();
+    be_sx_step_chk_isr(be_ol, &t->step[kz.last % NSTEP]);
     if (!legato || !kz.rec)
         kz.first = (uint8_t)idx;                       /* a phrase starts here (a legato note goes on with it) */
     kz.rec = (uint8_t)gated;
@@ -552,6 +562,7 @@ static __attribute__((noinline)) void keys_tie(void)
         return;
     gm_touch_isr();
     s = &t->step[nx];
+    be_sx_step_decl(be_o, s);                          /* BE05 */
     s->on = 0;
     s->tie = 1;
     s->slide = 0;
@@ -559,6 +570,7 @@ static __attribute__((noinline)) void keys_tie(void)
     s->cond = 0;
     s->rat = 0;
     s->nt = t->step[kz.last % NSTEP].nt;
+    be_sx_step_chk_isr(be_o, s);
     kz.last = (uint8_t)nx;
 }
 
@@ -732,8 +744,11 @@ static void learn_block(void);
 static __attribute__((noinline)) void midi_play(track_t *t, uint32_t vel, int32_t nt)
 {
     nt = clamp(nt, NT_MIN, NT_MAX);
-    if (((song.rec >> trk_index(t)) & 1u) && song.playing && !t->p[P_SRC] && !REC_LOCKED())
-        t->step[rec_hit(t, vel) % NSTEP].nt = (int8_t)nt;
+    if (((song.rec >> trk_index(t)) & 1u) && song.playing && !t->p[P_SRC] && !REC_LOCKED()) {
+        step_t *s = &t->step[rec_hit(t, vel) % NSTEP];
+        s->nt = (int8_t)nt;
+        be_sx_rh_chk();                                 /* BE05: the hit and the played note, one operation */
+    }
     drum_play(t, vel, nt);
     if (trk_model(t)->gate) {
         t->gate_n = hit_gate_len(t);
@@ -1011,7 +1026,9 @@ static __attribute__((noinline)) uint32_t mute_bar(uint32_t adv, uint32_t lead)
     bar = song.playing && ((gclk.cnt + 1u) & 15u) == 0u;
     if (bar && (song.mute_q & sb) && gclk.pos + adv + lead >= l16) {
         if (!trk[src].p[P_MUTE]) {
+            be_sx_rest_decl(be_om, src, P_MUTE);       /* BE05: the session revision (in the ISR) */
             trk[src].p[P_MUTE] = 1;                 /* mute: its 5 ms fade (fx.c) ends before the bar's first hit */
+            be_sx_rest_chk_isr(be_om, src, P_MUTE);
             song.mute_q &= (uint8_t)~sb;
         } else {
             pr |= sb;                               /* unmute: its silent voices end (declick) before the bar */
@@ -1020,7 +1037,9 @@ static __attribute__((noinline)) uint32_t mute_bar(uint32_t adv, uint32_t lead)
     if (!song.playing || (bar && gclk.pos + adv >= l16)) {
         for (i = 0; i < NTRK; i++)
             if ((song.mute_q >> i) & 1u) {
+                be_sx_rest_decl(be_om, i, P_MUTE);     /* BE05 */
                 trk[i].p[P_MUTE] = (int16_t)!trk[i].p[P_MUTE];
+                be_sx_rest_chk_isr(be_om, i, P_MUTE);
                 if (trk[i].p[P_MUTE])
                     pr |= 1u << i;
                 else if (i == src && song.playing && (!song.solo || ((song.solo >> i) & 1u)))

@@ -179,10 +179,13 @@ done:
 /* ---- the IRQ off (callers) */
 static void motion_add(uint32_t k, uint32_t s, uint32_t id, int32_t v)   /* replaces the same place; full: refused */
 {
-    if (lk_put(&mo.b, lk_key(k, s, id), v, 0) < 0) {   /* (the bank's 1024 shared with the locks) */
+    int r = be_lk_put(&mo.b, lk_key(k, s, id), v, 0);
+    if (r < 0) {                                   /* (the bank's 1024 shared with the locks) */
         mo.full = 1;
         return;
     }
+    be_sx_chg_isr(r);                              /* BE05: an event of a new value, or a new place */
+    be_sx_if_isr(!((mo.b.on >> k) & 1u));          /* (the play mask changed with it) */
     mo.b.on |= (uint8_t)(1u << k);
     gm_events_changed_isr(k, s);                   /* (a queued BRUTAL mutation made without this event is dropped) */
 }
@@ -243,6 +246,7 @@ static void motion_capture(track_t *t, uint32_t id)
 static void motion_set_play(uint32_t k, int on)   /* the MOTION page's PLAY */
 {
     fm1_irq_off();
+    be_sx_if_isr(((mo.b.on >> k) & 1u) != (uint32_t)(on != 0));   /* BE05: the play mask really changes */
     if (on) {
         mo.b.on |= (uint8_t)(1u << k);
     } else {
@@ -253,9 +257,12 @@ static void motion_set_play(uint32_t k, int on)   /* the MOTION page's PLAY */
 }
 static void motion_clear(uint32_t k)              /* track k's motion events gone (its locks kept), its knobs back */
 {
+    uint32_t gone;
     fm1_irq_off();
     motion_restore(k);
-    lk_clear_track(&mo.b, k, LK_MOTION);
+    gone = lk_clear_track(&mo.b, k, LK_MOTION);
+    be_sx_n_isr(gone);                             /* BE05: events removed ... */
+    be_sx_if_isr((mo.b.on >> k) & 1u);             /* ... or the play mask */
     mo.b.on &= (uint8_t)~(1u << k);
     mo.full = 0;
     fm1_irq_on();
@@ -264,11 +271,15 @@ static void motion_clear(uint32_t k)              /* track k's motion events gon
 /* ---- parameter locks: the main loop (the IRQ guard taken here) */
 static void lock_set(uint32_t k, uint32_t s, uint32_t id, int32_t v)   /* track k's step s locks knob id at v */
 {
+    int r;
     fm1_irq_off();
-    if (lk_put(&mo.b, lk_key(k, s, id), v, 1) < 0)
+    r = be_lk_put(&mo.b, lk_key(k, s, id), v, 1);
+    if (r < 0) {
         mo.lfull = 1;                              /* the bank full: refused (LOCKS FULL) */
-    else
+    } else {
+        be_sx_chg_isr(r);                          /* BE05: a lock of a new value, or a new place */
         gm_events_changed_isr(k, s);
+    }
     fm1_irq_on();
 }
 static int lock_get(uint32_t k, uint32_t s, uint32_t id, int16_t *v)   /* 1: step s of track k locks id (*v) */
@@ -285,6 +296,7 @@ static uint32_t lock_clear_step(uint32_t k, uint32_t s, const uint32_t *ids)
     uint32_t n;
     fm1_irq_off();
     n = lk_clear_step(&mo.b, k, s, ids);
+    be_sx_n_isr(n);                                /* BE05 */
     fm1_irq_on();
     return n;
 }
@@ -292,7 +304,10 @@ static void lock_clear_track(uint32_t k)          /* track k's locks gone (a hel
 {
     fm1_irq_off();
     lock_release(k);
-    lk_clear_track(&mo.b, k, LK_LOCK);
+    {
+        uint32_t gone = lk_clear_track(&mo.b, k, LK_LOCK);
+        be_sx_n_isr(gone);                         /* BE05 */
+    }
     fm1_irq_on();
 }
 static uint32_t lock_count(uint32_t k) { return lk_count(&mo.b, k, LK_LOCK); }   /* track k's locks */
