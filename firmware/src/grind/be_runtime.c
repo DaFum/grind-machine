@@ -63,6 +63,8 @@ static void be_sx_context_isr(void)
     be_sx_epoch++;                                         /* (the revision runs on: only the epoch is compared first, and a lone increment cannot race a bump into a lost one) */
 }
 
+static uint32_t be_sx_epoch_isr(void) { return be_sx_epoch; }
+
 /* the token, both halves read under one guard */
 static void be_sx_token(uint32_t *epoch, uint32_t *rev)
 {

@@ -278,8 +278,20 @@ static void paste_step_other_lock(void) { tl.st_v[0] = (int8_t)(tl.st_v[0] + 1);
 static void paste_clip_self(void) { tl_clip_in(K, ST, 0); }
 static void ctx_isr(void);
 static int race_cue;                                       /* the next paste's window (1 before the transaction, 3 after it) holds a real staged slot switch */
+static int irq_dup_arm;                                    /* DUPLICATE: the first transaction's guard must stay closed until its writes are done */
+static int irq_dup_seen;
+static void irq_dup_probe(void)                            /* (the ISR's chance: an IRQ that came back on) */
+{
+    host_irq_hook = 0;
+    irq_dup_seen = trk[0].step[16].nt == 3 ? 2 : 1;        /* 2: the step was written already (the closing on), 1: the guard opened early */
+}
 static void tl_race(int where)
 {
+    if (where == 2 && irq_dup_arm) {
+        irq_dup_arm = 0;
+        host_irq_hook = irq_dup_probe;
+        return;
+    }
     if (where != race_cue)
         return;
     race_cue = 0;                                          /* a cue's boundary: the ISR's swap, then the main loop files the outgoing slot */
@@ -762,6 +774,24 @@ static void token_tests(void)
     }
 }
 
+static void dup_guard_case(void)                           /* DUPLICATE's epoch check must not turn the IRQ back on inside the transaction */
+{
+    uint32_t k;
+    song.playing = 0;
+    transport_req = 0;
+    for (k = 0; k < NTRK; k++)
+        trk[k].p[P_SLEN] = 16;
+    memset(trk[0].step, 0, sizeof trk[0].step);
+    trk[0].step[0].on = 1;
+    trk[0].step[0].nt = 3;
+    irq_dup_arm = 1;
+    irq_dup_seen = 0;
+    tl_duplicate();
+    host_irq_hook = 0;
+    cur_name = "DUPLICATE";
+    check_("the transaction's guard stays closed over the epoch check (the first IRQ-on comes after the writes)", irq_dup_seen == 2);
+    check_("(and the step was copied)", trk[0].step[16].nt == 3);
+}
 static void switch_tests(void)                             /* (last: the loaded project is another one afterwards) */
 {
     staged_switch_case("paste step, real slot switch after the last lock", 0, 3);
@@ -781,6 +811,7 @@ int main(void)
     playback_tests();
     token_tests();
     switch_tests();
+    dup_guard_case();
     printf("test_be_revision: %d/%d ok\n", total - fails, total);
     return fails ? 1 : 0;
 }

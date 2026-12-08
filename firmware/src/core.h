@@ -32,6 +32,7 @@ static void be_sx_bump_isr(void);                      /* BE05 T14: the exported
 static void be_sx_bump(void);                          /* ... the same from the main loop outside an IRQ guard */
 static void be_sx_context_isr(void);                   /* ... the whole context was replaced (IRQ off, or in the ISR): a new epoch */
 static uint32_t be_sx_track_fp(uint32_t k);
+static uint32_t be_sx_epoch_isr(void);                          /* (its epoch alone: IRQ off, or in the ISR; the guard is not nestable) */
 static void be_sx_token(uint32_t *epoch, uint32_t *rev);       /* (the session token: epoch moves with a context change) */
 static int be_sx_recipes_differ(void);                   /* (the live recipes against the ones kept for UNDO) */
 static uint32_t be_sx_pat_fp(void);                      /* (every track's cells and timing) */

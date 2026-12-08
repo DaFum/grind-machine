@@ -138,7 +138,8 @@ static int tl_put_step(uint32_t k, uint32_t s, const step_t *st, const uint8_t *
     }
     BE_TL_RACE_HOOK(1);                             /* (host tests: a switch before the transaction) */
     fm1_irq_off();
-    if (ep && be_sx_epoch_now() != ep) {
+    BE_TL_RACE_HOOK(2);                             /* (host tests: the guard is open) */
+    if (ep && be_sx_epoch_isr() != ep) {
         fm1_irq_on();
         return 0;
     }
