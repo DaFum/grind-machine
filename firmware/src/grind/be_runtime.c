@@ -526,8 +526,8 @@ static gm_result be_build(const gm_request *r)
     uint8_t swing;
     unsigned tr, layers, timbre;
     gm_result res;
-    if (p.request != r->revision || p.track >= NTRK)
-        return GM_STALE;
+    if (gmrt.scratch || p.request != r->revision || p.track >= NTRK)
+        return GM_STALE;                                  /* (a session import holds gmrt.out: the request is dropped, NOT APPLIED) */
     tr = p.track;
     layers = p.layers & (BE_RHY | BE_TIME);
     timbre = trk[tr].p[P_MODEL] == DM_FM ? p.layers & BE_TMBR : 0u;   /* (the model may have changed since the submit) */

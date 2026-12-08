@@ -286,10 +286,220 @@ static void edbe_get(uint32_t cmd, const uint8_t *a, uint32_t n)
     }
 }
 
+/* ------------------------------------------------------------------------------------------------ BE_SET --- */
+/* The import: BEGIN (token, total 576, CRC), DATA pieces in order, COMMIT. The pieces land in the first 576 bytes of gmrt.out
+ * (gmrt.scratch keeps every generator, request and preview off it while the import is owned), are validated whole outside the
+ * IRQ guard (CRC, be_session_decode: size, fields, a MOVE other than 100 refused) and then taken over in one short guard that
+ * re-checks the token, the stopped transport and the idle generator: all of the record or none. One owner; it ends on COMMIT,
+ * ABORT, any refusal, a stale token, a busy state and ED_BE_SET_IDLE_MS of silence. Nothing here writes flash. */
+static struct { uint8_t on; uint16_t got; uint32_t e, r, crc, next_rev, ms; } edbs;
+_Static_assert(sizeof(gm_pattern) >= BE_SESSION_LEN, "the import's scratch is the first 576 bytes of gmrt.out");
+
+static void edbs_release(void)
+{
+    edbs.on = 0;
+    gmrt.scratch = 0;
+}
+static void edbe_tick(uint32_t now)
+{
+    if (edbs.on && now - edbs.ms > ED_BE_SET_IDLE_MS)
+        edbs_release();
+}
+static uint32_t edbe_set_busy(void)                 /* 0, or why an import may not start / go on (reads only: also fine under the guard) */
+{
+    uint32_t b = edbe_busy(), k;
+    if (b)
+        return b;
+    if (song.playing || transport_req == 1u)
+        return ED_BE_PLAYING;
+    if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending || cue.q_gm || cue.q_slot || cue.q_var)
+        return ED_BE_GEN;
+    for (k = 0; k < NTRK; k++)
+        if (be_morph_auditioning(k))
+            return ED_BE_PREVIEW;
+    return 0;
+}
+static void edbs_busy_fail(uint32_t cmd, uint32_t b)
+{
+    edbs_release();
+    ed_fail(cmd, ED_E_BUSY, ED_D_BE_BUSY + b, b == ED_BE_EXTCLK ? "CLK INT REQUIRED" : "NOT NOW");
+}
+/* the owner's gate for DATA / COMMIT: 1 to go on; else the reply is sent and the import is over (a wrong order keeps it) */
+static int edbs_gate(uint32_t cmd, const uint8_t *a)
+{
+    uint32_t b;
+    if (!edbs.on) {
+        ed_fail(cmd, ED_E_STALE, ED_D_ORDER, "NO IMPORT");
+        return 0;
+    }
+    if ((b = edbe_set_busy()) != 0u) {
+        edbs_busy_fail(cmd, b);
+        return 0;
+    }
+    if (ed_get_u35(a + 1) != edbs.e || ed_get_u35(a + 6) != edbs.r || !be_sx_current(edbs.e, edbs.r) || gmrt.next_rev != edbs.next_rev) {
+        edbs_release();
+        edbe_stale(cmd);
+        return 0;
+    }
+    edbs.ms = fm1_ms;
+    return 1;
+}
+static void edbs_received(uint32_t cmd)
+{
+    ed_reply(cmd, ED_OK);
+    ed_u14(edbs.got);
+    ed_send();
+}
+static void edbs_begin(uint32_t cmd, const uint8_t *a)
+{
+    uint32_t e = ed_get_u35(a + 1), r = ed_get_u35(a + 6), total = ed_get_u14(a + 11), b;
+    edbs_release();                                  /* (a BEGIN restarts: one owner) */
+    if (total != BE_SESSION_LEN) {
+        ed_fail(cmd, ED_E_BAD, ED_D_RANGE, "OUT OF RANGE");
+        return;
+    }
+    if ((b = edbe_set_busy()) != 0u) {
+        edbs_busy_fail(cmd, b);
+        return;
+    }
+    if (!be_sx_current(e, r)) {
+        edbe_stale(cmd);
+        return;
+    }
+    edbs.on = 1;
+    edbs.got = 0;
+    edbs.e = e;
+    edbs.r = r;
+    edbs.crc = ed_get_u35(a + 13);
+    edbs.next_rev = gmrt.next_rev;
+    edbs.ms = fm1_ms;
+    gmrt.scratch = 1;
+    edbs_received(cmd);
+}
+static void edbs_data(uint32_t cmd, const uint8_t *a, uint32_t n)
+{
+    uint8_t buf[ED_PIECE];
+    uint32_t off = ed_get_u14(a + 11), cnt = ed_get_u14(a + 13);
+    uint8_t *scratch = (uint8_t *)&gmrt.out;
+    if (cnt < 1u || cnt > ED_PIECE || off + cnt > BE_SESSION_LEN) {
+        ed_fail(cmd, ED_E_BAD, ED_D_RANGE, "OUT OF RANGE");
+        return;
+    }
+    if (!ed_len(cmd, n, ED_LEN_BE_SET_DATA_MIN + cnt + (cnt + 6u) / 7u))
+        return;
+    if (ed_unpack7(a + 15, n - 15u, buf, cnt) != cnt) {
+        ed_fail(cmd, ED_E_BAD, ED_D_LENGTH, "BAD LENGTH");
+        return;
+    }
+    if (!edbs_gate(cmd, a))
+        return;
+    if (off == edbs.got) {
+        memcpy(scratch + off, buf, cnt);
+        edbs.got = (uint16_t)(off + cnt);
+    } else if (off + cnt > edbs.got || memcmp(scratch + off, buf, cnt)) {   /* (only an exact repeat of taken bytes is a retry) */
+        ed_fail(cmd, ED_E_STALE, ED_D_ORDER, "OUT OF ORDER");
+        return;
+    }
+    edbs_received(cmd);
+}
+static void edbs_commit(uint32_t cmd, const uint8_t *a)
+{
+    be_session s;
+    const uint8_t *rec = (const uint8_t *)&gmrt.out;
+    uint32_t e, r, k, busy, cur, changed = 0;
+    if (!edbs_gate(cmd, a))
+        return;
+    if (edbs.got != BE_SESSION_LEN) {
+        ed_fail(cmd, ED_E_STALE, ED_D_ORDER, "INCOMPLETE");
+        return;
+    }
+    if (be_crc32(0, rec, BE_SESSION_LEN) != edbs.crc) {
+        edbs_release();
+        ed_fail(cmd, ED_E_REFUSED, ED_D_CRC, "BAD CRC");
+        return;
+    }
+    if (be_session_decode(rec, BE_SESSION_LEN, &s) != BE_SES_OK) {
+        edbs_release();
+        ed_fail(cmd, ED_E_REFUSED, ED_D_INVALID, "INVALID SESSION");
+        return;
+    }
+    e = edbs.e;
+    r = edbs.r;
+    fm1_irq_off();                                   /* the whole take-over: a few hundred bytes, compared and copied */
+    busy = edbe_set_busy();
+    cur = be_sx_is_isr(e, r) && gmrt.next_rev == edbs.next_rev;
+    if (!busy && cur) {
+        changed = memcmp(be_act, s.rec, sizeof be_act) || memcmp(be_ep, s.ep, sizeof be_ep) || memcmp(be_mpos, s.pos, sizeof be_mpos) ||
+                  memcmp(be_mon, s.on, sizeof be_mon) || memcmp(gmrt.lock, s.keep, sizeof gmrt.lock);
+        if (changed) {
+            gm_touch_isr();                          /* (a candidate and the undo are of the old pattern) */
+            gm_note.valid = 0;
+            memcpy(be_act, s.rec, sizeof be_act);
+            memcpy(be_undo, s.rec, sizeof be_undo);
+            memcpy(be_ep, s.ep, sizeof be_ep);
+            memcpy(be_mpos, s.pos, sizeof be_mpos);
+            memcpy(be_mon, s.on, sizeof be_mon);
+            memset(be_mlat, 0xFF, sizeof be_mlat);
+            memcpy(gmrt.lock, s.keep, sizeof gmrt.lock);
+            be_sx_bump_isr();                        /* once, for all of it */
+        }
+    }
+    fm1_irq_on();
+    edbs_release();
+    (void)k;
+    if (busy) {
+        ed_fail(cmd, ED_E_BUSY, ED_D_BE_BUSY + busy, busy == ED_BE_EXTCLK ? "CLK INT REQUIRED" : "NOT NOW");
+        return;
+    }
+    if (!cur) {
+        edbe_stale(cmd);
+        return;
+    }
+    be_sx_token(&e, &r);
+    ed_reply(cmd, ED_OK);
+    edbe_token(e, r);
+    ed_b(changed ? 1u : 0u);
+    ed_send();
+}
+
+static void edbe_set(uint32_t cmd, const uint8_t *a, uint32_t n)
+{
+    if (n < 1u) {
+        ed_fail(cmd, ED_E_BAD, ED_D_LENGTH, "BAD LENGTH");
+        return;
+    }
+    switch (a[0]) {
+    case ED_BE_SET_BEGIN:
+        if (ed_len(cmd, n, ED_LEN_BE_SET_BEGIN))
+            edbs_begin(cmd, a);
+        return;
+    case ED_BE_SET_DATA:
+        if (n < ED_LEN_BE_SET_DATA_MIN)
+            ed_fail(cmd, ED_E_BAD, ED_D_LENGTH, "BAD LENGTH");
+        else
+            edbs_data(cmd, a, n);
+        return;
+    case ED_BE_SET_COMMIT:
+        if (ed_len(cmd, n, ED_LEN_BE_SET_COMMIT))
+            edbs_commit(cmd, a);
+        return;
+    case ED_BE_SET_ABORT:
+        if (ed_len(cmd, n, ED_LEN_BE_SET_ABORT)) {
+            edbs_release();
+            ed_reply(cmd, ED_OK);
+            ed_send();
+        }
+        return;
+    default:
+        ed_fail(cmd, ED_E_BAD, ED_D_RANGE, "OUT OF RANGE");
+        return;
+    }
+}
+
 static void ed_be_cmd(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
     if (cmd == ED_BE_GET)
         edbe_get(cmd, a, n);
     else
-        ed_fail(cmd, ED_E_BAD, ED_D_NO_CAP, "NOT IN THIS FIRMWARE");   /* (BE_SET: the import, below) */
+        edbe_set(cmd, a, n);
 }

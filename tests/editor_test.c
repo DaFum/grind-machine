@@ -1235,8 +1235,282 @@ static void t_be_get(void)
     check("BE_GET: after a context switch every earlier token is STALE", rc_is(be_base(e, r, ED_BE_SEC_STEPS, 1, 0, 4), ED_E_STALE, ED_D_CHANGED));
     (void)i;
 }
+
+/* ---- BE_SET (cmd 33): the scratch import and its atomic take-over */
+static const frame_t *bs_begin(uint32_t e, uint32_t r, uint32_t total, uint32_t crc)
+{
+    uint32_t i;
+    rq_begin(ED_BE_SET, seqn++ % 127u);
+    rq_b(ED_BE_SET_BEGIN);
+    for (i = 0; i < 5u; i++)
+        rq_b(e >> (7u * i));
+    for (i = 0; i < 5u; i++)
+        rq_b(r >> (7u * i));
+    rq_u14(total);
+    for (i = 0; i < 5u; i++)
+        rq_b(crc >> (7u * i));
+    return ask();
+}
+static const frame_t *bs_op(uint32_t op, uint32_t e, uint32_t r)
+{
+    uint32_t i;
+    rq_begin(ED_BE_SET, seqn++ % 127u);
+    rq_b(op);
+    if (op != ED_BE_SET_ABORT) {
+        for (i = 0; i < 5u; i++)
+            rq_b(e >> (7u * i));
+        for (i = 0; i < 5u; i++)
+            rq_b(r >> (7u * i));
+    }
+    return op == ED_BE_SET_COMMIT || op == ED_BE_SET_ABORT ? ask() : 0;
+}
+static void bs_data_build(uint32_t e, uint32_t r, uint32_t off, const uint8_t *d, uint32_t cnt)
+{
+    uint32_t i, j, k;
+    bs_op(ED_BE_SET_DATA, e, r);
+    rq_u14(off);
+    rq_u14(cnt);
+    for (i = 0; i < cnt; i += k) {
+        uint32_t hi = 0;
+        k = cnt - i < 7u ? cnt - i : 7u;
+        for (j = 0; j < k; j++)
+            hi |= (uint32_t)(d[i + j] >> 7) << j;
+        rq_b(hi);
+        for (j = 0; j < k; j++)
+            rq_b(d[i + j]);
+    }
+}
+static const frame_t *bs_data(uint32_t e, uint32_t r, uint32_t off, const uint8_t *d, uint32_t cnt)
+{
+    bs_data_build(e, r, off, d, cnt);
+    return ask();
+}
+static int bs_send_all(uint32_t e, uint32_t r, const uint8_t *rec)
+{
+    uint32_t off, cnt;
+    for (off = 0; off < BE_SESSION_LEN; off += cnt) {
+        cnt = BE_SESSION_LEN - off > 256u ? 256u : BE_SESSION_LEN - off;
+        if (!rc_is(bs_data(e, r, off, rec + off, cnt), 0, 0))
+            return 0;
+    }
+    return 1;
+}
+typedef struct { be_recipe a[NTRK]; be_endpoint ep[NTRK][2]; uint8_t pos[NTRK], on[NTRK], lock[GM_LOCK_BYTES]; uint32_t e, r; } bs_snap_t;
+static void bs_snap(bs_snap_t *s)
+{
+    memcpy(s->a, be_act, sizeof s->a);
+    memcpy(s->ep, be_ep, sizeof s->ep);
+    memcpy(s->pos, be_mpos, sizeof s->pos);
+    memcpy(s->on, be_mon, sizeof s->on);
+    memcpy(s->lock, gmrt.lock, sizeof s->lock);
+    be_sx_token(&s->e, &s->r);
+}
+static int bs_same(const bs_snap_t *a)
+{
+    bs_snap_t b;
+    bs_snap(&b);
+    return !memcmp(a, &b, sizeof b);
+}
+static void bs_record(uint8_t rec[BE_SESSION_LEN])
+{
+    be_session s;
+    uint32_t i;
+    memset(&s, 0, sizeof s);
+    for (i = 0; i < NTRK; i++)
+        be_recipe_init(&s.rec[i], 0x1234u + i, (uint8_t)i);
+    s.rec[1].curve = BE_PULSE;
+    s.rec[1].amount = 40;
+    s.rec[1].flags = BE_FLAG_TIMBRE;
+    s.rec[1].locks = BE_TIME;
+    s.ep[0][0].model = s.ep[0][1].model = DM_FM;
+    s.ep[0][0].flags = s.ep[0][1].flags = BE_EP_VALID;
+    s.ep[0][0].p[2] = 20;                              /* INDEX: A 20, B 100 */
+    s.ep[0][1].p[2] = 100;
+    s.ep[0][0].p[3] = s.ep[0][1].p[3] = 2;             /* RATIO (the same) */
+    s.pos[0] = 50;
+    s.on[0] = 1;
+    s.keep[3] = 0x05;
+    s.keep[63] = 0x80;
+    s.move = BE_MOVE_NEUTRAL;
+    be_session_encode(&s, rec);
+}
+static int bs_race;
+static void bs_race_hook(void)                          /* the ISR / a button writing right after the gate looked */
+{
+    if (bs_race == 1)
+        be_sx_bump_isr();                               /* an exported byte changes */
+    else if (bs_race == 2)
+        song.playing = 1;                               /* PLAY */
+    bs_race = 0;
+}
+static void t_be_set(void)
+{
+    uint8_t rec[BE_SESSION_LEN], back[BE_SESSION_LEN], bad[BE_SESSION_LEN];
+    uint32_t crc, e, r, e1, r1, i;
+    be_st_t a;
+    bs_snap_t before;
+    const frame_t *f, *g;
+    ed_reset();
+    gm_runtime_reset();
+    bs_record(rec);
+    crc = be_crc32(0, rec, BE_SESSION_LEN);
+    a = be_status();
+    e = a.e;
+    r = a.r;
+    bs_snap(&before);
+
+    check("BE_SET BEGIN: a stale token is refused (rc 5), nothing is owned", rc_is(bs_begin(e, r + 1u, BE_SESSION_LEN, crc), ED_E_STALE, ED_D_CHANGED) && !gmrt.scratch);
+    check("BE_SET BEGIN: a total other than 576 is OUT OF RANGE", rc_is(bs_begin(e, r, 575, crc), ED_E_BAD, ED_D_RANGE) && !gmrt.scratch);
+    song.playing = 1;
+    check("BE_SET BEGIN: refused while the transport plays (rc 6, PLAYING)", rc_is(bs_begin(e, r, BE_SESSION_LEN, crc), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_PLAYING));
+    song.playing = 0;
+    gmrt.ctl.has_pending = 1;
+    check("BE_SET BEGIN: refused while a mutation is pending (rc 6, GEN)", rc_is(bs_begin(e, r, BE_SESSION_LEN, crc), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_GEN));
+    gmrt.ctl.has_pending = 0;
+    chain.running = 1;
+    check("BE_SET BEGIN: refused while a chain runs (the export's own refusals apply)", rc_is(bs_begin(e, r, BE_SESSION_LEN, crc), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_CHAIN));
+    chain.running = 0;
+    song.g[G_CLOCK] = 1;
+    check("BE_SET BEGIN: refused under an external clock", rc_is(bs_begin(e, r, BE_SESSION_LEN, crc), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_EXTCLK));
+    song.g[G_CLOCK] = 0;
+    check("BE_SET: none of the refusals owned the scratch or wrote", !gmrt.scratch && bs_same(&before));
+
+    /* a clean import: A 20 / B 100, ON at 50, KEEP, a recipe, in three pieces */
+    gmrt.undo_ok = 1;
+    check("BE_SET BEGIN: ok on the current token", rc_is(bs_begin(e, r, BE_SESSION_LEN, crc), 0, 0) && gmrt.scratch);
+    check("BE_SET: a runtime make is refused while the scratch is owned (no preview over it)", gm_runtime_make(&gmrt.ctl.active_config) == GM_STALE);
+    check("BE_SET DATA: the first piece at 0, then out of order (offset 512 before 256) is ORDER and changes nothing",
+          rc_is(bs_data(e, r, 0, rec, 256), 0, 0) && rc_is(bs_data(e, r, 512, rec + 512, 64), ED_E_STALE, ED_D_ORDER) && bs_same(&before));
+    f = bs_data(e, r, 0, rec, 256);
+    check("BE_SET DATA: the exact duplicate of a taken piece (a retry) is ok and takes nothing twice", rc_is(f, 0, 0) && f->b[7] == 0 && f->b[8] == 2);
+    {
+        uint8_t other[256];
+        memcpy(other, rec, 256);
+        other[9] ^= 1;
+        check("BE_SET DATA: a piece that overlaps taken bytes with other content is ORDER", rc_is(bs_data(e, r, 0, other, 256), ED_E_STALE, ED_D_ORDER));
+    }
+    check("BE_SET COMMIT: refused before every byte is in (ORDER), the owner kept", rc_is(bs_op(ED_BE_SET_COMMIT, e, r), ED_E_STALE, ED_D_ORDER) && gmrt.scratch);
+    check("BE_SET DATA: the rest 256..576", rc_is(bs_data(e, r, 256, rec + 256, 256), 0, 0) && rc_is(bs_data(e, r, 512, rec + 512, 64), 0, 0));
+    check("BE_SET: nothing is live before COMMIT", bs_same(&before));
+    f = bs_op(ED_BE_SET_COMMIT, e, r);
+    be_sx_token(&e1, &r1);
+    {
+        rd_t rd = rd_of(f, 7);
+        uint32_t ne = rd_u35(&rd), nr = rd_u35(&rd), chg = rd_b(&rd);
+        check("BE_SET COMMIT: ok, the new token is the live one, one revision more, changed", rc_is(f, 0, 0) && ends_ok(f, &rd) && ne == e1 && nr == r1 && e1 == e && r1 == r + 1u && chg == 1u);
+    }
+    check("BE_SET COMMIT: the scratch is released", !gmrt.scratch && gm_runtime_make(&gmrt.ctl.active_config) != GM_STALE);
+    check("BE_SET COMMIT: INDEX A 20 / B 100, ON at 50, KEEP, the recipe are live", be_ep[0][0].p[2] == 20 && be_ep[0][1].p[2] == 100 && be_mon[0] == 1 && be_mpos[0] == 50 &&
+          gmrt.lock[3] == 0x05 && gmrt.lock[63] == 0x80 && be_act[1].curve == BE_PULSE && be_act[1].locks == BE_TIME && be_act[1].amount == 40);
+    check("BE_SET COMMIT: the undo is gone (no old pattern or recipe comes back)", gmrt.undo_ok == 0 && !memcmp(be_undo, be_act, sizeof be_act));
+    check("BE_SET: round trip, GET META returns exactly the imported record and STATUS carries its CRC", be_status().crc == crc && be_meta_all(e1, r1, back) && !memcmp(back, rec, BE_SESSION_LEN));
+
+    /* a retried COMMIT (same seq) is answered from the duplicate memory, not done twice */
+    {
+        uint8_t keep[NTRK];
+        (void)keep;
+        sx_in(rq, nrq);
+        pass();
+        g = reply();
+        check("BE_SET COMMIT: the same frame again is replied again and the revision does not move", g && rc_is(g, 0, 0) && be_sx_rev == r1);
+    }
+    check("BE_SET COMMIT: a new COMMIT with no import is ORDER", rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_STALE, ED_D_ORDER));
+
+    /* the same record again: no change, the revision does not move */
+    bs_snap(&before);
+    check("BE_SET: importing the identical record changes nothing, the revision stays, changed 0",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, rec) && (f = bs_op(ED_BE_SET_COMMIT, e1, r1), rc_is(f, 0, 0) && f->b[7 + 10] == 0) &&
+              bs_same(&before));
+
+    /* nothing partial: CRC, MOVE and field faults, and writers, all leave the state as it was */
+    check("BE_SET COMMIT: a CRC other than the record's is refused (rc 2 CRC), nothing written, owner released",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc ^ 1u), 0, 0) && bs_send_all(e1, r1, rec) && rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_REFUSED, ED_D_CRC) &&
+              bs_same(&before) && !gmrt.scratch);
+    memcpy(bad, rec, sizeof bad);
+    for (i = 0; i < 1; i++) {
+        be_session s;
+        be_session_decode(rec, BE_SESSION_LEN, &s);
+        s.rec[2].curve = 99;                           /* a recipe outside its domain, sealed with a good CRC */
+        be_session_encode(&s, bad);
+    }
+    check("BE_SET COMMIT: a sealed record with an invalid field is refused (rc 2 INVALID), nothing written",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, be_crc32(0, bad, BE_SESSION_LEN)), 0, 0) && bs_send_all(e1, r1, bad) &&
+              rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_REFUSED, ED_D_INVALID) && bs_same(&before));
+    {
+        be_session s;
+        be_session_decode(rec, BE_SESSION_LEN, &s);
+        s.move = 150;
+        be_session_encode(&s, bad);
+    }
+    check("BE_SET COMMIT: a sealed record with a MOVE other than 100 is refused (not before BE06), nothing written",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, be_crc32(0, bad, BE_SESSION_LEN)), 0, 0) && bs_send_all(e1, r1, bad) &&
+              rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_REFUSED, ED_D_INVALID) && bs_same(&before));
+
+    /* a writer between BEGIN and COMMIT: STALE, nothing applied, the owner released */
+    {
+        be_session s;
+        uint8_t alt[BE_SESSION_LEN];
+        be_session_decode(rec, BE_SESSION_LEN, &s);
+        s.pos[0] = 70;
+        be_session_encode(&s, alt);
+        check("BE_SET: BEGIN and all data in", rc_is(bs_begin(e1, r1, BE_SESSION_LEN, be_crc32(0, alt, BE_SESSION_LEN)), 0, 0) && bs_send_all(e1, r1, alt));
+        be_sx_rest_decl(v0, 3, P_DIST);
+        trk[3].p[P_DIST] = (int16_t)(v0 == 55 ? 56 : 55);
+        be_sx_rest_chk(v0, 3, P_DIST);
+        bs_snap(&before);
+        check("BE_SET COMMIT: a real change since BEGIN is STALE (rc 5), POS stays 50, the owner is released",
+              rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_STALE, ED_D_CHANGED) && be_mpos[0] == 50 && !gmrt.scratch && bs_same(&before));
+        be_sx_token(&e1, &r1);
+    }
+
+    /* the transport starting, a context change, the idle timeout and ABORT each drop the import */
+    check("BE_SET: BEGIN again", rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && rc_is(bs_data(e1, r1, 0, rec, 256), 0, 0));
+    song.playing = 1;
+    check("BE_SET DATA: PLAY pressed during the import: rc 6 PLAYING, the owner released", rc_is(bs_data(e1, r1, 256, rec + 256, 256), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_PLAYING) && !gmrt.scratch);
+    song.playing = 0;
+    check("BE_SET: BEGIN, then a pending mutation is submitted (the request counter moves): DATA is refused, the owner released",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (gmrt.next_rev++, 1) && rc_is(bs_data(e1, r1, 0, rec, 256), ED_E_STALE, ED_D_CHANGED) && !gmrt.scratch);
+    check("BE_SET: BEGIN, a context switch (epoch), then COMMIT of all data is STALE",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, rec) && (fm1_irq_off(), be_sx_context_isr(), fm1_irq_on(), 1) &&
+              rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_STALE, ED_D_CHANGED) && !gmrt.scratch);
+    be_sx_token(&e1, &r1);
+    check("BE_SET: BEGIN, then 6 s of silence: the import is dropped by itself (the scratch free), a late DATA is ORDER",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && gmrt.scratch && (idle(ED_BE_SET_IDLE_MS + 1000u), !gmrt.scratch) &&
+              rc_is(bs_data(e1, r1, 0, rec, 256), ED_E_STALE, ED_D_ORDER));
+    check("BE_SET: DATA keeps an import alive (activity re-arms the timeout)",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (idle(4000), 1) && rc_is(bs_data(e1, r1, 0, rec, 256), 0, 0) && (idle(4000), gmrt.scratch));
+    check("BE_SET ABORT: releases the import, ok; ABORT with none is ok too", rc_is(bs_op(ED_BE_SET_ABORT, 0, 0), 0, 0) && !gmrt.scratch && rc_is(bs_op(ED_BE_SET_ABORT, 0, 0), 0, 0));
+    check("BE_SET: wrong lengths are BAD LENGTH, an unknown op is OUT OF RANGE",
+          (rq_begin(ED_BE_SET, seqn++ % 127u), rq_b(ED_BE_SET_BEGIN), rc_is(ask(), ED_E_BAD, ED_D_LENGTH)) &&
+              (rq_begin(ED_BE_SET, seqn++ % 127u), rq_b(9), rc_is(ask(), ED_E_BAD, ED_D_RANGE)) &&
+              (rq_begin(ED_BE_SET, seqn++ % 127u), rc_is(ask(), ED_E_BAD, ED_D_LENGTH)));
+    check("BE_SET: a DATA frame whose pack7 length does not match its count is BAD LENGTH",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (bs_data_build(e1, r1, 0, rec, 256), nrq--, rc_is(ask(), ED_E_BAD, ED_D_LENGTH)) && gmrt.scratch);
+    bs_op(ED_BE_SET_ABORT, 0, 0);
+
+    /* the guarded take-over re-checks what the gate looked at a moment before */
+    {
+        be_session s2;
+        be_session_decode(rec, BE_SESSION_LEN, &s2);
+        s2.pos[0] = 70;                                 /* a record that differs from the live one: a wrongly taken-over POS shows */
+        be_session_encode(&s2, bad);
+        crc = be_crc32(0, bad, BE_SESSION_LEN);
+    }
+    be_sx_token(&e1, &r1);
+    bs_snap(&before);
+    check("BE_SET: a write that lands between the gate and the take-over is STALE, nothing applied (the guarded recheck)",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, bad) && (bs_race = 1, host_irq_hook = bs_race_hook, 1) &&
+              rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_STALE, ED_D_CHANGED) && (host_irq_hook = 0, be_mpos[0] == 50 && before.pos[0] == 50) && !gmrt.scratch);
+    be_sx_token(&e1, &r1);
+    bs_snap(&before);
+    check("BE_SET: PLAY pressed between the gate and the take-over is rc 6 PLAYING, nothing applied",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, bad) && (bs_race = 2, host_irq_hook = bs_race_hook, 1) &&
+              rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_PLAYING) && (host_irq_hook = 0, song.playing = 0, 1) &&
+              bs_same(&before) && !gmrt.scratch);
+}
 #else
 static void t_be_get(void) {}
+static void t_be_set(void) {}
 #endif
 
 int main(int argc, char **argv)
@@ -1259,6 +1533,7 @@ int main(int argc, char **argv)
     t_grind();
     t_morph_edit();
     t_be_get();
+    t_be_set();
     if (dump)
         fclose(dump);
     printf(fails ? "editor_test: %d FAILED\n" : "editor_test: all passed\n", fails);

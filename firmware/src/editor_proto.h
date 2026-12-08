@@ -136,7 +136,16 @@ enum { ED_BE_STATUS, ED_BE_READ_META, ED_BE_READ_BASE, ED_BE_END };
 #define ED_LEN_BE_READ_BASE 17u
 #define ED_LEN_BE_END 11u
 enum { ED_BE_SEC_GLOBAL, ED_BE_SEC_PARAMS, ED_BE_SEC_STEPS, ED_BE_SEC_AUTOMATION, ED_BE_SEC_REFS, ED_BE_SEC_N };
-enum { ED_BE_READY, ED_BE_CHAIN, ED_BE_RESTORE, ED_BE_UPLOAD, ED_BE_OTA, ED_BE_EXTCLK, ED_BE_NSTATUS };   /* STATUS's status; refused as rc 6 detail ED_D_BE_BUSY + it */
+enum { ED_BE_READY, ED_BE_CHAIN, ED_BE_RESTORE, ED_BE_UPLOAD, ED_BE_OTA, ED_BE_EXTCLK, ED_BE_NSTATUS,
+       ED_BE_PLAYING = ED_BE_NSTATUS, ED_BE_GEN, ED_BE_PREVIEW };   /* (the last three: BE_SET only) */   /* STATUS's status; refused as rc 6 detail ED_D_BE_BUSY + it */
+/* BE_SET ops (request bytes after the seq): BEGIN op, token (u35 x 2), total u14 (576), CRC u35 = 18; DATA op, token, offset u14,
+ * count u14, pack7 data; COMMIT op, token = 11; ABORT op = 1. Replies: BEGIN / DATA: received u14; COMMIT: the new token, changed. */
+enum { ED_BE_SET_BEGIN, ED_BE_SET_DATA, ED_BE_SET_COMMIT, ED_BE_SET_ABORT };
+#define ED_LEN_BE_SET_BEGIN 18u
+#define ED_LEN_BE_SET_DATA_MIN 15u
+#define ED_LEN_BE_SET_COMMIT 11u
+#define ED_LEN_BE_SET_ABORT 1u
+#define ED_BE_SET_IDLE_MS 5000u      /* an import not touched for this long is dropped */
 #define ED_BE_SCHEMA 1u
 enum { ED_GRIND_KNOB, ED_GRIND_KIT, ED_GRIND_KEEP_STEP, ED_GRIND_KEEP_TRACK, ED_GRIND_FREE, ED_GRIND_UNDO };
 
@@ -189,6 +198,7 @@ static void ed_str(const char *s);                  /* ASCII 32..126, then 0 */
 static void ed_pack(const void *d, uint32_t n);     /* pack7 groups */
 static void ed_state(void);                         /* the ED_STATE_N state bytes */
 static uint32_t ed_room(void);                      /* bytes left before ED_REPLY_MAX (the F7 kept) */
+static uint32_t ed_unpack7(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t max);
 static void ed_send(void);                          /* F7, into the SysEx out ring */
 static void ed_fail(uint32_t cmd, uint32_t rc, uint32_t detail, const char *msg);   /* a whole error reply */
 static uint32_t ed_get_u14(const uint8_t *a);

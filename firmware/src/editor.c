@@ -725,7 +725,11 @@ static int ed_is_write(uint32_t cmd)
 {
     return cmd == ED_SET || cmd == ED_SELECT || cmd == ED_PRESET_LOAD || cmd == ED_STEPS_SET || cmd == ED_LOCK_EDIT ||
            cmd == ED_CUE || cmd == ED_SAVE || cmd == ED_RESTORE || cmd == ED_SMP_BEGIN || cmd == ED_SMP_DATA ||
-           cmd == ED_SMP_END || cmd == ED_SMP_CLEAR || cmd == ED_SMP_RENAME || cmd == ED_GRIND_SET;
+           cmd == ED_SMP_END || cmd == ED_SMP_CLEAR || cmd == ED_SMP_RENAME || cmd == ED_GRIND_SET
+#if GRIND_NATIVE
+           || cmd == ED_BE_SET
+#endif
+        ;
 }
 static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
@@ -923,6 +927,9 @@ static void ed_service(void)
     if (ed.hush && now - ed.call_ms > ED_STALL_MS)
         ed.hush_ms = now;                  /* the main loop was held (an update session): silent from now */
     ed.call_ms = now;
+#if GRIND_NATIVE
+    edbe_tick(now);                        /* editor_be.c: an idle session import is dropped */
+#endif
     if (ed.hush && now - ed.hush_ms >= ED_SILENCE_MS)
         ed.hush = 0;
     if (usb.ota_req)

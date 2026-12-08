@@ -38,6 +38,7 @@ static struct {
     uint8_t lock[GM_LOCK_BYTES];                          /* KEEP: the cells the generator leaves as they are */
     gm_native_stage undo;                                 /* the pattern before the last GRIND publish (or, after an UNDO, the one it undid) */
     uint8_t undo_ok, undo_was_undo;
+    uint8_t scratch;                                      /* the web editor's session import holds gmrt.out (editor_be.c): no generator or preview writes it */
     uint32_t undo_id;                                     /* which snapshot undo_ok speaks of: advanced by every publish, edit and reset */
     gm_pattern out;
     union {
@@ -299,7 +300,7 @@ static gm_result gm_runtime_base(void)
 }
 static gm_result gm_runtime_make(const gm_config *cfg)
 {
-    gm_result res = gm_runtime_base();
+    gm_result res = gmrt.scratch ? GM_STALE : gm_runtime_base();   /* (an import under way: the preview and a request wait, NOT APPLIED) */
     return res == GM_OK ? gm_generate(cfg, &gmrt.u.base, &gmrt.out) : res;
 }
 
