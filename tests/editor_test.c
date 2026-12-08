@@ -966,6 +966,7 @@ static void t_grind(void)
     ed_reset();
     check("GRIND commands require a GRIND build", rc_is(req1(ED_GRIND_GET, 0), ED_E_BAD, ED_D_NO_CAP));
 }
+static void t_morph_edit(void) {}                       /* (SOUND MORPH is a native feature) */
 #endif
 
 #if GRIND_NATIVE
