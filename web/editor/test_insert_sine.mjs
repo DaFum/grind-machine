@@ -145,6 +145,8 @@ export async function runSineTests(log = console.log) {
     await pj.restoreProjectFile(file, 2);
     const st1 = n1.m.state(), l1 = n1.m.request(CMD.BACKUP_LIST).objects[3];
     ok(!(st1.dirty & 4) && !(l1.flags & P.BF.UNSAVED) && P.decodeProject(n1.m.objBytes(3)).tracks[2].p[I1.ITYPE] === 9, "restore into slot C (Native1): clean, TYPE 9 kept");
+    const c1 = await n1.s.request(CMD.CUE, { kind: P.CUE.SLOT, n: 2 });
+    ok(c1.rc === 0 && n1.m.state().slot === 2 && await live(n1, I1) === `9,${WANT.join()}`, `CUE into slot C (Native1): the switch succeeded, live TYPE 9 and A/B/C/MIX (${await live(n1, I1)})`);
     /* the same file onto a Native0 device: the same four raw knob values, TYPE clamped to exactly 8 */
     await put(n0, I0, [0, 1, 2, 3, 4]);
     ok(n0.m.loaded === 0 && await live(n0, I0) === "0,1,2,3,4", "restore: the Native0 device's live values changed before the restore");
@@ -154,6 +156,9 @@ export async function runSineTests(log = console.log) {
     await pj0.restoreProjectFile(file, 2);
     const st0 = n0.m.state(), l0 = n0.m.request(CMD.BACKUP_LIST).objects[3];
     ok(!(st0.dirty & 4) && !(l0.flags & P.BF.UNSAVED) && P.decodeProject(n0.m.objBytes(3)).tracks[2].p[I0.ITYPE] === 9, "restore into slot C (Native0): clean, the stored record keeps TYPE 9, no unsaved flag");
+    const c0 = await n0.s.request(CMD.CUE, { kind: P.CUE.SLOT, n: 2 });
+    ok(c0.rc === 0 && n0.m.state().slot === 2 && await live(n0, I0) === `8,${WANT.join()}`, `CUE into slot C (Native0): the switch succeeded, live TYPE exactly 8 and the same four raw values (${await live(n0, I0)})`);
+    ok(P.decodeProject(n0.m.objBytes(3)).tracks[2].p[I0.ITYPE] === 9, "CUE into slot C (Native0): the stored record still holds TYPE 9");
   } finally { n1.s.close?.(); n0.s.close?.(); }
   return { passed, failed };
 }

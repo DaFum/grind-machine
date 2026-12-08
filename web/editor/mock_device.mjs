@@ -305,12 +305,17 @@ export class MockDevice {
   /* the live state --------------------------------------------------------------- */
   img() { return this.loaded < 0 ? this.kit : this.slots[this.loaded]; }
   timingOf(t) { return LAYOUT.timing.map((id) => t.p[id]); }
+  /** a stored track's parameters as the live track takes them (project.c proj_load and the CUE staging: knob_in clamps the INSERT TYPE to this
+   * firmware's types); the slot itself keeps its stored record */
+  liveParams(p) {
+    const ty = this.P.ITYPE, tt = this.d.tp[ty];
+    return p.map((v, i) => (i === ty ? clamp(v, tt.min, tt.max) : v));
+  }
   loadLive(s) { // LOAD: knobs, globals, variation 1
     this.loaded = s;
     const img = s < 0 ? this.kit : this.slots[s];
     this.g = [...img.g];
-    const ty = this.P.ITYPE, tt = this.d.tp[ty];   // (project.c proj_load: knob_in clamps the INSERT TYPE to this firmware's types; the slot keeps its stored record)
-    this.tracks = img.tracks.map((t) => ({ p: t.p.map((v, i) => (i === ty ? clamp(v, tt.min, tt.max) : v)), pre: t.pre, preEd: t.preEd, steps: [] }));
+    this.tracks = img.tracks.map((t) => ({ p: this.liveParams(t.p), pre: t.pre, preEd: t.preEd, steps: [] }));
     this.sel = img.sel;
     this.varCur = 0;
     this.loadVar(0);
@@ -346,7 +351,7 @@ export class MockDevice {
     this.lastVar[this.loaded] = this.varCur;
     this.loaded = s;
     const img = this.slots[s];
-    img.tracks.forEach((t, k) => { this.tracks[k].p = [...t.p]; this.tracks[k].pre = t.pre; this.tracks[k].preEd = t.preEd; });
+    img.tracks.forEach((t, k) => { this.tracks[k].p = this.liveParams(t.p); this.tracks[k].pre = t.pre; this.tracks[k].preEd = t.preEd; });
     this.loadVar(0);
     if (v) this.loadVar(v);
   }
