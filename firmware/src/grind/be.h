@@ -77,4 +77,24 @@ int16_t be_lerp_i16(int16_t a, int16_t b, unsigned pos);
 /* The eight knobs and the BRUT intensity at pos, for a compatible pair (RATIO and the mode are the shared ones). */
 void be_morph_resolve(const be_endpoint *a, const be_endpoint *b, unsigned pos, int16_t out[8], uint8_t *brutal);
 
+/* ---- BE05 T14: the canonical BEV1 session record (everything the host may carry that the device keeps in session RAM). */
+enum { BE_SESSION_LEN = 576u, BE_SESSION_HEAD = 16u, BE_MOVE_NEUTRAL = 100u, BE_MOVE_MAX = 200u, BE_KEEP_BYTES = 64u };
+typedef struct {
+    be_recipe rec[8];                                /* the BRUTAL EVOLUTION recipe of each track */
+    be_endpoint ep[8][2];                            /* SOUND MORPH A / B */
+    uint8_t pos[8], on[8];
+    uint8_t keep[BE_KEEP_BYTES];                     /* KEEP, the native bit mask (track * 64 + step), dormant bits too */
+    uint8_t move;                                    /* MOVE 0..200; 100 until BE06 */
+} be_session;
+enum { BE_SES_OK, BE_SES_MAGIC, BE_SES_VERSION, BE_SES_SIZE, BE_SES_CRC, BE_SES_FIELD, BE_SES_MOVE };
+/* CRC-32/ISO-HDLC (reflected 0xEDB88320, init and final xor 0xFFFFFFFF), chained over slices: crc = be_crc32(prev, p, n)
+ * with prev 0 to start; be_crc32(0, "123456789", 9) = 0xCBF43926. */
+uint32_t be_crc32(uint32_t prev, const uint8_t *p, uint32_t n);
+/* Written byte by byte, little-endian, an endpoint without its valid flag as zeros; the CRC field seals the record
+ * (header with its own four bytes zeroed + payload). */
+void be_session_encode(const be_session *s, uint8_t out[BE_SESSION_LEN]);
+/* All or nothing: the size, the CRC, then every field (and ON only with two valid, compatible endpoints); *s is written
+ * only on BE_SES_OK. A non-neutral MOVE is BE_SES_MOVE (not implemented before BE06), never dropped. */
+int be_session_decode(const uint8_t *in, uint32_t n, be_session *s);
+
 #endif
