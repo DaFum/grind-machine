@@ -26,6 +26,8 @@ static void gm_runtime_cancel(void);
 static void be_events_changed_isr(uint32_t track, uint32_t step);   /* a parameter lock / motion event was added (IRQ off) */
 #define gm_events_changed_isr(k, s) be_events_changed_isr(k, s)
 #define be_base_edited(k, id) be_morph_base_edited((k), (id))   /* BE05: a manual edit of knob id of track k (SOUND MORPH's ON ends) */
+#define be_rest_decl(v, k, id) int16_t v = motion_rest((k), (id))   /* BE05: the resting base of knob id before an edit overwrites it (motion.c) */
+#define be_base_moved(v, k, id, nv) do { if ((v) != (int16_t)(nv)) be_morph_base_edited((k), (id)); } while (0)   /* ... ON ends only when the base really changed */
 #define GM_TIMING_ID(id) ((id) == P_SLEN || (id) == P_SDIV || (id) == P_SSWING || (id) == P_SRC)
 #define gm_touch_param(id) do { if (GM_TIMING_ID(id)) gm_touch(); } while (0)          /* LEN DIV SWG SRC */
 #define gm_touch_param_isr(id) do { if (GM_TIMING_ID(id)) gm_touch_isr(); } while (0)
@@ -33,6 +35,8 @@ static void be_events_changed_isr(uint32_t track, uint32_t step);   /* a paramet
 #define gm_touch() ((void)0)
 #define gm_events_changed_isr(k, s) ((void)0)
 #define be_base_edited(k, id) ((void)0)
+#define be_rest_decl(v, k, id)
+#define be_base_moved(v, k, id, nv) ((void)0)
 #define gm_touch_isr() ((void)0)
 #define gm_context_isr() ((void)0)
 #define gm_touch_param(id) ((void)0)

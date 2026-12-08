@@ -350,6 +350,7 @@ static int ed_set(uint32_t cmd, const ed_knob_t *x, uint32_t scope, uint32_t id,
             return 0;                      /* PATTERN while a song plays: its rows' */
     }
     fm1_irq_off();
+    be_rest_decl(be_old, x->k, id);        /* BE05: the resting base this SET replaces */
     if (preset_marks(t, id) && motion_rest(x->k, id) != v)
         preset_touch(t);                   /* presets.c: the preset edited (a SOUND knob; its FX: a user one) */
     if ((mo.base_ok >> x->k) & 1u)
@@ -358,7 +359,7 @@ static int ed_set(uint32_t cmd, const ed_knob_t *x, uint32_t scope, uint32_t id,
         mo.under[x->k][id] = (int16_t)v;   /* a locked step: what the knob goes back to */
     gm_touch_param_isr(id);                /* GRIND: LEN DIV SWG SRC are part of the pattern (the IRQ is off) */
     t->p[id] = (int16_t)v;
-    be_base_edited(x->k, id);              /* BE05: a SET of a morphed knob ends SOUND MORPH's ON (a byte store, no guard of its own) */
+    be_base_moved(be_old, x->k, id, v);    /* BE05: a SET that changes a morphed knob's resting base ends SOUND MORPH's ON (a byte store, no guard of its own) */
     smp_set_moved(t, id);                  /* presets.c: a SET keeps its SLOT inside its samples */
     fm1_irq_on();
     return 0;

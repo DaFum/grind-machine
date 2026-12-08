@@ -1106,6 +1106,11 @@ static void morph_manual_edit_turns_on_off(void)
     tap(B_ARP);                                                   /* the next page is PIXEL FORGE; BRUTAL's TUNE is the base knob a hit would hide */
     open_brutal();
     frames(2);
+    trk[2].p[P_E0] = (int16_t)track_desc(&trk[2], P_E0)->max;
+    turn(EN_K3, 2);                                               /* a turn at the limit changes nothing: ON stays */
+    frames(2);
+    ok &= trk[2].p[P_E0] == track_desc(&trk[2], P_E0)->max && be_mon[2] == 1;
+    trk[2].p[P_E0] = 0;
     tune = trk[2].p[P_E0];
     turn(EN_K3, 2);                                               /* TUNE of the track itself */
     frames(2);

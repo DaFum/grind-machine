@@ -560,6 +560,10 @@ static void ratchet_latch_ends_with_compatibility(void)
             trk[TR].p[P_E3] = 7;                         /* RATIO: the recaptured B no longer matches A */
             check("the incompatible recapture is accepted as a capture", be_morph_capture(TR, 1) == 0);
             check("...and turns ON off", be_mon[TR] == 0 && !be_morph_ready(TR));
+            trk[TR].p[P_E3] = EP_A[3];                   /* compatibility restored inside the same roll, ON still off */
+            mo.base[TR][P_E3] = EP_A[3];                 /* (motion plays here: the resting base is what a capture reads) */
+            check("a compatible recapture is accepted", be_morph_capture(TR, 1) == 0 && be_morph_ready(TR) && be_mon[TR] == 0);
+            check("a compatible recapture is accepted", be_morph_ready(TR) && be_mon[TR] == 0);
         }
     }
     scan();
@@ -568,7 +572,7 @@ static void ratchet_latch_ends_with_compatibility(void)
     check("the hit before the recapture played the morph", ok);
     for (ok = 1, i = 10; i < 13u; i++)
         ok &= hit_n > i && hit_idx[i] == 77;
-    check("a roll's remaining hits do not resolve the newly incompatible pair: they play the plain knob", ok);
+    check("a roll's remaining hits do not resolve the newly incompatible pair, nor a compatible one restored in the same roll without ON: they play the plain knob", ok);
 }
 
 static void automation_precedence(void)
@@ -692,11 +696,17 @@ static void real_edit_paths_end_on(void)
     be_morph_set_on(TR, 1);
     motion_capture(&trk[TR], P_LEVEL);
     check("a panel knob turn of an unrelated parameter keeps ON", be_mon[TR] == 1);
-    motion_capture(&trk[TR], P_E0);
-    check("a panel knob turn of TUNE ends ON", be_mon[TR] == 0);
     be_morph_set_on(TR, 1);
+    ml_set(&trk[TR], P_E1, 70);
+    be_morph_set_on(TR, 1);
+    ml_set(&trk[TR], P_E1, 70);
+    check("a learned CC equal to the resting value (a no-op) keeps ON", be_mon[TR] == 1);
     preset_load(&trk[TR], preset_first_of(DM_FM));
     check("a committed preset load (also FM to FM) ends ON", be_mon[TR] == 0 && be_ep[TR][0].flags);
+    be_morph_set_on(TR, 1);
+    check("a MODE edit to the same value keeps ON", be_recipe_set(TR, BE_SET_MODE, be_act[TR].mode) == GM_OK && be_mon[TR] == 1);
+    check("a BRUT edit to the same value keeps ON", be_recipe_set(TR, BE_SET_BRUTAL, be_act[TR].brutal) == GM_OK && be_mon[TR] == 1);
+    check("a BRUT edit to another value ends ON", be_recipe_set(TR, BE_SET_BRUTAL, be_act[TR].brutal ^ 5u) == GM_OK && be_mon[TR] == 0);
     be_morph_set_on(TR, 1);
     check("a BRUTAL page MODE edit ends ON", be_recipe_set(TR, BE_SET_MODE, BE_GROWL) == GM_OK && be_mon[TR] == 0);
 }

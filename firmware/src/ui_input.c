@@ -621,6 +621,9 @@ static void edit_param(uint32_t slot, int32_t steps)
         }
     }
 
+#if GRIND_NATIVE
+    int16_t be_old = EP_TRK(pg, id, vp) ? motion_rest(song.sel, (uint32_t)(vp - TSEL->p)) : 0;   /* BE05: the resting base this turn replaces */
+#endif
     if (EP_TRK(pg, id, vp) && preset_marks(TSEL, (uint32_t)(vp - TSEL->p)) &&
         v != *vp)
         preset_touch(TSEL);                           /* presets.c: the preset edited (not a turn at its limit) */
@@ -637,6 +640,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         fm1_irq_off();
         smp_set_moved(TSEL, (uint32_t)(vp - TSEL->p));   /* presets.c: a SET keeps its SLOT inside its samples */
         fm1_irq_on();
+        be_base_moved(be_old, song.sel, (uint32_t)(vp - TSEL->p), v);   /* BE05: a turn that changes a morphed knob's resting base ends SOUND MORPH's ON */
         motion_capture(TSEL, (uint32_t)(vp - TSEL->p));   /* motion.c: recorded when armed and playing */
         ml_knob(song.sel, (uint32_t)(vp - TSEL->p));      /* (MIDI LEARN: picked) */
     }
@@ -1681,13 +1685,20 @@ static void ui_input(void)
         }
         if (ui.home) {
             int16_t *vp;
+#if GRIND_NATIVE
+            int16_t be_old;
+#endif
             const param_desc_t *d = home_param(k, &vp);
             if (d->max > d->min) {
                 int32_t v = knob_turn(EN_K1 + k, d, *vp, s);
                 if (v != *vp)
                     preset_touch(TSEL);                 /* (TUNE DECAY TONE CHAR: the voice edited; not at a limit) */
+#if GRIND_NATIVE
+                be_old = vp >= TSEL->p && vp < TSEL->p + P_COUNT ? motion_rest(song.sel, (uint32_t)(vp - TSEL->p)) : 0;   /* BE05 */
+#endif
                 *vp = (int16_t)v;
                 if (vp >= TSEL->p && vp < TSEL->p + P_COUNT) {
+                    be_base_moved(be_old, song.sel, (uint32_t)(vp - TSEL->p), v);   /* BE05 */
                     motion_capture(TSEL, (uint32_t)(vp - TSEL->p));
                     ml_knob(song.sel, (uint32_t)(vp - TSEL->p));   /* (MIDI LEARN: picked) */
                 }

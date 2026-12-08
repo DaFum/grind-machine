@@ -212,8 +212,10 @@ static int be_morph_capture(uint32_t k, uint32_t slot)
         return GM_INVALID;
     }
     be_ep[k][slot] = e;
-    if (be_mon[k] && !be_morph_compatible(&be_ep[k][0], &be_ep[k][1]))
+    if (!be_morph_compatible(&be_ep[k][0], &be_ep[k][1])) {
         be_mon[k] = 0;
+        be_mlat[k] = 0xFFu;                                /* (a roll's latched POS dies with the pair it was latched for: a later compatible capture must not revive it) */
+    }
     fm1_irq_on();
     return GM_OK;
 }
@@ -712,8 +714,9 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
         return GM_UNSUPPORTED;
     }
     if (field >= BE_SET_MODE) {
+        if (n.mode != be_act[track].mode || n.brutal != be_act[track].brutal)
+            be_morph_base_edited(track, P_E0);            /* (BE05: the base MODE / BRUT is what ON replaces; the same value replaces nothing) */
         be_act[track] = n;
-        be_morph_base_edited(track, P_E0);                /* (BE05: the base MODE / BRUT is what ON replaces) */
         be_undo[track].mode = n.mode;                     /* the player's, like a TIMBRE knob: undo and redo leave it */
         be_undo[track].brutal = n.brutal;
     } else if (memcmp(&n, &be_act[track], sizeof n)) {    /* (no change: a queued candidate and the undo snapshot are still right) */
