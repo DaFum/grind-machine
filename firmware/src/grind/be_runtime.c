@@ -36,6 +36,87 @@ static uint8_t be_mpos[NTRK], be_mon[NTRK];
 static uint8_t be_mlat[NTRK];
 static uint8_t be_mctx;                                /* 1 + the track whose step is playing now (0: a hit with no context) */
 
+/* BE05 T14 part 2: the session revision. A host exports the session in several frames; the pair (epoch, revision) says whether
+ * what it read is still what the device holds. The revision advances exactly when a byte the export reads really changes
+ * (a writer compares before and after; a same-value store, an LFO / motion transient, the playhead and a read-only preview do
+ * not move it) and is separate from the native dependency revision (gmrt.ctl): a live POS turn must not cancel a staged
+ * mutation. The epoch advances when the context is replaced (project load, cue switch, INIT ALL) and when the revision wraps,
+ * so a token from before either is stale. Bumps run with the IRQs off or in the ISR, so a token read under the guard sees a
+ * writer's whole change or none of it. The exporter runs in the main loop: a main-loop writer cannot interleave with it. */
+static uint32_t be_sx_epoch, be_sx_rev;
+
+static void be_sx_bump_isr(void)
+{
+    if (++be_sx_rev == 0)
+        be_sx_epoch++;                                     /* (a wrap: a token from the last lap must not match) */
+}
+
+static void be_sx_bump(void)
+{
+    fm1_irq_off();
+    be_sx_bump_isr();
+    fm1_irq_on();
+}
+
+static void be_sx_context_isr(void)
+{
+    be_sx_epoch++;                                         /* (the revision runs on: only the epoch is compared first, and a lone increment cannot race a bump into a lost one) */
+}
+
+/* the token, both halves read under one guard */
+static void be_sx_token(uint32_t *epoch, uint32_t *rev)
+{
+    fm1_irq_off();
+    *epoch = be_sx_epoch;
+    *rev = be_sx_rev;
+    fm1_irq_on();
+}
+
+/* 1: the state is still the one the token was taken at */
+static int be_sx_current(uint32_t epoch, uint32_t rev)
+{
+    int ok;
+    fm1_irq_off();
+    ok = epoch == be_sx_epoch && rev == be_sx_rev;
+    fm1_irq_on();
+    return ok;
+}
+
+/* FNV-1a of track t's pattern cells (every one, the ones past LEN too): for a writer that rewrites many cells (CLEAR) */
+static uint32_t be_sx_steps_fp(uint32_t k)
+{
+    uint32_t h = 2166136261u, i;
+    const uint8_t *b = (const uint8_t *)trk[k].step;
+    for (i = 0; i < sizeof trk[k].step; i++)
+        h = (h ^ b[i]) * 16777619u;
+    return h;
+}
+
+/* FNV-1a of what track k's sound export reads: the resting knobs (never an LFO's or a lock's transient), the recipe with its
+ * layer locks, the morph endpoints, POS and ON. For compound writers (a model, a preset, a recipe) that touch many bytes. */
+static uint32_t be_sx_track_fp(uint32_t k)
+{
+    uint32_t h = 2166136261u, i;
+    const uint8_t *b;
+    for (i = 0; i < P_COUNT; i++) {
+        uint32_t v = (uint16_t)motion_rest(k, i);
+        h = (h ^ (v & 0xFFu)) * 16777619u;
+        h = (h ^ (v >> 8)) * 16777619u;
+    }
+    b = (const uint8_t *)&be_act[k];
+    for (i = 0; i < sizeof be_act[k]; i++)
+        h = (h ^ b[i]) * 16777619u;
+    b = (const uint8_t *)be_ep[k];
+    for (i = 0; i < sizeof be_ep[k]; i++)
+        h = (h ^ b[i]) * 16777619u;
+    h = (h ^ be_mpos[k]) * 16777619u;
+    h = (h ^ be_mon[k]) * 16777619u;
+    h = (h ^ (trk[k].pre & 0xFFu)) * 16777619u;           /* the preset the sound is a copy of, and whether it was edited */
+    h = (h ^ (trk[k].pre >> 8)) * 16777619u;
+    h = (h ^ trk[k].pre_ed) * 16777619u;
+    return h;
+}
+
 static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX, MDEC, FBK of the generic FM model */
 
 static void be_hit_ctx(track_t *t, int first)
@@ -172,6 +253,8 @@ static int be_morph_set_on(uint32_t k, int on)
         fm1_irq_on();
         return GM_UNSUPPORTED;
     }
+    if (be_mon[k] != (uint8_t)(on != 0))
+        be_sx_bump_isr();                                  /* BE05 T14: ON really changes */
     be_mon[k] = (uint8_t)(on != 0);
     fm1_irq_on();
     return GM_OK;
@@ -182,6 +265,8 @@ static void be_morph_set_pos(uint32_t k, uint32_t pos)
     if (k >= NTRK)
         return;
     fm1_irq_off();
+    if (be_mpos[k] != (uint8_t)(pos > BE_POS_MAX ? BE_POS_MAX : pos))
+        be_sx_bump_isr();                                  /* BE05 T14: POS really changes (a live POS turn never touches the native revision) */
     be_mpos[k] = (uint8_t)(pos > BE_POS_MAX ? BE_POS_MAX : pos);
     fm1_irq_on();
 }
@@ -211,8 +296,12 @@ static int be_morph_capture(uint32_t k, uint32_t slot)
         fm1_irq_on();
         return GM_INVALID;
     }
+    if (memcmp(&be_ep[k][slot], &e, sizeof e))
+        be_sx_bump_isr();                                  /* BE05 T14: a CAP of the endpoint it already holds moves nothing */
     be_ep[k][slot] = e;
     if (!be_morph_compatible(&be_ep[k][0], &be_ep[k][1])) {
+        if (be_mon[k])
+            be_sx_bump_isr();                              /* (ON goes off with the pair) */
         be_mon[k] = 0;
         be_mlat[k] = 0xFFu;                                /* (a roll's latched POS dies with the pair it was latched for: a later compatible capture must not revive it) */
     }
@@ -244,7 +333,7 @@ static void be_morph_base_edited(uint32_t k, uint32_t id)
 {
     if (k >= NTRK || !be_mon[k] || (id != P_MODEL && (id < P_E0 || id > P_E7)))
         return;
-    be_mon[k] = 0;                                         /* (one byte store: the editor, MIDI and preset callers hold the IRQ guard already, a bare caller needs none) */
+    be_mon[k] = 0;                                         /* (the session revision: every caller brackets its whole write with the track's fingerprint, ON included) */                                         /* (one byte store: the editor, MIDI and preset callers hold the IRQ guard already, a bare caller needs none) */
 }
 
 /* the recipe fields the TIMBRE page and a TMBR commit own; the keys (RHY / TIME / TMBR) and the locks are not part of it */
@@ -303,6 +392,7 @@ static void be_reset(void)
     memset(be_mlat, 0xFF, sizeof be_mlat);
     be_mctx = 0;
     be_hit.on = 0;
+    be_sx_context_isr();                                   /* BE05 T14: a new context (a project, a cue's pattern, INIT ALL, boot): every older token is stale */
     for (k = 0; k < NTRK; k++)
         be_recipe_init(&be_act[k], gmrt.ctl.active_config.seed, (uint8_t)k);
     memcpy(be_undo, be_act, sizeof be_undo);
@@ -661,12 +751,14 @@ static void be_lock_set(uint8_t track, uint8_t bit, int on)
     if (track >= NTRK)
         return;
     fm1_irq_off();
+    be_sx_fp_decl(be_fp, track);                           /* BE05 T14: a lock set the way it is moves nothing */
     if (on) {
         be_act[track].locks |= bit;
         be_drop_pending(track, bit);
     } else {
         be_act[track].locks &= (uint8_t)~bit;
     }
+    be_sx_fp_chk_isr(be_fp, track);
     fm1_irq_on();
 }
 
@@ -683,6 +775,7 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
     if (track >= NTRK || field > BE_SET_BRUTAL)
         return GM_INVALID;
     fm1_irq_off();                                        /* read, check and write in one guard: a commit at the END cannot come between */
+    be_sx_fp_decl(be_fp, track);                          /* BE05 T14: the session revision: the recipe, ON (the base MODE / BRUT ends it) */
     n = be_act[track];
     switch (field) {
     case BE_SET_CURVE:
@@ -725,6 +818,7 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
         be_undo[track].key[2] = n.key[2];                 /* (with its CHAOTIC key: that is part of what the contour sounds like) */
         be_drop_pending(track, BE_TMBR);
     }
+    be_sx_fp_chk_isr(be_fp, track);
     fm1_irq_on();
     return GM_OK;
 }

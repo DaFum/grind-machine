@@ -601,11 +601,13 @@ static void step_hold_on(uint32_t k)
         return;
     s = &TSEL->step[ui.step_si[k]];
     if (!s->on) {
+        be_sx_step_decl(be_o, s);                     /* BE05: the session revision (an ON step held changes nothing) */
         gm_touch();
         s->nt = new_step_nt(TSEL);                    /* spec §2: ACID's last played / recorded note, a drum's C4 */
         s->on = 1;
         s->acc = 0;
         s->tie = 0;                                   /* a TIE step turned on plays (acid_step reads TIE first) */
+        be_sx_step_chk(be_o, s);
     }
 }
 
@@ -618,6 +620,7 @@ static void step_tap(uint32_t k)
     if (si >= (uint32_t)TSEL->p[P_SLEN] || view_src(TSEL) || chain_busy())
         return;
     s = &TSEL->step[si];
+    be_sx_step_decl(be_o, s);
     gm_touch();
     if (s->on) {
         memset(s, 0, sizeof *s);
@@ -627,6 +630,7 @@ static void step_tap(uint32_t k)
         s->tie = 0;                                   /* a TIE step turned on plays (acid_step reads TIE first) */
         s->nt = new_step_nt(TSEL);                    /* spec §2: ACID's last played / recorded note, a drum's C4 */
     }
+    be_sx_step_chk(be_o, s);                          /* BE05 */
 }
 
 /* key k pressed with OCT+ held (fixes 2026-10-21 item 1: the accent's gesture; a held key is PROB / RATCH's): step
@@ -642,6 +646,7 @@ static void step_accent(uint32_t k)
     if (k >= 16u || si >= (uint32_t)TSEL->p[P_SLEN] || view_src(TSEL))
         return;
     s = &TSEL->step[si];
+    be_sx_step_decl(be_o, s);
     gm_touch();
     if (!s->on) {
         s->nt = new_step_nt(TSEL);                    /* (as a tap's new step) */
@@ -651,13 +656,16 @@ static void step_accent(uint32_t k)
     } else {
         s->acc = (uint8_t)!s->acc;
     }
+    be_sx_step_chk(be_o, s);                          /* BE05 */
     ui.step_si[k] = (uint16_t)si;
 }
 
 static void track_clear(track_t *t)               /* its steps, its motion and its locks; its last KEYS note C4 again */
 {
+    be_sx_steps_decl(be_sp, t);                       /* BE05: the session revision (CLEAR of an empty pattern moves nothing; its locks and motion count themselves) */
     gm_touch();
     memset(t->step, 0, sizeof t->step);
+    be_sx_steps_chk(be_sp, t);
     t->key_nt = 0;
     motion_clear((uint32_t)(t - trk));
     lock_clear_track((uint32_t)(t - trk));
@@ -670,11 +678,13 @@ static void seq_clear_all(void)
     uint32_t k;
     for (k = 0; k < NTRK; k++) {
         track_t *t = &trk[k];
+        be_sx_fp_decl(be_fp, k);
         track_clear(t);
         t->p[P_SLEN] = TP[P_SLEN].def;
         t->p[P_SDIV] = TP[P_SDIV].def;
         t->p[P_SSWING] = TP[P_SSWING].def;
         t->p[P_SRC] = TP[P_SRC].def;
+        be_sx_fp_chk(be_fp, k);                        /* BE05 */
     }
     memset(&chain.cfg, 0, sizeof chain.cfg);           /* the song too */
     ui.song_row = 0;
@@ -690,6 +700,7 @@ static void init_all(void)
     transport_req = 2;
     fm1_irq_off();                                      /* the audio ISR must not see half a kit */
     gm_touch_isr();                                      /* (the IRQ is off: the guard-free variant) */
+    be_sx_context_isr();                                 /* BE05 T14: everything replaced: a new epoch */
     drum_tracks_init();
     song.master_q12 = master;
     song.playing = 0;
@@ -719,7 +730,9 @@ static void track_mute_toggle(uint32_t k)
         fm1_irq_on();
         return;
     }
+    be_sx_fp_decl(be_fp, k);
     trk[k].p[P_MUTE] = (int16_t)!trk[k].p[P_MUTE];
+    be_sx_fp_chk(be_fp, k);                            /* BE05: the session revision */
     if (trk[k].p[P_MUTE])
         panic_req |= (uint8_t)(1u << k);
 }
@@ -750,8 +763,11 @@ static void track_solo_toggle(uint32_t k) { track_solo_set(k, 2u); }
 /* COMP: white key k turns DUCK of track k on / off (not the source's: it is never ducked) */
 static void track_duck_toggle(uint32_t k)
 {
-    if (k < NTRK && k != comp_src())
+    if (k < NTRK && k != comp_src()) {
+        be_sx_fp_decl(be_fp, k);
         trk[k].p[P_DUCK] = (int16_t)!trk[k].p[P_DUCK];
+        be_sx_fp_chk(be_fp, k);                        /* BE05 */
+    }
 }
 
 /* --------------------------------------------------- track, model --- */
@@ -832,8 +848,10 @@ static void model_step(int32_t dir)
     if (capped)
         m = model_list_next(m, dir);
     fm1_irq_off();
+    be_sx_fp_decl(be_fp, song.sel);
     drum_set_model(TSEL, m);
     motion_rebase(song.sel);                        /* motion.c: the new sound is the base */
+    be_sx_fp_chk_isr(be_fp, song.sel);              /* BE05: the model's defaults and its reset recipe / morph, one revision step */
     fm1_irq_on();
     if (capped)
         ui_message("ACID: 2 TRACKS MAX");

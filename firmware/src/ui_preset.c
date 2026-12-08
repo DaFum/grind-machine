@@ -101,6 +101,7 @@ static void pl_audition(uint32_t hit, uint32_t key)
         return;
     }
     fm1_irq_off();
+    be_sx_fp_decl(be_fp, k);                           /* BE05: the audition writes the previewed sound into the knobs (a revision step; its end writes them back) */
     if (!ui.pr.pv) {
         ui.pr.pv = 1;
         ui.pr.pv_trk = (uint8_t)k;
@@ -122,6 +123,7 @@ static void pl_audition(uint32_t hit, uint32_t key)
         preset_fx_put(t, f ? f : ui.pr.sv_f);          /* (a factory preset after a user one: the track's own FX) */
         ui.pr.pv_fx = f != 0;
     }
+    be_sx_fp_chk_isr(be_fp, k);
     if (hit == 1u || (hit == 2u && ((kb_prev >> key) & 1u)))
         drum_hit(t, 100u);
     fm1_irq_on();
@@ -278,8 +280,12 @@ static void pl_save(void)
     status = preset_user_save(slot, TSEL);
     if (status == UPR_REFUSED)
         return;
-    TSEL->pre = (uint16_t)(PRE_NFACT + slot);
-    TSEL->pre_ed = 0;
+    {
+        be_sx_fp_decl(be_fp, song.sel);                /* BE05: the saved sound is now the track's preset reference */
+        TSEL->pre = (uint16_t)(PRE_NFACT + slot);
+        TSEL->pre_ed = 0;
+        be_sx_fp_chk(be_fp, song.sel);
+    }
     ui.pr.cur = TSEL->pre;
     preset_name_of(TSEL->pre, nb);
     if (status == UPR_FAILED)

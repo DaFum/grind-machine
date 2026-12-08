@@ -111,6 +111,7 @@ static gm_result gm_native_publish(const gm_pattern *p)
         for (s = 0; s < GM_STEPS; s++)
             gm_to_native(&trk[t].step[s], p->cell[t][s]);
     }
+    be_sx_bump_isr();                                 /* BE05 T14: a whole pattern published (stopped only; an identical one still costs a revision step, never a missed one) */
     fm1_irq_on();
     return GM_OK;
 }

@@ -81,6 +81,16 @@ static int lk_put(lk_bank_t *b, uint32_t key, int32_t v, int lock)
     b->count++;
     return 0;
 }
+#if GRIND_NATIVE
+/* the same put, saying whether the bank's bytes moved: -1 full, 0 an event already held that value, 1 inserted or changed */
+static int lk_put_diff(lk_bank_t *b, uint32_t key, int32_t v, int lock)
+{
+    int i = lk_find(b, key, lock), same = i >= 0 && b->val[i] == (int8_t)v;
+    if (lk_put(b, key, v, lock) < 0)
+        return -1;
+    return !same;
+}
+#endif
 static void lk_del(lk_bank_t *b, uint32_t i)    /* event i out (the tail stays zero) */
 {
     uint32_t j;

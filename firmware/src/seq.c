@@ -458,6 +458,7 @@ static uint32_t rec_hit(track_t *t, uint32_t vel)
     } else if (idx == t->seq_idx % len) {
         t->mic &= (uint8_t)~MIC_DUE;
     }
+    be_sx_step_decl(be_o, &t->step[idx]);                /* BE05: the session revision: a hit recorded onto the step as it already is moves nothing */
     gm_touch_isr();                                      /* GRIND: a recorded hit changes the pattern (the ISR) */
     t->step[idx].micro = (int8_t)m;
     t->step[idx].on = 1;
@@ -469,6 +470,7 @@ static uint32_t rec_hit(track_t *t, uint32_t vel)
                                                      * (KEYS record writes its own after, keys_rec) */
     if (vel > 110u)
         t->step[idx].acc = 1;
+    be_sx_step_chk_isr(be_o, &t->step[idx]);
     return idx;
 }
 
@@ -523,11 +525,15 @@ static __attribute__((noinline)) void keys_rec(track_t *t, int32_t nt, int legat
     uint32_t idx = rec_hit(t, 100u);
     step_t *s = &t->step[idx];
     int gated = DMODELS[(uint32_t)t->p[P_MODEL] % NMODELS].gate != 0;
+    be_sx_step_decl(be_o, s);                          /* BE05: the key's own cell ... */
+    be_sx_step_decl(be_ol, &t->step[kz.last % NSTEP]); /* ... and the legato one it slides from */
     s->nt = (int8_t)clamp(nt, NT_MIN, NT_MAX);
     s->tie = 0;
     s->slide = 0;
     if (gated && legato && kz.rec && kz.last != idx)
         t->step[kz.last % NSTEP].slide = 1;
+    be_sx_step_chk_isr(be_o, s);
+    be_sx_step_chk_isr(be_ol, &t->step[kz.last % NSTEP]);
     if (!legato || !kz.rec)
         kz.first = (uint8_t)idx;                       /* a phrase starts here (a legato note goes on with it) */
     kz.rec = (uint8_t)gated;
@@ -552,6 +558,7 @@ static __attribute__((noinline)) void keys_tie(void)
         return;
     gm_touch_isr();
     s = &t->step[nx];
+    be_sx_step_decl(be_o, s);                          /* BE05 */
     s->on = 0;
     s->tie = 1;
     s->slide = 0;
@@ -559,6 +566,7 @@ static __attribute__((noinline)) void keys_tie(void)
     s->cond = 0;
     s->rat = 0;
     s->nt = t->step[kz.last % NSTEP].nt;
+    be_sx_step_chk_isr(be_o, s);
     kz.last = (uint8_t)nx;
 }
 
@@ -732,8 +740,12 @@ static void learn_block(void);
 static __attribute__((noinline)) void midi_play(track_t *t, uint32_t vel, int32_t nt)
 {
     nt = clamp(nt, NT_MIN, NT_MAX);
-    if (((song.rec >> trk_index(t)) & 1u) && song.playing && !t->p[P_SRC] && !REC_LOCKED())
-        t->step[rec_hit(t, vel) % NSTEP].nt = (int8_t)nt;
+    if (((song.rec >> trk_index(t)) & 1u) && song.playing && !t->p[P_SRC] && !REC_LOCKED()) {
+        step_t *s = &t->step[rec_hit(t, vel) % NSTEP];
+        be_sx_step_decl(be_o, s);                       /* BE05: the played note onto the recorded step */
+        s->nt = (int8_t)nt;
+        be_sx_step_chk_isr(be_o, s);
+    }
     drum_play(t, vel, nt);
     if (trk_model(t)->gate) {
         t->gate_n = hit_gate_len(t);
@@ -1011,7 +1023,9 @@ static __attribute__((noinline)) uint32_t mute_bar(uint32_t adv, uint32_t lead)
     bar = song.playing && ((gclk.cnt + 1u) & 15u) == 0u;
     if (bar && (song.mute_q & sb) && gclk.pos + adv + lead >= l16) {
         if (!trk[src].p[P_MUTE]) {
+            be_rest_decl(be_om, src, P_MUTE);       /* BE05: the session revision (in the ISR) */
             trk[src].p[P_MUTE] = 1;                 /* mute: its 5 ms fade (fx.c) ends before the bar's first hit */
+            be_sx_rest_chk_isr(be_om, src, P_MUTE);
             song.mute_q &= (uint8_t)~sb;
         } else {
             pr |= sb;                               /* unmute: its silent voices end (declick) before the bar */
@@ -1020,7 +1034,9 @@ static __attribute__((noinline)) uint32_t mute_bar(uint32_t adv, uint32_t lead)
     if (!song.playing || (bar && gclk.pos + adv >= l16)) {
         for (i = 0; i < NTRK; i++)
             if ((song.mute_q >> i) & 1u) {
+                be_rest_decl(be_om, i, P_MUTE);     /* BE05 */
                 trk[i].p[P_MUTE] = (int16_t)!trk[i].p[P_MUTE];
+                be_sx_rest_chk_isr(be_om, i, P_MUTE);
                 if (trk[i].p[P_MUTE])
                     pr |= 1u << i;
                 else if (i == src && song.playing && (!song.solo || ((song.solo >> i) & 1u)))

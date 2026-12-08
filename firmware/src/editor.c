@@ -320,7 +320,7 @@ static int ed_set(uint32_t cmd, const ed_knob_t *x, uint32_t scope, uint32_t id,
     if (scope == ED_SC_GLOBAL) {
         if (id == G_BPM && song.g[G_CLOCK])
             return 0;                      /* following a clock: its tempo (the knob says CLK) */
-        song.g[id] = (int16_t)v;
+        be_sx_store16(&song.g[id], v);     /* BE05: the session revision moves only when the global really changed */
         return 0;
     }
     t = &trk[x->k];
@@ -332,8 +332,10 @@ static int ed_set(uint32_t cmd, const ed_knob_t *x, uint32_t scope, uint32_t id,
             return 1;
         }
         fm1_irq_off();
+        be_sx_fp_decl(be_fp, x->k);        /* BE05: the model's defaults and the recipe / morph it resets: one revision step if any byte moved */
         drum_set_model(t, (uint32_t)v);
         motion_rebase(x->k);
+        be_sx_fp_chk_isr(be_fp, x->k);
         fm1_irq_on();
         ui.force = 1;
         return 0;
@@ -350,6 +352,7 @@ static int ed_set(uint32_t cmd, const ed_knob_t *x, uint32_t scope, uint32_t id,
             return 0;                      /* PATTERN while a song plays: its rows' */
     }
     fm1_irq_off();
+    be_sx_fp_decl(be_fp, x->k);            /* BE05: the session revision (a same-value SET moves nothing) */
     be_rest_decl(be_old, x->k, id);        /* BE05: the resting base this SET replaces */
     if (preset_marks(t, id) && motion_rest(x->k, id) != v)
         preset_touch(t);                   /* presets.c: the preset edited (a SOUND knob; its FX: a user one) */
@@ -361,6 +364,7 @@ static int ed_set(uint32_t cmd, const ed_knob_t *x, uint32_t scope, uint32_t id,
     t->p[id] = (int16_t)v;
     be_base_moved(be_old, x->k, id, v);    /* BE05: a SET that changes a morphed knob's resting base ends SOUND MORPH's ON (a byte store, no guard of its own) */
     smp_set_moved(t, id);                  /* presets.c: a SET keeps its SLOT inside its samples */
+    be_sx_fp_chk_isr(be_fp, x->k);
     fm1_irq_on();
     return 0;
 }

@@ -28,11 +28,49 @@ static void be_events_changed_isr(uint32_t track, uint32_t step);   /* a paramet
 #define be_base_edited(k, id) be_morph_base_edited((k), (id))   /* BE05: a manual edit of knob id of track k (SOUND MORPH's ON ends) */
 #define be_rest_decl(v, k, id) int16_t v = motion_rest((k), (id))   /* BE05: the resting base of knob id before an edit overwrites it (motion.c) */
 #define be_base_moved(v, k, id, nv) do { if ((v) != (int16_t)(nv)) be_morph_base_edited((k), (id)); } while (0)   /* ... ON ends only when the base really changed */
+static void be_sx_bump_isr(void);                      /* BE05 T14: the exported session state really changed (IRQ off, or in the ISR) */
+static void be_sx_bump(void);                          /* ... the same from the main loop outside an IRQ guard */
+static void be_sx_context_isr(void);                   /* ... the whole context was replaced (IRQ off, or in the ISR): a new epoch */
+static uint32_t be_sx_track_fp(uint32_t k);
+static uint32_t be_sx_steps_fp(uint32_t k);              /* ... and of track k's pattern cells (be_runtime.c) */
+#define be_sx_rest_chk_isr(v, k, id) do { if ((v) != motion_rest((k), (id))) be_sx_bump_isr(); } while (0)   /* a resting knob compared with its value before the write (be_rest_decl) */
+#define be_sx_rest_chk(v, k, id) do { if ((v) != motion_rest((k), (id))) be_sx_bump(); } while (0)
+#define be_lk_put(b, key, v, lock) lk_put_diff((b), (key), (v), (lock))   /* the lock bank's put: -1 full, 0 the bytes are as they were, 1 changed */
+#define be_sx_chg_isr(r) do { if ((r) > 0) be_sx_bump_isr(); } while (0)  /* a bank edit's verdict (IRQ off) */
+#define be_sx_n_isr(n) do { if ((n) > 0) be_sx_bump_isr(); } while (0)    /* events removed (IRQ off) */
+#define be_sx_step_decl(v, s) step_t v = *(s)                              /* a step cell before ... */
+#define be_sx_step_chk(v, s) do { if (memcmp(&(v), (s), sizeof(v))) be_sx_bump(); } while (0)   /* ... and after (the main loop outside a guard) */
+#define be_sx_step_chk_isr(v, s) do { if (memcmp(&(v), (s), sizeof(v))) be_sx_bump_isr(); } while (0)   /* (IRQ off, or the ISR) */
+#define be_sx_steps_decl(v, t) uint32_t v = be_sx_steps_fp((uint32_t)((t) - trk))              /* a track's whole pattern before ... */
+#define be_sx_steps_chk(v, t) do { if ((v) != be_sx_steps_fp((uint32_t)((t) - trk))) be_sx_bump(); } while (0)
+#define be_sx_fp_decl(v, k) uint32_t v = be_sx_track_fp(k)                 /* a compound writer: the track's fingerprint before ... */
+#define be_sx_fp_chk_isr(v, k) do { if ((v) != be_sx_track_fp(k)) be_sx_bump_isr(); } while (0)   /* ... and after (IRQ off) */
+#define be_sx_fp_chk(v, k) do { if ((v) != be_sx_track_fp(k)) be_sx_bump(); } while (0)               /* ... the main loop outside a guard */
+/* the globals a session export reads: the stored ones (G_BPM .. G_DMODE) but not the readouts, the slot / name pickers and the GO buttons */
+#define be_sx_global(id) ((id) < G_COUNT && !((((1u << G_MIDI) | (1u << G_INFO) | (1u << G_SLOT) | (1u << G_NAME) | (1u << G_LOAD) | (1u << G_SAVE) | (1u << G_CLRSEQ) | (1u << G_INITSND)) >> (id)) & 1u))
+#define be_sx_store16(p, v) do { int16_t o_ = *(p); *(p) = (int16_t)(v); if (o_ != *(p)) be_sx_bump(); } while (0)   /* a global's store, bumped when it changed */
 #define GM_TIMING_ID(id) ((id) == P_SLEN || (id) == P_SDIV || (id) == P_SSWING || (id) == P_SRC)
 #define gm_touch_param(id) do { if (GM_TIMING_ID(id)) gm_touch(); } while (0)          /* LEN DIV SWG SRC */
 #define gm_touch_param_isr(id) do { if (GM_TIMING_ID(id)) gm_touch_isr(); } while (0)
 #else
 #define gm_touch() ((void)0)
+#define be_sx_bump_isr() ((void)0)
+#define be_sx_bump() ((void)0)
+#define be_sx_context_isr() ((void)0)
+#define be_sx_rest_chk_isr(v, k, id) ((void)0)
+#define be_sx_rest_chk(v, k, id) ((void)0)
+#define be_lk_put(b, key, v, lock) lk_put((b), (key), (v), (lock))
+#define be_sx_chg_isr(r) ((void)(r))
+#define be_sx_n_isr(n) ((void)(n))
+#define be_sx_step_decl(v, s)
+#define be_sx_step_chk(v, s) ((void)0)
+#define be_sx_step_chk_isr(v, s) ((void)0)
+#define be_sx_steps_decl(v, t)
+#define be_sx_steps_chk(v, t) ((void)0)
+#define be_sx_fp_decl(v, k)
+#define be_sx_fp_chk_isr(v, k) ((void)0)
+#define be_sx_fp_chk(v, k) ((void)0)
+#define be_sx_store16(p, v) (*(p) = (int16_t)(v))
 #define gm_events_changed_isr(k, s) ((void)0)
 #define be_base_edited(k, id) ((void)0)
 #define be_rest_decl(v, k, id)

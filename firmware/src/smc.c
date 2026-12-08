@@ -67,8 +67,10 @@ static void smc_fader(uint32_t n, uint32_t v)
         return;
     smc.lv[n] = (uint8_t)v;
     smc.pend |= (uint8_t)b;                           /* echoed: the mixer's pickup LED follows (as smc-seq) */
+    be_sx_fp_decl(be_fp, n);
     trk[n].p[P_LEVEL] = (int16_t)v;
     motion_capture(&trk[n], P_LEVEL);
+    be_sx_fp_chk(be_fp, n);                           /* BE05: the session revision */
 }
 
 /* knob k (0..3) turned delta clicks: the selected track's model knob k, one value step a click; "T3 DECAY 64" */
@@ -84,8 +86,10 @@ static void smc_knob(uint32_t k, int32_t delta)
     v = param_turn(d, TSEL->p[P_E0 + k], delta);
     if (v != TSEL->p[P_E0 + k])
         preset_touch(TSEL);                           /* presets.c: the voice edited (not a turn at its limit) */
+    be_sx_fp_decl(be_fp, song.sel);
     TSEL->p[P_E0 + k] = (int16_t)v;
     motion_capture(TSEL, P_E0 + k);
+    be_sx_fp_chk(be_fp, song.sel);                    /* BE05 (preset_touch above set the edited mark first: its own byte, in the fingerprint) */
     param_format(d, TSEL->p[P_E0 + k], val, &unit);
     m[0] = 'T';
     m[1] = (char)('1' + song.sel);

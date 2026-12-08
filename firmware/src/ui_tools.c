@@ -106,15 +106,23 @@ static void tl_step_in(uint32_t k, uint32_t s, const step_t *st)   /* the step w
     if (tl_has_locks(k, s))
         lock_clear_step(k, s, 0);
     gm_touch();
-    trk[k].step[s] = *st;
+    {
+        be_sx_step_decl(be_o, &trk[k].step[s]);
+        trk[k].step[s] = *st;
+        be_sx_step_chk(be_o, &trk[k].step[s]);      /* BE05: a paste of the step it already has moves nothing */
+    }
 }
 static void tl_lock_in(uint32_t k, uint32_t s, uint32_t id, int32_t v)
 {
+    int r;
     fm1_irq_off();
-    if (lk_put(&mo.b, lk_key(k, s, id), v, 1) < 0)
+    r = be_lk_put(&mo.b, lk_key(k, s, id), v, 1);
+    if (r < 0) {
         tl.full = 1;                                /* the bank full: this one refused (LOCKS FULL) */
-    else
+    } else {
+        be_sx_chg_isr(r);                           /* BE05 */
         gm_events_changed_isr(k, s);
+    }
     fm1_irq_on();
 }
 static void tl_clip_in(uint32_t k, uint32_t s, uint32_t j)   /* the clipboard's step j -> track k's step s */
@@ -242,7 +250,11 @@ static void tl_duplicate(void)
                 tl_lock_in(k, s, id[i], v[i]);
         }
         gm_touch();
-        t->p[P_SLEN] = (int16_t)to;                 /* (after the steps: the new ones play copied) */
+        {
+            be_sx_fp_decl(be_fp, k);
+            t->p[P_SLEN] = (int16_t)to;             /* (after the steps: the new ones play copied) */
+            be_sx_fp_chk(be_fp, k);                 /* BE05 */
+        }
     }
     if (tl.full)
         ui_message("LOCKS FULL");

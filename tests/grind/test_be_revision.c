@@ -1,0 +1,566 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* BE05 T14 part 2: the session revision. Every writer of exported state is run on the real firmware (UI, editor, MIDI
+ * learn, sequencer, project, runtime) against an independent oracle: a fingerprint of every byte the session export reads,
+ * worked out in this file from the raw state (never from the code under test). The contract per operation:
+ *   the fingerprint changed  <=>  the (epoch, revision) token changed,
+ * and each operation also says which side it must land on, so a writer that stores the same value, a transient (LFO,
+ * motion playback, the playhead) or a read-only preview cannot pass by never moving the revision at all. */
+#define GRIND_NATIVE 1
+#undef NDEBUG
+#include <assert.h>
+#define FELUCCA_FLASH 1
+#define FELUCCA_OTA 1
+#include <stdint.h>
+static uint8_t hflash[0x100000];
+#define SMP_USER_XIP(k) ((const uint8_t *)hflash + 0xA0000u + (k) * 0x14000u)
+#define VAR_XIP(off) ((const void *)(hflash + (off)))
+#define GM_BOOT_UI_DEFER_INCLUDE
+#include "../ui_host.h"
+#undef FELUCCA_OTA
+#define FELUCCA_OTA 1
+static uint8_t wire[65536];
+static uint32_t nwire;
+static void usb_host_take(void)
+{
+    while (so_r != so_w) {
+        uint32_t pkt = sx_out_q[so_r % SXQ], cin = pkt & 15u, k = cin == 4u || cin == 7u ? 3u : cin - 4u, i;
+        for (i = 0; i < k && nwire < sizeof wire; i++)
+            wire[nwire++] = (uint8_t)(pkt >> (8u * (i + 1u)));
+        so_r++;
+    }
+}
+static uint32_t ota_now_ms(void) { return fm1_ms; }
+static void ota_idle(void) { usb_host_take(); }
+#include "../../firmware/src/editor_proto.h"
+#include "../../firmware/src/editor_pattern.c"
+#include "../../firmware/src/editor.c"
+#include "../../firmware/src/grind/boot_ui.c"
+
+static int fails, total;
+static const char *cur_name;
+
+/* ---- the oracle: every byte the session export reads, hashed here (FNV-1a over a fixed walk) */
+static uint32_t H;
+static void hb(const void *p, size_t n)
+{
+    const uint8_t *b = p;
+    size_t i;
+    for (i = 0; i < n; i++)
+        H = (H ^ b[i]) * 16777619u;
+}
+static void hv(int32_t v) { hb(&v, sizeof v); }
+static uint32_t oracle(void)
+{
+    uint32_t k, id;
+    H = 2166136261u;
+    for (k = 0; k < NTRK; k++) {
+        for (id = 0; id < P_COUNT; id++)
+            hv(motion_rest(k, id));                       /* the resting knob, not an LFO's or a lock's value */
+        hb(trk[k].step, sizeof trk[k].step);              /* every cell, the ones past LEN too */
+        hb(&be_act[k], sizeof be_act[k]);
+        hb(be_ep[k], sizeof be_ep[k]);
+        hv(be_mpos[k]);
+        hv(be_mon[k]);
+        hv(trk[k].pre);                                   /* the preset the sound came from, and its edited mark */
+        hv(trk[k].pre_ed);
+    }
+    for (id = 0; id < G_COUNT; id++) {                    /* the stored globals; not the readouts, the pickers and the GO buttons */
+        if (id == G_MIDI || id == G_INFO || id == G_SLOT || id == G_NAME || id == G_LOAD || id == G_SAVE || id == G_CLRSEQ ||
+            id == G_INITSND)
+            continue;
+        hv(song.g[id]);
+    }
+    hb(&mo.b, sizeof mo.b);                               /* locks, motion events and the play mask */
+    hb(gmrt.lock, sizeof gmrt.lock);                      /* KEEP */
+    return H;
+}
+
+static uint32_t tok_e, tok_r;
+static void token(void) { be_sx_token(&tok_e, &tok_r); }
+
+/* run op; expect = 1 it changes exported bytes (and must move the token), 0 it does not (and must not) */
+static int must_hold = 1;
+static int run(const char *what, int expect, void (*op)(void))
+{
+    uint32_t f0 = oracle(), e0, r0, e1, r1, changed, moved;
+    int ok;
+    be_sx_token(&e0, &r0);
+    op();
+    be_sx_token(&e1, &r1);
+    changed = oracle() != f0;
+    moved = e0 != e1 || r0 != r1;
+    if (expect == 2)                                      /* a context replacement: the epoch moves whatever the bytes did */
+        ok = e1 == e0 + 1u;
+    else
+        ok = (int)changed == expect && (int)moved == expect;
+    total++;
+    printf("%s  %s%s%s\n", ok ? "ok  " : "FAIL", cur_name, ": ", what);
+    if (!ok) {
+        printf("      expected %s; bytes %s, token %s\n", expect ? "a change" : "no change", changed ? "changed" : "same",
+               moved ? "moved" : "same");
+        fails++;
+    }
+    (void)must_hold;
+    return ok;
+}
+
+static int check_(const char *what, int ok)
+{
+    total++;
+    printf("%s  %s: %s\n", ok ? "ok  " : "FAIL", cur_name, what);
+    if (!ok)
+        fails++;
+    return ok;
+}
+
+/* ---- setup */
+#define K 3u                                               /* the track under test */
+static void fresh(const char *name)
+{
+    cur_name = name;
+    ui_host_init();
+    gm_runtime_reset();
+    song.g[G_BPM] = 120;
+    song.sel = K;
+    drum_set_model(&trk[K], DM_FM);
+    ui.home = 0;
+}
+static void frames(uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        ui_frame();
+}
+static const ed_knob_t *knob_of(uint32_t k)
+{
+    static ed_knob_t x;
+    memset(&x, 0, sizeof x);
+    x.k = k;
+    x.t = &trk[k];
+    return &x;
+}
+
+/* ---- resting parameters and globals */
+static void ed_level_up(void) { ed_set(0, knob_of(K), ED_SC_TRACK, P_LEVEL, trk[K].p[P_LEVEL] + 3); }
+static void ed_level_same(void) { ed_set(0, knob_of(K), ED_SC_TRACK, P_LEVEL, trk[K].p[P_LEVEL]); }
+static void ed_bpm_up(void) { ed_set(0, knob_of(K), ED_SC_GLOBAL, G_BPM, song.g[G_BPM] + 5); }
+static void ed_bpm_same(void) { ed_set(0, knob_of(K), ED_SC_GLOBAL, G_BPM, song.g[G_BPM]); }
+static void ed_len_down(void) { ed_set(0, knob_of(K), ED_SC_TRACK, P_SLEN, trk[K].p[P_SLEN] - 1); }
+static void ed_len_same(void) { ed_set(0, knob_of(K), ED_SC_TRACK, P_SLEN, trk[K].p[P_SLEN]); }
+static void ed_model_other(void) { ed_set(0, knob_of(K), ED_SC_TRACK, P_MODEL, DM_K808); }
+static void ed_model_same(void) { ed_set(0, knob_of(K), ED_SC_TRACK, P_MODEL, trk[K].p[P_MODEL]); }
+static void ed_e0_up(void) { ed_set(0, knob_of(K), ED_SC_TRACK, P_E0, trk[K].p[P_E0] + 4); }
+static void ed_level_base(void) { ed_set(0, knob_of(K), ED_SC_TRACK, P_LEVEL, mo.base[K][P_LEVEL]); }
+static void ml_level_up(void) { ml_set(&trk[K], P_LEVEL, 17u); }
+static void ml_level_same(void) { ml_set(&trk[K], P_LEVEL, 17u); }
+static void play_base(void)                                /* motion plays: the base is the resting value */
+{
+    fm1_irq_off();
+    motion_take_base(K);
+    mo.base_ok |= (uint8_t)(1u << K);
+    fm1_irq_on();
+}
+static void lfo_wiggle(void)                                /* an LFO's modulation: the knob moves, its resting value does not */
+{
+    fm1_irq_off();
+    mo.base[K][P_LEVEL] = trk[K].p[P_LEVEL];
+    mo.base_ok |= (uint8_t)(1u << K);
+    trk[K].p[P_LEVEL] = (int16_t)(trk[K].p[P_LEVEL] + 7);       /* what motion_step / lfo_track write to the live knob */
+    fm1_irq_on();
+}
+
+
+/* ---- UI writers */
+static uint32_t on_page(uint32_t scope)
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES; i++)
+        if (PAGES[i].scope == scope && !page_hidden(i))
+            return i;
+    return 0;
+}
+static void knob_step(int32_t steps)                        /* K1 of the selected track page */
+{
+    turn(EN_K1, steps);
+    frames(2);
+}
+static void home_turn_up(void) { ui.home = 1; knob_step(1); ui.home = 0; }
+static void page_open(uint32_t scope) { ui.home = 0; ui.menu = 0; ui.page = (uint8_t)on_page(scope); frames(2); }
+static void page_turn_up(void) { knob_step(1); }
+static void page_turn_down(void) { knob_step(-1); }
+static void mixer_level_up(void) { tracks_edit(1, 1); }
+static void mixer_level_down(void) { tracks_edit(1, -1); }
+static void mute_toggle(void) { track_mute_toggle(K); }
+static void duck_toggle(void) { track_duck_toggle(K); }
+static void model_next(void) { model_step(1); }
+static void init_sound(void)
+{
+    ui.pr.pv = 0;
+    ui.arm = G_INITSND;
+    page_open(SC_GLOBAL);
+}
+
+/* ---- presets */
+static void preset_other(void) { preset_load(&trk[K], preset_first_of(DM_FM) + 1u); }
+static void preset_again(void) { preset_load(&trk[K], trk[K].pre); }
+static void audition_next(void)
+{
+    ui.pr.cur = (uint16_t)(preset_first_of(DM_FM) + 2u);
+    pl_audition(0, 0);
+}
+static void audition_restore(void) { pl_restore(); }
+
+/* ---- steps */
+#define ST 5u
+static void tap_step(void) { ui.step_si[0] = ST; step_tap(0); }
+static void hold_step(void) { ui.step_si[0] = ST; ui.step_t0[0] = 0; step_hold_on(0); }
+static void accent_step(void) { ui.bank = 0; step_accent(ST); }
+static void edit_rat_up(void)
+{
+    ui.held = 0;
+    ui.step_t0[0] = 1;
+    ui.step_si[0] = ST;
+    step_edit(1, 1);
+}
+static void edit_rat_down(void)
+{
+    ui.held = 0;
+    ui.step_t0[0] = 1;
+    ui.step_si[0] = ST;
+    step_edit(1, -1);
+}
+static void srec_rest_on_step(void) { ui.sr_cur = ST; srec_rest(); }
+static void srec_note_on_step(void) { ui.sr_cur = ST; ui.sr_key = 0; srec_note(5); }
+static void clear_track(void) { track_clear(&trk[K]); }
+static void clear_all(void) { seq_clear_all(); }
+static void tl_paste_same(void) { step_t x = trk[K].step[ST]; tl_step_in(K, ST, &x); }
+static void tl_paste_other(void) { step_t x = trk[K].step[ST]; x.nt = (int8_t)(x.nt + 3); tl_step_in(K, ST, &x); }
+static void set_step_on(void) { trk[K].step[ST].on = 1; trk[K].step[ST].nt = 2; }
+static void edp_steps_at(uint32_t at, uint32_t same)
+{
+    uint8_t a[5 + 3];
+    step_t *st = &trk[K].step[at];
+    a[0] = ED_NONE;
+    a[1] = (uint8_t)var_cur;
+    a[2] = K;
+    a[3] = (uint8_t)at;
+    a[4] = 1;
+    a[5] = (uint8_t)((st->on ? ED_STEP_ON : 0) | (st->acc ? ED_STEP_ACC : 0) | (st->slide ? ED_STEP_SLIDE : 0) |
+                     (st->tie ? ED_STEP_TIE : 0) | (st->rat << ED_STEP_RAT_SHIFT));
+    a[6] = st->cond;
+    a[7] = (uint8_t)(st->nt + (int32_t)ED_NT_OFFSET + (same ? 0 : 5));
+    edp_steps_set(ED_STEPS_SET, a, sizeof a);
+}
+static void edp_steps(uint32_t same) { edp_steps_at(ST, same); }
+static void editor_steps_same(void) { edp_steps(1); }
+static void editor_steps_dormant(void) { edp_steps_at(60, 0); }
+static void editor_steps_other(void) { edp_steps(0); }
+static void arm_rec(void)
+{
+    song.playing = 1;
+    song.rec = (uint8_t)(1u << K);
+    trk[K].seq_idx = 2;
+    trk[K].seq_pos = 0;
+}
+static void rec_hit_step(void) { arm_rec(); rec_hit(&trk[K], 100u); }
+static void tie_blank(void) { }
+
+/* ---- locks, motion, KEEP */
+static void lock_new(void) { lock_set(K, ST, P_LEVEL, 40); }
+static void lock_other(void) { lock_set(K, ST, P_LEVEL, 41); }
+static void lock_clear_step_has(void) { lock_clear_step(K, ST, 0); }
+static void lock_clear_trk(void) { lock_clear_track(K); }
+static void motion_event(void)
+{
+    fm1_irq_off();
+    motion_add(K, ST, P_PAN, 12);
+    fm1_irq_on();
+}
+static void motion_event_other(void)
+{
+    fm1_irq_off();
+    motion_add(K, ST, P_PAN, 13);
+    fm1_irq_on();
+}
+static void motion_play_on(void) { motion_set_play(K, 1); }
+static void motion_play_off(void) { motion_set_play(K, 0); }
+static void motion_clr(void) { motion_clear(K); }
+static void keep_on(void) { fm1_irq_off(); gm_keep_set(K, ST, 1); fm1_irq_on(); }
+static void keep_off(void) { fm1_irq_off(); gm_keep_set(K, ST, 0); fm1_irq_on(); }
+static void keep_all(void) { fm1_irq_off(); gm_keep_track(K, 1); fm1_irq_on(); }
+static void keep_free(void) { fm1_irq_off(); gm_keep_free(); fm1_irq_on(); }
+static void layer_lock_on(void) { be_lock_set(K, BE_RHY, 1); }
+static void layer_lock_off(void) { be_lock_set(K, BE_RHY, 0); }
+
+/* ---- recipes and SOUND MORPH */
+static void recipe_curve(void) { be_recipe_set(K, BE_SET_CURVE, (uint8_t)((be_act[K].curve + 1u) % BE_CURVE_N)); }
+static void recipe_curve_same(void) { be_recipe_set(K, BE_SET_CURVE, be_act[K].curve); }
+static void recipe_mode(void) { be_recipe_set(K, BE_SET_MODE, BE_GROWL); }
+static void recipe_mode_same(void) { be_recipe_set(K, BE_SET_MODE, BE_GROWL); }
+static void recipe_brut(void) { be_recipe_set(K, BE_SET_BRUTAL, 40); }
+static void recipe_brut_same(void) { be_recipe_set(K, BE_SET_BRUTAL, 40); }
+static void cap_a(void) { be_morph_capture(K, 0); }
+static void cap_b_other(void) { ed_level_same(); trk[K].p[P_E2] = (int16_t)(trk[K].p[P_E2] + 10); be_morph_capture(K, 1); }
+static void cap_b_again(void) { be_morph_capture(K, 1); }
+static void morph_on(void) { be_morph_set_on(K, 1); }
+static void morph_off(void) { be_morph_set_on(K, 0); }
+static void morph_pos(void) { be_morph_set_pos(K, 40); }
+static void morph_pos_other(void) { be_morph_set_pos(K, 41); }
+static void morph_clr(void) { fm1_irq_off(); be_morph_clear(K); fm1_irq_on(); }
+static void nothing(void) { }
+static void be_commit(void)                                /* a RHYTHM mutation requested and committed (stopped: at once) */
+{
+    uint32_t i;
+    gm_result r = be_submit_cfg(2, BE_RHY, &gmrt.ctl.active_config);
+    for (i = 0; i < 4u; i++)
+        gm_runtime_poll();
+    (void)r;
+}
+static void undo_it(void) { gm_runtime_undo(); }
+static void publish_factory(void)
+{
+    gm_pattern p;
+    gm_factory_pattern(1, &p);
+    gm_native_publish(&p);
+}
+
+/* ---- context */
+static void ctx_isr(void) { fm1_irq_off(); gm_context_isr(); fm1_irq_on(); }
+static void ctx_init_all(void) { init_all(); }
+static void ctx_load(void) { project_save(0); trk[K].p[P_LEVEL] = (int16_t)(trk[K].p[P_LEVEL] + 9); proj_load(0, 1); }
+static void ctx_runtime_reset(void) { gm_runtime_reset(); }
+
+static void playing(void)
+{
+    transport_req = 1;
+    frames(40);
+}
+
+static void resting_tests(void)
+{
+    fresh("resting");
+    run("ed_set LEVEL to a new value", 1, ed_level_up);
+    run("ed_set LEVEL to the same value", 0, ed_level_same);
+    run("ed_set E0 (a model knob)", 1, ed_e0_up);
+    run("ed_set BPM to a new value", 1, ed_bpm_up);
+    run("ed_set BPM to the same value", 0, ed_bpm_same);
+    run("ed_set LEN to a new value", 1, ed_len_down);
+    run("ed_set LEN to the same value", 0, ed_len_same);
+    run("ed_set MODEL to another model", 1, ed_model_other);
+    run("ed_set MODEL to the same model", 0, ed_model_same);
+    run("MIDI CC to a new value", 1, ml_level_up);
+    run("MIDI CC to the same value", 0, ml_level_same);
+    run("a mute toggled", 1, mute_toggle);
+    run("a mute toggled back", 1, mute_toggle);
+    run("a duck toggled", 1, duck_toggle);
+    run("the model stepped", 1, model_next);
+
+    fresh("resting under motion");
+    play_base();
+    run("ed_set LEVEL moves motion's base", 1, ed_level_up);
+    run("an LFO / motion transient on the live knob", 0, lfo_wiggle);
+    run("ed_set to the base value while the knob is modulated", 0, ed_level_base);
+
+    fresh("ui");
+    page_open(SC_TRACK);
+    run("a track page knob turned", 1, page_turn_up);
+    run("the same knob turned back", 1, page_turn_down);
+    run("HOME's macro turned", 1, home_turn_up);
+    trk[K].p[P_E0] = track_desc(&trk[K], P_E0)->max;      /* (a model knob at its upper limit: the turn stores the same value) */
+    run("a turn at a limit", 0, home_turn_up);
+    fresh("ui mixer");
+    ui.home = 0;
+    run("TRACKS: LEVEL turned up", 1, mixer_level_up);
+    trk[K].p[P_LEVEL] = TP[P_LEVEL].max;
+    run("TRACKS: LEVEL at its limit", 0, mixer_level_up);
+    fresh("preset");
+    run("another preset loaded", 1, preset_other);
+    run("the same preset loaded again", 0, preset_again);
+    run("a preset auditioned", 1, audition_next);
+    run("the audition ended (the sound written back)", 1, audition_restore);
+    run("an audition ended again", 0, audition_restore);
+}
+
+static void step_tests(void)
+{
+    fresh("steps");
+    run("a step tapped on", 1, tap_step);
+    run("a held ON step", 0, hold_step);
+    run("an on step accented", 1, accent_step);
+    run("RATCH turned up", 1, edit_rat_up);
+    {
+        uint32_t i;
+        for (i = 0; i < 4u; i++)
+            edit_rat_up();
+    }
+    run("RATCH turned past its limit", 0, edit_rat_up);
+    run("RATCH turned down", 1, edit_rat_down);
+    run("a step tapped off (all cells cleared)", 1, tap_step);
+    run("step record: a rest on a rest", 0, srec_rest_on_step);
+    run("step record: a note", 1, srec_note_on_step);
+    run("step record: a rest on a note", 1, srec_rest_on_step);
+    run("TOOLS paste of the step it holds", 0, tl_paste_same);
+    run("TOOLS paste of another step", 1, tl_paste_other);
+    run("the editor writes a dormant cell (past LEN)", 1, editor_steps_dormant);
+    run("the editor writes the step it holds", 0, editor_steps_same);
+    run("the editor writes another note", 1, editor_steps_other);
+    run("PATTERN CLEAR", 1, clear_track);
+    run("PATTERN CLEAR of an empty pattern", 0, clear_track);
+    run("ALL PATTERNS CLEAR of empty patterns", 0, clear_all);
+    run("a recorded hit", 1, rec_hit_step);
+    run("the same hit recorded onto the same step", 0, rec_hit_step);
+    (void)tie_blank;
+}
+
+static void lock_tests(void)
+{
+    fresh("locks");
+    run("a lock put", 1, lock_new);
+    run("the same lock put again", 0, lock_new);
+    run("a lock of another value", 1, lock_other);
+    run("a lock cleared", 1, lock_clear_step_has);
+    run("a lock cleared where there is none", 0, lock_clear_step_has);
+    lock_set(K, ST, P_LEVEL, 40);
+    run("the track's locks cleared", 1, lock_clear_trk);
+    run("the track's locks cleared again", 0, lock_clear_trk);
+    run("a motion event", 1, motion_event);
+    run("the same motion event", 0, motion_event);
+    run("a motion event of another value", 1, motion_event_other);
+    run("motion's PLAY off (the play mask)", 1, motion_play_off);
+    run("motion's PLAY off again", 0, motion_play_off);
+    run("motion's PLAY on", 1, motion_play_on);
+    run("motion cleared", 1, motion_clr);
+    run("motion cleared where there is none", 0, motion_clr);
+    fresh("keep");
+    run("KEEP set", 1, keep_on);
+    run("KEEP set again", 0, keep_on);
+    run("KEEP cleared", 1, keep_off);
+    run("KEEP cleared again", 0, keep_off);
+    run("KEEP on the whole track", 1, keep_all);
+    run("KEEP on the whole track again", 0, keep_all);
+    run("KEEP freed", 1, keep_free);
+    run("KEEP freed again", 0, keep_free);
+    run("a layer lock set", 1, layer_lock_on);
+    run("a layer lock set again", 0, layer_lock_on);
+    run("a layer lock cleared", 1, layer_lock_off);
+}
+
+static void sound_tests(void)
+{
+    fresh("recipe");
+    run("TIMBRE CURVE changed", 1, recipe_curve);
+    run("TIMBRE CURVE to the same value", 0, recipe_curve_same);
+    run("BRUTAL MODE changed", 1, recipe_mode);
+    run("BRUTAL MODE to the same value", 0, recipe_mode_same);
+    run("BRUT changed", 1, recipe_brut);
+    run("BRUT to the same value", 0, recipe_brut_same);
+    fresh("morph");
+    run("CAP A", 1, cap_a);
+    run("CAP A again", 0, cap_a);
+    run("CAP B with another sound", 1, cap_b_other);
+    run("CAP B again", 0, cap_b_again);
+    run("MORPH ON", 1, morph_on);
+    run("MORPH ON again", 0, morph_on);
+    run("POS", 1, morph_pos);
+    run("POS again", 0, morph_pos);
+    run("POS another", 1, morph_pos_other);
+    run("MORPH OFF", 1, morph_off);
+    run("MORPH OFF again", 0, morph_off);
+    run("a model change drops the morph with its ON", 1, ed_model_other);
+    check_("(the morph is gone)", !be_mon[K] && !(be_ep[K][0].flags & BE_EP_VALID));
+    (void)morph_clr;
+}
+
+static void engine_tests(void)
+{
+    fresh("engine");
+    publish_factory();
+    gm_runtime_reset();
+    run("a mutation is committed", 1, be_commit);
+    run("UNDO brings the other pattern and recipe back", 1, undo_it);
+    run("REDO", 1, undo_it);
+    {
+        uint32_t nat = gmrt.ctl.native_revision;
+        fresh("engine undo");
+        publish_factory();
+        gm_runtime_reset();
+        run("UNDO with nothing to undo", 0, undo_it);
+        (void)nat;
+    }
+    fresh("publish");
+    run("a factory pattern published", 1, publish_factory);
+}
+
+static void context_tests(void)
+{
+    fresh("context");
+    run("a context reset (a cue's pattern, a project)", 2, ctx_isr);
+    run("INIT ALL", 2, ctx_init_all);
+    run("a project loaded", 2, ctx_load);
+    run("the runtime reset", 2, ctx_runtime_reset);
+}
+
+static void playback_tests(void)
+{
+    fresh("playback");
+    arm_rec();
+    song.playing = 0;
+    song.rec = 0;
+    run("transport plays and the playhead moves", 0, playing);
+    run("nothing", 0, nothing);
+}
+
+static void token_tests(void)
+{
+    uint32_t e, r, e2, r2;
+    fresh("token");
+    be_sx_token(&e, &r);
+    check_("a fresh token is current", be_sx_current(e, r));
+    ed_level_same();
+    check_("a no-op leaves the token current", be_sx_current(e, r));
+    ed_level_up();
+    check_("an edit makes it stale", !be_sx_current(e, r));
+    be_sx_token(&e2, &r2);
+    check_("the new token is current", be_sx_current(e2, r2) && r2 == r + 1u);
+    ctx_isr();
+    check_("a context change makes it stale", !be_sx_current(e2, r2));
+
+    be_sx_token(&e, &r);
+    be_sx_rev = 0xFFFFFFFFu;                              /* the last revision of this epoch */
+    be_sx_token(&e, &r);
+    ed_level_up();
+    be_sx_token(&e2, &r2);
+    check_("a wrap moves the epoch (and restarts the revision)", e2 == e + 1u && r2 == 0u);
+    check_("the token from before the wrap is stale", !be_sx_current(e, r) && !be_sx_current(e, 0u));
+    check_("(the revision alone would have matched the wrapped one)", r2 == 0u && r != r2);
+
+    /* the native dependency revision is separate: a live POS / CAP / LEVEL edit leaves a staged mutation alone, a native edit does not */
+    fresh("separate");
+    {
+        uint32_t nat = gmrt.ctl.native_revision, undo = gmrt.undo_id, ok = 1;
+        ed_level_up();
+        be_morph_set_pos(K, 33);
+        be_morph_capture(K, 0);
+        ok &= gmrt.ctl.native_revision == nat && gmrt.undo_id == undo;
+        check_("session edits (LEVEL, POS, CAP) leave the native revision and the undo identity alone", ok);
+        ed_level_same();
+        gm_touch();                                       /* a native edit that stores nothing: the native side is conservative */
+        be_sx_token(&e, &r);
+        gm_touch();
+        check_("gm_touch alone moves the native revision, not the session's", gmrt.ctl.native_revision != nat && be_sx_current(e, r));
+    }
+}
+
+int main(void)
+{
+    resting_tests();
+    step_tests();
+    lock_tests();
+    sound_tests();
+    engine_tests();
+    context_tests();
+    playback_tests();
+    token_tests();
+    printf("test_be_revision: %d/%d ok\n", total - fails, total);
+    return fails ? 1 : 0;
+}

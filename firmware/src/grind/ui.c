@@ -111,12 +111,14 @@ static void gm_kit_roles(void)
     for (k = 0; k < GM_TRACKS; k++) {
         track_t *t = &trk[k];
         const dmodel_t *m = &DMODELS[GM_ROLE_KIT[k].model];
+        be_sx_fp_decl(be_fp, k);                       /* BE05: the session revision (a track already in its role keeps its token) */
         drum_set_model(t, GM_ROLE_KIT[k].model);
         t->p[P_NOTE] = GM_ROLE_KIT[k].note;
         t->p[P_E0] = (int16_t)clamp(m->edit[0].def + GM_ROLE_KIT[k].tune, m->edit[0].min, m->edit[0].max);
         if (GM_ROLE_KIT[k].decay >= 0)
             t->p[P_E1] = (int16_t)clamp(GM_ROLE_KIT[k].decay, m->edit[1].min, m->edit[1].max);
         t->pre_ed = 1;                                 /* (a SOUND knob moved since the preset: presets.c) */
+        be_sx_fp_chk_isr(be_fp, k);
     }
     fm1_irq_on();
 }
