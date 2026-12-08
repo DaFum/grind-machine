@@ -753,8 +753,12 @@ static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
         return;
 #endif
     case ED_INFO:
-        if (ed_len(cmd, n, ED_LEN_INFO))
+        if (ed_len(cmd, n, ED_LEN_INFO)) {
+#if GRIND_NATIVE
+            edbs_release();                /* a fresh handshake: a session import of the earlier connection is over */
+#endif
             ed_info();
+        }
         return;
     case ED_PAGES:
         if (ed_len(cmd, n, ED_LEN_PAGES))
@@ -905,6 +909,9 @@ static void ed_hush(uint32_t now)          /* update traffic: silent ED_SILENCE_
 {
     if (!ed.hush) {
         ed.on = 0;
+#if GRIND_NATIVE
+        edbs_release();                    /* an update takes the line: a session import is dropped */
+#endif
 #ifdef ED_HAS_BACKUP
         ed_backup_drop();                  /* an uncommitted restore: dropped, its RAM homes reloaded */
 #endif

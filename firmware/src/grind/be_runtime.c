@@ -65,6 +65,11 @@ static void be_sx_context_isr(void)
 
 static uint32_t be_sx_epoch_isr(void) { return be_sx_epoch; }
 static int be_sx_is_isr(uint32_t epoch, uint32_t rev) { return epoch == be_sx_epoch && rev == be_sx_rev; }
+static void be_sx_token_isr(uint32_t *epoch, uint32_t *rev)
+{
+    *epoch = be_sx_epoch;
+    *rev = be_sx_rev;
+}
 
 /* the token, both halves read under one guard */
 static void be_sx_token(uint32_t *epoch, uint32_t *rev)
@@ -89,40 +94,33 @@ static int be_sx_recipes_differ(void) { return memcmp(be_act, be_undo, sizeof be
 
 /* What track k's sound export reads, as bytes: the resting knobs (never an LFO's or a lock's transient), the recipe with its
  * layer locks, the morph endpoints, POS and ON, the preset the sound is a copy of and whether it was edited. A copy and a
- * byte compare, not a hash: for the compound writers (a model, a preset, a recipe) that touch many bytes. */
-typedef struct {
-    int16_t rest[P_COUNT];
-    be_recipe act;
-    be_endpoint ep[2];
-    uint8_t pos, on, pre_lo, pre_hi, pre_ed;
-} be_sx_snap_real;
-typedef char be_sx_snap_fits[sizeof(be_sx_snap_real) <= sizeof(be_sx_snap_t) ? 1 : -1];   /* (the opaque copy in core.h holds it) */
+ * byte compare, not a hash: for the compound writers (a model, a preset, a recipe) that touch many bytes. The recipe and the
+ * endpoints are held as bytes and moved by memcpy (no object is read through another type). */
+_Static_assert(sizeof(be_recipe) == 20 && sizeof(be_endpoint) == 20, "be_sx_snap_t holds a recipe and two endpoints as 20 bytes each");
 static void be_sx_snap_take(be_sx_snap_t *o, uint32_t k)
 {
-    be_sx_snap_real *s = (be_sx_snap_real *)o;
     uint32_t i;
     memset(o, 0, sizeof *o);                              /* (the padding is the same bytes every time) */
     for (i = 0; i < P_COUNT; i++)
-        s->rest[i] = be_sx_rest(k, i);
-    s->act = be_act[k];
-    s->ep[0] = be_ep[k][0];
-    s->ep[1] = be_ep[k][1];
-    s->pos = be_mpos[k];
-    s->on = be_mon[k];
-    s->pre_lo = (uint8_t)(trk[k].pre & 0xFFu);
-    s->pre_hi = (uint8_t)(trk[k].pre >> 8);
-    s->pre_ed = trk[k].pre_ed;
+        o->rest[i] = be_sx_rest(k, i);
+    memcpy(o->act, &be_act[k], sizeof o->act);
+    memcpy(o->ep[0], &be_ep[k][0], sizeof o->ep[0]);
+    memcpy(o->ep[1], &be_ep[k][1], sizeof o->ep[1]);
+    o->pos = be_mpos[k];
+    o->on = be_mon[k];
+    o->pre_lo = (uint8_t)(trk[k].pre & 0xFFu);
+    o->pre_hi = (uint8_t)(trk[k].pre >> 8);
+    o->pre_ed = trk[k].pre_ed;
 }
 static int be_sx_snap_differs(const be_sx_snap_t *o, uint32_t k)
 {
-    const be_sx_snap_real *s = (const be_sx_snap_real *)o;
     uint32_t i;
     for (i = 0; i < P_COUNT; i++)
-        if (s->rest[i] != be_sx_rest(k, i))
+        if (o->rest[i] != be_sx_rest(k, i))
             return 1;
-    return memcmp(&s->act, &be_act[k], sizeof s->act) != 0 || memcmp(&s->ep[0], &be_ep[k][0], sizeof s->ep[0]) != 0 ||
-           memcmp(&s->ep[1], &be_ep[k][1], sizeof s->ep[1]) != 0 || s->pos != be_mpos[k] || s->on != be_mon[k] ||
-           s->pre_lo != (uint8_t)(trk[k].pre & 0xFFu) || s->pre_hi != (uint8_t)(trk[k].pre >> 8) || s->pre_ed != trk[k].pre_ed;
+    return memcmp(o->act, &be_act[k], sizeof o->act) != 0 || memcmp(o->ep[0], &be_ep[k][0], sizeof o->ep[0]) != 0 ||
+           memcmp(o->ep[1], &be_ep[k][1], sizeof o->ep[1]) != 0 || o->pos != be_mpos[k] || o->on != be_mon[k] ||
+           o->pre_lo != (uint8_t)(trk[k].pre & 0xFFu) || o->pre_hi != (uint8_t)(trk[k].pre >> 8) || o->pre_ed != trk[k].pre_ed;
 }
 
 static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX, MDEC, FBK of the generic FM model */
@@ -526,7 +524,7 @@ static gm_result be_build(const gm_request *r)
     uint8_t swing;
     unsigned tr, layers, timbre;
     gm_result res;
-    if (gmrt.scratch || p.request != r->revision || p.track >= NTRK)
+    if (gm_scratch_live() || p.request != r->revision || p.track >= NTRK)
         return GM_STALE;                                  /* (a session import holds gmrt.out: the request is dropped, NOT APPLIED) */
     tr = p.track;
     layers = p.layers & (BE_RHY | BE_TIME);

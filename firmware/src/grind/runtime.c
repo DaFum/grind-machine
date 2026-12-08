@@ -39,6 +39,7 @@ static struct {
     gm_native_stage undo;                                 /* the pattern before the last GRIND publish (or, after an UNDO, the one it undid) */
     uint8_t undo_ok, undo_was_undo;
     uint8_t scratch;                                      /* the web editor's session import holds gmrt.out (editor_be.c): no generator or preview writes it */
+    uint32_t sc_e, sc_r, sc_nrev;                         /* ... the owner: the session token it began on and the request counter then */
     uint32_t undo_id;                                     /* which snapshot undo_ok speaks of: advanced by every publish, edit and reset */
     gm_pattern out;
     union {
@@ -298,9 +299,18 @@ static gm_result gm_runtime_base(void)
     }
     return GM_OK;
 }
+/* The import that owns gmrt.out is over when the session it began on is gone (a project load, a cue's pattern, any edit) or a
+ * request was submitted since: it is released here, before the generator or a preview would meet it. Main loop, outside a
+ * guard (be_sx_current takes one). 1: it is owned and still valid (the bytes are not free). */
+static int gm_scratch_live(void)
+{
+    if (gmrt.scratch && !(be_sx_current(gmrt.sc_e, gmrt.sc_r) && gmrt.next_rev == gmrt.sc_nrev))
+        gmrt.scratch = 0;
+    return gmrt.scratch;
+}
 static gm_result gm_runtime_make(const gm_config *cfg)
 {
-    gm_result res = gmrt.scratch ? GM_STALE : gm_runtime_base();   /* (an import under way: the preview and a request wait, NOT APPLIED) */
+    gm_result res = gm_scratch_live() ? GM_STALE : gm_runtime_base();   /* (an import under way: a request waits, NOT APPLIED) */
     return res == GM_OK ? gm_generate(cfg, &gmrt.u.base, &gmrt.out) : res;
 }
 

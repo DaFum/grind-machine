@@ -21,6 +21,7 @@ static int ed_restoring(void) { return 0; }
 
 static uint32_t edbe_busy(void)                     /* ED_BE_READY, or why the export / import is not offered */
 {
+    uint32_t k;
     if (chain.running)
         return ED_BE_CHAIN;
     if (ed_restoring())
@@ -33,6 +34,9 @@ static uint32_t edbe_busy(void)                     /* ED_BE_READY, or why the e
         return ED_BE_OTA;
     if (song.g[G_CLOCK])
         return ED_BE_EXTCLK;
+    for (k = 0; k < NTRK; k++)                       /* a preset audition holds temporary model / knob / FX values: the export would describe it */
+        if (be_morph_auditioning(k))
+            return ED_BE_PREVIEW;
     return ED_BE_READY;
 }
 
@@ -67,6 +71,20 @@ static int edbe_gather(be_session *s, uint32_t e, uint32_t r)
     return 1;
 }
 
+/* the loaded slot and the variation playing, under the same guard as the token comparison (a queued variation switches in the ISR,
+ * which moves the epoch): 1 and the pair, or 0 when the token has gone */
+static int edbe_ctx(uint32_t e, uint32_t r, uint32_t *slot, uint32_t *var)
+{
+    int ok;
+    int32_t ld;
+    fm1_irq_off();
+    ok = be_sx_is_isr(e, r);
+    ld = proj_loaded();
+    *slot = ld >= 0 ? (uint32_t)ld : ED_NONE;
+    *var = ld >= 0 ? var_cur : ED_NONE;
+    fm1_irq_on();
+    return ok;
+}
 static void edbe_stale(uint32_t cmd) { ed_fail(cmd, ED_E_STALE, ED_D_CHANGED, "SESSION CHANGED"); }
 static void edbe_token(uint32_t e, uint32_t r)
 {
@@ -83,21 +101,18 @@ static void edbe_status(uint32_t cmd)
 {
     be_session s;
     uint8_t rec[BE_SESSION_LEN];
-    uint32_t e, r, busy = edbe_busy(), crc = 0, slot = ED_NONE, var = ED_NONE;
-    int32_t ld;
+    uint32_t e, r, busy = edbe_busy(), crc = 0, slot, var;
     be_sx_token(&e, &r);
     if (!busy) {
-        if (!edbe_gather(&s, e, r) || !be_sx_current(e, r)) {
+        if (!edbe_gather(&s, e, r) || !edbe_ctx(e, r, &slot, &var)) {   /* (the CRC below is of the bytes gathered under this token) */
             edbe_stale(cmd);
             return;
         }
         be_session_encode(&s, rec);
         crc = be_crc32(0, rec, BE_SESSION_LEN);
-    }
-    ld = proj_loaded();
-    if (ld >= 0) {
-        slot = (uint32_t)ld;
-        var = var_cur;
+    } else if (!edbe_ctx(e, r, &slot, &var)) {
+        edbe_stale(cmd);
+        return;
     }
     edbe_ok(cmd, ED_BE_STATUS);
     edbe_token(e, r);
@@ -297,18 +312,12 @@ static void edbe_get(uint32_t cmd, const uint8_t *a, uint32_t n)
  * IRQ guard (CRC, be_session_decode: size, fields, a MOVE other than 100 refused) and then taken over in one short guard that
  * re-checks the token, the stopped transport and the idle generator: all of the record or none. One owner; it ends on COMMIT,
  * ABORT, any refusal, a stale token, a busy state and ED_BE_SET_IDLE_MS of silence. Nothing here writes flash. */
-static struct { uint8_t on; uint16_t got; uint32_t e, r, crc, next_rev, ms; } edbs;
+static struct { uint16_t got; uint32_t crc, ms; } edbs;   /* (the owner and its token: gmrt.scratch, sc_e, sc_r, sc_nrev) */
 _Static_assert(sizeof(gm_pattern) >= BE_SESSION_LEN, "the import's scratch is the first 576 bytes of gmrt.out");
 
 static void edbs_release(void)
 {
-    edbs.on = 0;
     gmrt.scratch = 0;
-}
-static void edbe_tick(uint32_t now)
-{
-    if (edbs.on && now - edbs.ms > ED_BE_SET_IDLE_MS)
-        edbs_release();
 }
 static uint32_t edbe_set_busy(void)                 /* 0, or why an import may not start / go on (reads only: also fine under the guard) */
 {
@@ -319,10 +328,16 @@ static uint32_t edbe_set_busy(void)                 /* 0, or why an import may n
         return ED_BE_PLAYING;
     if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending || cue.q_gm || cue.q_slot || cue.q_var)
         return ED_BE_GEN;
-    for (k = 0; k < NTRK; k++)
-        if (be_morph_auditioning(k))
-            return ED_BE_PREVIEW;
     return 0;
+}
+/* every ed_service pass: an import ends on its own when it idles, the host is gone (USB), or what it needs is gone (the session it
+ * began on, a stopped transport, an idle generator); gm_scratch_live also lets the generator and the previews end it first */
+static void edbe_tick(uint32_t now)
+{
+    if (!gmrt.scratch)
+        return;
+    if (now - edbs.ms > ED_BE_SET_IDLE_MS || !usb.config || !gm_scratch_live() || edbe_set_busy())
+        edbs_release();
 }
 static void edbs_busy_fail(uint32_t cmd, uint32_t b)
 {
@@ -333,7 +348,7 @@ static void edbs_busy_fail(uint32_t cmd, uint32_t b)
 static int edbs_gate(uint32_t cmd, const uint8_t *a)
 {
     uint32_t b;
-    if (!edbs.on) {
+    if (!gm_scratch_live()) {
         ed_fail(cmd, ED_E_STALE, ED_D_ORDER, "NO IMPORT");
         return 0;
     }
@@ -341,7 +356,7 @@ static int edbs_gate(uint32_t cmd, const uint8_t *a)
         edbs_busy_fail(cmd, b);
         return 0;
     }
-    if (ed_get_u35(a + 1) != edbs.e || ed_get_u35(a + 6) != edbs.r || !be_sx_current(edbs.e, edbs.r) || gmrt.next_rev != edbs.next_rev) {
+    if (ed_get_u35(a + 1) != gmrt.sc_e || ed_get_u35(a + 6) != gmrt.sc_r) {
         edbs_release();
         edbe_stale(cmd);
         return 0;
@@ -371,13 +386,12 @@ static void edbs_begin(uint32_t cmd, const uint8_t *a)
         edbe_stale(cmd);
         return;
     }
-    edbs.on = 1;
     edbs.got = 0;
-    edbs.e = e;
-    edbs.r = r;
     edbs.crc = ed_get_u35(a + 13);
-    edbs.next_rev = gmrt.next_rev;
     edbs.ms = fm1_ms;
+    gmrt.sc_e = e;
+    gmrt.sc_r = r;
+    gmrt.sc_nrev = gmrt.next_rev;
     gmrt.scratch = 1;
     edbs_received(cmd, ED_BE_SET_BEGIN);
 }
@@ -411,7 +425,7 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
 {
     be_session s;
     const uint8_t *rec = (const uint8_t *)&gmrt.out;
-    uint32_t e, r, k, busy, cur, changed = 0;
+    uint32_t e, r, k, busy, cur, changed = 0, nofm = 0;
     if (!edbs_gate(cmd, a))
         return;
     if (edbs.got != BE_SESSION_LEN) {
@@ -428,30 +442,35 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
         ed_fail(cmd, ED_E_REFUSED, ED_D_INVALID, "INVALID SESSION");
         return;
     }
-    e = edbs.e;
-    r = edbs.r;
+    e = gmrt.sc_e;
+    r = gmrt.sc_r;
     fm1_irq_off();                                   /* the whole take-over: a few hundred bytes, compared and copied */
     busy = edbe_set_busy();
-    cur = be_sx_is_isr(e, r) && gmrt.next_rev == edbs.next_rev;
+    cur = be_sx_is_isr(e, r) && gmrt.next_rev == gmrt.sc_nrev;
     if (!busy && cur) {
-        changed = memcmp(be_act, s.rec, sizeof be_act) || memcmp(be_ep, s.ep, sizeof be_ep) || memcmp(be_mpos, s.pos, sizeof be_mpos) ||
-                  memcmp(be_mon, s.on, sizeof be_mon) || memcmp(gmrt.lock, s.keep, sizeof gmrt.lock);
-        if (changed) {
-            gm_touch_isr();                          /* (a candidate and the undo are of the old pattern) */
-            gm_note.valid = 0;
-            memcpy(be_act, s.rec, sizeof be_act);
-            memcpy(be_undo, s.rec, sizeof be_undo);
-            memcpy(be_ep, s.ep, sizeof be_ep);
-            memcpy(be_mpos, s.pos, sizeof be_mpos);
-            memcpy(be_mon, s.on, sizeof be_mon);
-            memset(be_mlat, 0xFF, sizeof be_mlat);
-            memcpy(gmrt.lock, s.keep, sizeof gmrt.lock);
-            be_sx_bump_isr();                        /* once, for all of it */
+        for (k = 0; k < NTRK; k++)                   /* an enabled morph needs this track to be the FM voice its endpoints are of (be_morph_ready) */
+            if (s.on[k] && (trk[k].p[P_MODEL] != DM_FM || s.ep[k][0].model != DM_FM))
+                nofm = 1;
+        if (!nofm) {
+            changed = memcmp(be_act, s.rec, sizeof be_act) || memcmp(be_ep, s.ep, sizeof be_ep) || memcmp(be_mpos, s.pos, sizeof be_mpos) ||
+                      memcmp(be_mon, s.on, sizeof be_mon) || memcmp(gmrt.lock, s.keep, sizeof gmrt.lock);
+            if (changed) {
+                gm_touch_isr();                      /* (a candidate and the undo are of the old pattern) */
+                gm_note.valid = 0;
+                memcpy(be_act, s.rec, sizeof be_act);
+                memcpy(be_undo, s.rec, sizeof be_undo);
+                memcpy(be_ep, s.ep, sizeof be_ep);
+                memcpy(be_mpos, s.pos, sizeof be_mpos);
+                memcpy(be_mon, s.on, sizeof be_mon);
+                memset(be_mlat, 0xFF, sizeof be_mlat);
+                memcpy(gmrt.lock, s.keep, sizeof gmrt.lock);
+                be_sx_bump_isr();                    /* once, for all of it */
+            }
+            be_sx_token_isr(&e, &r);                 /* the token of the state this COMMIT left, before an ISR writer (a learned CC) can move it */
         }
     }
     fm1_irq_on();
     edbs_release();
-    (void)k;
     if (busy) {
         ed_fail(cmd, ED_E_BUSY, ED_D_BE_BUSY + busy, busy == ED_BE_EXTCLK ? "CLK INT REQUIRED" : "NOT NOW");
         return;
@@ -460,7 +479,10 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
         edbe_stale(cmd);
         return;
     }
-    be_sx_token(&e, &r);
+    if (nofm) {
+        ed_fail(cmd, ED_E_REFUSED, ED_D_INVALID, "MORPH NEEDS AN FM VOICE");
+        return;
+    }
     edbe_ok(cmd, ED_BE_SET_COMMIT);
     edbe_token(e, r);
     ed_b(changed ? 1u : 0u);

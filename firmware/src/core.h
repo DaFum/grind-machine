@@ -36,8 +36,10 @@ static void be_sx_context_isr(void);                   /* ... the whole context 
 typedef struct be_sx_snap_s be_sx_snap_t;                /* (complete below, once P_COUNT is known) */
 static void be_sx_snap_take(be_sx_snap_t *s, uint32_t k);
 static int be_sx_snap_differs(const be_sx_snap_t *s, uint32_t k);   /* 1: any byte of it is not what the copy holds */
-static int be_sx_is_isr(uint32_t epoch, uint32_t rev);           /* 1: the token is current (IRQ off, or in the ISR) */
+static int be_sx_is_isr(uint32_t epoch, uint32_t rev);
+static void be_sx_token_isr(uint32_t *epoch, uint32_t *rev);       /* ... the token itself (IRQ off, or in the ISR) */           /* 1: the token is current (IRQ off, or in the ISR) */
 static uint32_t be_sx_epoch_isr(void);                          /* (its epoch alone: IRQ off, or in the ISR; the guard is not nestable) */
+static int be_sx_current(uint32_t epoch, uint32_t rev);          /* (main loop: takes its own guard) */
 static void be_sx_token(uint32_t *epoch, uint32_t *rev);       /* (the session token: epoch moves with a context change) */
 static int be_sx_recipes_differ(void);                   /* (the live recipes against the ones kept for UNDO) */
 #define be_sx_rest(k, id) (motion_param(id) ? motion_rest((k), (id)) : *motion_slot(&trk[k], (id)))   /* what the export reads: a knob motion can record rests in motion's base, any other in its own byte (the base is a stale copy of it) */
@@ -169,7 +171,10 @@ enum {                          /* per-track parameters */
     P_COUNT
 };
 #if GRIND_NATIVE
-struct be_sx_snap_s { uint32_t b[(P_COUNT * 2u + 80u + 3u) / 4u]; };   /* (4-byte aligned: be_runtime.c reads it as be_sx_snap_real) */
+struct be_sx_snap_s {                                    /* what track k's sound export reads (be_runtime.c): typed members, each read as its own type; the recipe and the endpoints as bytes (memcpy) */
+    int16_t rest[P_COUNT];
+    uint8_t act[20], ep[2][20], pos, on, pre_lo, pre_hi, pre_ed;
+};
 #endif
 #define P_NSTORED P_RKEY         /* the parameters in a project's block (FDRE: P_MODEL .. P_LS4DEPTH) */
 
