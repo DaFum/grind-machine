@@ -1353,7 +1353,8 @@ static void bs_race_hook(void)                          /* the ISR / a button wr
         if (be_mpos[0] != 80)
             return;                                     /* (not applied yet: wait for the guard's end) */
         be_sx_bump_isr();
-    }
+    } else if (bs_race == 4)
+        gm_runtime_stop();                              /* STOP / CUT in the ISR */
     bs_race = 0;
 }
 static void t_be_set(void)
@@ -1518,6 +1519,34 @@ static void t_be_set(void)
     check("BE_SET: a request submitted meanwhile (the counter moves) is not eaten either",
           rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (gmrt.next_rev++, 1) && gm_runtime_make(&gmrt.ctl.active_config) != GM_STALE && !gmrt.scratch);
     be_sx_token(&e1, &r1);
+    /* STOP / CUT (gm_runtime_stop) ends the import in an unchanged context: no continuation, scratch reusable, live bytes intact */
+    {
+        bs_snap_t keep;
+        bs_snap(&keep);
+        check("BE_SET: STOP/CUT between DATA and DATA: refused (ORDER), nothing changed, scratch free, a fresh BEGIN works",
+              rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && rc_is(bs_data(e1, r1, 0, rec, 256), 0, 0) && gmrt.scratch &&
+                  (fm1_irq_off(), gm_runtime_stop(), fm1_irq_on(), !gmrt.scratch) && rc5(bs_data(e1, r1, 256, rec + 256, 256)) && bs_same(&keep) &&
+                  rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && gmrt.scratch && rc_is(bs_op(ED_BE_SET_ABORT, 0, 0), 0, 0));
+        check("BE_SET: STOP/CUT between all DATA and COMMIT: COMMIT refused, live bytes intact",
+              rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, rec) && (fm1_irq_off(), gm_runtime_stop(), fm1_irq_on(), 1) &&
+                  rc5(bs_op(ED_BE_SET_COMMIT, e1, r1)) && bs_same(&keep) && !gmrt.scratch);
+    }
+    /* a physical STYLE / layer request admitted while the import is current: the player's hand wins, the import is over, the request lives */
+    {
+        gm_config c = gmrt.ctl.active_config;
+        be_sx_token(&e1, &r1);
+        check("BE_SET: a STYLE request admitted between BEGIN and DATA wins: the request is pending, the import ends (ORDER), scratch free",
+              rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && rc_is(bs_data(e1, r1, 0, rec, 256), 0, 0) && gmrt.scratch &&
+                  gm_runtime_submit(&c, GM_BOUNDARY_STEP, GM_REQUEST_STYLE) == GM_OK && gmrt.ctl.has_pending && !gmrt.scratch &&
+                  rc5(bs_data(e1, r1, 256, rec + 256, 256)));
+        gm_runtime_stop();
+        be_sx_token(&e1, &r1);
+        check("BE_SET: a layer request admitted while the import is current wins the same way",
+              rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && gmrt.scratch && be_submit_cfg(1, BE_ALL, &c) == GM_OK && gmrt.ctl.has_pending &&
+                  !gmrt.scratch && rc5(bs_op(ED_BE_SET_COMMIT, e1, r1)));
+        gm_runtime_stop();
+        be_sx_token(&e1, &r1);
+    }
     memset(&gm_pv, 0, sizeof gm_pv);
     check("BE_SET: a style preview waits while the import is valid (PV_BUSY, not a cached failure) and is made after it ends",
           rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (gm_pv_update(), gm_pv.state == PV_BUSY) && rc_is(bs_op(ED_BE_SET_ABORT, 0, 0), 0, 0) &&
@@ -1623,6 +1652,11 @@ static void t_be_set(void)
           rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, bad) && (bs_race = 2, bs_skip = 1, host_irq_hook = bs_race_hook, 1) &&
               rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_BUSY, ED_D_BE_BUSY + ED_BE_PLAYING) && (host_irq_hook = 0, song.playing = 0, 1) &&
               bs_same(&before) && !gmrt.scratch);
+    be_sx_token(&e1, &r1);
+    bs_snap(&before);
+    check("BE_SET: STOP/CUT between the gate and the take-over: COMMIT refused, nothing applied",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, bad) && (bs_race = 4, bs_skip = 1, host_irq_hook = bs_race_hook, 1) &&
+              rc5(bs_op(ED_BE_SET_COMMIT, e1, r1)) && (host_irq_hook = 0, 1) && bs_same(&before) && !gmrt.scratch);   /* (the hook lands inside the gate: the guarded `gmrt.scratch` recheck has no earlier window in the host harness) */
 }
 #else
 static void t_be_get(void) {}

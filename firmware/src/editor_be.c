@@ -446,7 +446,7 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
     r = gmrt.sc_r;
     fm1_irq_off();                                   /* the whole take-over: a few hundred bytes, compared and copied */
     busy = edbe_set_busy();
-    cur = be_sx_is_isr(e, r) && gmrt.next_rev == gmrt.sc_nrev;
+    cur = gmrt.scratch && be_sx_is_isr(e, r) && gmrt.next_rev == gmrt.sc_nrev;   /* (STOP / CUT may have ended it since the gate) */
     if (!busy && cur) {
         for (k = 0; k < NTRK; k++)                   /* an enabled morph needs this track to be the FM voice its endpoints are of (be_morph_ready) */
             if (s.on[k] && (trk[k].p[P_MODEL] != DM_FM || s.ep[k][0].model != DM_FM))

@@ -438,6 +438,7 @@ static gm_result be_submit_cfg(uint8_t track, uint8_t layers, const gm_config *p
         layers &= (uint8_t)~BE_TMBR;                      /* (the timbre recipe drives the generic FM model only) */
     if (!layers || chain.running)
         return GM_UNSUPPORTED;
+    gmrt.scratch = 0;                                     /* (admission policy: the player's hand wins; a session import under way ends, its next DATA / COMMIT says ORDER) */
     memset(&r, 0, sizeof r);
     if (!++gmrt.next_rev)
         ++gmrt.next_rev;                                  /* (0 is no request) */

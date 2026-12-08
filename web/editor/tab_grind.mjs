@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { CAP, CMD, GRIND, GRIND_MAX, SF } from "./proto.mjs";
 import { SessionModel } from "./be_session.mjs";
+import { clockGuard } from "./session.mjs";
+import { chooser } from "./ui.mjs";
 
 const STYLES = [
   "Traditional", "Hammer", "Bomb", "Gravity", "Grind Blast", "D-Beat", "Skank", "Doublebass",
@@ -9,7 +11,8 @@ const STYLES = [
 ];
 const ROLES = ["Kick", "Snare", "Hi-hat", "Ride", "Crash", "China", "High tom", "Low tom"];
 
-function mount(panel, { session, confirm }) {
+function mount(panel, ctx) {
+  const { session, confirm } = ctx;
   panel.innerHTML = `
     <h2>GRIND</h2>
     <p>Generate a pattern across eight tracks. Stop playback and use <strong>Patterns → Save on FM-1</strong> to save the loaded project. If no project is loaded, choose a slot with <strong>SAVE</strong> on the device.</p>
@@ -101,6 +104,7 @@ function mount(panel, { session, confirm }) {
   });
 
   const sx = new SessionModel(session);
+  sx.guard = () => clockGuard(session, chooser(ctx), (t) => ctx.toast?.(t)); // playing with SYNC out on: a 7 ms clock hold per frame: Stop / Continue / Cancel
   let sxBusy = false;
   const sxRun = async (fn) => { sxBusy = true; render(); try { await fn(); } finally { sxBusy = false; render(); } };
   get("[data-sx-read]").addEventListener("click", () => sxRun(() => sx.exportNow()));

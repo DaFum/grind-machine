@@ -386,9 +386,13 @@ any live write (OFF is always accepted). The COMMIT reply's token is taken insid
 One import at a time. It ends on COMMIT, ABORT, a refusal at BEGIN or COMMIT (CRC, invalid record, busy, stale), and it is
 **released by the device** (the next request then says rc 5 detail 34 ORDER) after 5 s without a request, when USB is deconfigured,
 on a valid INFO (a new handshake), on update traffic / `WATCH 0` (`ed_hush`), and when the session changed under it (the token or
-the revision the pattern generator was asked for moved: a context change, a cue, a generator run). An incomplete COMMIT or an
+the revision the pattern generator was asked for moved: a context change, a cue, a generator run), on STOP / CUT, and when a physical STYLE / MUT or layer MUT is
+admitted (the player's hand wins: the request lives, the import ends). An incomplete COMMIT or an
 out-of-order DATA does NOT end it: the page sends ABORT. While an import is owned a waiting preview shows busy rather than a
 cached failure. Refusals: rc 2 detail 25 (CRC), 26 (invalid record), rc 5 (33 CHANGED, 34 ORDER), rc 6 as above.
+
+A session transfer is a large one: the tab asks the same Stop / Continue / Cancel question as §4 rule 8 before a read or an import while the FM-1
+plays with SYNC out on (Cancel sends no BE_GET).
 
 Page flow (web/editor/be_session.mjs): export = STATUS, the record, the base, END, then save; import = STATUS, (matched base: read the
 device's base: it must equal the one the file was exported with, else nothing is sent), BEGIN, DATA, COMMIT, read the record back

@@ -109,6 +109,7 @@ static void gm_context_isr(void)
 /* STOP (seq_stop -> cue_stop) and a load or context reset: nothing pending, nothing waiting for a boundary. */
 static void gm_runtime_stop(void)
 {
+    gmrt.scratch = 0;                                     /* (STOP / CUT ends a session import too: its next DATA or COMMIT is refused; one byte, ISR or main loop) */
     gm_ctl_cancel(&gmrt.ctl);
     cue.q_gm = 0;
 }
@@ -265,6 +266,7 @@ static gm_result gm_runtime_submit(const gm_config *c, gm_boundary at, gm_reques
     gm_result v;
     if (chain.running || (at != GM_BOUNDARY_STEP && at != GM_BOUNDARY_PATTERN))
         return GM_UNSUPPORTED;
+    gmrt.scratch = 0;                                     /* (admission policy: the player's hand wins; a session import under way ends, its next DATA / COMMIT says ORDER) */
     memset(&r, 0, sizeof r);
     if (!++gmrt.next_rev)
         ++gmrt.next_rev;                                  /* (0 is no request) */

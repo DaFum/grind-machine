@@ -77,7 +77,7 @@ async function access() {
   if (MOCK) {
     if (!mock) {
       const { createMockDevice, loadDeviceData } = await import("./mock_device.mjs");
-      mock = createMockDevice(await loadDeviceData({ native: true }), { latency: 2, grind: true }); // a GRIND_NATIVE=1 device
+      mock = createMockDevice(await loadDeviceData({ native: true }), { latency: 2, grind: true, be: true }); // a GRIND_NATIVE=1 device (GRIND and the session transfer)
       await seedMockSample(mock);
       setInterval(() => mock.deliver(mock.advance(100)), 100); // the device's clock runs (WATCH, the update silence)
       mockBar(mock);

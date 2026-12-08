@@ -311,7 +311,15 @@ export function parseSessionFile(bytes) {
  * written without apply(): a package is applied against its OWN basis; a bare record has none and needs
  * apply({ metadataOnly: true }). The held export is never used as the file's basis. */
 export class SessionModel {
-  constructor(session) { this.session = session; this.state = "idle"; this.message = ""; this.held = null; this.file = null; this.seq = 0; }
+  constructor(session) { this.session = session; this.state = "idle"; this.message = ""; this.held = null; this.file = null; this.seq = 0; this.guard = null; }
+  /** a transfer is about to start: the tab's clockGuard (playing with SYNC out on: Stop / Continue / Cancel). false: nothing is sent */
+  async #go(what) {
+    if (this.guard && !(await this.guard())) {
+      this.state = this.file ? "loaded" : this.held ? "held" : "idle"; this.message = `Cancelled: ${what} was not started.`;
+      return false;
+    }
+    return true;
+  }
   get available() { return this.session.has(CMD.BE_GET) && this.session.has(CMD.BE_SET); }
   #fail(e) {
     if (!(e instanceof BeError)) { this.state = "error"; this.message = e.message || String(e); return false; }
@@ -329,6 +337,7 @@ export class SessionModel {
     } catch (e) { this.#fail(e); return null; }
   }
   async exportNow() {
+    if (!(await this.#go("the read"))) return null;
     this.state = "reading"; this.message = "Reading the session from the FM-1…";
     try {
       this.held = await readExport(this.session);
@@ -363,6 +372,7 @@ export class SessionModel {
     const f = this.file;
     if (!f) { this.state = "error"; this.message = "No session file loaded."; return null; }
     if (!f.base && !metadataOnly) { this.state = "error"; this.message = "This file has no basis to check the FM-1's patterns against: confirm to apply the recipes, morphs and KEEP only."; return null; }
+    if (!(await this.#go("the import"))) return null;
     this.state = "applying"; this.message = "Sending the session to the FM-1…";
     try {
       const r = await writeImport(this.session, f.record, { expectBase: f.base });

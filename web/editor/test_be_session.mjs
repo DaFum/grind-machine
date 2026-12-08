@@ -10,6 +10,7 @@
 import { pathToFileURL } from "node:url";
 import * as P from "./proto.mjs";
 import { BEV1, BeError, SessionModel, baseDigest, decodeSession, encodeSession, readBase, readExport, readStatus, writeImport } from "./be_session.mjs";
+import { clockGuard } from "./session.mjs";
 import { createMockDevice, loadDeviceData } from "./mock_device.mjs";
 import { connect } from "./session.mjs";
 
@@ -248,6 +249,55 @@ export async function runBeTests(log = console.log) {
       const e1 = await readExport(s3);
       ok(e1.token.rev > e0.token.rev && e1.base.automation.play === (m3.img().lockOn & 255) && e1.base.automation.play !== e0.base.automation.play, "mock parity: a PLAY mask change moves the token and shows in the base");
       s3.close();
+    }
+    // F-06: the clock guard asks before a session transfer (playing, SYNC out on); Cancel sends nothing, Continue goes, Stop waits
+    {
+      const { m: mc, s: sc } = await start();
+      const sync = data.G.indexOf("SYNC"), asked = [], answers = [];
+      const mo2 = new SessionModel(sc);
+      mo2.guard = () => clockGuard(sc, async (msg, opts) => { asked.push(opts.join()); return answers.shift(); }, () => {}, 400);
+      mc.g[sync] = 3;
+      mc.play();
+      for (let i = 0; i < 100 && !sc.state.playing; i++) await new Promise((r) => setTimeout(r, 5));
+      let n = mc.received.length;
+      answers.push("Cancel");
+      ok(await mo2.exportNow() === null && asked.length === 1 && mo2.state === "idle" && /Cancelled/.test(mo2.message) &&
+        !calls(mc, n, CMD.BE_GET).length, "clock guard: Cancel starts no BE_GET export sequence");
+      n = mc.received.length; answers.push("Continue");
+      ok((await mo2.exportNow()) && calls(mc, n, CMD.BE_GET).length > 0 && asked.length === 2, "clock guard: Continue exports while playing");
+      n = mc.received.length; answers.push("Stop");
+      const pending = mo2.exportNow();
+      await new Promise((r) => setTimeout(r, 50));
+      ok(!calls(mc, n, CMD.BE_GET).length, "clock guard: Stop waits for the FM-1 to stop before any BE_GET");
+      mc.stop();
+      ok((await pending) && calls(mc, n, CMD.BE_GET).length > 0, "clock guard: ... and the export runs once it stopped");
+      sc.close();
+    }
+    // F-08 + shared KEEP: a context replacement resets the session-owned bytes (layer locks stay), moves the epoch, drops an import
+    {
+      const { m: mk, s: sk } = await start();
+      const e0 = await readExport(sk);
+      await writeImport(sk, gold, { expectBase: e0.base });
+      const imp = decodeSession(mk.be.rec);
+      ok(imp.keep[3] === 5 && mk.grind.kept[0][24] === 1 && mk.grind.kept[0][26] === 1 && mk.grind.kept[0][25] === 0, "shared KEEP: an import lands in the GRIND KEEP state");
+      mk.grind.kept[2][5] = 1;
+      const e1 = await readExport(sk);
+      ok((decodeSession(e1.record).keep[(2 * 64 + 5) >> 3] >> 5 & 1) === 1 && e1.token.rev > e0.token.rev, "shared KEEP: a KEEP step set through GRIND shows in the record and moves the token");
+      const st0 = await readStatus(sk);
+      await sk.request(CMD.BE_SET, { op: BE.SET.BEGIN, epoch: st0.epoch, rev: st0.rev, total: 576, crc: P.crc32(gold) });
+      mk.switchTo(1, 0);
+      const e2 = await readExport(sk), sw = decodeSession(e2.record);
+      ok(e2.token.epoch > st0.epoch && !mk.be.imp && sw.on.every((x) => !x) && sw.pos.every((x) => !x) && sw.keep.every((x) => !x) &&
+        sw.endpoints.every((pair) => pair.every((x) => !x.flags && x.p.every((v) => !v))) && sw.recipes[1].locks === 2 && sw.recipes[1].amount === 0 && mk.grind.kept.every((r) => r.every((v) => !v)),
+      "context replaced (slot switch): endpoints, POS, ON, recipes and KEEP are neutral, the layer locks stay, the import is gone, the epoch moved");
+      ok(await code(sk.request(CMD.BE_GET, { op: BE.GET.END, epoch: st0.epoch, rev: st0.rev }).catch((x) => { throw new BeError("stale", x.message); })) === "stale", "context replaced: the old token is stale");
+      sk.close();
+    }
+    // F-07: the native mock has the capability and GRIND together; the older fixtures stay
+    {
+      const nb = createMockDevice(data, { be: true }), ng = createMockDevice(data, { grind: true }), n0 = createMockDevice(data, {});
+      ok((nb.o.caps & 0x400) && (nb.o.caps & P.CAP.GRIND), "native BE mock: SESSION (0x400) and GRIND are advertised together");
+      ok(!(ng.o.caps & 0x400) && (ng.o.caps & P.CAP.GRIND) && !(n0.o.caps & 0x400) && !(n0.o.caps & P.CAP.GRIND), "older fixtures: native without BE, and Native0, have no SESSION");
     }
     // strict base headers: a reply for another section/track/range is refused
     {

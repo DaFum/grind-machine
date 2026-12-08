@@ -95,6 +95,7 @@ export class MockDevice {
     this.o = { name: "Hortator", editor: true, firmware: "1.0.0", major: PROTO.major, minor: PROTO.minor,
       magic: PROTO.magic, caps: CAP.LIVE | CAP.PRESETS | CAP.PATTERNS | CAP.BACKUP | CAP.RESTORE | CAP.NUDGE | CAP.UPR2 | CAP.SAMPLES, latency: 1,
       seed: 7, ...opts };
+    if (opts.be && opts.grind === undefined) opts.grind = true; // a native firmware with the session transfer always has GRIND too (`be: true, grind: false` stays possible for a test)
     if (opts.grind) {
       this.o.caps |= CAP.GRIND;
       // The mock exercises the editor protocol and UI. Rhythm generation runs on the real firmware.
@@ -325,6 +326,7 @@ export class MockDevice {
     this.sel = img.sel;
     this.varCur = 0;
     this.loadVar(0);
+    this.beContext();
   }
   fileLive() { // the live steps and knobs back into the loaded slot's image (a write-back)
     const img = this.img();
@@ -349,8 +351,10 @@ export class MockDevice {
   }
   switchTo(s, v) {
     if (s === this.loaded) {
+      const was = this.varCur;
       this.fileLive();
       this.loadVar(v);
+      if (v !== was) this.beContext();
       return;
     }
     this.fileLive();
@@ -360,6 +364,7 @@ export class MockDevice {
     img.tracks.forEach((t, k) => { this.tracks[k].p = this.liveParams(t.p); this.tracks[k].pre = t.pre; this.tracks[k].preEd = t.preEd; });
     this.loadVar(0);
     if (v) this.loadVar(v);
+    this.beContext();
   }
   liveImage() { // the loaded slot's image with the live state written back (not stored)
     const save = { img: clone({ ...this.img(), old: null }), old: this.img().old };
@@ -583,9 +588,30 @@ export class MockDevice {
   beSig() {
     return JSON.stringify([this.g, this.tracks.map((t) => [t.p, t.steps]), this.img().locks, this.img().lockOn, Array.from(this.be.rec)]);
   }
+  /** the record with the GRIND KEEP mask in it (one source of truth: grind.kept, bit track * 64 + step) */
+  beKeep() {
+    if (!this.grind) return;
+    const s = decodeSession(this.be.rec), keep = Array(64).fill(0);
+    this.grind.kept.forEach((row, t) => row.forEach((v, i) => { if (v) keep[(t * 64 + i) >> 3] |= 1 << (i & 7); }));
+    if (keep.some((x, i) => x !== s.keep[i])) { s.keep = keep; this.be.rec = encodeSession(s); }
+  }
+  /** the project / pattern context was replaced (firmware gm_context_isr + be_context_reset): recipes, endpoints, POS, ON and KEEP go
+   * back to neutral, the layer locks stay, an import in progress is gone, the epoch moves */
+  beContext() {
+    if (!this.be?.ctx) return; // (before the first request there is no session context yet)
+    const old = decodeSession(this.be.rec), s = neutralSession();
+    s.recipes.forEach((r, i) => { r.locks = old.recipes[i].locks; });
+    this.be.rec = encodeSession(s);
+    if (this.grind) this.grind.kept = Array.from({ length: 8 }, () => Array(64).fill(0));
+    this.be.imp = null;
+    this.be.epoch++;
+    this.be.ctx = `${this.loaded}/${this.varCur}`;
+    this.be.sig = this.beSig();
+  }
   beSync() { // a request about the session: whatever moved since the last one (any writer, the tests' hooks too) is one more revision
+    this.beKeep();
     const ctx = `${this.loaded}/${this.varCur}`, sig = this.beSig();
-    if (this.be.ctx && ctx !== this.be.ctx) this.be.epoch++;
+    if (this.be.ctx && ctx !== this.be.ctx) this.beContext();
     else if (this.be.sig && sig !== this.be.sig) this.be.rev++;
     this.be.ctx = ctx;
     this.be.sig = sig;
@@ -677,7 +703,11 @@ export class MockDevice {
     if (crc32(imp.buf) !== imp.crc) refuse(RC.REFUSED, DETAIL.CRC, "BAD CRC");
     try { decodeSession(imp.buf); } catch { refuse(RC.REFUSED, DETAIL.INVALID, "INVALID SESSION"); }
     const changed = imp.buf.some((x, i) => x !== be.rec[i]) ? 1 : 0;
-    if (changed) { be.rec = imp.buf; be.rev++; be.sig = this.beSig(); }
+    if (changed) {
+      be.rec = imp.buf;
+      if (this.grind) { const k = decodeSession(imp.buf).keep; this.grind.kept = Array.from({ length: 8 }, (_, t) => Array.from({ length: 64 }, (_, i) => (k[(t * 64 + i) >> 3] >> (i & 7)) & 1)); this.invalidateGrind?.(); }
+      be.rev++; be.sig = this.beSig();
+    }
     return { op: a.op, epoch: be.epoch, rev: be.rev, changed };
   }
   busy() { if (this.restore) refuse(RC.BUSY, DETAIL.RESTORING); }
