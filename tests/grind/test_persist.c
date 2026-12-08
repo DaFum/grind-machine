@@ -165,9 +165,45 @@ static void a_turn_through_the_list_saves_once(void)
     check("persist: a turn through the styles writes once, after it stops (no flash write at every detent)", ok);
 }
 
+/* BE04: the appended INSERT type rides in the existing stored field (offset from its power-on value in a track's steps'
+ * spare byte), is read back through the same clamp as every knob, and the old types load as they were saved */
+static void sine_type_is_stored(void)
+{
+    uint32_t k, ok = 1;
+    int32_t want[NTRK] = {IT_SINE, IT_CHORUS, IT_OFF, IT_CRUSH, IT_FLANGER, IT_SINE, IT_SOFT, IT_PHASER};
+    fresh_flash();
+    for (k = 0; k < NTRK; k++) {
+        trk[k].p[P_ITYPE] = (int16_t)want[k];
+        trk[k].p[P_IA] = (int16_t)(10 + 7 * k);
+        trk[k].p[P_IB] = (int16_t)(20 + 5 * k);
+        trk[k].p[P_IC] = (int16_t)(120 - 9 * k);
+        trk[k].p[P_IMIX] = (int16_t)(30 + 11 * k);
+    }
+    project_save_go(0);
+    for (k = 0; k < NTRK; k++) {                         /* the live state is wrong until the load */
+        trk[k].p[P_ITYPE] = IT_FUZZ;
+        trk[k].p[P_IA] = trk[k].p[P_IB] = trk[k].p[P_IC] = 0;
+        trk[k].p[P_IMIX] = 1;
+    }
+    proj_load_from(0);
+    for (k = 0; k < NTRK; k++)
+        ok &= trk[k].p[P_ITYPE] == want[k] && trk[k].p[P_IA] == (int16_t)(10 + 7 * k) &&
+              trk[k].p[P_IB] == (int16_t)(20 + 5 * k) && trk[k].p[P_IC] == (int16_t)(120 - 9 * k) &&
+              trk[k].p[P_IMIX] == (int16_t)(30 + 11 * k);
+    check("persist: TYPE SINE and every old type, with A B C MIX, come back from a saved project exactly", ok);
+    /* an id past the end (a newer or damaged record) is clamped to the last type like every other knob, never wrapped */
+    fresh_flash();
+    trk[3].p[P_ITYPE] = IT_N + 5;
+    project_save_go(0);
+    trk[3].p[P_ITYPE] = IT_OFF;
+    proj_load_from(0);
+    check("persist: a TYPE past the last is clamped to it on load (the same rule as every knob)", trk[3].p[P_ITYPE] == IT_SINE);
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
+    sine_type_is_stored();
     roundtrip();
     older_record_reads_the_defaults();
     other_settings_untouched();

@@ -2358,6 +2358,13 @@ static void graph_insert(void)
     int32_t hold = 1 + srr_period(srr) / 1024, py = 0, h = 0;   /* (SRR's steps, drawn: 1 .. 32 px) */
     char b[16];
     const char *u;
+#if GRIND_NATIVE
+    sine_k_t sk;
+    ins_sine_k(&sk, a, bb, cc);                                  /* SINE: the same compensated shape the insert runs */
+#define GI_SWEPT(ty_) ((ty_) >= IT_PHASER && (ty_) != IT_SINE)
+#else
+#define GI_SWEPT(ty_) ((ty_) >= IT_PHASER)
+#endif
     if (!ty && !srr) {
         off_word();
         return;
@@ -2375,7 +2382,7 @@ static void graph_insert(void)
     cv_hdot(100, 235, 46, C_INK);                                /* 0 */
     for (i = 0; i < 136u; i++) {
         int32_t y, x = sine_i(i * 31580641u) * 3 / 4;        /* (one cycle across 136 px) */
-        if (ty >= IT_PHASER) {
+        if (GI_SWEPT(ty)) {
             uint32_t ph = (uint32_t)((i % 68u) * 65536u / 68u) << 16;
             int32_t sw = ty == IT_CHORUS ? osc_sine(ph) : (int32_t)ins_tri(ph) - 32768;
             if (ty == IT_FLANGER)
@@ -2387,6 +2394,10 @@ static void graph_insert(void)
             y = h;
             if (ty == IT_CRUSH)
                 y = ins_shape(IT_CRUSH, h, ins_bits_sh(a));
+#if GRIND_NATIVE
+            else if (ty == IT_SINE)
+                y = ins_sine_f(&sk, h);
+#endif
             else if (ty)
                 y = (ins_shape(ty, ((h >> 3) * (4096 + a * a * 3)) >> 9, 0) * LEVEL_Q12[cc & 127]) >> 12;
             y = h + (int32_t)(((int64_t)(clamp(y, -40000, 40000) - h) * mix) >> 15);
@@ -2396,6 +2407,7 @@ static void graph_insert(void)
             cv_line(99 + (int32_t)i, py, 100 + (int32_t)i, y, C_INK);
         py = y;
     }
+#undef GI_SWEPT
 }
 
 #if GRIND_NATIVE

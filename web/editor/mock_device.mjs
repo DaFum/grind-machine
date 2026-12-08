@@ -36,10 +36,12 @@ import {
 } from "./proto.mjs";
 import { DATA_OFF, HDR_SIZE, SECTOR, SLOT_MAX, SLOT_SIZE, WINDOW, WINDOW_N, crc16, headerProblem, parseHeader } from "./sample.mjs";
 
-export async function loadDeviceData() {
-  const inlined = globalThis.HORTATOR_DEVICE_DATA; // the published page carries it (web/make_site.py inlines it)
+/** the firmware's tables as the mock answers from them: the default GRIND_NATIVE=0 ones (device_data.json), or with
+ * { native: true } those of a GRIND_NATIVE=1 build (device_data_native.json: the appended INSERT type SINE, the GRIND pages) */
+export async function loadDeviceData({ native = false } = {}) {
+  const inlined = native ? globalThis.HORTATOR_DEVICE_DATA_NATIVE : globalThis.HORTATOR_DEVICE_DATA; // the published page carries both (web/make_site.py inlines them)
   if (inlined) return JSON.parse(JSON.stringify(inlined));
-  const url = new URL("./device_data.json", import.meta.url);
+  const url = new URL(native ? "./device_data_native.json" : "./device_data.json", import.meta.url);
   if (typeof process !== "undefined" && process.versions && process.versions.node) {
     const { readFile } = await import("node:fs/promises");
     return JSON.parse(await readFile(url, "utf8"));
@@ -303,11 +305,17 @@ export class MockDevice {
   /* the live state --------------------------------------------------------------- */
   img() { return this.loaded < 0 ? this.kit : this.slots[this.loaded]; }
   timingOf(t) { return LAYOUT.timing.map((id) => t.p[id]); }
+  /** a stored track's parameters as the live track takes them (project.c proj_load and the CUE staging: knob_in clamps the INSERT TYPE to this
+   * firmware's types); the slot itself keeps its stored record */
+  liveParams(p) {
+    const ty = this.P.ITYPE, tt = this.d.tp[ty];
+    return p.map((v, i) => (i === ty ? clamp(v, tt.min, tt.max) : v));
+  }
   loadLive(s) { // LOAD: knobs, globals, variation 1
     this.loaded = s;
     const img = s < 0 ? this.kit : this.slots[s];
     this.g = [...img.g];
-    this.tracks = img.tracks.map((t) => ({ p: [...t.p], pre: t.pre, preEd: t.preEd, steps: [] }));
+    this.tracks = img.tracks.map((t) => ({ p: this.liveParams(t.p), pre: t.pre, preEd: t.preEd, steps: [] }));
     this.sel = img.sel;
     this.varCur = 0;
     this.loadVar(0);
@@ -343,7 +351,7 @@ export class MockDevice {
     this.lastVar[this.loaded] = this.varCur;
     this.loaded = s;
     const img = this.slots[s];
-    img.tracks.forEach((t, k) => { this.tracks[k].p = [...t.p]; this.tracks[k].pre = t.pre; this.tracks[k].preEd = t.preEd; });
+    img.tracks.forEach((t, k) => { this.tracks[k].p = this.liveParams(t.p); this.tracks[k].pre = t.pre; this.tracks[k].preEd = t.preEd; });
     this.loadVar(0);
     if (v) this.loadVar(v);
   }
@@ -363,7 +371,12 @@ export class MockDevice {
     const f = this.flashObjects(s);
     if (!f) return true;
     const o = this.objectsOf(s === this.loaded ? this.liveImage() : this.slots[s], s), eq = (a, b) => (!a && !b) || (a && b && a.length === b.length && a.every((x, i) => x === b[i]));
-    const fp = decodeProject(f.record), fr = fp.old && fp.full ? encodeProject(fp) : f.record; // (FDRF: as converted at load)
+    const fp = decodeProject(f.record);
+    let fr = fp.old && fp.full ? encodeProject(fp) : f.record; // (FDRF: as converted at load)
+    if (s === this.loaded && fp.full && fp.tracks.some((t) => this.liveParams(t.p).some((v, i) => v !== t.p[i]))) {
+      fp.tracks = fp.tracks.map((t) => ({ ...t, p: this.liveParams(t.p) })); // the loaded slot's baseline is the record as normalised at load
+      fr = encodeProject(fp);                                                // (project.c live_sum0); flash itself is unchanged
+    }
     return !eq(o.record, fr) || !eq(o.locks, f.locks) || !eq(o.vars, f.vars);
   }
   vmask(s) {
@@ -387,7 +400,10 @@ export class MockDevice {
     const P = this.P;
     if (id >= P.IA && id <= P.IC) {
       const ty = t.p[P.ITYPE];
-      return ty <= 0 || ty >= 9 ? this.d.tp[id] : this.d.insDesc[ty < 5 ? 0 : ty === 5 ? 1 : 2][id - P.IA];
+      /* the TYPE's last value and its INS_DESC row are the firmware's (the data's TYPE max, insRow: ins_desc itself); data
+       * without insRow (GRIND_NATIVE=0: nine types, three rows) is the older rule */
+      const row = this.d.insRow ? this.d.insRow[ty] : ty < 5 ? 0 : ty === 5 ? 1 : 2;
+      return ty <= 0 || ty > this.d.tp[P.ITYPE].max || row < 0 ? this.d.tp[id] : this.d.insDesc[row][id - P.IA];
     }
     if (id >= P.E0 && id <= P.E7) return this.d.models[t.p[P.MODEL]].edit[id - P.E0];
     if (id === P.RSTRCT && t.p[P.RMODEL] === 3) return this.d.rsChordDesc;

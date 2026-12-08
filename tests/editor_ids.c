@@ -126,14 +126,21 @@ int main(void)
     printf("],\n\"gp\": [");
     for (i = 0; i < G_COUNT; i++)
         printf(i ? ",\n " : "\n "), desc(&GP[i], -1);
-    printf("],\n\"insDesc\": [");                  /* INSERT A B C by TYPE: 0 the drives, 1 CRUSH, 2 the swept ones */
-    for (k = 0; k < 3u; k++) {
+    printf("],\n\"insDesc\": [");                  /* INSERT A B C by TYPE: 0 the drives, 1 CRUSH, 2 the swept ones (3 SINE, GRIND) */
+    for (k = 0; k < sizeof INS_DESC / sizeof INS_DESC[0]; k++) {
         printf(k ? ", [" : "[");
         for (i = 0; i < 3u; i++)
             printf(i ? ", " : ""), desc(&INS_DESC[k][i], -1);
         printf("]");
     }
-    printf("],\n\"rsChordDesc\": "), desc(&RS_CHORD_DESC, -1);
+    printf("]");
+#if GRIND_NATIVE
+    printf(",\n\"insRow\": [-1");                 /* TYPE -> its INS_DESC row (ins_desc itself, not a copy of its rule) */
+    for (k = 1; k < IT_N; k++)
+        printf(", %d", (int)((ins_desc((int32_t)k, 0) - &INS_DESC[0][0]) / 3));
+    printf("]");
+#endif
+    printf(",\n\"rsChordDesc\": "), desc(&RS_CHORD_DESC, -1);
     printf(",\n\"lsId\": [");
     for (k = 0; k < 4u; k++)
         printf("%s[%u, %u, %u]", k ? ", " : "", LS_ID[k][0], LS_ID[k][1], LS_ID[k][2]);

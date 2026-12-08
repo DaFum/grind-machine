@@ -51,8 +51,11 @@ static const char *const N_SLOOP[] = {"OFF", "FWD", "PING", "LOOPI", "ONE"};   /
                                                                      * (dm_sample.c; stored: append only) */
 static const char *const N_SPLAY[] = {"KEY", "CHOP"};                /* P_SPLAY: the SAMPLE model's PLAY (dm_sample.c) */
 static const char *const N_LSRC[] = {"LFO1", "LFO2"};                /* an LFO DEST slot's SRC */
-static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR"};   /* INSERT
-                                                                     * TYPE (IT_; insert.c) */
+static const char *const N_ITYPE[] = {"OFF", "SOFT", "HARD", "FOLD", "FUZZ", "CRUSH", "PHASR", "FLANG", "CHOR"
+#if GRIND_NATIVE
+                                      , "SINE"
+#endif
+};                                                                   /* INSERT TYPE (IT_; insert.c) */
 static const char *const N_IBITS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15",
                                       "16", 0};             /* CRUSH BITS (insert.c ins_bits_sh) */
 static const char *const N_IRATE[] = {"689", "919", "1.1k", "1.4k", "1.8k", "2.2k", "2.8k", "3.7k", "4.4k", "5.5k",
@@ -185,16 +188,23 @@ static const param_desc_t RS_CHORD_DESC = {"CHORD", F_INT, 0, 127, 0, N_RCHORD, 
 /* the INSERT's A B C as its TYPE names them (Skiff 1.3, from Felucca 1.5; insert.c): the drives, CRUSH, the swept
  * ones; OFF: TP's A B C */
 #define PU(l, f, df, n, u) {l, f, 0, 127, df, n, u}
-static const param_desc_t INS_DESC[3][3] = {
+static const param_desc_t INS_DESC[3 + GRIND_NATIVE][3] = {
     {PU("DRIVE", F_PCT, 64, 0, 0), PU("TONE", F_CUTOFF, 96, 0, 0), PU("LEVEL", F_DB, 96, 0, 0)},
     {PU("BITS", F_INT, 64, N_IBITS, 0), PU("RATE", F_INT, 96, N_IRATE, "Hz"), PU("LPF", F_CUTOFF, 96, 0, 0)},
     {PU("RATE", F_LFOHZ, 64, 0, 0), PU("DEPTH", F_PCT, 96, 0, 0), PU("FDBK", F_PCT, 96, 0, 0)},
+#if GRIND_NATIVE
+    {PU("FOLD", F_PCT, 64, 0, 0), PU("SYMM", F_PCT, 64, 0, 0), PU("BIAS", F_PCT, 64, 0, 0)},   /* SINE (BE04): B and C centred at 64 */
+#endif
 };
 #undef PU
 static const param_desc_t *ins_desc(int32_t type, uint32_t k)
 {
     if (type <= IT_OFF || type >= IT_N)
         return &TP[P_IA + k];
+#if GRIND_NATIVE
+    if (type == IT_SINE)
+        return &INS_DESC[3][k];
+#endif
     return &INS_DESC[type < IT_CRUSH ? 0 : type == IT_CRUSH ? 1 : 2][k];
 }
 

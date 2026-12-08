@@ -970,9 +970,68 @@ static void not_stored(void)
     check("ui: the GRIND knobs are screen state: no project global changes", ok);
 }
 
+/* BE04: the INSERT page with TYPE SINE: the graph is the shape the insert runs (the compensated fold), so FOLD, SYMM and
+ * BIAS each change the picture, and it is not a swept effect's sweep */
+static uint16_t gi_fb[3][240 * 240];
+static void insert_page(void)
+{
+    uint32_t i;
+    for (i = 0; i < NPAGES && PAGES[i].graph != GR_INSERT; i++)
+        ;
+    ui.home = 0;
+    ui.menu = 0;
+    ui.page = (uint8_t)i;
+    ui.force = 1;
+    page_entered();
+}
+static void sine_view(int32_t ty, int32_t a, int32_t b, int32_t c, uint16_t *out)
+{
+    fresh();
+    insert_page();
+    trk[song.sel].p[P_ITYPE] = (int16_t)ty;
+    trk[song.sel].p[P_IA] = (int16_t)a;
+    trk[song.sel].p[P_IB] = (int16_t)b;
+    trk[song.sel].p[P_IC] = (int16_t)c;
+    trk[song.sel].p[P_IMIX] = 127;
+    ui.force = 1;
+    frames(6);
+    memcpy(out, fb, sizeof gi_fb[0]);
+}
+/* only the curve's pane (graph x 100..235, y 4..88, drawn G_OY = 20 rows down), without the band where the three knob
+ * read-outs sit (frame rows 38..51): those change with every parameter, so a whole-frame compare would pass even if the
+ * curve stopped following the knobs */
+static int curve_differs(const uint16_t *p, const uint16_t *q)
+{
+    uint32_t x, y;
+    for (y = 20 + 4; y <= 20 + 88; y++) {
+        if (y >= 38 && y <= 51)
+            continue;
+        for (x = 100; x <= 235; x++)
+            if (p[y * 240 + x] != q[y * 240 + x])
+                return 1;
+    }
+    return 0;
+}
+static void insert_sine_graph(void)
+{
+    uint16_t *base = gi_fb[0], *v = gi_fb[1], *w = gi_fb[2];
+    sine_view(IT_SINE, 64, 64, 64, base);
+    sine_view(IT_SINE, 64, 64, 64, v);
+    check("the SINE insert page renders the same picture for the same knobs", memcmp(base, v, sizeof gi_fb[0]) == 0);
+    sine_view(IT_SINE, 120, 64, 64, v);
+    check("SINE graph: FOLD changes the curve pixels", curve_differs(base, v));
+    sine_view(IT_SINE, 64, 0, 64, v);
+    check("SINE graph: SYMM changes the curve pixels", curve_differs(base, v));
+    sine_view(IT_SINE, 64, 64, 127, v);
+    check("SINE graph: BIAS changes the curve pixels", curve_differs(base, v));
+    sine_view(IT_CHORUS, 64, 64, 64, w);
+    check("SINE and CHOR draw different curves", curve_differs(base, w));
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
+    insert_sine_graph();
     navigation();
     style_stopped();
     knobs_morph();
