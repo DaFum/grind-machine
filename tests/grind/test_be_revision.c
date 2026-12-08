@@ -15,6 +15,8 @@ static uint8_t hflash[0x100000];
 #define SMP_USER_XIP(k) ((const uint8_t *)hflash + 0xA0000u + (k) * 0x14000u)
 #define VAR_XIP(off) ((const void *)(hflash + (off)))
 #define GM_BOOT_UI_DEFER_INCLUDE
+static void tl_race(int where);                           /* (ui_tools.c: a paste's windows, below) */
+#define BE_TL_RACE_HOOK(w) tl_race(w)
 #include "../ui_host.h"
 #undef FELUCCA_OTA
 #define FELUCCA_OTA 1
@@ -290,6 +292,34 @@ static void paste_across_switch(void)                      /* a cue's context sw
     check_("a context switch between the comparison and the paste: the other lock is cleared", !lock_get(K, ST, P_PAN, &v));
     check_("(and the pasted one is there)", lock_get(K, ST, P_LEVEL, &v) && v == 40);
 }
+static int race_at;                                        /* the window the next paste is hit in: 1 after the epoch was read, 2 between the cell and the locks */
+static void tl_race(int where)
+{
+    if (where != race_at)
+        return;
+    race_at = 0;
+    lock_clear_step(K, ST, 0);                             /* a cue's switch: a bank with another lock on this step */
+    lock_set(K, ST, P_PAN, 7);
+    ctx_isr();
+}
+static void race_case(const char *what, int where, int clip)
+{
+    int16_t v;
+    song.sel = (uint8_t)K;
+    lock_clear_step(K, ST, 0);
+    lock_set(K, ST, P_LEVEL, 40);
+    tl_copy_step(ST);
+    tl_copy(K, ST, 1);
+    race_at = where;
+    if (clip)
+        tl_clip_in(K, ST, 0);
+    else
+        tl_paste_step(ST);
+    cur_name = what;
+    check_("the switch happened", race_at == 0);
+    check_("no foreign lock is left on the step", !lock_get(K, ST, P_PAN, &v));
+    check_("the pasted lock is there", lock_get(K, ST, P_LEVEL, &v) && v == 40);
+}
 static uint32_t cms;
 static void clock_beats(uint32_t step_ms)                                 /* 25 external clock pulses: one measured beat */
 {
@@ -491,6 +521,11 @@ static void step_tests(void)
     clip_prep();
     run("a clipboard step with locks pasted onto itself (TOOLS)", 0, paste_clip_self);
     paste_across_switch();
+    race_case("paste step, switch after the epoch read", 1, 0);
+    race_case("paste step, switch between the cell and the locks", 2, 0);
+    race_case("clipboard step, switch after the epoch read", 1, 1);
+    race_case("clipboard step, switch between the cell and the locks", 2, 1);
+    cur_name = "steps";
     run("an external clock moves the tempo", 1, clock_140);
     run("the same external beat again", 0, clock_140);
     run("another external tempo", 1, clock_100);

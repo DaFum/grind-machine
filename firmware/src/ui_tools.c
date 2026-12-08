@@ -101,6 +101,9 @@ static uint32_t tl_locks_of(uint32_t k, uint32_t s, uint8_t *id, int8_t *v, uint
         }
     return n;
 }
+#ifndef BE_TL_RACE_HOOK
+#define BE_TL_RACE_HOOK(w) ((void)0)                 /* (host tests only: a cue's context switch inside a paste, be_revision) */
+#endif
 #if GRIND_NATIVE
 /* BE05: a paste whose locks are the ones the step already has leaves them alone: clearing and putting them back would move
  * the session revision twice for the bytes it started with (the cell itself is compared in tl_step_in). */
@@ -112,7 +115,12 @@ static uint32_t be_sx_epoch_now(void)
     be_sx_token(&e, &r);
     return e;
 }
-static int tl_keep_now(void) { return be_tl_keep && be_tl_keep_ep == be_sx_epoch_now(); }
+static int tl_keep_now(void)
+{
+    int keep = be_tl_keep && be_tl_keep_ep == be_sx_epoch_now();
+    BE_TL_RACE_HOOK(1);                                 /* (a switch from here is caught by the pass's epoch check) */
+    return keep;
+}
 static int tl_locks_same(uint32_t k, uint32_t s, const uint8_t *id, const int8_t *v, uint32_t n)
 {
     uint8_t cid[TL_SLK];
@@ -142,11 +150,22 @@ static int tl_clip_locks_same(uint32_t k, uint32_t s, uint32_t j)   /* the clipb
 #define be_sx_keep_buf(k, s) (be_tl_keep_ep = be_sx_epoch_now(), be_tl_keep = (uint8_t)tl_locks_same((k), (s), tl.st_id, tl.st_v, tl.st_n))
 #define be_sx_keep_clip(k, s, j) (be_tl_keep_ep = be_sx_epoch_now(), be_tl_keep = (uint8_t)tl_clip_locks_same((k), (s), (j)))
 #define be_sx_keep_clr() (be_tl_keep = 0)
+#define be_sx_mid_hook() BE_TL_RACE_HOOK(2)
+/* A paste runs as one pass in one context: when a cue's switch (the epoch moves) fell inside it, the pass is made again from
+ * the comparison, so no decision taken against the old bank is left on the new one. Three tries; a switch every pass is
+ * not a thing that happens. */
+#define be_sx_pass_decl() uint32_t be_pe; int be_pn = 0;
+#define be_sx_pass_open() be_pass: be_pe = be_sx_epoch_now();
+#define be_sx_pass_close() do { if (be_sx_epoch_now() != be_pe && ++be_pn < 3) goto be_pass; } while (0)
 #define be_sx_not_kept() && !tl_keep_now()
 #else
 #define be_sx_keep_buf(k, s) ((void)0)
 #define be_sx_keep_clip(k, s, j) ((void)0)
 #define be_sx_keep_clr() ((void)0)
+#define be_sx_mid_hook() ((void)0)
+#define be_sx_pass_decl()
+#define be_sx_pass_open()
+#define be_sx_pass_close() ((void)0)
 #define be_sx_not_kept()
 #endif
 static void tl_step_in(uint32_t k, uint32_t s, const step_t *st)   /* the step whole, the target's locks gone */
@@ -177,11 +196,15 @@ static void tl_lock_in(uint32_t k, uint32_t s, uint32_t id, int32_t v)
 static void tl_clip_in(uint32_t k, uint32_t s, uint32_t j)   /* the clipboard's step j -> track k's step s */
 {
     uint32_t i;
+    be_sx_pass_decl()
+    be_sx_pass_open()
     be_sx_keep_clip(k, s, j);
     tl_step_in(k, s, &tl.cs[j]);
+    be_sx_mid_hook();
     for (i = 0; i < tl.lkn; i++)
         if ((uint32_t)(tl.lk[i] >> 7) == j)
             tl_lock_in(k, s, tl.lk[i] & 127u, tl.lv[i]);
+    be_sx_pass_close();
 }
 /* the clipboard <- n steps of track k from step a, their locks with them; 1: more than TL_LK locks (the rest cut) */
 static int tl_copy(uint32_t k, uint32_t a, uint32_t n)
@@ -243,12 +266,16 @@ static void tl_copy_step(uint32_t s)              /* COPY STEP: step s of the se
 static void tl_paste_step(uint32_t s)             /* PASTE STEP: the step buffer into step s */
 {
     uint32_t i;
+    be_sx_pass_decl()
     if (song_lock())
         return;
+    be_sx_pass_open()
     be_sx_keep_buf(song.sel, s);
     tl_step_in(song.sel, s, &tl.st);
+    be_sx_mid_hook();
     for (i = 0; i < tl.st_n; i++)
         tl_lock_in(song.sel, s, tl.st_id[i], tl.st_v[i]);
+    be_sx_pass_close();
     tl_pasted("PASTED ", s, s);
 }
 /* PASTE REPLACE / MERGE (merge: the clipboard's set steps only): its first 16 steps over the bank, inside LEN */
