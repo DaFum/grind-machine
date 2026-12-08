@@ -370,9 +370,13 @@ static int preset_load(track_t *t, uint32_t id)
 
 /* t's voice put back as it was (the PRESETS list's audition ended, ui_preset.c): MODEL, the 8 SOUND knobs k[0..7] and
  * ATK SUS REL LOOP PLAY k[8..12], the reference pre and its edited mark ed, as they were (no clamp), and FX f when the
- * audition changed them (0: as they are); the audio IRQ off, another voice cut first, motion's base follows, as
+ * audition changed them (0: as they are), *over (the audition flag) cleared in the same IRQ-off region; the audio IRQ off, another voice cut first, motion's base follows, as
  * preset_load */
-static void preset_put(track_t *t, uint32_t model, const int16_t *k, uint32_t pre, uint32_t ed, const int8_t *f)
+static void preset_put(track_t *t, uint32_t model, const int16_t *k, uint32_t pre, uint32_t ed, const int8_t *f
+#if GRIND_NATIVE
+                       , uint8_t *over
+#endif
+                       )
 {
     uint32_t i;
     fm1_irq_off();
@@ -389,6 +393,10 @@ static void preset_put(track_t *t, uint32_t model, const int16_t *k, uint32_t pr
     motion_rebase((uint32_t)(t - trk));
     if (f)
         preset_fx_put(t, f);
+#if GRIND_NATIVE
+    if (over)
+        *over = 0;                                      /* (BE05: the audition's end, published with the restored sound: the audio side never sees one without the other) */
+#endif
     fm1_irq_on();
 }
 

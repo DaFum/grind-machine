@@ -1054,7 +1054,7 @@ static void undo_keeps_manual_timbre_and_model_resets(void)
         ed = trk[SEL].pre_ed;
         preset_apply(&trk[SEL], &pk, idk);                         /* the audition: the voice is K808 for now */
         ok &= trk[SEL].p[P_MODEL] == DM_K808 && !memcmp(&be_act[SEL], &keep, sizeof keep);
-        preset_put(&trk[SEL], DM_FM, kn, pre, ed, 0);              /* ... cancelled: the track and its recipe are as they were */
+        preset_put(&trk[SEL], DM_FM, kn, pre, ed, 0, 0);              /* ... cancelled: the track and its recipe are as they were */
         ok &= trk[SEL].p[P_MODEL] == DM_FM && !memcmp(&be_act[SEL], &keep, sizeof keep) && be_act[SEL].amount == 40;
         ok &= preset_load(&trk[SEL], idk) == 0;                    /* committed: K808 */
         ok &= be_act[SEL].amount == 0 && !(be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].curve == BE_ASCEND;

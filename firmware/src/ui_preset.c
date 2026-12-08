@@ -68,9 +68,14 @@ static void pl_restore(void)
 {
     if (!ui.pr.pv)
         return;
+#if GRIND_NATIVE
+    preset_put(&trk[ui.pr.pv_trk % NTRK], ui.pr.sv_model, ui.pr.sv_k, ui.pr.sv_pre, ui.pr.sv_ed,
+               ui.pr.pv_fx ? ui.pr.sv_f : 0, &ui.pr.pv);       /* (ui.pr.pv ends inside its IRQ-off region: BE05's audio-side be_morph_auditioning reads it) */
+#else
     ui.pr.pv = 0;
     preset_put(&trk[ui.pr.pv_trk % NTRK], ui.pr.sv_model, ui.pr.sv_k, ui.pr.sv_pre, ui.pr.sv_ed,
                ui.pr.pv_fx ? ui.pr.sv_f : 0);
+#endif
     ui.pr.pv_fx = 0;
 }
 

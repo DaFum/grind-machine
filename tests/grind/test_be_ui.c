@@ -1121,6 +1121,13 @@ static void morph_manual_edit_turns_on_off(void)
     check("ui: a manual edit of a morphed base knob ends ON; the endpoints stay and CAP still works", ok);
 }
 
+static int pl_restore_seen;
+static void restore_boundary_hit(void)
+{
+    int16_t b[8];
+    pl_restore_seen = be_fm_params(&trk[2], b)[2];
+}
+
 static void morph_is_suspended_during_a_preset_audition(void)
 {
     int16_t buf[8];
@@ -1144,9 +1151,13 @@ static void morph_is_suspended_during_a_preset_audition(void)
     trk[2].p[P_E2] = 60;                                          /* what the auditioned preset sets */
     q = be_fm_params(&trk[2], buf);
     check("ui: a preset audition plays the preset's own knobs, not the morph", ok && be_mon[2] == 1 && q[2] == 60);
+    pl_restore_seen = -1;
+    host_irq_off_hook = restore_boundary_hit;                     /* the audio IRQ firing just before the restore masks it */
     pl_restore();
+    host_irq_off_hook = 0;
     q = be_fm_params(&trk[2], buf);
-    check("ui: when the audition ends the morph is back (ON kept, POS 50 resolves INDEX 20)", be_mon[2] == 1 && q[2] == 20);
+    check("ui: a hit at the restore boundary still sees the audition (its own INDEX 60, no morph on the audition's knobs)", pl_restore_seen == 60);
+    check("ui: when the audition ends the morph is back (ON kept, POS 50 resolves INDEX 20; the first hit after the restore morphs)", be_mon[2] == 1 && q[2] == 20 && trk[2].p[P_E2] == 77);
 }
 
 static void morph_ends_with_init_sound(void)
