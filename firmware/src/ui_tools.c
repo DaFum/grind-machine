@@ -105,6 +105,14 @@ static uint32_t tl_locks_of(uint32_t k, uint32_t s, uint8_t *id, int8_t *v, uint
 /* BE05: a paste whose locks are the ones the step already has leaves them alone: clearing and putting them back would move
  * the session revision twice for the bytes it started with (the cell itself is compared in tl_step_in). */
 static uint8_t be_tl_keep;
+static uint32_t be_tl_keep_ep;                      /* (the context the comparison was made in: a cue's switch since then makes it stale) */
+static uint32_t be_sx_epoch_now(void)
+{
+    uint32_t e, r;
+    be_sx_token(&e, &r);
+    return e;
+}
+static int tl_keep_now(void) { return be_tl_keep && be_tl_keep_ep == be_sx_epoch_now(); }
 static int tl_locks_same(uint32_t k, uint32_t s, const uint8_t *id, const int8_t *v, uint32_t n)
 {
     uint8_t cid[TL_SLK];
@@ -131,10 +139,10 @@ static int tl_clip_locks_same(uint32_t k, uint32_t s, uint32_t j)   /* the clipb
         }
     return tl_locks_same(k, s, id, v, n);
 }
-#define be_sx_keep_buf(k, s) (be_tl_keep = (uint8_t)tl_locks_same((k), (s), tl.st_id, tl.st_v, tl.st_n))
-#define be_sx_keep_clip(k, s, j) (be_tl_keep = (uint8_t)tl_clip_locks_same((k), (s), (j)))
+#define be_sx_keep_buf(k, s) (be_tl_keep_ep = be_sx_epoch_now(), be_tl_keep = (uint8_t)tl_locks_same((k), (s), tl.st_id, tl.st_v, tl.st_n))
+#define be_sx_keep_clip(k, s, j) (be_tl_keep_ep = be_sx_epoch_now(), be_tl_keep = (uint8_t)tl_clip_locks_same((k), (s), (j)))
 #define be_sx_keep_clr() (be_tl_keep = 0)
-#define be_sx_not_kept() && !be_tl_keep
+#define be_sx_not_kept() && !tl_keep_now()
 #else
 #define be_sx_keep_buf(k, s) ((void)0)
 #define be_sx_keep_clip(k, s, j) ((void)0)

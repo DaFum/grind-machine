@@ -273,6 +273,23 @@ static void clip_prep(void) { song.sel = (uint8_t)K; tl_copy_step(ST); tl_copy(K
 static void paste_step_self(void) { tl_paste_step(ST); }                  /* the buffer onto the step it came from: clear the locks, put them back */
 static void paste_step_other_lock(void) { tl.st_v[0] = (int8_t)(tl.st_v[0] + 1); tl_paste_step(ST); }
 static void paste_clip_self(void) { tl_clip_in(K, ST, 0); }
+static void ctx_isr(void);
+static void paste_across_switch(void)                      /* a cue's context switch between the lock comparison and the paste */
+{
+    int16_t v;
+    song.sel = (uint8_t)K;
+    lock_clear_step(K, ST, 0);
+    lock_set(K, ST, P_LEVEL, 40);
+    tl_copy_step(ST);                                      /* the buffer: {LEVEL 40} */
+    be_sx_keep_buf(K, ST);                                 /* the paste's comparison: the step holds the same set, keep it */
+    lock_clear_step(K, ST, 0);                             /* the switch brings a bank with another lock on this step ... */
+    lock_set(K, ST, P_PAN, 7);
+    ctx_isr();
+    tl_step_in(K, ST, &tl.st);                             /* ... which the paste must clear, the comparison being stale */
+    tl_lock_in(K, ST, tl.st_id[0], tl.st_v[0]);
+    check_("a context switch between the comparison and the paste: the other lock is cleared", !lock_get(K, ST, P_PAN, &v));
+    check_("(and the pasted one is there)", lock_get(K, ST, P_LEVEL, &v) && v == 40);
+}
 static uint32_t cms;
 static void clock_beats(uint32_t step_ms)                                 /* 25 external clock pulses: one measured beat */
 {
@@ -473,6 +490,7 @@ static void step_tests(void)
     run("PASTE STEP with another lock value", 1, paste_step_other_lock);
     clip_prep();
     run("a clipboard step with locks pasted onto itself (TOOLS)", 0, paste_clip_self);
+    paste_across_switch();
     run("an external clock moves the tempo", 1, clock_140);
     run("the same external beat again", 0, clock_140);
     run("another external tempo", 1, clock_100);
