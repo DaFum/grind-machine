@@ -87,3 +87,39 @@ gm_result be_timbre_mutate(const be_recipe *cur, be_recipe *next)
     }
     return GM_NO_CHANGE;
 }
+
+/* ---- BE05 SOUND MORPH: the endpoint maths (T12). Integers only; the target's knob domains are the ones the FM model declares. */
+static int ep_in(int16_t v, int lo, int hi) { return v >= lo && v <= hi; }
+
+int be_endpoint_valid(const be_endpoint *e)
+{
+    unsigned i;
+    if (!e || e->flags != BE_EP_VALID || e->mode >= BE_MODE_N || e->brutal > BE_BRUTAL_MAX)
+        return 0;
+    if (!ep_in(e->p[0], -24, 24) || !ep_in(e->p[3], 0, 15))
+        return 0;
+    for (i = 1; i < 8u; ++i)
+        if (i != 3u && !ep_in(e->p[i], 0, 127))
+            return 0;
+    return 1;
+}
+
+int be_morph_compatible(const be_endpoint *a, const be_endpoint *b)
+{
+    return be_endpoint_valid(a) && be_endpoint_valid(b) && a->model == b->model && a->mode == b->mode && a->p[3] == b->p[3];
+}
+
+int16_t be_lerp_i16(int16_t a, int16_t b, unsigned pos)
+{
+    if (pos > BE_POS_MAX)
+        pos = BE_POS_MAX;
+    return (int16_t)(a + be_round_signed(((int32_t)b - a) * (int32_t)pos, 100));
+}
+
+void be_morph_resolve(const be_endpoint *a, const be_endpoint *b, unsigned pos, int16_t out[8], uint8_t *brutal)
+{
+    unsigned i;
+    for (i = 0; i < 8u; ++i)
+        out[i] = i == 3u ? a->p[3] : be_lerp_i16(a->p[i], b->p[i], pos);
+    *brutal = (uint8_t)be_lerp_i16(a->brutal, b->brutal, pos);
+}

@@ -65,6 +65,9 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../firmware/src/grind/amalgam.c"
 #include "../firmware/src/grind/seq_adapter.c"
 #include "../firmware/src/grind/runtime.c"
+#ifndef HOST_HAS_UI                                  /* (ui_host.h: ui_preset.c defines it) */
+static int be_morph_auditioning(uint32_t k) { (void)k; return 0; }
+#endif
 #endif
 #include "../firmware/src/bench.c"
 #define HOST_FRAMES_MS(ms) ((uint32_t)(ms) * FS / 1000u / CTL * CTL)

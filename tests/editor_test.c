@@ -896,6 +896,32 @@ static const frame_t *grind_set(uint32_t track, uint32_t op, uint32_t index, uin
     rq_b(value);
     return ask();
 }
+static void t_morph_edit(void)
+{
+    ed_reset();
+    gm_runtime_reset();
+    drum_set_model(&trk[1], DM_FM);
+    trk[1].p[P_E2] = 20;
+    be_morph_capture(1, 0);
+    trk[1].p[P_E2] = 100;
+    be_morph_capture(1, 1);
+    check("SOUND MORPH: ON accepted for a compatible pair", be_morph_set_on(1, 1) == 0);
+    req_knob(ED_SET, ED_SC_TRACK, 1, P_PAN, 10);
+    check("SOUND MORPH: an editor SET of an unrelated parameter keeps ON", be_mon[1] == 1);
+    req_knob(ED_SET, ED_SC_TRACK, 1, P_E2, 90);
+    check("SOUND MORPH: an editor SET of a morphed knob (INDEX) ends ON and keeps the endpoints",
+          be_mon[1] == 0 && be_ep[1][0].flags && be_ep[1][1].flags && trk[1].p[P_E2] == 90);
+    be_morph_set_on(1, 1);
+    req_knob(ED_SET, ED_SC_TRACK, 1, P_E2, 90);
+    check("SOUND MORPH: an editor SET equal to the resting value (a no-op) keeps ON", be_mon[1] == 1);
+    mo.base_ok |= 1u << 1;                                       /* MOTION shows INDEX 55 over a resting base of 20 */
+    mo.base[1][P_E2] = 20;
+    trk[1].p[P_E2] = 55;
+    req_knob(ED_SET, ED_SC_TRACK, 1, P_E2, 55);
+    check("SOUND MORPH: an editor SET that changes only MOTION's resting base ends ON (the knob already shows that value)",
+          be_mon[1] == 0 && mo.base[1][P_E2] == 55);
+    mo.base_ok &= ~(1u << 1);
+}
 static void t_grind(void)
 {
     const frame_t *f;
@@ -950,6 +976,7 @@ static void t_grind(void)
     ed_reset();
     check("GRIND commands require a GRIND build", rc_is(req1(ED_GRIND_GET, 0), ED_E_BAD, ED_D_NO_CAP));
 }
+static void t_morph_edit(void) {}                       /* (SOUND MORPH is a native feature) */
 #endif
 
 #if GRIND_NATIVE
@@ -1013,6 +1040,7 @@ int main(int argc, char **argv)
 #endif
     t_clock_pause();
     t_grind();
+    t_morph_edit();
     if (dump)
         fclose(dump);
     printf(fails ? "editor_test: %d FAILED\n" : "editor_test: all passed\n", fails);

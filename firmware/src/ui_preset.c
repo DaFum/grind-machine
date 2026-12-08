@@ -68,9 +68,14 @@ static void pl_restore(void)
 {
     if (!ui.pr.pv)
         return;
+#if GRIND_NATIVE
+    preset_put(&trk[ui.pr.pv_trk % NTRK], ui.pr.sv_model, ui.pr.sv_k, ui.pr.sv_pre, ui.pr.sv_ed,
+               ui.pr.pv_fx ? ui.pr.sv_f : 0, &ui.pr.pv);       /* (ui.pr.pv ends inside its IRQ-off region: BE05's audio-side be_morph_auditioning reads it) */
+#else
     ui.pr.pv = 0;
     preset_put(&trk[ui.pr.pv_trk % NTRK], ui.pr.sv_model, ui.pr.sv_k, ui.pr.sv_pre, ui.pr.sv_ed,
                ui.pr.pv_fx ? ui.pr.sv_f : 0);
+#endif
     ui.pr.pv_fx = 0;
 }
 
@@ -80,6 +85,9 @@ static void pl_restore(void)
  * SAVE stores). hit 1: hit once at its NOTE, velocity 100, as its key (no MIDI, no
  * recording); 2: only if the audio IRQ already played white key `key` (seq.c keyboard_block: else that press plays the
  * audition itself). Refused (an empty slot, a capped ACID): said, the track as it is */
+#if GRIND_NATIVE
+static int be_morph_auditioning(uint32_t k) { return ui.pr.pv && ui.pr.pv_trk == k; }   /* BE05: SOUND MORPH waits while the list auditions track k */
+#endif
 static void pl_audition(uint32_t hit, uint32_t key)
 {
     track_t *t = TSEL;

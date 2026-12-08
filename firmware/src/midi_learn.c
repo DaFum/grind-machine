@@ -92,10 +92,12 @@ static __attribute__((noinline)) void ml_set(track_t *t, uint32_t id, uint32_t v
     if (id == P_SRC && chain_busy())
         return;
     nv = ml_value(d, v);
+    be_rest_decl(be_old, k, id);                    /* BE05: the resting base this CC replaces */
     if ((mo.base_ok >> k) & 1u)
         mo.base[k][id] = (int16_t)nv;
     if (lock_held(k, id))
         mo.under[k][id] = (int16_t)nv;              /* (a locked step: what the knob goes back to) */
+    be_base_moved(be_old, k, id, nv);               /* BE05: ON ends when the resting base really changed (MOTION or a lock may show nv already) */
     if (*motion_slot(t, id) == nv)
         return;
     lf = song.lfo_in && (t->lon || lfo_own(id));    /* (lfo_track: lon, the LFOs on; an LFO's or a slot's knob) */

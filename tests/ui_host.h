@@ -3,6 +3,7 @@
 #ifndef UI_NO_PROJECT
 #define HOST_PROJECT 1                                /* (project.c below: the cue's real proj_cue_apply) */
 #endif
+#define HOST_HAS_UI 1
 #include "drum_host.h"
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 0

@@ -57,4 +57,24 @@ gm_result be_merge_cell(gm_cell base, gm_cell candidate, unsigned layers, int pr
 /* The micro-timing the TIME layer picks for one step, from its own key (cfg->mutation is not read). */
 int8_t be_time_micro(const gm_config *cfg, uint32_t key, unsigned track, unsigned step, uint8_t swing);
 
+/* BE05 SOUND MORPH: one captured sound of the generic FM voice, the A or B end of a hit-wise morph. p[] are the eight FM
+ * knobs in their native domains (TUNE DECAY INDEX RATIO MDEC SWEEP FBK VEL); model, mode and brutal are the track's
+ * model id and its BRUTAL MODE / BRUT. In memory only, like the recipe: never stored or sent as these bytes. */
+typedef struct {
+    int16_t p[8];
+    uint8_t model, mode, brutal, flags;             /* flags: bit0 = captured and valid */
+} be_endpoint;
+typedef char be_endpoint_is_20[sizeof(be_endpoint) == 20 ? 1 : -1];
+enum { BE_EP_VALID = 1u, BE_POS_MAX = 100u };
+
+/* Every field inside its knob's domain (TUNE -24..24, RATIO 0..15, the others 0..127, MODE < BE_MODE_N, BRUT <= 127)
+ * and only the known flag, set. An endpoint that fails is never used and never enabled. */
+int be_endpoint_valid(const be_endpoint *e);
+/* Two valid endpoints that may be interpolated: the same model, the same BRUTAL MODE and the same RATIO (an enum). */
+int be_morph_compatible(const be_endpoint *a, const be_endpoint *b);
+/* a + be_round_signed((b - a) * pos, 100), halves away from zero; pos above 100 is 100 (no extrapolation). */
+int16_t be_lerp_i16(int16_t a, int16_t b, unsigned pos);
+/* The eight knobs and the BRUT intensity at pos, for a compatible pair (RATIO and the mode are the shared ones). */
+void be_morph_resolve(const be_endpoint *a, const be_endpoint *b, unsigned pos, int16_t out[8], uint8_t *brutal);
+
 #endif

@@ -44,9 +44,11 @@ static const char *const N_GLOCK[] = {"FREE", "LOCK"};   /* BRUTAL EVOLUTION: a 
 static const char *const N_GMUTA[] = {"--", "MUT"};
 static const char *const N_TCURV[] = {"UP", "DOWN", "ALT", "CHAOS", "MOTIF", "PULSE"};   /* TIMBRE: the six contours (be.h order) */
 static const char *const N_TTARG[] = {"INDEX", "MDEC", "FBK"};                             /* the FM knob the contour moves */
+static const char *const N_MCAP[] = {"--", "CAP"};                                          /* MORPH: a GO knob, the right detent acts */
+static const char *const N_MON[] = {"OFF", "ON"};
 static const char *const N_BMODE[] = {"OFF", "METAL", "GROWL", "CHAOS", "NOISE"};          /* BRUTAL: the FM voice's mode (be.h order) */
 
-enum { GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS, GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT, GU_KEEP, GU_UNDO, GU_FREE, GU_BROWSE, GU_PVBANK, GU_OK, GU_VARY, GU_SINK, GU_SWELL, GU_CUT, GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT, GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG, GU_BMODE, GU_BBRUT, GU_BTUNE, GU_BDEC, GU_N };
+enum { GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS, GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT, GU_KEEP, GU_UNDO, GU_FREE, GU_BROWSE, GU_PVBANK, GU_OK, GU_VARY, GU_SINK, GU_SWELL, GU_CUT, GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT, GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG, GU_BMODE, GU_BBRUT, GU_BTUNE, GU_BDEC, GU_MPOS, GU_MCAPA, GU_MCAPB, GU_MON, GU_N };
 static const param_desc_t GP_GRIND[GU_N] = {
     [GU_STYLE] = PE("STYLE", N_GSTYLE, 0),
     [GU_AGGR] = PD("AGGR", F_PCT, 0, 100, 75),
@@ -79,8 +81,12 @@ static const param_desc_t GP_GRIND[GU_N] = {
     [GU_BBRUT] = PD("BRUT", F_INT, 0, 127, 0),        /* its intensity; 0: the legacy voice */
     [GU_BTUNE] = PD("TUNE", F_INT, 0, 127, 0),        /* (a placeholder: pages.c page_desc edits the track's own P_E0 TUNE) */
     [GU_BDEC] = PD("DEC", F_INT, 0, 127, 0),          /* (and its P_E1 DECAY: one storage, the EDIT page's routing) */
+    [GU_MPOS] = PD("POS", F_PCT, 0, 100, 0),          /* MORPH: where between the captured A and B the next hit sounds */
+    [GU_MCAPA] = PE("CAP A", N_MCAP, 0),              /* the selected FM track's sound now becomes endpoint A (right detent) */
+    [GU_MCAPB] = PE("CAP B", N_MCAP, 0),              /* ... endpoint B */
+    [GU_MON] = PE("MORPH", N_MON, 0),                 /* the hits play the morph (needs two compatible endpoints) */
 };
-static int16_t gm_v[GU_N] = {0, 75, 65, 20, 25, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0};   /* = the descriptors' defaults: the factory voicing of style 1 */
+static int16_t gm_v[GU_N] = {0, 75, 65, 20, 25, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0};   /* = the descriptors' defaults: the factory voicing of style 1 */
 
 /* KIT: the eight tracks' sounds for the eight roles the generator writes (gm_role order: K S H R C X TH TL), from the
  * models the default kit already has. The cymbals share one model and the toms another, told apart by TUNE and
@@ -360,6 +366,33 @@ static void gm_ui_changed(uint32_t id)
             ui_message("FM ONLY");
         return;
     }
+    if (id == GU_MPOS) {                               /* the next hit's position (a ringing voice and a running roll keep theirs) */
+        be_morph_set_pos(song.sel, (uint32_t)gm_v[GU_MPOS]);
+        return;
+    }
+    if (id == GU_MCAPA || id == GU_MCAPB) {            /* CAP: the right detent captures, the left one is nothing; the knob rests at "--" */
+        uint32_t slot = id == GU_MCAPB, was_on = be_mon[song.sel % NTRK];
+        if (!gm_v[id])
+            return;
+        gm_v[id] = 0;
+        r = be_morph_capture(song.sel, slot);
+        if (r == GM_UNSUPPORTED)
+            ui_message("FM ONLY");
+        else if (r != GM_OK)
+            ui_message("NOT CAPTURED");
+        else if (was_on && !be_mon[song.sel % NTRK])
+            ui_message("MODEL MISMATCH");              /* (the re-capture no longer matches the other end: ON went off, said) */
+        else
+            ui_message(slot ? "CAPTURED B" : "CAPTURED A");
+        return;
+    }
+    if (id == GU_MON) {                                /* ON needs two valid, compatible endpoints; the frame puts the stored state back */
+        if (be_morph_set_on(song.sel, gm_v[GU_MON] != 0) != GM_OK) {
+            uint32_t st = be_morph_state(song.sel);
+            ui_message(st == BM_NOFM ? "FM ONLY" : st == BM_MISMATCH ? "MODEL MISMATCH" : "CAP A AND B");
+        }
+        return;
+    }
     if (id == GU_LMUT) {                               /* the right detent acts, the left one is nothing */
         uint8_t track = (uint8_t)song.sel;
         if (!gm_v[GU_LMUT])
@@ -482,6 +515,9 @@ static void gm_ui_sync_sel(void)
     gm_v[GU_TTARG] = r->target;
     gm_v[GU_BMODE] = r->mode;                          /* (the BRUTAL page: its TUNE and DEC are the track's own knobs) */
     gm_v[GU_BBRUT] = r->brutal;
+    gm_v[GU_MPOS] = be_mpos[song.sel % NTRK];          /* (the MORPH page: the selected track's own state; CAP rests at "--") */
+    gm_v[GU_MON] = be_mon[song.sel % NTRK];
+    gm_v[GU_MCAPA] = gm_v[GU_MCAPB] = 0;
 }
 
 /* every UI frame: the runtime's main-loop work, and what became of the requests (said once each) */

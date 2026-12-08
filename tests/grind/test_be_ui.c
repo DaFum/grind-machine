@@ -573,8 +573,11 @@ static void timbre_page_navigation(void)
     ok &= cur_page()->graph == GR_GBRUTAL && cur_page()->id[0] == GU_BMODE && cur_page()->id[1] == GU_BBRUT &&
           cur_page()->id[2] == GU_BTUNE && cur_page()->id[3] == GU_BDEC;
     tap(B_ARP);
+    ok &= cur_page()->graph == GR_GMORPH && cur_page()->id[0] == GU_MPOS && cur_page()->id[1] == GU_MCAPA &&
+          cur_page()->id[2] == GU_MCAPB && cur_page()->id[3] == GU_MON;
+    tap(B_ARP);
     ok &= cur_page()->graph == GR_PIXEL;                          /* PIXEL FORGE stays the last page of the family */
-    check("ui: TIMBRE (CURV AMT SPAN TARG) then BRUTAL (MODE BRUT TUNE DEC) follow LOCKS, PIXEL FORGE stays last", ok);
+    check("ui: TIMBRE (CURV AMT SPAN TARG), BRUTAL (MODE BRUT TUNE DEC), then MORPH (POS CAP A CAP B MORPH) follow LOCKS, PIXEL FORGE stays last", ok);
 }
 
 static void timbre_knobs_edit_the_selected_track(void)
@@ -956,6 +959,336 @@ static void model_change_resets_brutal(void)
     check("ui: a model change resets that track's MODE / BRUT only, and they do not come back", ok);
 }
 
+/* ---- BE05 T13: the MORPH page (POS, CAP A, CAP B, MORPH) and the session-owned live fields ---- */
+static void open_morph(void)
+{
+    uint32_t i;
+    for (i = 0; i < 16u && cur_page()->graph != GR_GMORPH; i++)
+        tap(B_ARP);
+}
+static int16_t morph_index(uint32_t k, uint32_t pos)          /* the INDEX the real FM trigger resolves for a plain hit at this POS */
+{
+    int16_t buf[8];
+    uint8_t keep = be_mpos[k];
+    const int16_t *p;
+    be_mpos[k] = (uint8_t)pos;
+    p = be_fm_params(&trk[k], buf);
+    be_mpos[k] = keep;
+    return p[2];
+}
+
+static void morph_page_state_and_capture(void)
+{
+    uint32_t ok = 1;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_morph();
+    frames(2);
+    ok &= cur_page()->graph == GR_GMORPH && be_morph_state(2) == BM_EMPTY;
+    turn(EN_K4, 1);                                               /* MORPH ON with nothing captured: refused, said, the knob goes back */
+    frames(2);
+    ok &= be_mon[2] == 0 && gm_v[GU_MON] == 0 && str_eq(ui.msg, "CAP A AND B");
+    turn(EN_K1 + 1, -1);                                          /* the left detent of CAP A is nothing */
+    frames(2);
+    ok &= !(be_ep[2][0].flags & BE_EP_VALID);
+    trk[2].p[P_E2] = 20;
+    turn(EN_K1 + 1, 1);                                           /* the right detent captures ... */
+    frames(2);
+    ok &= (be_ep[2][0].flags & BE_EP_VALID) && be_ep[2][0].p[2] == 20 && gm_v[GU_MCAPA] == 0 && str_eq(ui.msg, "CAPTURED A");   /* ... and the knob rests at "--" */
+    ok &= be_morph_state(2) == BM_A_ONLY;
+    turn(EN_K4, 1);
+    frames(2);
+    ok &= be_mon[2] == 0 && str_eq(ui.msg, "CAP A AND B");        /* one end is not enough */
+    trk[2].p[P_E2] = 100;
+    turn(EN_K1 + 2, 1);                                           /* CAP B */
+    frames(2);
+    ok &= (be_ep[2][1].flags & BE_EP_VALID) && be_ep[2][1].p[2] == 100 && str_eq(ui.msg, "CAPTURED B") && be_morph_state(2) == BM_READY;
+    turn(EN_K1, 37);
+    frames(2);
+    ok &= be_mpos[2] == 37 && gm_v[GU_MPOS] == 37;
+    turn(EN_K4, 1);
+    frames(2);
+    ok &= be_mon[2] == 1 && gm_v[GU_MON] == 1 && be_morph_state(2) == BM_ON;
+    ok &= morph_index(2, be_mpos[2]) == 50 && morph_index(2, 0) == 20 && morph_index(2, 100) == 100;   /* the real resolver at POS 37 / 0 / 100 */
+    turn(EN_K4, -1);
+    frames(2);
+    ok &= be_mon[2] == 0 && be_ep[2][0].flags && be_ep[2][1].flags && be_morph_state(2) == BM_READY;   /* OFF keeps the endpoints */
+    check("ui: MORPH: CAP A / CAP B act on the right detent and rest at --, ON needs both ends, POS is the next hit's position", ok);
+}
+
+static void morph_state_is_per_track(void)
+{
+    uint32_t ok = 1;
+    fresh();
+    fm_track(2);
+    fm_track(3);
+    song.sel = 2;
+    open_morph();
+    frames(2);
+    trk[2].p[P_E2] = 20;
+    turn(EN_K1 + 1, 1);
+    frames(2);
+    trk[2].p[P_E2] = 100;
+    turn(EN_K1 + 2, 1);
+    frames(2);
+    turn(EN_K1, 40);
+    turn(EN_K4, 1);
+    frames(2);
+    ok &= be_mon[2] == 1 && be_mpos[2] == 40 && be_ep[2][0].p[2] == 20 && be_ep[2][1].p[2] == 100;
+    song.sel = 3;                                                 /* the page follows the selection: track 3's own state */
+    frames(2);
+    ok &= gm_v[GU_MPOS] == 0 && gm_v[GU_MON] == 0 && be_morph_state(3) == BM_EMPTY && be_mon[2] == 1;
+    ok &= !(be_ep[3][0].flags & BE_EP_VALID) && (be_ep[2][0].flags & BE_EP_VALID);
+    song.sel = 2;
+    frames(2);
+    ok &= gm_v[GU_MPOS] == 40 && gm_v[GU_MON] == 1;
+    drum_set_model(&trk[4], DM_K808);
+    song.sel = 4;
+    frames(2);
+    ok &= be_morph_state(4) == BM_NOFM;
+    turn(EN_K1 + 1, 1);
+    frames(2);
+    ok &= !(be_ep[4][0].flags & BE_EP_VALID) && str_eq(ui.msg, "FM ONLY");
+    check("ui: MORPH state belongs to the selected track; a track off the FM model says FM ONLY and captures nothing", ok);
+}
+
+static void morph_mismatch_is_said(void)
+{
+    uint32_t ok = 1;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_morph();
+    frames(2);
+    trk[2].p[P_E3] = 2;
+    turn(EN_K1 + 1, 1);
+    frames(2);
+    trk[2].p[P_E3] = 9;                                           /* another RATIO: an enum is never interpolated */
+    turn(EN_K1 + 2, 1);
+    frames(2);
+    frames(2);
+    ok &= be_morph_state(2) == BM_MISMATCH;
+    turn(EN_K4, 1);
+    frames(2);
+    ok &= be_mon[2] == 0 && str_eq(ui.msg, "MODEL MISMATCH");
+    trk[2].p[P_E3] = 2;
+    turn(EN_K1 + 2, 1);                                           /* captured again with the same RATIO: ready */
+    frames(2);
+    turn(EN_K4, 1);
+    frames(2);
+    ok &= be_mon[2] == 1 && be_morph_state(2) == BM_ON;
+    trk[2].p[P_E3] = 9;
+    turn(EN_K1 + 2, 1);                                           /* a re-capture that no longer matches turns ON off, visibly */
+    frames(2);
+    ok &= be_mon[2] == 0 && str_eq(ui.msg, "MODEL MISMATCH") && be_morph_state(2) == BM_MISMATCH;
+    check("ui: MORPH says MODEL MISMATCH and will not turn ON for ends that do not match; a mismatching re-capture turns ON off", ok);
+}
+
+static void morph_manual_edit_turns_on_off(void)
+{
+    uint32_t ok = 1;
+    int16_t tune;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_morph();
+    frames(2);
+    trk[2].p[P_E2] = 20;
+    turn(EN_K1 + 1, 1);
+    frames(2);
+    trk[2].p[P_E2] = 100;
+    turn(EN_K1 + 2, 1);
+    frames(2);
+    turn(EN_K4, 1);
+    frames(2);
+    ok &= be_mon[2] == 1 && be_ep[2][0].p[2] == 20 && be_ep[2][1].p[2] == 100;
+    tap(B_ARP);                                                   /* the next page is PIXEL FORGE; BRUTAL's TUNE is the base knob a hit would hide */
+    open_brutal();
+    frames(2);
+    trk[2].p[P_E0] = (int16_t)track_desc(&trk[2], P_E0)->max;
+    turn(EN_K3, 2);                                               /* a turn at the limit changes nothing: ON stays */
+    frames(2);
+    ok &= trk[2].p[P_E0] == track_desc(&trk[2], P_E0)->max && be_mon[2] == 1;
+    trk[2].p[P_E0] = 0;
+    tune = trk[2].p[P_E0];
+    turn(EN_K3, 2);                                               /* TUNE of the track itself */
+    frames(2);
+    ok &= trk[2].p[P_E0] == tune + 2 && be_mon[2] == 0;           /* a manual edit of a morphed knob ends ON ... */
+    ok &= (be_ep[2][0].flags & BE_EP_VALID) && (be_ep[2][1].flags & BE_EP_VALID);   /* ... the endpoints stay */
+    open_morph();
+    frames(2);
+    ok &= gm_v[GU_MON] == 0 && be_morph_state(2) == BM_READY;
+    trk[2].p[P_E2] = 60;
+    turn(EN_K1 + 1, 1);                                           /* A and B are still available after the edit */
+    frames(2);
+    ok &= be_ep[2][0].p[2] == 60 && str_eq(ui.msg, "CAPTURED A");
+    check("ui: a manual edit of a morphed base knob ends ON; the endpoints stay and CAP still works", ok);
+}
+
+static int pl_restore_seen;
+static void restore_boundary_hit(void)
+{
+    int16_t b[8];
+    pl_restore_seen = be_fm_params(&trk[2], b)[2];
+}
+
+static void morph_is_suspended_during_a_preset_audition(void)
+{
+    int16_t buf[8];
+    const int16_t *q;
+    uint32_t ok = 1;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    trk[2].p[P_E2] = 10;
+    be_morph_capture(2, 0);
+    trk[2].p[P_E2] = 30;
+    be_morph_capture(2, 1);
+    be_morph_set_pos(2, 50);
+    ok &= be_morph_set_on(2, 1) == 0;
+    trk[2].p[P_E2] = 77;
+    q = be_fm_params(&trk[2], buf);
+    ok &= q[2] == 20;                                             /* morph on: the knob is not what a hit plays */
+    preset_list_open();
+    pl_audition(0u, 0u);
+    ok &= ui.pr.pv == 1u;
+    trk[2].p[P_E2] = 60;                                          /* what the auditioned preset sets */
+    q = be_fm_params(&trk[2], buf);
+    check("ui: a preset audition plays the preset's own knobs, not the morph", ok && be_mon[2] == 1 && q[2] == 60);
+    pl_restore_seen = -1;
+    host_irq_off_hook = restore_boundary_hit;                     /* the audio IRQ firing just before the restore masks it */
+    pl_restore();
+    host_irq_off_hook = 0;
+    q = be_fm_params(&trk[2], buf);
+    check("ui: a hit at the restore boundary still sees the audition (its own INDEX 60, no morph on the audition's knobs)", pl_restore_seen == 60);
+    check("ui: when the audition ends the morph is back (ON kept, POS 50 resolves INDEX 20; the first hit after the restore morphs)", be_mon[2] == 1 && q[2] == 20 && trk[2].p[P_E2] == 77);
+}
+
+static void morph_ends_with_init_sound(void)
+{
+    uint32_t ok = 1, k;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    trk[2].p[P_E2] = 10;
+    be_morph_capture(2, 0);
+    trk[2].p[P_E2] = 30;
+    be_morph_capture(2, 1);
+    be_morph_set_pos(2, 50);
+    ok &= be_morph_set_on(2, 1) == 0;
+    for (k = 0; k < NPAGES && (ui.home || !str_eq(cur_page()->title, "TOOLS")); k++)
+        tap(B_SAVE);
+    turn(EN_K1 + 1, 1);                                           /* INIT SOUND: one detent arms, */
+    frames(2);
+    turn(EN_K1 + 1, 1);                                           /* a second acts */
+    frames(2);
+    check("ui: INIT SOUND replaces the FM base: ON ends, the endpoints stay", ok && str_eq(ui.msg, "SOUND INIT") && be_mon[2] == 0 &&
+          (be_ep[2][0].flags & BE_EP_VALID) && (be_ep[2][1].flags & BE_EP_VALID));
+}
+
+static void morph_with_a_held_step_makes_no_lock(void)
+{
+    uint32_t ok = 1, id;
+    int16_t v = 0;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_morph();
+    frames(2);
+    ui.env = 1;                                                   /* STEPS: the white keys are the selected track's steps */
+    keys(1u << STEP_KEY[2]);
+    frames(1);
+    turn(EN_K1, 7);
+    turn(EN_K1 + 1, 1);
+    turn(EN_K1 + 2, 1);
+    turn(EN_K4, 1);
+    frames(2);
+    keys(0);
+    frames(2);
+    for (id = P_E0; id <= P_E7; id++)
+        ok &= !lock_get(2, 2, id, &v);                            /* no step lock for any FM knob */
+    ok &= !lock_get(2, 2, P_LEVEL, &v) && !lock_get(2, 2, P_PAN, &v);
+    ok &= be_mpos[2] == 0 && !(be_ep[2][0].flags & BE_EP_VALID) && !(be_ep[2][1].flags & BE_EP_VALID) && be_mon[2] == 0;   /* and nothing acted: a held step is a step edit */
+    check("ui: MORPH knobs with a step held neither write a lock nor act (no fall-through to the step)", ok);
+}
+
+static void tmbr_commit_keeps_newer_morph_and_undo_swaps_only_its_own(void)
+{
+    uint32_t ok = 1, commits, i;
+    gm_config c;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    trk[2].p[P_E2] = 20;
+    be_morph_capture(2, 0);
+    trk[2].p[P_E2] = 100;
+    be_morph_capture(2, 1);
+    be_morph_set_pos(2, 20);
+    ok &= be_morph_set_on(2, 1) == GM_OK;
+    be_act[2].locks = BE_RHY | BE_TIME;
+    tap(B_PLAY);                                                  /* playing: the candidate waits for the END */
+    ok &= song.playing;
+    commits = gm_runtime_commits();
+    ok &= gm_ui_config(&c) == GM_OK && be_submit_cfg(2, BE_TMBR, &c) == GM_OK;
+    gm_runtime_poll();                                            /* the candidate is made with POS 20 */
+    ok &= gm_runtime_commits() == commits;
+    be_morph_set_pos(2, 80);                                      /* the player moves POS and turns it OFF and ON meanwhile */
+    ok &= be_morph_set_on(2, 0) == GM_OK && be_morph_set_on(2, 1) == GM_OK;
+    for (i = 0; i < 4000u && gm_runtime_commits() == commits; i++)
+        ui_frame();
+    ok &= gm_runtime_commits() == commits + 1u && (be_act[2].flags & BE_FLAG_TIMBRE) != 0;   /* the eligible candidate still commits */
+    ok &= be_mpos[2] == 80 && be_mon[2] == 1 && be_ep[2][0].p[2] == 20 && be_ep[2][1].p[2] == 100;   /* the newer values remain */
+    be_morph_set_pos(2, 90);
+    gm_v[GU_UNDO] = 1;
+    gm_ui_changed(GU_UNDO);                                       /* undo swaps the mutation's own fields only ... */
+    ok &= be_mpos[2] == 90 && be_mon[2] == 1 && be_ep[2][0].p[2] == 20 && be_ep[2][1].p[2] == 100;   /* ... and does not restore an old POS */
+    check("ui: a TMBR commit made before a POS / ON change keeps the newer values; undo does not restore an old POS", ok);
+}
+
+static uint32_t region_hash(uint32_t y0, uint32_t y1)
+{
+    uint32_t h = 2166136261u, x, y;
+    for (y = y0; y < y1; y++)
+        for (x = 0; x < 240u; x++)
+            h = (h ^ fb[y * 240u + x]) * 16777619u;
+    return h;
+}
+static void morph_page_draws_its_state(void)
+{
+    /* the graph window below the knob columns (rows 56..159 of the frame): a changed graph dissolves in over several frames */
+    uint32_t ok = 1, empty, ready, on, pos0, pos60, nofm;
+    fresh();
+    fm_track(2);
+    song.sel = 2;
+    open_morph();
+    frames(40);
+    empty = region_hash(56, 160);
+    trk[2].p[P_E2] = 20;
+    turn(EN_K1 + 1, 1);
+    frames(3);
+    trk[2].p[P_E2] = 100;
+    turn(EN_K1 + 2, 1);
+    frames(40);
+    ready = region_hash(56, 160);
+    ok &= ready != empty;                                         /* EMPTY -> READY changes the words */
+    turn(EN_K4, 1);
+    frames(40);
+    on = region_hash(56, 160);
+    ok &= on != ready;                                            /* READY -> ON too (words and the marker's colour) */
+    pos0 = on;
+    turn(EN_K1, 60);
+    frames(40);
+    pos60 = region_hash(56, 160);
+    ok &= pos60 != pos0;                                          /* POS moves the marker */
+    drum_set_model(&trk[3], DM_K808);
+    song.sel = 3;
+    frames(40);
+    nofm = region_hash(56, 160);
+    ok &= nofm != empty && nofm != on && nofm != pos60;           /* FM ONLY: its own line and no bar */
+    check("ui: the MORPH page draws its state line (EMPTY / READY / ON / FM ONLY) and the A..B marker follows POS", ok);
+}
+
 int main(void)
 {
     mutation_follows_the_panel_style();
@@ -989,6 +1322,15 @@ int main(void)
     brutal_mode_changes_the_next_hit_only();
     tmbr_commit_keeps_newer_brutal();
     model_change_resets_brutal();
+    morph_page_state_and_capture();
+    morph_state_is_per_track();
+    morph_mismatch_is_said();
+    morph_manual_edit_turns_on_off();
+    morph_is_suspended_during_a_preset_audition();
+    morph_ends_with_init_sound();
+    morph_with_a_held_step_makes_no_lock();
+    tmbr_commit_keeps_newer_morph_and_undo_swaps_only_its_own();
+    morph_page_draws_its_state();
     printf(fails ? "test_be_ui: %d FAILED\n" : "test_be_ui: all passed\n", fails);
     return fails != 0;
 }

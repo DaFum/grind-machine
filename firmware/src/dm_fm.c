@@ -30,7 +30,11 @@ static void fm_trigger(track_t *t, dvoice_t *v)
 #else
     const int16_t *p = &t->p[P_E0];
 #endif
+#if GRIND_NATIVE
+    v->inc[0] = inc_tune(HZ(220), p[0] + clamp(t->nt, -24, 24));   /* (= dm_tune(t) with the hit's resolved TUNE: BE05 morph) */
+#else
     v->inc[0] = inc_tune(HZ(220), dm_tune(t));
+#endif
     v->inc[1] = (uint32_t)(((uint64_t)v->inc[0] * FM_RATIO_Q8[(uint32_t)clamp(p[3], 0, 15)]) >> 8);
     v->ph[0] = v->ph[1] = 0;
     v->env[0] = v->env[1] = ENV1;

@@ -26,6 +26,16 @@ static struct { int8_t delta; uint8_t track, target, on; } be_hit;
 static int8_t be_lat[NTRK];
 static uint8_t be_lat_target[NTRK];                    /* the knob the latched offset belongs to */
 
+/* BE05 SOUND MORPH (session RAM, like MODE / BRUT: no saved format): per track two captured endpoints, a POS 0..100 and ON.
+ * A hit asks for the knobs through be_fm_params / be_fm_brutal, which interpolate at the moment of the trigger and nothing
+ * else: no knob, motion or lock byte is written, and the voice keeps what it latched. A sequenced step latches the POS of its
+ * first hit (be_mlat, 0xFF = plain) like it latches its contour, so a roll cannot change sound while it repeats. All
+ * writers hold the IRQ guard; the audio side only reads. */
+static be_endpoint be_ep[NTRK][2];
+static uint8_t be_mpos[NTRK], be_mon[NTRK];
+static uint8_t be_mlat[NTRK];
+static uint8_t be_mctx;                                /* 1 + the track whose step is playing now (0: a hit with no context) */
+
 static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX, MDEC, FBK of the generic FM model */
 
 static void be_hit_ctx(track_t *t, int first)
@@ -33,8 +43,12 @@ static void be_hit_ctx(track_t *t, int first)
     uint32_t k = (uint32_t)(t - trk);
     const be_recipe *r;
     be_hit.on = 0;
+    be_mctx = 0;
     if (k >= NTRK)
         return;
+    be_mctx = (uint8_t)(k + 1u);
+    if (first)
+        be_mlat[k] = be_mon[k] ? be_mpos[k] : 0xFFu;   /* (the POS this step, and its roll, plays) */
     r = &be_act[k];                                    /* (formed after the track check) */
     if (first) {
         int32_t d = 0;
@@ -51,24 +65,56 @@ static void be_hit_ctx(track_t *t, int first)
     be_hit.on = 1;
 }
 
-static void be_hit_end(void) { be_hit.on = 0; }
+static void be_hit_end(void) { be_hit.on = 0; be_mctx = 0; }
 
-/* FM knobs for the hit being started: t->p[P_E0..] itself, or a copy whose targeted knob is clamp(clamp(base + offset) +
- * LFO), the LFO's contribution kept unclamped (lfo.c) so it modulates around the contoured value. */
+static int be_morph_ready(uint32_t k);
+static int be_morph_auditioning(uint32_t k);               /* ui_preset.c: a PRESETS audition holds the track's knobs (the harness without a UI: 0) */
+
+/* The POS this hit plays: the step's latched one inside a sequenced context, else the live one; -1 = no morph. */
+static int be_morph_hit_pos(uint32_t k)
+{
+    if (k >= NTRK || be_morph_auditioning(k))
+        return -1;                                         /* (an audition plays the preset's own knobs; the morph is back when it ends) */
+    if (be_mctx == k + 1u)                                 /* (a latched POS meets a pair that stopped matching since: plain knobs for the rest of the roll) */
+        return be_mlat[k] == 0xFFu || !be_morph_ready(k) ? -1 : (int)be_mlat[k];
+    return be_mon[k] ? (int)be_mpos[k] : -1;
+}
+
+/* FM knobs for the hit being started: t->p[P_E0..] itself, or a copy. Order, per knob: the set value (the morph's value at
+ * POS when morph is on and no automation owns the knob, else the knob), then BE02's contour on the targeted knob, clamped,
+ * then the LFO's contribution kept unclamped (lfo.c), clamped again. A knob that MOTION or a lock owns keeps its value. */
 static const int16_t *be_fm_params(const track_t *t, int16_t *buf)
 {
-    uint32_t pid, i;
+    uint32_t k = (uint32_t)(t - trk), pid, i;
     const param_desc_t *d;
     int32_t base;
-    if (!be_hit.on || (uint32_t)(t - trk) != be_hit.track || be_hit.target >= BE_TARGET_N)
+    int mp = be_morph_hit_pos(k);
+    int ctx = be_hit.on && k == be_hit.track && be_hit.target < BE_TARGET_N;
+    if (mp < 0 && !ctx)
         return &t->p[P_E0];
+    memcpy(buf, &t->p[P_E0], 8u * sizeof buf[0]);
+    if (mp >= 0) {
+        int16_t res[8];
+        uint8_t br;
+        be_morph_resolve(&be_ep[k][0], &be_ep[k][1], (unsigned)mp, res, &br);
+        for (i = 0; i < 8u; i++) {
+            pid = P_E0 + i;
+            if (motion_moved(k, pid) || lock_held(k, pid))
+                continue;                                  /* (automation owns it, even when its value equals the old base) */
+            d = track_desc(t, pid);
+            base = res[i];
+            if (ctx && pid == BE_TARGET_PID[be_hit.target])
+                base = clamp(base + be_hit.delta, d->min, d->max);
+            buf[i] = (int16_t)clamp(base + lfo_delta_unclamped(t, pid), d->min, d->max);
+        }
+        return buf;
+    }
     pid = BE_TARGET_PID[be_hit.target];
     d = track_desc(t, pid);
     base = t->p[pid];
     for (i = 0; i < t->lnum; i++)
         if (t->lpid[i] == pid)
             base = t->lsave[i];                          /* the set value the LFO moves around */
-    memcpy(buf, &t->p[P_E0], 8u * sizeof buf[0]);
     base = clamp(base + be_hit.delta, d->min, d->max);
     buf[pid - P_E0] = (int16_t)clamp(base + lfo_delta_unclamped(t, pid), d->min, d->max);
     return buf;
@@ -84,9 +130,121 @@ static uint32_t be_fm_brutal(const track_t *t)
     if (k >= NTRK)
         return 0;
     r = &be_act[k];
-    if (r->mode == BE_OFF || r->mode >= BE_MODE_N || r->brutal == 0)
-        return 0;
-    return 0x10000u | (uint32_t)r->mode << 8 | (r->brutal > BE_BRUTAL_MAX ? BE_BRUTAL_MAX : r->brutal);
+    {
+        int mp = be_morph_hit_pos(k);
+        uint8_t mode = r->mode, brutal = r->brutal;
+        if (mp >= 0) {                                     /* BE05: the endpoints' MODE (the same at both ends) and the interpolated BRUT */
+            int16_t res[8];
+            be_morph_resolve(&be_ep[k][0], &be_ep[k][1], (unsigned)mp, res, &brutal);
+            mode = be_ep[k][0].mode;
+        }
+        if (mode == BE_OFF || mode >= BE_MODE_N || brutal == 0)
+            return 0;
+        return 0x10000u | (uint32_t)mode << 8 | (brutal > BE_BRUTAL_MAX ? BE_BRUTAL_MAX : brutal);
+    }
+}
+
+/* ---- BE05 SOUND MORPH state API. Main loop; every writer holds the IRQ guard (the audio side reads be_ep / be_mon / be_mpos). */
+static int be_morph_ready(uint32_t k)                    /* two compatible endpoints of the current FM voice */
+{
+    return k < NTRK && trk[k].p[P_MODEL] == DM_FM && be_morph_compatible(&be_ep[k][0], &be_ep[k][1]) &&
+           be_ep[k][0].model == DM_FM;
+}
+
+/* Clear one track's endpoints and ON (a model that is not the FM voice, a new context). */
+static void be_morph_clear(uint32_t k)
+{
+    if (k >= NTRK)
+        return;
+    memset(be_ep[k], 0, sizeof be_ep[k]);
+    be_mon[k] = 0;
+    be_mpos[k] = 0;
+    be_mlat[k] = 0xFFu;
+}
+
+/* ON/OFF. ON needs two valid, compatible endpoints on the FM voice; refused (nothing changes) otherwise. OFF always works. */
+static int be_morph_set_on(uint32_t k, int on)
+{
+    if (k >= NTRK)
+        return GM_INVALID;
+    fm1_irq_off();
+    if (on && !be_morph_ready(k)) {
+        fm1_irq_on();
+        return GM_UNSUPPORTED;
+    }
+    be_mon[k] = (uint8_t)(on != 0);
+    fm1_irq_on();
+    return GM_OK;
+}
+
+static void be_morph_set_pos(uint32_t k, uint32_t pos)
+{
+    if (k >= NTRK)
+        return;
+    fm1_irq_off();
+    be_mpos[k] = (uint8_t)(pos > BE_POS_MAX ? BE_POS_MAX : pos);
+    fm1_irq_on();
+}
+
+/* CAP: endpoint slot (0 = A, 1 = B) takes the track's resting FM knobs (motion's base, a lock's value under it, an LFO's set
+ * value, never a transient), its model and its base BRUTAL MODE / BRUT, in one guarded bounded copy; the valid flag is set only
+ * when the whole endpoint validates, else nothing changes. A re-capture that leaves the pair incompatible turns ON off. */
+static int be_morph_capture(uint32_t k, uint32_t slot)
+{
+    be_endpoint e;
+    uint32_t i;
+    if (k >= NTRK || slot > 1u)
+        return GM_INVALID;
+    fm1_irq_off();
+    if (trk[k].p[P_MODEL] != DM_FM) {
+        fm1_irq_on();
+        return GM_UNSUPPORTED;
+    }
+    memset(&e, 0, sizeof e);
+    for (i = 0; i < 8u; i++)
+        e.p[i] = motion_rest(k, P_E0 + i);
+    e.model = (uint8_t)trk[k].p[P_MODEL];
+    e.mode = be_act[k].mode;
+    e.brutal = be_act[k].brutal;
+    e.flags = BE_EP_VALID;
+    if (!be_endpoint_valid(&e)) {
+        fm1_irq_on();
+        return GM_INVALID;
+    }
+    be_ep[k][slot] = e;
+    if (!be_morph_compatible(&be_ep[k][0], &be_ep[k][1])) {
+        be_mon[k] = 0;
+        be_mlat[k] = 0xFFu;                                /* (a roll's latched POS dies with the pair it was latched for: a later compatible capture must not revive it) */
+    }
+    fm1_irq_on();
+    return GM_OK;
+}
+
+/* What the MORPH page says about one track: not an FM voice, nothing / one end captured, two compatible ends, two that no longer
+ * match (a model, RATIO or BRUTAL MODE changed one end), or ON. Display and the ON refusal's reason only. */
+enum { BM_NOFM, BM_EMPTY, BM_A_ONLY, BM_B_ONLY, BM_READY, BM_MISMATCH, BM_ON };
+static uint32_t be_morph_state(uint32_t k)
+{
+    int a, b;
+    if (k >= NTRK || trk[k].p[P_MODEL] != DM_FM)
+        return BM_NOFM;
+    a = be_ep[k][0].flags & BE_EP_VALID;
+    b = be_ep[k][1].flags & BE_EP_VALID;
+    if (!a || !b)
+        return a ? BM_A_ONLY : b ? BM_B_ONLY : BM_EMPTY;
+    if (!be_morph_ready(k))
+        return BM_MISMATCH;
+    return be_mon[k] ? BM_ON : BM_READY;
+}
+
+/* A manual edit of the base sound (a morphed knob, the BRUTAL page, a committed preset): ON would hide it, so ON goes off; the
+ * endpoints stay for the next ON. The caller names the knob: an unrelated parameter changes nothing. No IRQ guard of its own:
+ * callers inside an IRQ-off update (editor SET, MIDI CC, preset load) must not re-enable the IRQs. */
+static void be_morph_base_edited(uint32_t k, uint32_t id)
+{
+    if (k >= NTRK || !be_mon[k] || (id != P_MODEL && (id < P_E0 || id > P_E7)))
+        return;
+    be_mon[k] = 0;                                         /* (one byte store: the editor, MIDI and preset callers hold the IRQ guard already, a bare caller needs none) */
 }
 
 /* the recipe fields the TIMBRE page and a TMBR commit own; the keys (RHY / TIME / TMBR) and the locks are not part of it */
@@ -114,6 +272,7 @@ static void be_model_changed(track_t *t, uint32_t model)
     be_recipe nr;
     if (k >= NTRK || model == DM_FM)
         return;
+    be_morph_clear(k);                                     /* (BE05: the endpoints are of the FM voice: an incompatible model drops them, ON with them) */
     be_recipe_init(&nr, 0, (uint8_t)k);                    /* (only its field defaults are used) */
     be_lat[k] = 0;                                         /* a roll that is under way (rat_due) must not play the old voice's contour on the new one */
     be_group_copy(&be_act[k], &nr);
@@ -130,6 +289,7 @@ static void be_brutal_reset(track_t *t)
         return;
     be_act[k].mode = be_undo[k].mode = BE_OFF;
     be_act[k].brutal = be_undo[k].brutal = 0;
+    be_morph_base_edited(k, P_E0);                         /* (BE05: a committed load replaced the base knobs: ON would hide them) */
 }
 
 static void be_reset(void)
@@ -137,6 +297,11 @@ static void be_reset(void)
     uint32_t k;
     memset(be_lat, 0, sizeof be_lat);
     memset(be_lat_target, 0, sizeof be_lat_target);
+    memset(be_ep, 0, sizeof be_ep);                        /* (BE05: the session's morph belongs to the context that is gone) */
+    memset(be_mpos, 0, sizeof be_mpos);
+    memset(be_mon, 0, sizeof be_mon);
+    memset(be_mlat, 0xFF, sizeof be_mlat);
+    be_mctx = 0;
     be_hit.on = 0;
     for (k = 0; k < NTRK; k++)
         be_recipe_init(&be_act[k], gmrt.ctl.active_config.seed, (uint8_t)k);
@@ -549,6 +714,8 @@ static gm_result be_recipe_set(uint8_t track, uint8_t field, uint8_t value)
         return GM_UNSUPPORTED;
     }
     if (field >= BE_SET_MODE) {
+        if (n.mode != be_act[track].mode || n.brutal != be_act[track].brutal)
+            be_morph_base_edited(track, P_E0);            /* (BE05: the base MODE / BRUT is what ON replaces; the same value replaces nothing) */
         be_act[track] = n;
         be_undo[track].mode = n.mode;                     /* the player's, like a TIMBRE knob: undo and redo leave it */
         be_undo[track].brutal = n.brutal;

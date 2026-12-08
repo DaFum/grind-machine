@@ -258,14 +258,14 @@ static void page_navigation(void)
     uint32_t ok = 1, k, n = 0;
     int16_t *hv;
     fresh();
-    ok &= NPAGES == 47u;                                /* the 46 of the native build (BRUTAL included) and the eleventh ARP page */
+    ok &= NPAGES == 48u;                                /* the 47 of the native build (BRUTAL and MORPH included) and the twelfth ARP page */
     ok &= open_pixel() && str_eq(cur_page()->title, "PIXEL FORGE") && cur_page()->scope == SC_GRIND;
     for (k = 0; k < 4u; k++)
         ok &= page_desc(cur_page(), k, &hv) == 0;       /* no knob column: nothing to turn */
     ok &= !ui.home && !ui.menu;
     {
-        uint32_t pos, np = fam_pages(cur_page()->fam, &pos);   /* the breadcrumb's "n/m": the eleventh of eleven */
-        ok &= np == 11u && pos == 11u;
+        uint32_t pos, np = fam_pages(cur_page()->fam, &pos);   /* the breadcrumb's "n/m": the twelfth of twelve */
+        ok &= np == 12u && pos == 12u;
     }
     frames(2);
     for (k = 0; k < 240u * (PF_FIELD_Y - H_HEAD); k++)
@@ -276,7 +276,7 @@ static void page_navigation(void)
     ok &= open_pixel();
     tap(B_HOME);                                        /* HOME leaves */
     ok &= ui.home;
-    check("page: the eleventh ARP page is PIXEL FORGE, no knob columns, ARP wraps, HOME leaves", ok);
+    check("page: the twelfth ARP page is PIXEL FORGE, no knob columns, ARP wraps, HOME leaves", ok);
 }
 
 #define CK(x) do { uint32_t c_ = (x) ? 1u : 0u; if (!c_) printf("  line %d\n", __LINE__); ok &= c_; } while (0)
@@ -687,19 +687,24 @@ static void exit_poll_edges(void)
     drum_set_model(&trk[song.sel % NTRK], DM_FM);       /* (an FM track: its recipe knobs would take a turn, so an unchanged recipe proves the drop) */
     sig0 = music_sig();                                 /* (the model is part of the music signature) */
     rec0 = be_act[song.sel % NTRK];
-    turn(EN_SELECT, -1);                                /* SELECT leaves for BRUTAL ... */
-    turn(EN_K1, 1);                                     /* ... and its MODE and BRUT knobs were counted in the same poll */
-    turn(EN_K1 + 1, 3);
-    ui_input();
-    CK(cur_page()->graph == GR_GBRUTAL);                /* (the page changed in that poll) */
-    ui_frame();
-    CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);
-    CK(memcmp(&be_act[song.sel % NTRK], &rec0, sizeof rec0) == 0);   /* no recipe knob changed */
-    ui_frame();
-    turn(EN_K1 + 1, 3);                                 /* control: the same knob, settled, does edit the recipe */
-    ui_frame();
-    ui_frame();
-    CK(be_act[song.sel % NTRK].brutal == rec0.brutal + 3u);
+    {
+        uint32_t k = song.sel % NTRK, pos0 = be_mpos[k];
+        be_endpoint ep0 = be_ep[k][0];
+        turn(EN_SELECT, -1);                            /* SELECT leaves for MORPH ... */
+        turn(EN_K1, 3);                                 /* ... and its POS knob and its CAP A (a right detent: it would capture) were counted in the same poll */
+        turn(EN_K1 + 1, 1);
+        ui_input();
+        CK(cur_page()->graph == GR_GMORPH);             /* (the page changed in that poll) */
+        ui_frame();
+        CK(gmrt.ctl.native_revision == rev0 && music_sig() == sig0);
+        CK(memcmp(&be_act[k], &rec0, sizeof rec0) == 0);   /* no recipe changed */
+        CK(be_mpos[k] == pos0 && memcmp(&be_ep[k][0], &ep0, sizeof ep0) == 0);   /* no POS turn, no capture */
+        ui_frame();
+        turn(EN_K1, 3);                                 /* control: the same knob, settled, does move POS */
+        ui_frame();
+        ui_frame();
+        CK(be_mpos[k] == pos0 + 3u);
+    }
     check("page: knob turns counted in the poll that leaves PIXEL FORGE are not applied on the page that follows", ok);
 
     ok = 1;                                             /* the PRESETS encoder is one of the controls dropped in the leaving poll */
