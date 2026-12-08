@@ -103,6 +103,7 @@ static __attribute__((noinline)) void ml_set(track_t *t, uint32_t id, uint32_t v
         lfo_restore_track(t);
     gm_touch_param_isr(id);                         /* GRIND: LEN DIV SWG SRC are part of the pattern */
     t->p[id] = (int16_t)nv;
+    be_base_edited(k, id);                          /* BE05: a CC on a morphed knob ends SOUND MORPH's ON */
     smp_set_moved(t, id);                           /* presets.c: a SET keeps its SLOT inside its samples */
     if (preset_marks(t, id))
         preset_touch(t);                            /* presets.c: the preset edited (a SOUND knob; its FX: a user one) */

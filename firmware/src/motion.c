@@ -217,6 +217,7 @@ static void motion_rebase(uint32_t k)             /* track k's sound replaced (a
 static void motion_capture(track_t *t, uint32_t id)
 {
     uint32_t k = (uint32_t)(t - trk), s, len, cur;
+    be_base_edited(k, id);                         /* BE05: every UI knob turn passes here (SOUND MORPH's ON ends on a morphed knob) */
     if (id >= P_COUNT || !motion_param(id))
         return;
     fm1_irq_off();

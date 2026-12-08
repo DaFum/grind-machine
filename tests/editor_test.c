@@ -896,6 +896,22 @@ static const frame_t *grind_set(uint32_t track, uint32_t op, uint32_t index, uin
     rq_b(value);
     return ask();
 }
+static void t_morph_edit(void)
+{
+    ed_reset();
+    gm_runtime_reset();
+    drum_set_model(&trk[1], DM_FM);
+    trk[1].p[P_E2] = 20;
+    be_morph_capture(1, 0);
+    trk[1].p[P_E2] = 100;
+    be_morph_capture(1, 1);
+    check("SOUND MORPH: ON accepted for a compatible pair", be_morph_set_on(1, 1) == 0);
+    req_knob(ED_SET, ED_SC_TRACK, 1, P_PAN, 10);
+    check("SOUND MORPH: an editor SET of an unrelated parameter keeps ON", be_mon[1] == 1);
+    req_knob(ED_SET, ED_SC_TRACK, 1, P_E2, 90);
+    check("SOUND MORPH: an editor SET of a morphed knob (INDEX) ends ON and keeps the endpoints",
+          be_mon[1] == 0 && be_ep[1][0].flags && be_ep[1][1].flags && trk[1].p[P_E2] == 90);
+}
 static void t_grind(void)
 {
     const frame_t *f;
@@ -1013,6 +1029,7 @@ int main(int argc, char **argv)
 #endif
     t_clock_pause();
     t_grind();
+    t_morph_edit();
     if (dump)
         fclose(dump);
     printf(fails ? "editor_test: %d FAILED\n" : "editor_test: all passed\n", fails);

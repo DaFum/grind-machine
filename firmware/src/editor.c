@@ -358,6 +358,7 @@ static int ed_set(uint32_t cmd, const ed_knob_t *x, uint32_t scope, uint32_t id,
         mo.under[x->k][id] = (int16_t)v;   /* a locked step: what the knob goes back to */
     gm_touch_param_isr(id);                /* GRIND: LEN DIV SWG SRC are part of the pattern (the IRQ is off) */
     t->p[id] = (int16_t)v;
+    be_base_edited(x->k, id);              /* BE05: a SET of a morphed knob ends SOUND MORPH's ON (a byte store, no guard of its own) */
     smp_set_moved(t, id);                  /* presets.c: a SET keeps its SLOT inside its samples */
     fm1_irq_on();
     return 0;
