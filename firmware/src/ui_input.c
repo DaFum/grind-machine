@@ -374,22 +374,25 @@ static int step_edit(uint32_t knob, int32_t steps)
                                                      * track, a restore */
         return 1;
     s = &TSEL->step[ui.step_si[k]];
-    {
-        be_sx_step_decl(be_o, s);                     /* BE05: the session revision (a turn at a limit stores the same bytes) */
-        gm_touch();
-        step_hold_on(k);
-        if (knob == 2u) {
-            s->acc = steps > 0;                       /* (absolute: a fast turn's detents never flicker it) */
-        } else if (knob == 3u) {
-            s->micro = (int8_t)clamp(s->micro + accel(EN_K4, steps, 2 * MICRO_MAX), -MICRO_MAX, MICRO_MAX);
-        } else if (knob == 0u) {
-            s->cond = (uint8_t)cond_store((uint32_t)clamp((int32_t)cond_pos(s->cond) + accel(EN_K1, steps, COND_MAX), 0,
-                                                          (int32_t)COND_MAX));
-        } else {
-            s->rat = (uint8_t)clamp((int32_t)s->rat + (steps > 0 ? 1 : -1), 0, 3);
-        }
+    be_sx_step_decl(be_o, s);                         /* BE05: the session revision (a turn at a limit stores the same bytes) */
+    gm_touch();
+    step_hold_on(k);
+    if (knob == 2u) {
+        s->acc = steps > 0;                           /* (absolute: a fast turn's detents never flicker it) */
         be_sx_step_chk(be_o, s);
+        return 1;
     }
+    if (knob == 3u) {
+        s->micro = (int8_t)clamp(s->micro + accel(EN_K4, steps, 2 * MICRO_MAX), -MICRO_MAX, MICRO_MAX);
+        be_sx_step_chk(be_o, s);
+        return 1;
+    }
+    if (knob == 0u)
+        s->cond = (uint8_t)cond_store((uint32_t)clamp((int32_t)cond_pos(s->cond) + accel(EN_K1, steps, COND_MAX), 0,
+                                                      (int32_t)COND_MAX));
+    else
+        s->rat = (uint8_t)clamp((int32_t)s->rat + (steps > 0 ? 1 : -1), 0, 3);
+    be_sx_step_chk(be_o, s);
     return 1;
 }
 
