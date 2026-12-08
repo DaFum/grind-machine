@@ -581,7 +581,7 @@ export class MockDevice {
   /* BRUTAL EVOLUTION session transfer (editor_be.c): the token moves when a byte of the session really changes (here: a write
    * command that changed the signature of the knobs, steps, globals, locks or the record), the epoch with the loaded slot / variation */
   beSig() {
-    return JSON.stringify([this.g, this.tracks.map((t) => [t.p, t.steps]), this.img().locks, Array.from(this.be.rec)]);
+    return JSON.stringify([this.g, this.tracks.map((t) => [t.p, t.steps]), this.img().locks, this.img().lockOn, Array.from(this.be.rec)]);
   }
   beSync() { // a request about the session: whatever moved since the last one (any writer, the tests' hooks too) is one more revision
     const ctx = `${this.loaded}/${this.varCur}`, sig = this.beSig();
@@ -614,7 +614,7 @@ export class MockDevice {
       }
     } else {
       const ev = this.img().locks;
-      w.push(BE.SCHEMA, 0); u16(ev.length);
+      w.push(BE.SCHEMA, this.img().lockOn & 255); u16(ev.length); // the PLAY mask (the lock bank's `on`), as editor_be.c's mo.b.on
       for (const e of ev) { const key = e.track << 13 | e.step << 7 | e.param; w.push(key & 255, key >> 8, e.kind === LK.LOCK ? 1 : 0, e.value & 255); }
     }
     return Uint8Array.from(w);

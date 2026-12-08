@@ -158,27 +158,37 @@ export async function readStatus(session) {
   if (r.schema !== BE.SCHEMA || r.len !== BEV1.LEN) throw new BeError("invalid", `The FM-1 speaks session schema ${r.schema} (${r.len} bytes): update the editor.`);
   return { epoch: r.epoch, rev: r.rev, schema: r.schema, len: r.len, slot: r.slot, var: r.var, busy: r.busy, crc: r.crc };
 }
-async function readSlices(session, token, total, one) { // total bytes in pieces of at most BE.PIECE, every reply under the token
+async function readSlices(session, token, total, one, ident = null) { // total bytes in pieces of at most BE.PIECE, every reply under the token
   const out = new Uint8Array(total);
   for (let off = 0; off < total; off += BE.PIECE) {
     const n = Math.min(BE.PIECE, total - off), r = await one(off, n);
     if (!sameToken(r, token)) throw staleError();
-    if (r.offset !== off || r.count !== n || r.data.length !== n) throw new BeError("invalid", "A piece of another range than asked.");
+    if (r.offset !== off || r.count !== n || r.data.length !== n || (ident && !ident(r)))
+      throw new BeError("invalid", "A piece of another range, section or track than asked.");
     out.set(r.data, off);
   }
   return out;
 }
 const readMeta = (session, token) => readSlices(session, token, BEV1.LEN,
   (offset, count) => get(session, { op: BE.GET.READ_META, ...token, offset, count }));
+const SEC_MAX = { [BE.SEC.GLOBAL]: 512, [BE.SEC.PARAMS]: 512, [BE.SEC.STEPS]: 64, [BE.SEC.AUTOMATION]: 1024 }; // entries a section may declare
 async function readSection(session, token, sec, track) {
-  const first = (n) => get(session, { op: BE.GET.READ_BASE, ...token, section: sec, track, offset: 0, count: n });
-  const head = await first(sec === BE.SEC.GLOBAL ? 3 : 4);
+  const hl = sec === BE.SEC.GLOBAL ? 3 : 4;
+  const ident = (r) => r.section === sec && r.track === track;
+  const head = await get(session, { op: BE.GET.READ_BASE, ...token, section: sec, track, offset: 0, count: hl });
   if (!sameToken(head, token)) throw staleError();
+  if (!ident(head) || head.offset !== 0 || head.count !== hl || head.data.length !== hl)
+    throw new BeError("invalid", "A base header of another section or track than asked.");
   const u16 = (o) => head.data[o] | head.data[o + 1] << 8;
   const n = u16(sec === BE.SEC.GLOBAL ? 1 : 2);
-  const total = sec === BE.SEC.GLOBAL ? 3 + 2 * n : sec === BE.SEC.PARAMS ? 4 + 2 * n : sec === BE.SEC.STEPS ? 4 + 4 * n : 4 + 4 * n;
+  if (head.data[0] !== BE.SCHEMA || n > SEC_MAX[sec] || (sec === BE.SEC.STEPS && n !== 64))
+    throw new BeError("invalid", "A base section header outside what the FM-1 may send.");
+  const total = sec === BE.SEC.GLOBAL ? 3 + 2 * n : sec === BE.SEC.PARAMS ? 4 + 2 * n : 4 + 4 * n;
   const bytes = await readSlices(session, token, total, (offset, count) =>
-    get(session, { op: BE.GET.READ_BASE, ...token, section: sec, track, offset, count }));
+    get(session, { op: BE.GET.READ_BASE, ...token, section: sec, track, offset, count }), ident);
+  if (bytes.length !== total || bytes[0] !== head.data[0] || (bytes[hl - 2] | bytes[hl - 1] << 8) !== n && sec !== BE.SEC.GLOBAL ||
+      sec === BE.SEC.GLOBAL && (bytes[1] | bytes[2] << 8) !== n)
+    throw new BeError("invalid", "A base section changed its own header while it was read.");
   return decodeBase(sec, bytes, track);
 }
 /** the base: { global, params[8], steps[8], automation } read under the token */
@@ -209,7 +219,8 @@ export async function readExport(session, { base = true } = {}) {
 
 /** Import: the record (Uint8Array, checked here first) taken over by the FM-1 in one step. opts.expectBase: the base the file
  * was made against (readExport's `base`): the FM-1's current base must equal it (BeError "mismatch", nothing sent).
- * Resolves { changed, token, verified }: the record read back equals what was sent. Any failure after BEGIN sends ABORT. */
+ * Resolves { changed, token, verified, readBack } once COMMIT is acknowledged (verified: the record read back equals what was sent; readBack "ok" | "differs" | "failed"
+ * is how the check went, the import itself stands). Any failure before the COMMIT ack sends ABORT. */
 export async function writeImport(session, record, { expectBase = null } = {}) {
   record = Uint8Array.from(record);
   decodeSession(record);
@@ -229,23 +240,78 @@ export async function writeImport(session, record, { expectBase = null } = {}) {
       const r = await set(session, { op: BE.SET.DATA, ...token, offset, count, data: record.subarray(offset, offset + count) });
       if (r.received < offset + count) throw new BeError("invalid", "The FM-1 took fewer bytes than sent.");
     }
-    const done = await set(session, { op: BE.SET.COMMIT, ...token });
-    const next = { epoch: done.epoch, rev: done.rev };
-    const back = await readMeta(session, next);
-    const verified = back.length === record.length && back.every((x, i) => x === record[i]);
-    if (!verified) throw new BeError("mismatch", "The FM-1 reads back another session than the one sent.");
-    return { changed: !!done.changed, token: next, verified };
+    var done = await set(session, { op: BE.SET.COMMIT, ...token });
   } catch (e) {
     if (!(e instanceof BeError) || e.code !== "busy") await session.request(CMD.BE_SET, { op: BE.SET.ABORT }).catch(() => {});
     throw e;
   }
+  // COMMIT is acknowledged: the FM-1 holds the session now. A failed read-back is NOT a failed import (and no ABORT follows).
+  const next = { epoch: done.epoch, rev: done.rev };
+  try {
+    const back = await readMeta(session, next);
+    const same = back.length === record.length && back.every((x, i) => x === record[i]);
+    return { changed: !!done.changed, token: next, verified: same, readBack: same ? "ok" : "differs" };
+  } catch (e) {
+    return { changed: !!done.changed, token: next, verified: false, readBack: "failed", error: e };
+  }
+}
+
+
+/* -------------------------------------------------------------------- the package --- */
+/** A session file is either the bare 576-byte BEV1 record (metadata only: no basis, so an import cannot tell which patterns it was
+ * made against and needs an explicit confirmation) or this host package: JSON { format, version 1, record (hex), base } where
+ * `base` is the decoded canonical basis read in the same export. The package is host-side only; the FM-1 never sees it, the
+ * wire layout and the reserved DNA ids are unchanged. */
+export const PACKAGE = { FORMAT: "grind-be-session", VERSION: 1 };
+const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+const unhex = (t) => {
+  if (typeof t !== "string" || t.length !== 2 * BEV1.LEN || /[^0-9a-f]/.test(t)) throw new BeError("invalid", "The package's record is not 576 bytes of hex.");
+  return Uint8Array.from(t.match(/../g), (h) => parseInt(h, 16));
+};
+const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+/** throws BeError "invalid" unless `b` has exactly the shape readBase produces */
+export function validateBase(b) {
+  const bad = (m) => { throw new BeError("invalid", `The package's basis is damaged: ${m}.`); };
+  if (!b || typeof b !== "object") bad("missing");
+  if (!Array.isArray(b.global?.values) || b.global.values.length > SEC_MAX[BE.SEC.GLOBAL] || !b.global.values.every((v) => int(v, -32768, 32767))) bad("global");
+  if (!Array.isArray(b.params) || b.params.length !== 8 || !Array.isArray(b.steps) || b.steps.length !== 8) bad("tracks");
+  for (let t = 0; t < 8; t++) {
+    const p = b.params[t], s = b.steps[t];
+    if (p?.track !== t || !Array.isArray(p.values) || p.values.length > SEC_MAX[BE.SEC.PARAMS] || !p.values.every((v) => int(v, -32768, 32767))) bad(`params ${t}`);
+    if (s?.track !== t || !Array.isArray(s.steps) || s.steps.length !== 64 ||
+        !s.steps.every((x) => x && int(x.flags, 0, 255) && int(x.cond, 0, 255) && int(x.note, 0, 255 + 60) && int(x.micro, -128, 127))) bad(`steps ${t}`);
+  }
+  const a = b.automation;
+  if (!a || !int(a.play, 0, 255) || !Array.isArray(a.events) || a.events.length > SEC_MAX[BE.SEC.AUTOMATION] ||
+      !a.events.every((e) => e && int(e.key, 0, 65535) && int(e.kind, 0, 255) && int(e.value, -128, 127))) bad("automation");
+  return b;
+}
+/** held export -> the bytes of a package file (null when there is no basis to carry) */
+export function encodePackage(held) {
+  if (!held?.base) return null;
+  return new TextEncoder().encode(JSON.stringify({ format: PACKAGE.FORMAT, version: PACKAGE.VERSION, record: hex(held.record), base: held.base }));
+}
+/** file bytes -> { record, base | null, kind "package" | "record" }; BeError "invalid" for anything else */
+export function parseSessionFile(bytes) {
+  bytes = Uint8Array.from(bytes);
+  if (bytes.length === BEV1.LEN) { decodeSession(bytes); return { record: bytes, base: null, kind: "record" }; }
+  let p;
+  try { p = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  catch { throw new BeError("invalid", `Not a session file: a bare ${BEV1.LEN}-byte record or a package was expected.`); }
+  if (p?.format !== PACKAGE.FORMAT) throw new BeError("invalid", "Not a GRIND session package.");
+  if (p.version !== PACKAGE.VERSION) throw new BeError("invalid", `A session package version ${p.version}: this editor reads ${PACKAGE.VERSION}.`);
+  const record = unhex(p.record);
+  decodeSession(record);
+  return { record, base: validateBase(p.base), kind: "package" };
 }
 
 /* ---------------------------------------------------------------------- model --- */
 /** What the tab shows: one state at a time. idle | reading | held (an export is held) | loaded (a file waits for Apply) |
- * applying | done | stale | busy | mismatch | error, with `message`. Nothing is written without apply(). */
+ * applying | done | unverified (applied, read-back not confirmed) | stale | busy | mismatch | error, with `message`. Nothing is
+ * written without apply(): a package is applied against its OWN basis; a bare record has none and needs
+ * apply({ metadataOnly: true }). The held export is never used as the file's basis. */
 export class SessionModel {
-  constructor(session) { this.session = session; this.state = "idle"; this.message = ""; this.held = null; this.file = null; this.base = null; }
+  constructor(session) { this.session = session; this.state = "idle"; this.message = ""; this.held = null; this.file = null; this.seq = 0; }
   get available() { return this.session.has(CMD.BE_GET) && this.session.has(CMD.BE_SET); }
   #fail(e) {
     if (!(e instanceof BeError)) { this.state = "error"; this.message = e.message || String(e); return false; }
@@ -266,32 +332,44 @@ export class SessionModel {
     this.state = "reading"; this.message = "Reading the session from the FM-1…";
     try {
       this.held = await readExport(this.session);
-      this.base = this.held.base;
       this.state = "held"; this.message = "Session read: BEV1 record and base are consistent.";
       return this.held;
-    } catch (e) { this.#fail(e); return null; }
+    } catch (e) { this.held = null; this.#fail(e); return null; }
   }
-  /** the held export's record as a file { name, bytes } */
+  /** the held export as a package file { name, bytes } */
   fileOf() {
+    const bytes = encodePackage(this.held);
+    return bytes ? { name: "session.grindbe.json", bytes } : null;
+  }
+  /** the held export's bare record { name, bytes } (metadata only) */
+  recordOf() {
     return this.held ? { name: "session.bev1", bytes: this.held.record } : null;
   }
-  /** a file chosen by the user: checked, then waits for apply() */
+  /** a file chosen by the user: checked against its own contents, then waits for apply(). A failed or superseded load leaves no file. */
   loadFile(bytes) {
+    this.file = null;
     try {
-      decodeSession(bytes);
-      this.file = Uint8Array.from(bytes);
-      this.state = "loaded"; this.message = "Session file read: press Apply to send it to the FM-1.";
+      this.file = parseSessionFile(bytes);
+      this.state = "loaded";
+      this.message = this.file.kind === "package" ? "Session package read: press Apply to send it to the FM-1."
+        : "Bare record read (no basis): its patterns and knobs cannot be checked. Apply needs your confirmation.";
       return true;
     } catch (e) { return this.#fail(e); }
   }
-  /** the explicit Apply of a loaded file (matched base when this tab holds an export to compare the FM-1 with) */
-  async apply({ matchBase = true } = {}) {
-    if (!this.file) { this.state = "error"; this.message = "No session file loaded."; return null; }
+  /** forget the loaded file (a new choice is being read, or the user cleared it) */
+  clearFile() { this.file = null; if (this.state === "loaded") { this.state = this.held ? "held" : "idle"; this.message = ""; } }
+  /** the explicit Apply of the loaded file: against its own basis (package) or, with metadataOnly, none (bare record) */
+  async apply({ metadataOnly = false } = {}) {
+    const f = this.file;
+    if (!f) { this.state = "error"; this.message = "No session file loaded."; return null; }
+    if (!f.base && !metadataOnly) { this.state = "error"; this.message = "This file has no basis to check the FM-1's patterns against: confirm to apply the recipes, morphs and KEEP only."; return null; }
     this.state = "applying"; this.message = "Sending the session to the FM-1…";
     try {
-      const r = await writeImport(this.session, this.file, { expectBase: matchBase ? this.base : null });
-      this.state = "done"; this.message = r.changed ? "Applied and verified on the FM-1." : "The FM-1 already had this session: nothing changed.";
-      this.held = null; this.base = null;
+      const r = await writeImport(this.session, f.record, { expectBase: f.base });
+      this.held = null;
+      if (r.verified) { this.state = "done"; this.message = r.changed ? "Applied and verified on the FM-1." : "The FM-1 already had this session: nothing changed."; }
+      else { this.state = "unverified"; this.message = r.readBack === "differs" ? "Applied, but the FM-1 reads back another session: read it again."
+        : "Applied (the FM-1 acknowledged it), but the read-back failed: read the session again to check."; }
       return r;
     } catch (e) { this.#fail(e); return null; }
   }

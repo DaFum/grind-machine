@@ -352,8 +352,10 @@ and loses when the power goes: the BRUTAL EVOLUTION recipes, the SOUND MORPH end
 576-byte record **BEV1** (all little-endian): header 16 B { "BEV1", version 1, tracks 8, flags u16 0, length u16 576, MOVE u8
 (100 until BE06; another value is refused), reserved 0, CRC-32 u32 }, 8 recipes x 20 { key[3] u32, curve, amount, span, target,
 mode, brutal, locks, flags }, 8 x 2 endpoints x 20 { p[8] i16, model, mode, brutal, flags } (an endpoint never captured is all
-zero), 8 x { POS, ON }, KEEP 64 B (track * 64 + step, one bit each). CRC-32/ISO-HDLC over the record with the four CRC bytes
-read as zero (the check value of "123456789" is CBF43926).
+zero), 8 x { POS, ON }, KEEP 64 B (track * 64 + step, one bit each). Two CRC-32/ISO-HDLC values (check value of "123456789":
+CBF43926) are not the same number: the **embedded** CRC (header bytes 12..15) is computed over the record with those four bytes read
+as zero; the **transfer** CRC (STATUS `crc`, BEGIN `crc`) is computed over all 576 bytes as they are, the embedded CRC included.
+The golden record's embedded CRC is 0x00E875F3 and its transfer CRC 0xF2EAE0FB.
 
 **Token.** Every request names the session token `{epoch u35, revision u35}` that STATUS gave. The revision advances when a byte
 the record or the base sections carry really changes (a same-value store, a playhead, an LFO moving a knob do not move it); the
@@ -361,14 +363,14 @@ epoch when the context is replaced (a project load, a cue's pattern switch, INIT
 bytes of that token or `rc 5 detail 33` (SESSION CHANGED); the page reads again. Replies echo the op first.
 
 BE_GET (a read, never changes the device): op 0 STATUS (no token) -> token, schema u7 (1), length u14 (576), slot u7, var u7, busy u7
-(0 ready), crc u35 (the record's CRC-32, 0 while busy); op 1 READ_META token, offset u14, count u14 (1..256) -> token, offset, count,
+(0 ready), crc u35 (the record's transfer CRC, 0 while busy); op 1 READ_META token, offset u14, count u14 (1..256) -> token, offset, count,
 data pack; op 2 READ_BASE token, section u7, track u7, offset u14, count u14 -> token, section, track, offset, count, data pack;
 op 3 END token -> token (the session is still that token: the last word of a coherent export). Base sections (little-endian): 0
 GLOBAL (track 7F) u8 schema, u16 count, i16[count] (readouts and pickers read 0); 1 PARAMS u8 schema, u8 track, u16 count, i16[count]
 (the resting knobs); 2 STEPS u8 schema, u8 track, u16 64, 64 x { flags (ON 1, ACC 2, SLIDE 4, TIE 8, RATCH-1 << 4), cond, note - 60 i8,
 micro i8 }; 3 AUTOMATION (track 7F) u8 schema, u8 PLAY mask, u16 count, count x { key u16 (track << 13 | step << 7 | param), kind
 (0 motion, 1 lock), value i8 }; 4 REFS is not in this firmware (rc 2 detail 30). Not offered (STATUS still answers and names the
-reason; the other ops: rc 6 detail 48 + reason): 1 a song chain runs, 2 a restore, 3 a sample upload, 4 an update, 5 an external
+reason; the other ops: rc 6 detail 48 + reason; a preset audition (8) refuses STATUS, the reads, END and BEGIN alike): 1 a song chain runs, 2 a restore, 3 a sample upload, 4 an update, 5 an external
 clock leads (its tempo moves with every beat), and for an import also 6 the transport plays, 7 a GRIND pattern waits or is made,
 8 a preset is auditioned.
 
@@ -378,14 +380,29 @@ The pieces are taken in order (an exact repeat of taken bytes is acknowledged ag
 in scratch RAM (the generator's output buffer, which nothing else writes while the import is owned), are validated whole outside
 the audio-critical guard (the CRC, the record's fields, a MOVE other than 100) and taken over in one short guard that checks again
 that the token is current, the transport stopped and the generator idle: all of the record or none; one revision; a pending
-mutation, the undo and the preview are dropped; no flash is written (SAVE is the player's). One import at a time; it ends on COMMIT,
-ABORT, any refusal, a stale token, a busy state or 5 s without a request. Refusals: rc 2 detail 25 (CRC), 26 (invalid record), rc 5,
-rc 6 as above.
+mutation, the undo and the preview are dropped; no flash is written (SAVE is the player's). A record that switches a track's SOUND
+MORPH ON needs an FM voice on that track and in its endpoints: otherwise rc 2 detail 26 "MORPH NEEDS AN FM VOICE", checked before
+any live write (OFF is always accepted). The COMMIT reply's token is taken inside the same guard as the write.
+One import at a time. It ends on COMMIT, ABORT, a refusal at BEGIN or COMMIT (CRC, invalid record, busy, stale), and it is
+**released by the device** (the next request then says rc 5 detail 34 ORDER) after 5 s without a request, when USB is deconfigured,
+on a valid INFO (a new handshake), on update traffic / `WATCH 0` (`ed_hush`), and when the session changed under it (the token or
+the revision the pattern generator was asked for moved: a context change, a cue, a generator run). An incomplete COMMIT or an
+out-of-order DATA does NOT end it: the page sends ABORT. While an import is owned a waiting preview shows busy rather than a
+cached failure. Refusals: rc 2 detail 25 (CRC), 26 (invalid record), rc 5 (33 CHANGED, 34 ORDER), rc 6 as above.
 
 Page flow (web/editor/be_session.mjs): export = STATUS, the record, the base, END, then save; import = STATUS, (matched base: read the
 device's base: it must equal the one the file was exported with, else nothing is sent), BEGIN, DATA, COMMIT, read the record back
-(it must equal what was sent), ABORT on any failure after BEGIN. The tab shows the state (stale, busy and why, mismatch) and
-sends nothing without the explicit Apply.
+(it must equal what was sent), ABORT on any failure before the COMMIT acknowledgement. After the acknowledgement the import stands:
+a failed or differing read-back is shown as "applied, unverified" and no ABORT follows. The tab shows the state (stale, busy and
+why, mismatch, unverified) and sends nothing without the explicit Apply; it blocks GRIND edits while a transfer runs.
+
+Session files (host side only; the wire layout and the reserved DNA ids are untouched): a **package** `*.grindbe.json`
+`{ "format": "grind-be-session", "version": 1, "record": <576 B as hex>, "base": <the decoded base of the same export> }` carries its own
+basis, so Apply compares the FM-1 with that file's basis (never with an export held in the tab) and sends nothing on a mismatch. A
+bare `.bev1` record carries no basis: it is metadata only and Apply needs the explicit confirmation. The selected file is checked
+whole (record, version, basis shape and counts) when it is chosen; a failed or superseded choice leaves nothing to apply. Base reads
+check each reply's section, track and range, the header's schema and counts (STEPS 64) and that the assembled bytes agree with the
+header. A package never restores a project and writes no flash.
 
 ### 2.7 Samples: SMP_INFO, SMP_BEGIN, SMP_DATA, SMP_END, SMP_READ, SMP_CLEAR, SMP_RENAME
 

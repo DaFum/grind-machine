@@ -27,8 +27,8 @@ function mount(panel, { session, confirm }) {
     <fieldset data-session hidden><legend>Session (BRUTAL EVOLUTION)</legend>
       <p>The recipes, SOUND MORPH endpoints and KEEP as one file. A read is one consistent state: if the FM-1 changes meanwhile it says so and you read again. Nothing is sent to the FM-1 until you press Apply.</p>
       <div class="grind-actions"><button type="button" data-sx-read>Read session</button>
-        <button type="button" data-sx-save>Save file</button>
-        <label>Session file <input type="file" data-sx-file accept=".bev1,application/octet-stream"></label>
+        <button type="button" data-sx-save>Save package</button><button type="button" data-sx-save-record>Save bare record</button>
+        <label>Session file <input type="file" data-sx-file accept=".json,.bev1,application/json,application/octet-stream"></label>
         <button type="button" data-sx-apply>Apply file</button></div>
       <p data-sx-status role="status"></p>
     </fieldset>
@@ -104,23 +104,37 @@ function mount(panel, { session, confirm }) {
   let sxBusy = false;
   const sxRun = async (fn) => { sxBusy = true; render(); try { await fn(); } finally { sxBusy = false; render(); } };
   get("[data-sx-read]").addEventListener("click", () => sxRun(() => sx.exportNow()));
-  get("[data-sx-save]").addEventListener("click", () => {
-    const f = sx.fileOf();
+  const download = (f) => {
     if (!f) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([f.bytes], { type: "application/octet-stream" }));
     a.download = f.name;
     a.click();
     URL.revokeObjectURL(a.href);
-  });
+  };
+  get("[data-sx-save]").addEventListener("click", () => download(sx.fileOf()));
+  get("[data-sx-save-record]").addEventListener("click", () => download(sx.recordOf()));
+  let sxPick = 0, sxLoading = false; // the newest choice wins; Apply waits while a file is being read
   get("[data-sx-file]").addEventListener("change", async (ev) => {
-    const file = ev.target.files?.[0];
-    if (!file) return;
-    sx.loadFile(new Uint8Array(await file.arrayBuffer()));
-    render();
+    const file = ev.target.files?.[0], mine = ++sxPick;
+    sx.clearFile();
+    if (!file) { render(); return; }
+    sxLoading = true; render();
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (mine === sxPick) sx.loadFile(bytes);
+    } catch (e) {
+      if (mine === sxPick) { sx.file = null; sx.state = "error"; sx.message = `The file could not be read: ${e?.message || e}`; }
+    } finally { if (mine === sxPick) sxLoading = false; render(); }
   });
   get("[data-sx-apply]").addEventListener("click", () => {
-    if (confirm("Replace the recipes, morph endpoints and KEEP on the FM-1 with this session? Its UNDO is dropped.")) sxRun(() => sx.apply());
+    const f = sx.file;
+    if (!f || sxLoading) return;
+    const meta = f.kind === "record";
+    const ask = meta
+      ? "This bare record has no basis: the FM-1's patterns and knobs cannot be checked against it. Replace the recipes, morph endpoints and KEEP anyway? Its UNDO is dropped."
+      : "Replace the recipes, morph endpoints and KEEP on the FM-1 with this session? Its UNDO is dropped.";
+    if (confirm(ask)) sxRun(() => sx.apply({ metadataOnly: meta }));
   });
   function renderSession() {
     const box = get("[data-session]");
@@ -129,8 +143,9 @@ function mount(panel, { session, confirm }) {
     const off = sxBusy || writing || session.busy || !!session.restoring;
     get("[data-sx-read]").disabled = off;
     get("[data-sx-save]").disabled = off || !sx.held;
+    get("[data-sx-save-record]").disabled = off || !sx.held;
     get("[data-sx-file]").disabled = off;
-    get("[data-sx-apply]").disabled = off || !sx.file;
+    get("[data-sx-apply]").disabled = off || sxLoading || !sx.file;
     const text = sx.message || "No session read yet.";
     if (get("[data-sx-status]").textContent !== text) get("[data-sx-status]").textContent = text;
     box.dataset.state = sx.state;
@@ -138,7 +153,7 @@ function mount(panel, { session, confirm }) {
   function render() {
     renderSession();
     const flags = session.state?.flags ?? 0;
-    const blocked = !state || writing || session.busy || !!session.restoring || !!(flags & SF.RESTORING);
+    const blocked = !state || writing || sxBusy || session.busy || !!session.restoring || !!(flags & SF.RESTORING);
     const song = !!(flags & SF.SONG);
     controls.forEach((input, i) => {
       input.disabled = blocked || song;

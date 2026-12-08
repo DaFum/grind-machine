@@ -9,7 +9,7 @@
 
 import { pathToFileURL } from "node:url";
 import * as P from "./proto.mjs";
-import { BEV1, BeError, SessionModel, decodeSession, encodeSession, readExport, readStatus, writeImport } from "./be_session.mjs";
+import { BEV1, BeError, SessionModel, baseDigest, decodeSession, encodeSession, readBase, readExport, readStatus, writeImport } from "./be_session.mjs";
 import { createMockDevice, loadDeviceData } from "./mock_device.mjs";
 import { connect } from "./session.mjs";
 
@@ -193,13 +193,72 @@ export async function runBeTests(log = console.log) {
     ok(mo.available && mo.state === "idle", "model: available with the capability, idle");
     ok(!mo.loadFile(gold.subarray(0, 100)) && mo.state === "error" && /576/.test(mo.message), "model: a short file is an error with words, nothing waits");
     ok(await mo.apply() === null && mo.state === "error" && /No session file/.test(mo.message), "model: Apply without a file does nothing");
-    ok((await mo.exportNow()) && mo.state === "held" && mo.fileOf().bytes.length === 576 && mo.fileOf().name === "session.bev1", "model: export held, its file offered");
-    ok(mo.loadFile(gold) && mo.state === "loaded", "model: a file read waits for Apply (nothing is written yet)");
+    ok((await mo.exportNow()) && mo.state === "held" && mo.recordOf().bytes.length === 576 && mo.recordOf().name === "session.bev1" && mo.fileOf().name.endsWith(".json"), "model: export held, a package and a bare record offered");
+    // a bare record has no basis: Apply needs the explicit metadata-only confirmation, and the held export is never its basis
+    ok(mo.loadFile(gold) && mo.state === "loaded" && mo.file.kind === "record" && /no basis/.test(mo.message), "model: a bare record waits for Apply and says it has no basis");
     ok(m.be.rev === 0 && hex(m.be.rec) !== GOLDEN_HEX, "model: loading wrote nothing");
+    const sent = m.received.length;
+    ok(await mo.apply() === null && mo.state === "error" && /confirm/.test(mo.message) && m.received.length === sent, "model: a bare record is not applied without the confirmation (nothing sent)");
     m.editStep(1, 1, { flags: STEP.ON });
-    ok(await mo.apply() === null && mo.state === "mismatch" && m.be.rev === 1, "model: Apply after the device moved on: mismatch shown, nothing changed");
-    const r = await mo.apply({ matchBase: false });
-    ok(r && mo.state === "done" && /verified/.test(mo.message) && hex(m.be.rec) === GOLDEN_HEX, "model: Apply without the base match: done, verified");
+    const r = await mo.apply({ metadataOnly: true });
+    ok(r && mo.state === "done" && /verified/.test(mo.message) && hex(m.be.rec) === GOLDEN_HEX, "model: confirmed metadata-only Apply: done, verified (the moved pattern was not compared)");
+    // a package: save, a fresh model, load, compare the basis; the file's OWN basis decides
+    const mp = new SessionModel(s);
+    ok(await mp.exportNow(), "model: second export");
+    const pkg = mp.fileOf();
+    const fresh = new SessionModel(s);
+    ok(fresh.loadFile(pkg.bytes) && fresh.file.kind === "package" && baseDigest(fresh.file.base) === baseDigest(mp.held.base) && hex(fresh.file.record) === hex(mp.held.record),
+      "model: package save -> new model -> load: the record and the exact basis come back");
+    const other = new SessionModel(s);
+    await other.exportNow(); // a different held export must not matter
+    m.editStep(2, 3, { flags: STEP.ON });
+    const n0 = m.received.length;
+    ok(await fresh.apply() === null && fresh.state === "mismatch" && !m.received.slice(n0).some((f) => f[4] === CMD.BE_SET),
+      "model: a package whose basis the FM-1 no longer has: mismatch, no BE_SET sent");
+    ok(!fresh.loadFile(new Uint8Array([1, 2, 3])) && fresh.file === null && fresh.state === "error", "model: a failed load leaves no file to apply");
+    ok(await fresh.apply() === null && /No session file/.test(fresh.message), "model: nothing to apply after a failed load");
+    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 2, record: hex(gold), base: mp.held.base }))) && /version 2/.test(fresh.message), "package: another version is refused");
+    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 1, record: hex(gold), base: { ...mp.held.base, steps: mp.held.base.steps.slice(1) } }))) && /basis/.test(fresh.message), "package: a damaged basis is refused");
+    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 1, record: hex(gold).slice(2), base: mp.held.base }))) && fresh.file === null, "package: a short record is refused");
+    // COMMIT acknowledged, read-back lost: the import stands (unverified), no ABORT follows
+    {
+      const { m: m2, s: s2 } = await start();
+      const feed = m2.feed.bind(m2);
+      let committed = false, metaAfter = 0;
+      m2.feed = (f) => {
+        const q = P.decodeRequest(f);
+        if (q.cmd === CMD.BE_SET && q.args.op === BE.SET.COMMIT) committed = true;
+        if (committed && q.cmd === CMD.BE_GET && q.args.op === BE.GET.READ_META) { metaAfter++; return []; }
+        return feed(f);
+      };
+      const mu = new SessionModel(s2);
+      mu.loadFile(gold);
+      const n = m2.received.length;
+      const ru = await mu.apply({ metadataOnly: true });
+      ok(metaAfter > 0 && ru && ru.verified === false && ru.readBack === "failed" && mu.state === "unverified" && /acknowledged/.test(mu.message) && hex(m2.be.rec) === GOLDEN_HEX &&
+        !calls(m2, n, CMD.BE_SET).some((c) => c.args.op === BE.SET.ABORT), "model: COMMIT acknowledged but the read-back failed: applied-but-unverified, no ABORT");
+      s2.close();
+    }
+    // automation PLAY mask: the base carries the lock bank's mask, and a change of it moves the token
+    {
+      const { m: m3, s: s3 } = await start();
+      const e0 = await readExport(s3);
+      ok(e0.base.automation.play === (m3.img().lockOn & 255), "mock parity: the AUTOMATION base carries the PLAY mask");
+      m3.img().lockOn ^= 0x10;
+      const e1 = await readExport(s3);
+      ok(e1.token.rev > e0.token.rev && e1.base.automation.play === (m3.img().lockOn & 255) && e1.base.automation.play !== e0.base.automation.play, "mock parity: a PLAY mask change moves the token and shows in the base");
+      s3.close();
+    }
+    // strict base headers: a reply for another section/track/range is refused
+    {
+      let reqs = 0;
+      const tok = { epoch: 1, rev: 1 }, mk = (over) => ({ request: async (cmd, a) => (reqs++, { ...tok, section: a.section, track: a.track, offset: a.offset, count: a.count,
+        data: Uint8Array.from({ length: a.count }, (_, i) => (i === 0 ? BE.SCHEMA : i === 1 && a.section !== BE.SEC.GLOBAL ? (a.track === 0x7f ? 0 : a.track) : a.section === BE.SEC.STEPS && i === 2 ? 64 : 0)), ...over }) });
+      const bad = async (over) => { reqs = 0; try { await readBase(mk(over), tok); return null; } catch (e) { return e instanceof BeError && reqs <= 2 ? e.code : "late"; } };
+      ok(await bad({ section: BE.SEC.PARAMS }) === "invalid", "base: a reply for another section is invalid");
+      ok(await bad({ offset: 2 }) === "invalid" && await bad({ track: 3 }) === "invalid", "base: another offset or track is invalid");
+      ok(await bad({ data: Uint8Array.from([9, 0, 0]) }) === "invalid", "base: a header with another schema is invalid");
+    }
     m.setSong(true);
     await mo.refresh();
     ok(mo.state === "busy" && /chain/.test(mo.message), "model: busy shown with the reason");
