@@ -1075,6 +1075,24 @@ static void graph_grind_brutal(void)
         cv_rect(4, 40, 1 + (int32_t)r->brutal * 231 / BE_BRUTAL_MAX, 12, C_ROLE[song.sel % GM_TRACKS]);
 }
 
+/* GRIND MORPH: the selected track's A/B sound morph as the NEXT hit will play it (a ringing voice and a roll under way keep
+ * theirs): the state in words, then A .. B with the POS marker. Nothing here is END-relative: POS is a position, not a time. */
+static void graph_grind_morph(void)
+{
+    static const char *const ROLE[GM_TRACKS] = {"K", "S", "H", "R", "C", "X", "TH", "TL"};
+    static const char *const ST[] = {"FM ONLY: NO MORPH ON THIS MODEL", "EMPTY: CAP A AND CAP B", "A CAPTURED: CAP B", "B CAPTURED: CAP A",
+                                     "READY: MORPH ON", "MODEL MISMATCH: CAP AGAIN", "ON: NEXT HIT AT POS"};
+    uint32_t k = song.sel % NTRK, st = be_morph_state(k);
+    md_text(4, 2, &MD_F3, 1, ROLE[k % GM_TRACKS], C_ROLE[k % GM_TRACKS]);
+    md_text(20, 2, &MD_F3, 1, ST[st], C_INK);
+    if (st == BM_NOFM)
+        return;
+    md_text(4, 56, &MD_F3, 1, "A", C_INK);
+    md_text(228, 56, &MD_F3, 1, "B", C_INK);
+    cv_rect(14, 61, 210, 1, C_INK);
+    cv_rect(14 + (int32_t)be_mpos[k] * 205 / 100, 54, 5, 15, st == BM_ON ? C_ROLE[k % GM_TRACKS] : C_INK);
+}
+
 /* GRIND 4/5: the performance macros SINK and SWELL: each a name and its value large over a full-width bar, a hint under */
 static void macro_bar(int32_t y, const char *name, int32_t v, uint16_t col)
 {
@@ -2523,6 +2541,10 @@ static uint32_t graph_signature(void)
             h = (h ^ ((uint32_t)be_act[r].locks + (r + 1u) * 5u)) * 16777619u;
         h = (h ^ (uint32_t)song.sel * 7919u) * 16777619u;
     }
+    if (pg->graph == GR_GMORPH) {                      /* MORPH: the selected track's state, POS and which ends are captured */
+        uint32_t mk = song.sel % NTRK;
+        h = (h ^ (be_morph_state(mk) + (uint32_t)be_mpos[mk] * 11u + (uint32_t)be_mon[mk] * 99991u)) * 16777619u;
+    }
     if (pg->graph == GR_GBRUTAL) {                     /* BRUTAL: the selected track's MODE / BRUT and whether its model has them */
         const be_recipe *br = &be_act[song.sel % NTRK];
         h = (h ^ ((uint32_t)br->mode + (uint32_t)br->brutal * 7u + (uint32_t)(trk[song.sel % NTRK].p[P_MODEL] == DM_FM) * 999331u)) * 16777619u;
@@ -3016,6 +3038,9 @@ static uint32_t graph_paint(int whole)
         break;
     case GR_GBRUTAL:
         graph_grind_brutal();
+        break;
+    case GR_GMORPH:
+        graph_grind_morph();
         break;
 #endif
     default:

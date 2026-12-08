@@ -215,6 +215,23 @@ static int be_morph_capture(uint32_t k, uint32_t slot)
     return GM_OK;
 }
 
+/* What the MORPH page says about one track: not an FM voice, nothing / one end captured, two compatible ends, two that no longer
+ * match (a model, RATIO or BRUTAL MODE changed one end), or ON. Display and the ON refusal's reason only. */
+enum { BM_NOFM, BM_EMPTY, BM_A_ONLY, BM_B_ONLY, BM_READY, BM_MISMATCH, BM_ON };
+static uint32_t be_morph_state(uint32_t k)
+{
+    int a, b;
+    if (k >= NTRK || trk[k].p[P_MODEL] != DM_FM)
+        return BM_NOFM;
+    a = be_ep[k][0].flags & BE_EP_VALID;
+    b = be_ep[k][1].flags & BE_EP_VALID;
+    if (!a || !b)
+        return a ? BM_A_ONLY : b ? BM_B_ONLY : BM_EMPTY;
+    if (!be_morph_ready(k))
+        return BM_MISMATCH;
+    return be_mon[k] ? BM_ON : BM_READY;
+}
+
 /* A manual edit of the base sound (a morphed knob, the BRUTAL page, a committed preset): ON would hide it, so ON goes off; the
  * endpoints stay for the next ON. The caller names the knob: an unrelated parameter changes nothing. No IRQ guard of its own:
  * callers inside an IRQ-off update (editor SET, MIDI CC, preset load) must not re-enable the IRQs. */

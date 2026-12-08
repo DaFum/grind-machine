@@ -380,6 +380,33 @@ static void layer_locks_survive_a_context_change(void)
     check("layer locks survive a project or pattern switch, the recipes and the known config do not", ok);
 }
 
+/* BE05 T13: SOUND MORPH is the session's own state: no pattern commit and no undo touches it (the patch carries the TIMBRE
+ * group only), and a project load or a cue's pattern switch (the base sound it was captured from is gone) clears it. */
+static void morph_state_is_session_owned(void)
+{
+    uint32_t ok = 1;
+    fresh();
+    drum_set_model(&trk[SEL], DM_FM);
+    trk[SEL].p[P_E2] = 20;
+    ok &= be_morph_capture(SEL, 0) == GM_OK;
+    trk[SEL].p[P_E2] = 100;
+    ok &= be_morph_capture(SEL, 1) == GM_OK;
+    be_morph_set_pos(SEL, 64);
+    ok &= be_morph_set_on(SEL, 1) == GM_OK;
+    ok &= gm_runtime_submit(&gmrt.ctl.active_config, GM_BOUNDARY_PATTERN, GM_REQUEST_STYLE) == GM_OK;
+    settle();
+    ok &= submit_live(SEL, BE_RHY | BE_TIME | BE_TMBR) == GM_OK;
+    settle();
+    ok &= gm_runtime_commits() == 2u && be_mon[SEL] == 1 && be_mpos[SEL] == 64 && be_ep[SEL][0].p[2] == 20 && be_ep[SEL][1].p[2] == 100;
+    ok &= gm_runtime_undo() == 1;                                 /* (1: done) */
+    ok &= be_mon[SEL] == 1 && be_mpos[SEL] == 64 && be_ep[SEL][1].p[2] == 100;   /* undo swaps the pattern and the recipe, not the morph */
+    fm1_irq_off();
+    gm_context_isr();                                             /* a project load or a cue's pattern switch */
+    fm1_irq_on();
+    ok &= be_mon[SEL] == 0 && be_mpos[SEL] == 0 && !(be_ep[SEL][0].flags & BE_EP_VALID) && !(be_ep[SEL][1].flags & BE_EP_VALID);
+    check("SOUND MORPH is session state: commits and undo keep it, a project load or pattern switch clears it", ok);
+}
+
 static void dropped_candidate_says_not_applied(void)
 {
     uint32_t ok = 1;
@@ -1132,6 +1159,7 @@ int main(void)
     editing_an_existing_event_keeps_the_mutation();
     commit_records_the_config_that_made_it();
     layer_locks_survive_a_context_change();
+    morph_state_is_session_owned();
     dropped_candidate_says_not_applied();
     song_start_between_submit_and_commit();
     tempo_follows_the_panel();
