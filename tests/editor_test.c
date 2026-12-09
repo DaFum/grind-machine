@@ -7,6 +7,7 @@
  * lost on its retry; then the editor is silent 10 s), MIDI clock out not paused by editor frames. */
 #define FELUCCA_FLASH 1
 #define FELUCCA_OTA 1                                 /* (usb_app8.c's SysEx frame and out ring; ui_host.h sets 0 after) */
+#include <stddef.h>
 #include <stdint.h>
 static uint8_t hflash[0x100000];
 #define SMP_USER_XIP(k) ((const uint8_t *)hflash + 0xA0000u + (k) * 0x14000u)
@@ -1314,6 +1315,12 @@ static int bs_same(const bs_snap_t *a)
     bs_snap(&b);
     return !memcmp(a, &b, sizeof b);
 }
+static int bs_same_bytes(const bs_snap_t *a)             /* the musical bytes only: a connection transition moves the epoch, not them */
+{
+    bs_snap_t b;
+    bs_snap(&b);
+    return !memcmp(a, &b, offsetof(bs_snap_t, e));
+}
 static void bs_record(uint8_t rec[BE_SESSION_LEN])
 {
     be_session s;
@@ -1502,13 +1509,30 @@ static void t_be_set(void)
 
     /* the import ends with its connection and with what it needs, before the generator or a preview meets it */
     be_sx_token(&e1, &r1);
-    check("BE_SET: BEGIN + a piece, then a fresh INFO handshake: the old import is over, its DATA is ORDER, a new BEGIN works",
-          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && rc_is(bs_data(e1, r1, 0, rec, 256), 0, 0) && gmrt.scratch && req0(ED_INFO) && !gmrt.scratch &&
-              rc5(bs_data(e1, r1, 256, rec + 256, 256)) && rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && gmrt.scratch);
-    usb.config = 0;
-    pass();
-    usb.config = 1;
-    check("BE_SET: the host gone (USB deconfigured) ends the import, the scratch is free", !gmrt.scratch && rc5(bs_data(e1, r1, 0, rec, 256)));
+    {
+        bs_snap_t same;
+        uint32_t e2, r2, ea, eb;
+        bs_snap(&same);
+        check("BE_SET: BEGIN + a piece, then a fresh INFO: the import is over (DATA ORDER), scratch free, the old token is refused by GET/END/BEGIN, live bytes untouched",
+              rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && rc_is(bs_data(e1, r1, 0, rec, 256), 0, 0) && gmrt.scratch && req0(ED_INFO) && !gmrt.scratch &&
+                  rc5(bs_data(e1, r1, 256, rec + 256, 256)) && (be_req(ED_BE_END, e1, r1), rc_is(ask(), ED_E_STALE, ED_D_CHANGED)) &&
+                  rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), ED_E_STALE, ED_D_CHANGED) && !gmrt.scratch && bs_same_bytes(&same));
+        be_sx_token(&e2, &r2);
+        check("BE_SET: after the INFO a fresh STATUS token starts a new transfer", (e2 != e1) && rc_is(bs_begin(e2, r2, BE_SESSION_LEN, crc), 0, 0) && gmrt.scratch &&
+                                                                                  rc_is(bs_op(ED_BE_SET_ABORT, 0, 0), 0, 0));
+        e1 = e2;
+        r1 = r2;
+        req1(ED_WATCH, 1);
+        check("BE_SET: WATCH 0 ends an import and stales its token (a WATCH 1 does not)",
+              (be_sx_token(&e2, &r2), rc_is(bs_begin(e2, r2, BE_SESSION_LEN, crc), 0, 0)) && (req1(ED_WATCH, 1), gmrt.scratch) && req1(ED_WATCH, 0) && !gmrt.scratch &&
+                  rc_is(bs_begin(e2, r2, BE_SESSION_LEN, crc), ED_E_STALE, ED_D_CHANGED) && bs_same_bytes(&same));
+        be_sx_token(&e1, &r1);
+        check("BE_SET: BEGIN, USB gone: released, the token stale; many disconnected passes move the epoch once; reconnect moves it once more",
+              rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (usb.config = 0, pass(), !gmrt.scratch) && (be_sx_token(&ea, &r2), ea != e1) &&
+                  (pass(), pass(), pass(), be_sx_token(&eb, &r2), eb == ea) && (usb.config = 1, pass(), be_sx_token(&eb, &r2), eb == ea + 1u) &&
+                  rc5(bs_data(e1, r1, 0, rec, 256)) && bs_same_bytes(&same));
+        be_sx_token(&e1, &r1);
+    }
     check("BE_SET: BEGIN, a context change, one pass: released with no host request (a GRIND request is not eaten)",
           rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (fm1_irq_off(), be_sx_context_isr(), fm1_irq_on(), 1) && (pass(), !gmrt.scratch));
     be_sx_token(&e1, &r1);

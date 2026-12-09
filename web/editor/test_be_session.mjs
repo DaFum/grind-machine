@@ -25,7 +25,8 @@ const unhex = (h) => Uint8Array.from(h.match(/../g), (x) => parseInt(x, 16));
 export async function runBeTests(log = console.log) {
   let passed = 0, failed = 0;
   const ok = (cond, what) => { if (cond) passed++; else { failed++; log(`FAIL be_session: ${what}`); } };
-  const data = await loadDeviceData();
+  const data = await loadDeviceData({ native: true });   // the BE fixtures are of the native firmware (its tables: GRIND + the session transfer)
+  const legacy = await loadDeviceData();                 // Native0's tables: the older fixture, no SESSION
   const code = async (p) => { try { await p; return "none"; } catch (e) { return e instanceof BeError ? e.code : `other:${e.message}`; } };
 
   /* ---- the record: bytes of the C encoder */
@@ -42,7 +43,7 @@ export async function runBeTests(log = console.log) {
   ok(hex(gold.subarray(0, 12)) === "424556310108000040026400", "header: BEV1, version 1, 8 tracks, flags 0, length 576, MOVE 100, reserved 0");
   const bad = (f) => { const b = Uint8Array.from(gold); f(b); return b; };
   const reseal = (b) => { const z = Uint8Array.from(b); z.fill(0, 12, 16); const c = P.crc32(z); b.set([c & 255, (c >>> 8) & 255, (c >>> 16) & 255, c >>> 24], 12); return b; };
-  const rej = (b) => { try { decodeSession(b); return null; } catch (e) { return e instanceof BeError && e.code === "invalid" ? e.message : "other"; } };
+  const rej = (b) => { try { decodeSession(b); return null; } catch (e) { if (e instanceof BeError && e.code === "invalid") return e.message; throw e; } };   // anything but a BeError "invalid" (a RangeError ...) fails the test run loudly
   ok(rej(gold.subarray(0, 575)) && rej(bad((b) => { b[0] = 0x58; })) && rej(bad((b) => { b[4] = 2; })) && rej(bad((b) => { b[300] ^= 1; })),
     "rejected: a short record, magic, version, a flipped byte (CRC)");
   ok(/MOVE 150/.test(rej(reseal(bad((b) => { b[10] = 150; })))) && /MOVE out/.test(rej(reseal(bad((b) => { b[10] = 201; })))),
@@ -71,7 +72,7 @@ export async function runBeTests(log = console.log) {
 
   /* ---- against the mock */
   const start = async (o = {}) => {
-    const m = createMockDevice(data, { be: true, ...o }), r = await connect(m.access, { timing: FAST });
+    const m = createMockDevice(o.be === false ? legacy : data, { be: true, ...o }), r = await connect(m.access, { timing: FAST });
     return { m, s: r.session };
   };
   const calls = (m, from, cmd) => m.received.slice(from).map((f) => { try { return P.decodeRequest(f); } catch { return null; } }).filter((x) => x && x.cmd === cmd);
@@ -182,6 +183,9 @@ export async function runBeTests(log = console.log) {
     ok(e.rc === RC.REFUSED && e.detail === DETAIL.CRC && hex(m.be.rec) !== GOLDEN_HEX && !m.be.imp, "device: a CRC other than the record's is refused (rc 2), nothing applied");
     await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: P.crc32(gold) });
     await s.request(CMD.BE_SET, { op: BE.SET.DATA, ...t, offset: 100, count: 10, data: gold.subarray(100, 110) }).then(() => ok(false, "out of order accepted"), (x) => ok(x.rc === RC.STALE && x.detail === DETAIL.ORDER, "device: DATA out of order is ORDER (rc 5)"));
+    await s.request(CMD.BE_SET, { op: BE.SET.ABORT });
+    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: P.crc32(gold) });   // a fresh import, independent of the cases above
+    ok(!!m.be.imp, "device: a fresh import is active before the clock moves");
     m.advance(BE.IDLE_MS + 1);
     ok(!m.be.imp, "device: an import left idle is dropped");
     s.close();
@@ -298,6 +302,26 @@ export async function runBeTests(log = console.log) {
       const nb = createMockDevice(data, { be: true }), ng = createMockDevice(data, { grind: true }), n0 = createMockDevice(data, {});
       ok((nb.o.caps & 0x400) && (nb.o.caps & P.CAP.GRIND), "native BE mock: SESSION (0x400) and GRIND are advertised together");
       ok(!(ng.o.caps & 0x400) && (ng.o.caps & P.CAP.GRIND) && !(n0.o.caps & 0x400) && !(n0.o.caps & P.CAP.GRIND), "older fixtures: native without BE, and Native0, have no SESSION");
+    }
+    // R-02: the parameter map is enforced, the references are labelled unverified
+    {
+      const { m: mr, s: sr } = await start();
+      const held = await readExport(sr), enc = (o) => new TextEncoder().encode(JSON.stringify(o));
+      const holder = new SessionModel(sr);
+      holder.held = held;
+      const pkg = JSON.parse(new TextDecoder().decode(holder.fileOf().bytes));
+      ok(pkg.refs === "unverified" && pkg.counts.global === sr.info.gcount && pkg.counts.params === sr.info.pcount, "package: stores its parameter counts and marks the references unverified");
+      const mr1 = new SessionModel(sr);
+      ok(mr1.loadFile(enc(pkg)) && /References \(samples, presets\) are not verified/.test(mr1.message) && mr1.file.refs === "unverified", "package: the loaded file says its references are not verified");
+      const other = JSON.parse(JSON.stringify(pkg)); other.base.global.values.push(0); other.counts.global++;
+      const mr2 = new SessionModel(sr), n = mr.received.length;
+      ok(mr2.loadFile(enc(other)) && await mr2.apply() === null && mr2.state === "mismatch" && /parameter map/.test(mr2.message) && !mr.received.slice(n).some((f) => f[4] === CMD.BE_SET),
+        "package of another parameter map: refused before any BE_SET");
+      const bad = JSON.parse(JSON.stringify(pkg)); bad.counts.params++;
+      ok(!new SessionModel(sr).loadFile(enc(bad)), "package: counts that disagree with its own basis are refused");
+      const wrong = { info: { gcount: sr.info.gcount + 1, pcount: sr.info.pcount }, request: sr.request.bind(sr) };
+      ok(await code(readBase(wrong, held.token)) === "invalid", "base read: another global count than the negotiated one is invalid");
+      sr.close();
     }
     // strict base headers: a reply for another section/track/range is refused
     {

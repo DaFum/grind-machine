@@ -12,7 +12,7 @@ import { createRequire } from "node:module";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let chromium;
-try { ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { console.log("session panel test skipped (no playwright)"); process.exit(0); }
+try { ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { console.log("session panel test SKIPPED (no playwright): the browser mount was NOT executed"); process.exit(0); }
 const types = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".json": "application/json", ".ttf": "font/ttf" };
 const srv = createServer(async (req, res) => {
   try {
@@ -27,7 +27,7 @@ const port = srv.address().port;
 let browser, failed = 0, passed = 0;
 const ok = (c, w) => { if (c) passed++; else { failed++; console.log(`FAIL session panel: ${w}`); } };
 try {
-  try { browser = await chromium.launch(); } catch { console.log("session panel test skipped (no chromium)"); process.exit(0); }
+  try { browser = await chromium.launch(); } catch { console.log("session panel test SKIPPED (no chromium): the browser mount was NOT executed"); process.exit(0); }
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -40,6 +40,10 @@ try {
   await page.click("[data-sx-read]");
   await page.waitForFunction(() => /consistent/.test(document.querySelector("[data-sx-status]").textContent), null, { timeout: 10000 });
   ok(await page.evaluate(() => !document.querySelector("[data-sx-save]").disabled && !document.querySelector("[data-sx-save-record]").disabled), "after a read both save buttons are enabled");
+  // a file that is not a session: error shown, Apply stays off; a package saved from the read loads and enables Apply
+  await page.setInputFiles("[data-sx-file]", { name: "bad.bev1", mimeType: "application/octet-stream", buffer: Buffer.from([1, 2, 3]) });
+  await page.waitForFunction(() => /Not a session file|576/.test(document.querySelector("[data-sx-status]").textContent), null, { timeout: 5000 });
+  ok(await page.evaluate(() => document.querySelector("[data-sx-apply]").disabled), "a rejected file leaves Apply disabled");
   ok(!errors.length, `no page errors (${errors.join("; ")})`);
 } finally { await browser?.close(); srv.close(); }
 console.log(failed ? `SESSION PANEL TESTS FAILED (${failed})` : `session panel tests passed (${passed})`);

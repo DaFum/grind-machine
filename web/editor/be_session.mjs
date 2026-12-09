@@ -181,8 +181,9 @@ async function readSection(session, token, sec, track) {
     throw new BeError("invalid", "A base header of another section or track than asked.");
   const u16 = (o) => head.data[o] | head.data[o + 1] << 8;
   const n = u16(sec === BE.SEC.GLOBAL ? 1 : 2);
-  if (head.data[0] !== BE.SCHEMA || n > SEC_MAX[sec] || (sec === BE.SEC.STEPS && n !== 64))
-    throw new BeError("invalid", "A base section header outside what the FM-1 may send.");
+  const want = sec === BE.SEC.GLOBAL ? session.info?.gcount : sec === BE.SEC.PARAMS ? session.info?.pcount : undefined;   // the negotiated parameter map
+  if (head.data[0] !== BE.SCHEMA || n > SEC_MAX[sec] || (sec === BE.SEC.STEPS && n !== 64) || (want !== undefined && n !== want))
+    throw new BeError("invalid", want !== undefined && n !== want ? `A base section of ${n} values where this FM-1 has ${want}: another parameter map.` : "A base section header outside what the FM-1 may send.");
   const total = sec === BE.SEC.GLOBAL ? 3 + 2 * n : sec === BE.SEC.PARAMS ? 4 + 2 * n : 4 + 4 * n;
   const bytes = await readSlices(session, token, total, (offset, count) =>
     get(session, { op: BE.GET.READ_BASE, ...token, section: sec, track, offset, count }), ident);
@@ -263,6 +264,10 @@ export async function writeImport(session, record, { expectBase = null } = {}) {
  * `base` is the decoded canonical basis read in the same export. The package is host-side only; the FM-1 never sees it, the
  * wire layout and the reserved DNA ids are unchanged. */
 export const PACKAGE = { FORMAT: "grind-be-session", VERSION: 1 };
+/** what a package says about the sample / preset references the sound uses: the FM-1 has no reference inventory to read (REFS: rc 2
+ * detail 30), so they are never verified: the file restores the recipes, morphs, KEEP and the patterns / knobs it was exported with,
+ * NOT the content of any sample or preset they refer to */
+export const REFS_NOTE = "References (samples, presets) are not verified: the sound is restored only as far as those assets are the same on this FM-1.";
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const unhex = (t) => {
   if (typeof t !== "string" || t.length !== 2 * BEV1.LEN || /[^0-9a-f]/.test(t)) throw new BeError("invalid", "The package's record is not 576 bytes of hex.");
@@ -289,7 +294,8 @@ export function validateBase(b) {
 /** held export -> the bytes of a package file (null when there is no basis to carry) */
 export function encodePackage(held) {
   if (!held?.base) return null;
-  return new TextEncoder().encode(JSON.stringify({ format: PACKAGE.FORMAT, version: PACKAGE.VERSION, record: hex(held.record), base: held.base }));
+  return new TextEncoder().encode(JSON.stringify({ format: PACKAGE.FORMAT, version: PACKAGE.VERSION, record: hex(held.record), base: held.base,
+    counts: { global: held.base.global.values.length, params: held.base.params[0].values.length }, refs: "unverified" }));
 }
 /** file bytes -> { record, base | null, kind "package" | "record" }; BeError "invalid" for anything else */
 export function parseSessionFile(bytes) {
@@ -302,7 +308,10 @@ export function parseSessionFile(bytes) {
   if (p.version !== PACKAGE.VERSION) throw new BeError("invalid", `A session package version ${p.version}: this editor reads ${PACKAGE.VERSION}.`);
   const record = unhex(p.record);
   decodeSession(record);
-  return { record, base: validateBase(p.base), kind: "package" };
+  const base = validateBase(p.base);
+  if (p.counts?.global !== base.global.values.length || p.counts?.params !== base.params[0].values.length || !base.params.every((x) => x.values.length === p.counts.params))
+    throw new BeError("invalid", "The package's parameter counts do not match its own basis.");
+  return { record, base, kind: "package", counts: p.counts, refs: "unverified" };
 }
 
 /* ---------------------------------------------------------------------- model --- */
@@ -360,8 +369,8 @@ export class SessionModel {
     try {
       this.file = parseSessionFile(bytes);
       this.state = "loaded";
-      this.message = this.file.kind === "package" ? "Session package read: press Apply to send it to the FM-1."
-        : "Bare record read (no basis): its patterns and knobs cannot be checked. Apply needs your confirmation.";
+      this.message = this.file.kind === "package" ? `Session package read: press Apply to send it to the FM-1. ${REFS_NOTE}`
+        : `Bare record read (no basis): its patterns and knobs cannot be checked. Apply needs your confirmation. ${REFS_NOTE}`;
       return true;
     } catch (e) { return this.#fail(e); }
   }
@@ -372,6 +381,11 @@ export class SessionModel {
     const f = this.file;
     if (!f) { this.state = "error"; this.message = "No session file loaded."; return null; }
     if (!f.base && !metadataOnly) { this.state = "error"; this.message = "This file has no basis to check the FM-1's patterns against: confirm to apply the recipes, morphs and KEEP only."; return null; }
+    const info = this.session.info;
+    if (f.counts && info && (info.gcount !== f.counts.global || info.pcount !== f.counts.params)) {
+      this.state = "mismatch"; this.message = `This package is of another parameter map (${f.counts.global} globals / ${f.counts.params} knobs; this FM-1 has ${info.gcount} / ${info.pcount}): nothing was changed.`;
+      return null;
+    }
     if (!(await this.#go("the import"))) return null;
     this.state = "applying"; this.message = "Sending the session to the FM-1…";
     try {

@@ -359,7 +359,7 @@ The golden record's embedded CRC is 0x00E875F3 and its transfer CRC 0xF2EAE0FB.
 
 **Token.** Every request names the session token `{epoch u35, revision u35}` that STATUS gave. The revision advances when a byte
 the record or the base sections carry really changes (a same-value store, a playhead, an LFO moving a knob do not move it); the
-epoch when the context is replaced (a project load, a cue's pattern switch, INIT ALL) and when the revision wraps. A reply is the
+epoch when the context is replaced (a project load, a cue's pattern switch, INIT ALL), when the revision wraps, and once on every connection transition (a valid INFO, `WATCH 0`, USB configured or gone: an edge, not every pass: a token of an earlier connection is stale; no musical byte is reset by that). A reply is the
 bytes of that token or `rc 5 detail 33` (SESSION CHANGED); the page reads again. Replies echo the op first.
 
 BE_GET (a read, never changes the device): op 0 STATUS (no token) -> token, schema u7 (1), length u14 (576), slot u7, var u7, busy u7
@@ -385,7 +385,7 @@ MORPH ON needs an FM voice on that track and in its endpoints: otherwise rc 2 de
 any live write (OFF is always accepted). The COMMIT reply's token is taken inside the same guard as the write.
 One import at a time. It ends on COMMIT, ABORT, a refusal at BEGIN or COMMIT (CRC, invalid record, busy, stale), and it is
 **released by the device** (the next request then says rc 5 detail 34 ORDER) after 5 s without a request, when USB is deconfigured,
-on a valid INFO (a new handshake), on update traffic / `WATCH 0` (`ed_hush`), and when the session changed under it (the token or
+on a valid INFO (a new handshake), on `WATCH 0` and on update traffic (`ed_hush`), and when the session changed under it (the token or
 the revision the pattern generator was asked for moved: a context change, a cue, a generator run), on STOP / CUT, and when a physical STYLE / MUT or layer MUT is
 admitted (the player's hand wins: the request lives, the import ends). An incomplete COMMIT or an
 out-of-order DATA does NOT end it: the page sends ABORT. While an import is owned a waiting preview shows busy rather than a
@@ -401,12 +401,12 @@ a failed or differing read-back is shown as "applied, unverified" and no ABORT f
 why, mismatch, unverified) and sends nothing without the explicit Apply; it blocks GRIND edits while a transfer runs.
 
 Session files (host side only; the wire layout and the reserved DNA ids are untouched): a **package** `*.grindbe.json`
-`{ "format": "grind-be-session", "version": 1, "record": <576 B as hex>, "base": <the decoded base of the same export> }` carries its own
+`{ "format": "grind-be-session", "version": 1, "record": <576 B as hex>, "base": <the decoded base of the same export>, "counts": { "global", "params" }, "refs": "unverified" }` carries its own
 basis, so Apply compares the FM-1 with that file's basis (never with an export held in the tab) and sends nothing on a mismatch. A
 bare `.bev1` record carries no basis: it is metadata only and Apply needs the explicit confirmation. The selected file is checked
 whole (record, version, basis shape and counts) when it is chosen; a failed or superseded choice leaves nothing to apply. Base reads
 check each reply's section, track and range, the header's schema and counts (STEPS 64) and that the assembled bytes agree with the
-header. A package never restores a project and writes no flash.
+header. The package's parameter counts must equal the FM-1's INFO `gcount` / `pcount` (a base read with other counts is invalid; another map: mismatch, nothing sent). `refs` is always "unverified": the FM-1 has no reference inventory (REFS, rc 2 detail 30), so samples and presets the sound refers to are not checked or carried, and the tab says so. A package never restores a project and writes no flash.
 
 ### 2.7 Samples: SMP_INFO, SMP_BEGIN, SMP_DATA, SMP_END, SMP_READ, SMP_CLEAR, SMP_RENAME
 

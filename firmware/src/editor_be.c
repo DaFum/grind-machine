@@ -332,8 +332,23 @@ static uint32_t edbe_set_busy(void)                 /* 0, or why an import may n
 }
 /* every ed_service pass: an import ends on its own when it idles, the host is gone (USB), or what it needs is gone (the session it
  * began on, a stopped transport, an idle generator); gm_scratch_live also lets the generator and the previews end it first */
+static uint8_t edbe_usb;                             /* the USB state the last pass saw */
+/* A connection transition (the host's first INFO, WATCH 0, USB configured or gone): every transfer token of the earlier
+ * connection is stale and any import is over. Only the epoch moves: the musical bytes did not change, nothing is reset. */
+static void edbe_conn(void)
+{
+    fm1_irq_off();
+    be_sx_context_isr();
+    fm1_irq_on();
+    edbs_release();
+}
 static void edbe_tick(uint32_t now)
 {
+    uint8_t u = usb.config ? 1u : 0u;
+    if (u != edbe_usb) {                             /* an edge, not every pass */
+        edbe_usb = u;
+        edbe_conn();
+    }
     if (!gmrt.scratch)
         return;
     if (now - edbs.ms > ED_BE_SET_IDLE_MS || !usb.config || !gm_scratch_live() || edbe_set_busy())

@@ -755,7 +755,7 @@ static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
     case ED_INFO:
         if (ed_len(cmd, n, ED_LEN_INFO)) {
 #if GRIND_NATIVE
-            edbs_release();                /* a fresh handshake: a session import of the earlier connection is over */
+            edbe_conn();                   /* a fresh handshake: the earlier connection's transfer tokens are stale, its import is over */
 #endif
             ed_info();
         }
@@ -805,6 +805,10 @@ static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
             ed_pattern_sync();
 #endif
         }
+#if GRIND_NATIVE
+        if (!a[0] && ed.on)
+            edbe_conn();                   /* WATCH 0 ends the page's session: a session import is dropped (as a restore is), its tokens are stale */
+#endif
         ed.on = a[0] ? 1u : 0u;
         ed.scan_ms = fm1_ms;
         ed_reply(cmd, ED_OK);

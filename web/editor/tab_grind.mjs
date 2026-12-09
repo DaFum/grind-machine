@@ -28,7 +28,7 @@ function mount(panel, ctx) {
       <div class="grind-steps" data-steps></div>
     </fieldset>
     <fieldset data-session hidden><legend>Session (BRUTAL EVOLUTION)</legend>
-      <p>The recipes, SOUND MORPH endpoints and KEEP as one file. A read is one consistent state: if the FM-1 changes meanwhile it says so and you read again. Nothing is sent to the FM-1 until you press Apply.</p>
+      <p>The recipes, SOUND MORPH endpoints and KEEP as one file. A read is one consistent state: if the FM-1 changes meanwhile it says so and you read again. Nothing is sent to the FM-1 until you press Apply. Samples and presets the sound refers to are not part of the file and are not verified.</p>
       <div class="grind-actions"><button type="button" data-sx-read>Read session</button>
         <button type="button" data-sx-save>Save package</button><button type="button" data-sx-save-record>Save bare record</button>
         <label>Session file <input type="file" data-sx-file accept=".json,.bev1,application/json,application/octet-stream"></label>
