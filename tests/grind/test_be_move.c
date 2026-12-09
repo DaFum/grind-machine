@@ -337,6 +337,45 @@ static void session(void)
                                                be_scale_delta(-3, 50) == -2 && be_scale_delta(3, 50) == 2);
 }
 
+/* BE06 T17: MOVE is live session state, not a pattern edit. A mutation queued for the END (another layer, another request)
+ * stays READY through a MOVE turn and publishes; its commit, UNDO and REDO leave the newer MOVE (150) as the player set it. */
+static void pending_mutation_keeps_move(void)
+{
+    gm_pattern p;
+    uint32_t k, len = 0, longest = 0, commits, ok = 1;
+    setup();
+    song.g[G_BPM] = 120;
+    assert(gm_factory_pattern(1, &p) == GM_OK);
+    assert(gm_native_publish(&p) == GM_OK);
+    gm_runtime_reset();
+    be_move_set(60);
+    ok &= be_move == 60;
+    ok &= be_submit_cfg(2, BE_RHY | BE_TIME, &gmrt.ctl.active_config) == GM_OK;
+    song.playing = 1;
+    gm_runtime_poll();
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY && cue.q_gm == 1;
+    be_move_set(150);                                             /* the live turn while the candidate waits */
+    ok &= be_move == 150 && gmrt.ctl.stage_state == GM_STAGE_READY && cue.q_gm == 1;
+    check("a MOVE turn leaves a queued mutation READY", ok);
+    for (k = 0; k < NTRK; k++) {
+        trk[k].seq_pos = trk[k].seq_idx = trk[k].seq_rem = trk[k].seq_cnt = 0;
+        if ((uint32_t)trk[k].p[P_SLEN] > len) {
+            len = (uint32_t)trk[k].p[P_SLEN];
+            longest = k;
+        }
+    }
+    trk[longest].seq_idx = len - 1u;                              /* the END of the longest pattern */
+    commits = gm_runtime_commits();
+    cue_tick(64, 1u << 20, 0);
+    song.playing = 0;
+    ok = gm_runtime_commits() == commits + 1u && cue.q_gm == 0;
+    check("... it publishes at the END", ok);
+    check("... and MOVE is still the newer 150 after the commit", be_move == 150);
+    ok = gm_runtime_undo() == 1 && be_move == 150;
+    ok &= gm_runtime_undo() == 1 && be_move == 150;
+    check("UNDO and REDO of that commit leave MOVE 150", ok);
+}
+
 int main(void)
 {
     sums();
@@ -346,6 +385,7 @@ int main(void)
     resolver();
     state();
     session();
+    pending_mutation_keeps_move();
     if (fails) {
         printf("test_be_move: %d FAILED\n", fails);
         return 1;
