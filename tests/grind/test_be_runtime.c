@@ -1151,8 +1151,239 @@ static void brutal_session_state_resets(void)
     check("BRUTAL: every committed preset load (another voice, and FM to FM) resets MODE and BRUT (an audition keeps them)", ok);
 }
 
+/* ---- BE06 T17 integrated regression. Every expected value is the state recorded before the action, or worked out by hand. */
+
+/* What the FM voice gets for INDEX / MDEC / FBK at each playable step: the sequencer's own hit path (be_hit_ctx around the
+ * trigger, be_fm_params inside it), one first hit per step. */
+static void fm_hits(int16_t out[][3], uint32_t len)
+{
+    track_t *t = &trk[SEL];
+    int16_t buf[8];
+    const int16_t *p;
+    uint32_t s, idx = t->seq_idx;
+    for (s = 0; s < len; s++) {
+        t->seq_idx = (uint16_t)s;
+        be_hit_ctx(t, 1);
+        p = be_fm_params(t, buf);
+        out[s][0] = p[2];
+        out[s][1] = p[4];
+        out[s][2] = p[6];
+        be_hit_end();
+    }
+    t->seq_idx = (uint16_t)idx;
+}
+
+static int all_same(const snap_t *s) { return others_same(s, NTRK); }
+
+static void play_to_the_end(void)
+{
+    uint32_t k, len = 0, longest = 0;
+    for (k = 0; k < NTRK; k++) {
+        trk[k].seq_pos = trk[k].seq_idx = trk[k].seq_rem = trk[k].seq_cnt = 0;
+        if ((uint32_t)trk[k].p[P_SLEN] > len) {
+            len = (uint32_t)trk[k].p[P_SLEN];
+            longest = k;
+        }
+    }
+    trk[longest].seq_idx = len - 1u;                              /* the END of the longest pattern */
+    cue_tick(64, 1u << 20, 0);
+}
+
+#define DORMANT 48u
+/* A valid generated pattern (factory 1) on the FM voice, the selected track cut to LEN 16 with a full note at Step48. */
+static void dormant_fixture(void)
+{
+    step_t *d;
+    fresh();
+    trk[SEL].p[P_MODEL] = DM_FM;
+    trk[SEL].model = DM_FM;
+    trk[SEL].p[P_SLEN] = 16;
+    d = &trk[SEL].step[DORMANT];
+    memset(d, 0, sizeof *d);
+    d->on = 1;
+    d->acc = 1;
+    d->rat = 2;
+    d->cond = 7;
+    d->nt = -5;
+    d->micro = -20;
+    gm_runtime_reset();
+}
+
+static void timbre_publish_keeps_every_native_cell(void)
+{
+    snap_t before;
+    int16_t h0[16][3], h1[16][3], hm[16][3];
+    be_recipe old, cur;
+    gm_config cfg;
+    uint32_t ok = 1, commits, s;
+    dormant_fixture();
+    be_lock_set(SEL, BE_RHY, 1);
+    be_lock_set(SEL, BE_TIME, 1);                                 /* RHY and TIME locked, TMBR free */
+    take(&before);
+    old = be_act[SEL];
+    cfg = gmrt.ctl.active_config;
+    fm_hits(h0, 16);
+    for (s = 0; s < 16u; s++)                                     /* no recipe yet: every hit plays the set knobs */
+        ok &= h0[s][0] == trk[SEL].p[P_E2] && h0[s][1] == trk[SEL].p[P_E4] && h0[s][2] == trk[SEL].p[P_E6];
+    ok &= submit_live(SEL, BE_ALL) == GM_OK;
+    song.playing = 1;
+    gm_runtime_poll();
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY && cue.q_gm == 1;
+    commits = gm_runtime_commits();
+    {
+        uint32_t k;
+        for (k = 0; k < NTRK; k++)
+            trk[k].seq_pos = trk[k].seq_idx = trk[k].seq_rem = trk[k].seq_cnt = 0;
+    }
+    cue_tick(64, 1u << 20, 0);                                    /* mid-pattern: nothing publishes */
+    fm_hits(hm, 16);
+    ok &= gm_runtime_commits() == commits && cue.q_gm == 1 && !memcmp(&be_act[SEL], &old, sizeof old) && !memcmp(hm, h0, sizeof h0);
+    check("T17 dormant: a TMBR mutation requested while playing waits for the END (no recipe, no sound change before)", ok);
+
+    play_to_the_end();
+    song.playing = 0;
+    fm_hits(h1, 16);
+    ok = gm_runtime_commits() == commits + 1u && cue.q_gm == 0;
+    ok &= all_same(&before);                                      /* all 512 native cells and every timing byte */
+    ok &= be_act[SEL].key[0] == old.key[0] && be_act[SEL].key[1] == old.key[1] && be_act[SEL].key[2] != old.key[2] &&
+          (be_act[SEL].flags & BE_FLAG_TIMBRE) && be_act[SEL].locks == (BE_RHY | BE_TIME);
+    ok &= memcmp(h1, h0, sizeof h0) != 0;                         /* the FM hits' INDEX / MDEC / FBK really changed */
+    check("T17 dormant: only the END publishes; INDEX/MDEC/FBK change while all 512 cells and the timing stay byte-identical", ok);
+
+    cur = be_act[SEL];
+    ok = gm_runtime_undo() == 1;                                  /* one call: recipe, pattern and generator identity together */
+    fm_hits(hm, 16);
+    ok &= !memcmp(&be_act[SEL], &old, sizeof old) && all_same(&before) && !memcmp(&gmrt.ctl.active_config, &cfg, sizeof cfg) &&
+          !memcmp(hm, h0, sizeof h0);
+    ok &= gm_runtime_undo() == 1;                                 /* REDO */
+    fm_hits(hm, 16);
+    ok &= !memcmp(&be_act[SEL], &cur, sizeof cur) && all_same(&before) && !memcmp(&gmrt.ctl.active_config, &cfg, sizeof cfg) &&
+          !memcmp(hm, h1, sizeof h1);
+    check("T17 dormant: UNDO and REDO each restore recipe, pattern and identity at once", ok);
+
+    trk[SEL].p[P_SLEN] = 64;                                      /* LEN 64: a native edit */
+    gm_touch();
+    {
+        const step_t *d = &trk[SEL].step[DORMANT];
+        ok = !memcmp(d, &before.st[SEL][DORMANT], sizeof *d) && d->on == 1 && d->acc == 1 && d->rat == 2 && d->cond == 7 &&
+             d->nt == -5 && d->micro == -20;
+    }
+    ok &= gm_runtime_undo() == 0 && !memcmp(&be_act[SEL], &cur, sizeof cur) && trk[SEL].p[P_SLEN] == 64;
+    check("T17 dormant: LEN 64 brings Step48 back whole; the LEN edit expired the UNDO", ok);
+}
+
+static void recorded_hit_ends_a_fresh_undo(void)
+{
+    snap_t post, rec;
+    be_recipe act;
+    uint32_t ok = 1, s, len;
+    fresh();
+    ok &= submit_live(SEL, BE_RHY) == GM_OK;
+    settle();
+    ok &= gm_runtime_commits() == 1u && gmrt.undo_ok;
+    take(&post);
+    act = be_act[SEL];
+    len = (uint32_t)trk[SEL].p[P_SLEN];
+    for (s = 0; s < len && trk[SEL].step[s].on; s++)
+        ;
+    ok &= s < len;                                                /* an empty step to record into */
+    trk[SEL].seq_idx = (uint16_t)s;
+    trk[SEL].seq_pos = trk[SEL].seq_rem = trk[SEL].seq_cnt = 0;
+    (void)rec_hit(&trk[SEL], 100);                                /* the real recorder */
+    take(&rec);
+    ok &= !track_same(&post, SEL) && others_same(&post, SEL);
+    ok &= gm_runtime_undo() == 0 && track_same(&rec, SEL) && others_same(&rec, SEL) && !memcmp(&be_act[SEL], &act, sizeof act);
+    check("T17: a new mutation then a REC hit: UNDO refuses, the hit and the recipe stand", ok);
+}
+
+/* T15's gap: a lock or a MOTION event on INDEX, which an LFO modulates, on a step with a nonzero TIMBRE contour. The event
+ * owns the knob (no contour), the LFO still adds around the event's value, scaled by MOVE. LFO 1 +30, LFO 2 -10 on a 0..127
+ * knob at DEPTH 64 (test_be_move.c's outputs): event 40 -> MOVE 0 40, 100 40 + 20 = 60, 200 40 + 40 = 80. */
+static void route_index(track_t *t)
+{
+    uint32_t l;
+    t->p[P_LSRC1] = 0;
+    t->p[P_LSRC2] = 1;
+    t->p[P_LFO1 + LF_DEST] = t->p[P_LFO2 + LF_DEST] = 3;          /* INDEX */
+    t->p[P_LFO1 + LF_DEPTH] = t->p[P_LFO2 + LF_DEPTH] = 64;
+    t->p[P_LS3DEST] = t->p[P_LS4DEST] = 0;
+    for (l = 0; l < 2u; l++) {
+        t->p[(l ? P_LFO2 : P_LFO1) + LF_WAVE] = LW_SH;
+        t->p[(l ? P_LFO2 : P_LFO1) + LF_MORPH] = 0;
+        t->p[(l ? P_LFO2 : P_LFO1) + LF_PHASE] = 0;
+        t->p[(l ? P_LFO2 : P_LFO1) + LF_TRIG] = LT_FREE;
+        memset(&t->lfo[l], 0, sizeof t->lfo[l]);
+        t->lfo[l].to = t->lfo[l].out = (int16_t)(l ? -2581 : 7741);
+    }
+    t->lon = 3;
+}
+
+/* one sequenced hit of step s at MOVE mv: the block's LFO, the step's events, the hit context, the FM knobs; then undone */
+static int32_t event_hit(uint32_t s, uint32_t mv)
+{
+    track_t *t = &trk[SEL];
+    int16_t buf[8];
+    int32_t v;
+    be_move_set(mv);
+    song.lfo_in = 1;
+    t->lnum = 0;
+    lfo_track(t, 0);                                              /* the block: the LFO holds INDEX around its set value */
+    fm1_irq_off();
+    motion_step(t, s, MS_ALL);                                    /* the step's lock / motion, the LFO again from it */
+    fm1_irq_on();
+    t->seq_idx = (uint16_t)s;
+    be_hit_ctx(t, 1);
+    v = be_fm_params(t, buf)[2];
+    be_hit_end();
+    fm1_irq_off();
+    lock_release(SEL);
+    motion_restore(SEL);
+    fm1_irq_on();
+    lfo_restore_track(t);
+    song.lfo_in = 0;
+    return v;
+}
+
+static void event_owns_an_lfo_modulated_knob(void)
+{
+    char m[160];
+    uint32_t s, len, kind, ok;
+    for (kind = 0; kind < 2u; kind++) {
+        int32_t free100, v0, v100, v200;
+        fresh();
+        drum_set_model(&trk[SEL], DM_FM);
+        ok = be_recipe_set(SEL, BE_SET_TARGET, BE_INDEX) == GM_OK && be_recipe_set(SEL, BE_SET_AMOUNT, 100) == GM_OK;
+        len = (uint32_t)trk[SEL].p[P_SLEN];
+        for (s = 1; s < len && !(trk[SEL].step[s].on && be_contour(&be_act[SEL], SEL, (uint8_t)s) != 0); s++)
+            ;
+        ok &= s < len;                                            /* a played step (not 0) with a contour */
+        trk[SEL].p[P_E2] = 60;
+        route_index(&trk[SEL]);
+        free100 = event_hit(s, 100);                              /* no event: the contour plays on top of 60 + 20 */
+        ok &= free100 != 80 && trk[SEL].p[P_E2] == 60;
+        if (kind == 0) {
+            lock_set(SEL, s, P_E2, 40);
+        } else {
+            fm1_irq_off();
+            motion_add(SEL, s, P_E2, 40);
+            fm1_irq_on();
+        }
+        v0 = event_hit(s, 0);
+        v100 = event_hit(s, 100);
+        v200 = event_hit(s, 200);
+        ok &= v0 == 40 && v100 == 60 && v200 == 80 && trk[SEL].p[P_E2] == 60;
+        snprintf(m, sizeof m, "T17 %s on an LFO-modulated INDEX: no contour, MOVE 0/100/200 -> %ld/%ld/%ld (want 40/60/80; free %ld)",
+                 kind ? "MOTION" : "P-LOCK", (long)v0, (long)v100, (long)v200, (long)free100);
+        check(m, ok);
+    }
+    be_move_set(100);
+}
+
 int main(void)
 {
+    timbre_publish_keeps_every_native_cell();
+    recorded_hit_ends_a_fresh_undo();
+    event_owns_an_lfo_modulated_knob();
     recorded_hit_survives();
     queued_mutation_honours_new_locks();
     queued_mutation_honours_new_events();
