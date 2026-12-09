@@ -653,6 +653,37 @@ A detected USB MIDI device, a loaded firmware container or `Resuming OTA recover
 | **ARP** shows only `GRIDS` | GRIND was not enabled in the build. | Check the build switch and whether you went through the full page sequence. | Build the simulator with `GRIND_NATIVE=1` and load the newly built page. |
 | The simulator reports `This browser blocks storage here` or `Saving to this browser failed`. | The browser could not open or write the IndexedDB storage. | Check whether the website may store data in the current browser profile. | Keep the page open. As soon as storage is available again, save again before you close the page. |
 
+## Not yet in a release: SOUND MORPH and the session file
+
+> **Status:** this section describes source on `main` after Preview .19 (BE05, merged in #62, #64 and #65). It is not in any published package or in the public simulator yet. It is derived from source code and host tests, not measured on a device. The page numbers below count the ARP family on current `main` (`3/12` to `12/12`); Preview .19 shows `3/11` to `11/11`.
+
+### Morph an FM track between two sounds
+
+The ninth GRIND page, `MORPH` (footer `11/12`, after `BRUTAL`; `PIXEL FORGE` moves to `12/12`), plays the selected track on the `FM` model between two sounds you capture.
+
+1. Select a track with the `FM` model with **ALGORITHM** and set its sound.
+2. Use **ARP** to open the page with `POS`, `CAP A`, `CAP B` and `MORPH`. Turn **KNOB 2** (`CAP A`) to the right detent: the track's current FM sound becomes end A. The knob rests at `--`.
+3. Change the sound, then turn **KNOB 3** (`CAP B`) to the right detent for end B.
+4. Set `POS` (0–100) with **KNOB 1**: 0 is A, 100 is B. Switch `MORPH` on with **KNOB 4**.
+5. Play the track. Each hit sounds at `POS` between A and B. A ringing voice and a roll under way keep the sound they started with.
+
+The graph says in words what is missing: `EMPTY: CAP A AND CAP B`, `A CAPTURED: CAP B`, `B CAPTURED: CAP A`, `READY: MORPH ON`, `ON: NEXT HIT AT POS`. A track on another model says `FM ONLY`; if the track's model changed since a capture the page says `MODEL MISMATCH: CAP AGAIN`.
+
+The morph sits below **MOTION** and parameter locks: a locked or recorded value wins. It ends (`MORPH` off) on a manual edit of the base sound, **INIT SOUND**, a committed preset load, a `BRUTAL` `MODE` or `BRUT` edit or a model change. A **PRESETS** audition suspends it. The state is session state and is not saved with a project.
+
+### Save and restore the session in the web editor
+
+The **GRIND** tab of the editor shows a **Session (BRUTAL EVOLUTION)** panel when the FM-1 firmware offers session transfer (editor protocol minor 6, capability 0x400). The session is what lives only in RAM: the eight tracks' `TIMBRE` recipes, the `MORPH` endpoints with `POS` and `MORPH` on or off, and the `KEEP` mask.
+
+| Button | What it does |
+| --- | --- |
+| **Read session** | Reads one consistent state from the FM-1. If the FM-1 changes during the read, the editor says so and you read again. |
+| **Save package** | Saves a JSON file (`grind-be-session`) with the session and the patterns it was read against. |
+| **Save bare record** | Saves only the 576-byte `.bev1` record. It cannot be checked against the FM-1's patterns. |
+| **Session file**, **Apply file** | Choose a file, then apply it. Nothing is sent to the FM-1 before you confirm. |
+
+Applying a session replaces the recipes, endpoints and `KEEP` on the FM-1 and drops its **UNDO**. The FM-1 takes it in one step or not at all: it is refused while a song chain runs, an external clock leads, a restore, sample upload or update is under way, the transport plays, a GRIND pattern is waiting or being made, or a preset is auditioned (a read is refused for the first five of these), and if anything changed on the FM-1 since the file was read (an edit on the panel, **STOP**, **CUT**, another connection). Then nothing is written; read the session again. Samples and presets the sound refers to are not part of the file and are not verified; an applied session stays marked as applied but unverified.
+
 ## Verification status
 
 This edition documents [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) (`grind-v0.1.0-preview.19`, commit `b926606`). Its firmware matches source revision `ac8741f`. Compared with Preview .18 (`26eb6f8`) it adds TIMBRE DNA, DSP integrity evidence and BRUTAL PERC. Between Preview .10 and .18 there were also fixes to the cue handover, project restore and LFO sync, with no new control steps. The firmware shows `1.0.1`; the preview tag identifies the GRIND build. The control procedures were checked against the firmware source code, the web editor and the published GitHub Pages files. The illustrations use LCD captures from the host test's firmware renderer. The captures in `docs/manual-lcd/` still show the state of Preview .10. Page footers, colours and the LOCKS matrix therefore differ from the current display. There are no illustrations yet for TIMBRE, BRUTAL and PIXEL FORGE.
@@ -668,6 +699,8 @@ Automated browser checks in the release workflow do not replace a check on a phy
 | Cue | Queued switch to another project or variant. |
 | GRIDS | Inherited rhythm generator in the same page family as GRIND. |
 | KEEP | Temporary protection for hits and rests during GRIND generation. |
+| Morph (unreleased) | Hit-wise blend of an FM track between two captured sounds A and B (`POS`). |
+| Session (unreleased) | The RAM-only BRUTAL EVOLUTION state (recipes, morph endpoints, KEEP) that the web editor can read and apply. |
 | Parameter lock | Sound or effect value that the sequencer uses for a specific step. |
 | Pattern | Sequence of steps of one or more tracks. |
 | PIXEL FORGE | Graphics page at the end of the ARP family, driven by style, transport and track levels. |

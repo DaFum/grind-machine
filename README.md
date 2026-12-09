@@ -23,6 +23,7 @@ GRIND MACHINE builds on [Hortator](https://github.com/DeadActive/hortator) by DE
 | GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, nine GRIND pages, style preview, VARY, LIVE macros, TIMBRE and BRUTAL FM controls, PIXEL FORGE |
 | USB GRIND editor and song-excerpt tools | Implemented in source; compatible firmware required for device writes |
 | Published package | [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19), commit `b926606` (`grind-machine-b926606.fwsc`): GRIND pages up to PIXEL FORGE (eleven ARP-family pages), BLAST IGNITION. TIMBRE DNA and BRUTAL PERC are included. Not qualified on physical FM-1 units |
+| BRUTAL EVOLUTION BE01 to BE05 | Implemented on main (BE02 and BE03 are in Preview .19; BE04 SINE FOLDER and BE05 SOUND MORPH with session transfer are merged after it, not yet in a release). BE06 MOVEMENT is open. Host and CI evidence only, device unmeasured; see the [roadmap](ROADMAP.md) |
 | BLAST IGNITION and PIXEL FORGE | Implemented (`GRIND_NATIVE=1`), included since Preview .18 and in Preview .19 |
 | GRIND DNA ENGINE | Approved design, not implemented firmware |
 | Physical FM-1 qualification | Not established; see [compatibility and recovery](docs/grind/compatibility.md) |
@@ -89,6 +90,7 @@ Press **ARP**, then **ARP again after GRIDS** to enter GRIND on a supported buil
 - **KEEP / FREE:** protect complete ON or OFF cells (hold a step key in STEPS/ENV on a GRIND page), or protect/release the selected track; FREE releases all tracks. A protected cell that cannot fit the new grid causes refusal. KEEP is distinct from parameter locks.
 - **UNDO:** toggle the last generated pattern change back and forward (one snapshot of steps/timing). Later manual edits can be replaced by it; this is not a general edit history. Save before experimenting.
 - **TIMBRE / BRUTAL (generic FM tracks only):** TIMBRE gives the selected track a contour recipe that moves INDEX, MDEC or FBK step by step. BRUTAL adds four percussion modes (METAL, GROWL, CHAOS, NOISE) scaled by BRUT; MODE OFF or BRUT 0 is the unchanged FM voice, and TUNE and DEC are the track's own FM knobs. The mode is latched at the hit. MODE and BRUT are session state, not saved; a project, slot or variation switch, a model change and a committed preset load reset them. Other models show `FM ONLY`.
+- **SOUND MORPH and session transfer (current main, not yet in a release):** a MORPH page after BRUTAL (POS, CAP A, CAP B, MORPH) morphs the selected FM track hit by hit between two captured sounds. Like BRUTAL it is session RAM state, not saved in a project; the USB editor can read and write it with BE_GET/BE_SET (protocol minor 6, capability 0x400) as one coherent, CRC-checked 576-byte record. See [CHANGELOG](CHANGELOG.md) and the [editor protocol](web/EDITOR_PROTOCOL.md).
 - **PIXEL FORGE:** a read-only visualizer page with no knobs; it never changes the music.
 - **STYLE browser:** inspect all 23 styles using eight-role, 16-step banks with accents, ratchets and KEEP marks. BANK scrolls long patterns; APPLY commits through the normal STYLE request. Leaving without applying cancels the browse. PREVIEW WAITS / KEEP DOES NOT FIT / NO PREVIEW report an unavailable candidate.
 
@@ -179,7 +181,7 @@ The USB web editor exposes the device's capabilities via SysEx. Use a Web-MIDI-c
 | Projects | Backup/restore saved projects and copy slots |
 | Patterns | 64-step editing, accents, probability, ratchets, nudge, locks, variation copy/cue and stopped SAVE |
 | Samples | Load, preview, trim, normalize, resample, chop and back up sample sets |
-| **GRIND** | Style (including MATH on current main), AGGR/DENS/CHAOS/HUMAN/MUT/WHEN, role kit, KEEP and undo/redo; pending-commit status |
+| **GRIND** | Style (including MATH on current main), AGGR/DENS/CHAOS/HUMAN/MUT/WHEN, role kit, KEEP and undo/redo; pending-commit status; on current main (not in Preview .19) a Session panel that reads, saves and applies the BRUTAL EVOLUTION session (timbre recipes, SOUND MORPH endpoints, KEEP) as a JSON package or a bare `.bev1` record |
 
 The new panel-only VARY and LIVE controls and dedicated native style-preview page are not advertised as new editor controls. Older firmware without the GRIND capability keeps the existing tabs. Restores and sample uploads are stopped-only. A canceled sample upload can leave the slot empty; keep the source file. Backups cover saved data, so save edits first. Big transfers while clocking a DAW may introduce clock jitter. The editor yields to updates and does not use Bluetooth as an editor link.
 

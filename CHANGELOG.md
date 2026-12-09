@@ -5,6 +5,26 @@ released yet are listed under Unreleased.
 
 ## Unreleased
 
+- **SESSION TRANSFER** (`GRIND_NATIVE=1`, BE05 T14): the USB editor can read and write the BRUTAL EVOLUTION session that lives only
+  in RAM: the eight timbre recipes, the SOUND MORPH endpoints with POS and ON per track, and the KEEP mask, as one 576-byte
+  `BEV1` record with a CRC. New editor commands BE_GET (32) and BE_SET (33), protocol minor 6, capability 0x400. A read is one
+  coherent snapshot under a token that changes with every real edit (an unchanged write never advances it); an import is staged
+  and applied at once only if nothing changed meanwhile, otherwise it is refused and nothing is written. A song chain, an external clock,
+  an upload, a restore or an update refuse a read; playing, a waiting GRIND pattern or a preset audition also refuse an import;
+  STOP/CUT, a connection change, 5 s of silence or an edit on the FM-1 end it. The applied import
+  drops UNDO. The browser editor's GRIND tab gets a Session panel: Read session, Save package (JSON `grind-be-session`, with
+  the patterns the session sits on) or Save bare record (`.bev1`, metadata only), Apply file. Sample and preset references in
+  the file are not verified. No saved project format changes; `GRIND_NATIVE=0` and older firmware are unaffected (the panel
+  appears only when the capability is advertised). The browser panel test needs Playwright and is skipped in CI.
+
+- **SOUND MORPH** (`GRIND_NATIVE=1`, BE05 T12/T13): a new GRIND page after BRUTAL (POS, CAP A, CAP B, MORPH) lets the selected
+  generic-FM track morph hit by hit between two captured sounds A and B. CAP A and CAP B (right detent) capture the track's
+  current FM sound; POS 0 to 100 places the next hit between them; MORPH on plays it. It needs two compatible endpoints
+  (`MODEL MISMATCH`: capture again; `FM ONLY` on another model). The morph is resolved at the hit, below MOTION and parameter
+  locks. It ends on a manual base edit, INIT SOUND, a committed preset load, a BRUTAL MODE or BRUT edit or a change to another
+  model, and a PRESETS audition suspends it. Session RAM state: not saved with a project (see SESSION TRANSFER). PIXEL FORGE
+  moves to page 12 of 12 of the ARP family.
+
 - **SINE FOLDER** (`GRIND_NATIVE=1`, BE04): a tenth INSERT type, SINE, appended after CHOR (the old types keep their ids and
   their sound). FOLD (1x to 4x), SYMM (the positive and negative halves' gain, 64 equal) and BIAS (a phase offset of up to a
   quarter cycle, 64 none) fold the track through the existing sine table with the static value at zero taken out, so f(0) = 0 for

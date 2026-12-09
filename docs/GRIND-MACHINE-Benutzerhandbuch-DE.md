@@ -653,6 +653,37 @@ Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming O
 | **ARP** zeigt nur `GRIDS` | GRIND wurde beim Build nicht aktiviert. | Prüfe den Build-Schalter und ob du die Seitenfolge vollständig durchlaufen hast. | Baue den Simulator mit `GRIND_NATIVE=1` und lade die neu gebaute Seite. |
 | Der Simulator meldet `This browser blocks storage here` oder `Saving to this browser failed`. | Der Browser konnte den IndexedDB-Speicher nicht öffnen oder beschreiben. | Prüfe, ob die Website im aktuellen Browserprofil Daten speichern darf. | Lass die Seite offen. Sobald der Speicher wieder verfügbar ist, speichere erneut, bevor du die Seite schließt. |
 
+## Noch nicht in einem Release: SOUND MORPH und die Session-Datei
+
+> **Stand:** Dieser Abschnitt beschreibt den Quellstand auf `main` nach Preview .19 (BE05, gemergt in #62, #64 und #65). Er steckt noch in keinem veröffentlichten Paket und nicht im öffentlichen Simulator. Er ist aus Quellcode und Host-Tests abgeleitet, nicht auf einem Gerät gemessen. Die Seitenzahlen zählen die ARP-Familie auf dem aktuellen `main` (`3/12` bis `12/12`); Preview .19 zeigt `3/11` bis `11/11`.
+
+### Eine FM-Spur zwischen zwei Klängen morphen
+
+Die neunte GRIND-Seite, `MORPH` (Fußzeile `11/12`, nach `BRUTAL`; `PIXEL FORGE` rückt auf `12/12`), spielt die gewählte Spur auf dem Modell `FM` zwischen zwei Klängen, die du aufnimmst.
+
+1. Wähle mit **ALGORITHM** eine Spur auf dem Modell `FM` und stelle ihren Klang ein.
+2. Öffne mit **ARP** die Seite mit `POS`, `CAP A`, `CAP B` und `MORPH`. Drehe **KNOB 2** (`CAP A`) in die rechte Raste: Der aktuelle FM-Klang der Spur wird Ende A. Der Regler ruht bei `--`.
+3. Ändere den Klang und drehe dann **KNOB 3** (`CAP B`) in die rechte Raste für Ende B.
+4. Stelle `POS` (0–100) mit **KNOB 1** ein: 0 ist A, 100 ist B. Schalte `MORPH` mit **KNOB 4** ein.
+5. Spiele die Spur. Jeder Anschlag klingt bei `POS` zwischen A und B. Eine klingende Stimme und ein laufender Roll behalten den Klang, mit dem sie begonnen haben.
+
+Die Grafik sagt in Worten, was fehlt: `EMPTY: CAP A AND CAP B`, `A CAPTURED: CAP B`, `B CAPTURED: CAP A`, `READY: MORPH ON`, `ON: NEXT HIT AT POS`. Eine Spur auf einem anderen Modell meldet `FM ONLY`; hat sich das Modell seit einer Aufnahme geändert, zeigt die Seite `MODEL MISMATCH: CAP AGAIN`.
+
+Der Morph liegt unter **MOTION** und Parameter-Locks: Ein gelockter oder aufgenommener Wert gewinnt. Er endet (`MORPH` aus) bei einer manuellen Änderung des Grundklangs, **INIT SOUND**, einem bestätigten Preset-Laden, einer `MODE`- oder `BRUT`-Änderung auf `BRUTAL` oder einem Modellwechsel. Eine **PRESETS**-Vorschau setzt ihn aus. Der Zustand gehört zur Session und wird nicht mit einem Projekt gespeichert.
+
+### Die Session im Webeditor sichern und zurückspielen
+
+Der Reiter **GRIND** des Editors zeigt ein Feld **Session (BRUTAL EVOLUTION)**, wenn die FM-1-Firmware den Session-Transfer anbietet (Editor-Protokoll Minor 6, Capability 0x400). Die Session ist das, was nur im RAM lebt: die `TIMBRE`-Rezepte der acht Spuren, die `MORPH`-Endpunkte mit `POS` und `MORPH` an oder aus sowie die `KEEP`-Maske.
+
+| Schaltfläche | Wirkung |
+| --- | --- |
+| **Read session** | Liest einen konsistenten Zustand von der FM-1. Ändert sich die FM-1 während des Lesens, sagt der Editor es und du liest erneut. |
+| **Save package** | Speichert eine JSON-Datei (`grind-be-session`) mit der Session und den Mustern, gegen die sie gelesen wurde. |
+| **Save bare record** | Speichert nur den 576-Byte-Datensatz `.bev1`. Er lässt sich nicht gegen die Muster der FM-1 prüfen. |
+| **Session file**, **Apply file** | Datei wählen, dann anwenden. Vor deiner Bestätigung wird nichts an die FM-1 gesendet. |
+
+Das Anwenden ersetzt Rezepte, Endpunkte und `KEEP` auf der FM-1 und verwirft ihr **UNDO**. Die FM-1 übernimmt alles in einem Schritt oder gar nicht: Sie lehnt ab, solange eine Song-Kette läuft, eine externe Clock führt, ein Restore, Sample-Upload oder Update läuft, der Transport spielt, ein GRIND-Muster wartet oder erzeugt wird oder ein Preset vorgehört wird (das Lesen wird nur bei den ersten fünf abgelehnt), und wenn sich auf der FM-1 seit dem Lesen etwas geändert hat (eine Eingabe am Panel, **STOP**, **CUT**, eine andere Verbindung). Dann wird nichts geschrieben; lies die Session erneut. Samples und Presets, auf die sich der Klang bezieht, sind nicht Teil der Datei und werden nicht geprüft; eine angewendete Session bleibt als angewendet, aber ungeprüft markiert.
+
 ## Prüfstand
 
 Diese Ausgabe dokumentiert [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) (`grind-v0.1.0-preview.19`, Commit `b926606`). Seine Firmware entspricht dem Quellstand `ac8741f`. Gegenüber Preview .18 (`26eb6f8`) ergänzt es TIMBRE DNA, Nachweise zur DSP-Integrität und BRUTAL PERC. Zwischen Preview .10 und .18 kamen außerdem Korrekturen an der Cue-Übergabe, der Projektwiederherstellung und dem LFO-Sync hinzu, ohne neue Bedienschritte. Die Firmware zeigt `1.0.1`, der Preview-Tag identifiziert den GRIND-Build. Die Bedienabläufe wurden mit Firmware-Quellcode, Webeditor und den veröffentlichten GitHub-Pages-Dateien abgeglichen. Die Abbildungen verwenden LCD-Aufnahmen aus dem Firmware-Renderer des Host-Tests. Die Aufnahmen in `docs/manual-lcd/` zeigen noch den Stand von Preview .10. Seitenfußzeilen, Farben und die LOCKS-Matrix weichen deshalb vom aktuellen Display ab. Für TIMBRE, BRUTAL und PIXEL FORGE gibt es noch keine Abbildungen.
@@ -668,6 +699,8 @@ Automatisierte Browser-Prüfungen in der Veröffentlichungsroutine ersetzen kein
 | Cue | Vorgemerkter Wechsel zu einem anderen Projekt oder einer Variante. |
 | GRIDS | Geerbter Rhythmusgenerator in derselben Seitenfamilie wie GRIND. |
 | KEEP | Temporärer Schutz für Treffer und Pausen bei der GRIND-Erzeugung. |
+| Morph (unveröffentlicht) | Anschlagsweise Mischung einer FM-Spur zwischen zwei aufgenommenen Klängen A und B (`POS`). |
+| Session (unveröffentlicht) | Der nur im RAM liegende BRUTAL-EVOLUTION-Zustand (Rezepte, Morph-Endpunkte, KEEP), den der Webeditor lesen und anwenden kann. |
 | Parameter-Lock | Klang- oder Effektwert, den der Sequenzer für einen bestimmten Schritt verwendet. |
 | Pattern | Abfolge der Schritte einer oder mehrerer Spuren. |
 | PIXEL FORGE | Grafikseite am Ende der ARP-Familie, gesteuert von Stil, Transport und Spurpegeln. |
