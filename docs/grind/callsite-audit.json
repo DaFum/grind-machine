@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "70d58a2ad81e0de2c0f77ee5bbd07d05fc558cd0",
+  "firmware_tree": "840f3a8cb544a7fcbf244668dcc8ecee8730a2b3",
   "integration_points": [
     {
       "area": "sequencer",
@@ -642,6 +642,15 @@
       "owner": "main loop only; writes the one-byte session-wide MOVE under the IRQ guard (the audio side reads it once per block in lfo_track), bumps the session revision only on a real change; MOVE is not a step or timing byte and is not stored",
       "callers": [
         "firmware/src/grind/ui.c:357"
+      ]
+    },
+    {
+      "area": "ui_edits",
+      "path": "firmware/src/ui.c",
+      "symbol": "init_all",
+      "owner": "main loop (TOOLS INIT ALL); inside its IRQ guard it replaces the kit (gm_touch_isr, new session epoch via be_sx_context_isr) and returns MOVE (be_move) to 100",
+      "callers": [
+        "firmware/src/ui_input.c:725"
       ]
     }
   ],
