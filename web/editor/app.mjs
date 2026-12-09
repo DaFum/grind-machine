@@ -131,7 +131,7 @@ function started(s) {
     panels.append(p);
     views.push({ id: t.id, view: t.mount(p, ctx) || {} });
   }
-  if (MOCK) globalThis.hortatorMock = { device: mock, views }; // ?mock only: the views' models for development
+  if (MOCK) globalThis.hortatorMock = { device: mock, views, session }; // ?mock only: the views' models for development
   let last = location.hash.slice(1);
   try { last = last || localStorage.getItem(TAB_KEY) || ""; } catch { /* storage off */ }
   show(views.some((v) => v.id === last) ? last : views[0]?.id);
