@@ -133,7 +133,16 @@ export function decodeBase(sec, bytes, track) {
       note: (bytes[6 + 4 * k] << 24 >> 24) + 60, micro: bytes[7 + 4 * k] << 24 >> 24 })) };
   return { play: bytes[1], events: Array.from({ length: u16(2) }, (_, k) => ({ key: u16(4 + 4 * k), kind: bytes[6 + 4 * k], value: bytes[7 + 4 * k] << 24 >> 24 })) };
 }
-export const baseDigest = (base) => JSON.stringify(base);
+/** the base with its fields in one fixed order (arrays keep theirs): equal bases serialize equal, whatever order a file wrote its keys in */
+export function canonBase(b) {
+  return {
+    params: b.params.map((p, t) => ({ track: t, values: p.values.slice() })),
+    steps: b.steps.map((x, t) => ({ track: t, steps: x.steps.map((c) => ({ flags: c.flags, cond: c.cond, note: c.note, micro: c.micro })) })),
+    global: { values: b.global.values.slice() },
+    automation: { play: b.automation.play, events: b.automation.events.map((e) => ({ key: e.key, kind: e.kind, value: e.value })) },
+  };
+}
+export const baseDigest = (base) => JSON.stringify(canonBase(base));
 
 /* ------------------------------------------------------------------ transport --- */
 function fail(e) {
@@ -289,7 +298,7 @@ export function validateBase(b) {
   const a = b.automation;
   if (!a || !int(a.play, 0, 255) || !Array.isArray(a.events) || a.events.length > SEC_MAX[BE.SEC.AUTOMATION] ||
       !a.events.every((e) => e && int(e.key, 0, 65535) && int(e.kind, 0, 255) && int(e.value, -128, 127))) bad("automation");
-  return b;
+  return canonBase(b);
 }
 /** held export -> the bytes of a package file (null when there is no basis to carry) */
 export function encodePackage(held) {

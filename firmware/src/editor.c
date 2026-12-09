@@ -806,8 +806,8 @@ static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
 #endif
         }
 #if GRIND_NATIVE
-        if (!a[0] && ed.on)
-            edbe_conn();                   /* WATCH 0 ends the page's session: a session import is dropped (as a restore is), its tokens are stale */
+        if (!a[0])
+            edbe_conn();   /* (whether or not pushes were on: BEGIN needs no WATCH 1) */                   /* WATCH 0 ends the page's session: a session import is dropped (as a restore is), its tokens are stale */
 #endif
         ed.on = a[0] ? 1u : 0u;
         ed.scan_ms = fm1_ms;

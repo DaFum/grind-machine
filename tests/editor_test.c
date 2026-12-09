@@ -1527,7 +1527,13 @@ static void t_be_set(void)
               (be_sx_token(&e2, &r2), rc_is(bs_begin(e2, r2, BE_SESSION_LEN, crc), 0, 0)) && (req1(ED_WATCH, 1), gmrt.scratch) && req1(ED_WATCH, 0) && !gmrt.scratch &&
                   rc_is(bs_begin(e2, r2, BE_SESSION_LEN, crc), ED_E_STALE, ED_D_CHANGED) && bs_same_bytes(&same));
         be_sx_token(&e1, &r1);
-        check("BE_SET: BEGIN, USB gone: released, the token stale; many disconnected passes move the epoch once; reconnect moves it once more",
+        ed.on = 0;
+    be_sx_token(&e1, &r1);
+    check("BE_SET: WATCH 0 with pushes already off still ends the import and stales the token",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && !ed.on && req1(ED_WATCH, 0) && !gmrt.scratch &&
+              rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), ED_E_STALE, ED_D_CHANGED));
+    be_sx_token(&e1, &r1);
+    check("BE_SET: BEGIN, USB gone: released, the token stale; many disconnected passes move the epoch once; reconnect moves it once more",
               rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (usb.config = 0, pass(), !gmrt.scratch) && (be_sx_token(&ea, &r2), ea != e1) &&
                   (pass(), pass(), pass(), be_sx_token(&eb, &r2), eb == ea) && (usb.config = 1, pass(), be_sx_token(&eb, &r2), eb == ea + 1u) &&
                   rc5(bs_data(e1, r1, 0, rec, 256)) && bs_same_bytes(&same));
@@ -1575,6 +1581,15 @@ static void t_be_set(void)
     check("BE_SET: a style preview waits while the import is valid (PV_BUSY, not a cached failure) and is made after it ends",
           rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (gm_pv_update(), gm_pv.state == PV_BUSY) && rc_is(bs_op(ED_BE_SET_ABORT, 0, 0), 0, 0) &&
               (gm_pv_update(), gm_pv.state == PV_READY));
+
+    /* a browser grid cached before the import must not pass for the live preview while the import owns the scratch */
+    memset(&gm_pv, 0, sizeof gm_pv);
+    gm_pv.state = PV_READY;
+    gm_pv.live = 0;
+    be_sx_token(&e1, &r1);
+    check("BE_SET: a cached BROWSER preview is PV_BUSY (not shown as the live one) while the import owns the scratch; the live preview is made after",
+          rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && (gm_pv_live(), gm_pv.state == PV_BUSY && !gm_pv.live) && rc_is(bs_op(ED_BE_SET_ABORT, 0, 0), 0, 0) &&
+              (gm_pv_live(), gm_pv.state == PV_READY && gm_pv.live));
 
     /* a preset audition holds temporary values: no export (and no import) while it runs */
     {

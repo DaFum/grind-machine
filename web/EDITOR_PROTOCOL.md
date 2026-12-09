@@ -370,7 +370,7 @@ GLOBAL (track 7F) u8 schema, u16 count, i16[count] (readouts and pickers read 0)
 (the resting knobs); 2 STEPS u8 schema, u8 track, u16 64, 64 x { flags (ON 1, ACC 2, SLIDE 4, TIE 8, RATCH-1 << 4), cond, note - 60 i8,
 micro i8 }; 3 AUTOMATION (track 7F) u8 schema, u8 PLAY mask, u16 count, count x { key u16 (track << 13 | step << 7 | param), kind
 (0 motion, 1 lock), value i8 }; 4 REFS is not in this firmware (rc 2 detail 30). Not offered (STATUS still answers and names the
-reason; the other ops: rc 6 detail 48 + reason; a preset audition (8) refuses STATUS, the reads, END and BEGIN alike): 1 a song chain runs, 2 a restore, 3 a sample upload, 4 an update, 5 an external
+reason; the other ops: rc 6 detail 48 + reason; a preset audition (8): STATUS answers rc 0 with `busy` 8 and `crc` 0; the reads, END and BEGIN are refused with rc 6): 1 a song chain runs, 2 a restore, 3 a sample upload, 4 an update, 5 an external
 clock leads (its tempo moves with every beat), and for an import also 6 the transport plays, 7 a GRIND pattern waits or is made,
 8 a preset is auditioned.
 

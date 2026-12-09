@@ -281,8 +281,13 @@ static void gm_pv_live(void)
     sig = (sig ^ (uint32_t)clamp(song.g[G_BPM], 40, 350)) * 16777619u;
     if ((gm_pv.state == PV_READY || gm_pv.state == PV_FAIL) && gm_pv.live && gm_pv.sig == sig && gm_pv.rev == rev)
         return;
-    if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending || gm_scratch_live())
+    if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending)
         return;
+    if (gm_scratch_live()) {                                   /* an import owns gmrt.out: a browser grid still cached must not pass for the live preview */
+        if (!gm_pv.live)
+            gm_pv.state = PV_BUSY;
+        return;
+    }
     r = gm_ui_config(&c);
     if (r == GM_OK) {
         gm_pv.bpm = c.bpm;

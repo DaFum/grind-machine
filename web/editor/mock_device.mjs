@@ -589,6 +589,12 @@ export class MockDevice {
     return JSON.stringify([this.g, this.tracks.map((t) => [t.p, t.steps]), this.img().locks, this.img().lockOn, Array.from(this.be.rec)]);
   }
   /** the record with the GRIND KEEP mask in it (one source of truth: grind.kept, bit track * 64 + step) */
+  /** a connection transition (a valid INFO, WATCH 0): the token of the earlier connection is stale, an import is over; nothing is reset */
+  beConn() {
+    if (!this.be?.ctx) return;
+    this.be.epoch++;
+    this.be.imp = null;
+  }
   beKeep() {
     if (!this.grind) return;
     const s = decodeSession(this.be.rec), keep = Array(64).fill(0);
@@ -702,9 +708,12 @@ export class MockDevice {
     be.imp = null;
     if (crc32(imp.buf) !== imp.crc) refuse(RC.REFUSED, DETAIL.CRC, "BAD CRC");
     try { decodeSession(imp.buf); } catch { refuse(RC.REFUSED, DETAIL.INVALID, "INVALID SESSION"); }
+    const FM = this.d.models.findIndex((x) => x.name === "FM"), ns = decodeSession(imp.buf);
+    if (ns.on.some((on, k) => on && (this.tracks[k].p[this.P.MODEL] !== FM || ns.endpoints[k][0].model !== FM))) refuse(RC.REFUSED, DETAIL.INVALID, "MORPH NEEDS AN FM VOICE");   // as editor_be.c: before any live write
     const changed = imp.buf.some((x, i) => x !== be.rec[i]) ? 1 : 0;
     if (changed) {
       be.rec = imp.buf;
+      if (this.grind) this.grind.undo = 0;   // gm_touch_isr: the undo of the old pattern is gone (no change: it stays)
       if (this.grind) { const k = decodeSession(imp.buf).keep; this.grind.kept = Array.from({ length: 8 }, (_, t) => Array.from({ length: 64 }, (_, i) => (k[(t * 64 + i) >> 3] >> (i & 7)) & 1)); this.invalidateGrind?.(); }
       be.rev++; be.sig = this.beSig();
     }
@@ -797,6 +806,7 @@ export class MockDevice {
       case CMD.BE_GET: return this.beGet(a);
       case CMD.BE_SET: return this.beSet(a);
       case CMD.INFO:
+        this.beConn();
         return { magic: this.o.magic, firmware: this.o.firmware, major: this.o.major, minor: this.o.minor, caps: this.o.caps,
           ntrk: 8, nstep: 64, pcount: this.d.tp.length, gcount: this.d.gp.length, nmodels: this.d.models.length,
           nfact: this.d.presets.length, nuser: this.nuser, nbanks: this.d.banks.length, nslot: 4, nvar: 8,
@@ -847,6 +857,7 @@ export class MockDevice {
         }
         return { track: this.sel };
       case CMD.WATCH:
+        if (!a.on) this.beConn();
         if (a.on) { if (this.watchUntil < this.t) this.shadowAll(); this.watchUntil = this.t + TIMING.watch; } else this.watchUntil = -1;
         return { on: a.on ? 1 : 0 };
       case CMD.NAMES: {

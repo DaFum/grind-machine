@@ -9,7 +9,7 @@
 
 import { pathToFileURL } from "node:url";
 import * as P from "./proto.mjs";
-import { BEV1, BeError, SessionModel, baseDigest, decodeSession, encodeSession, readBase, readExport, readStatus, writeImport } from "./be_session.mjs";
+import { BEV1, BeError, SessionModel, baseDigest, canonBase, decodeSession, encodeSession, readBase, readExport, readStatus, writeImport } from "./be_session.mjs";
 import { clockGuard } from "./session.mjs";
 import { createMockDevice, loadDeviceData } from "./mock_device.mjs";
 import { connect } from "./session.mjs";
@@ -70,9 +70,14 @@ export async function runBeTests(log = console.log) {
       && P.CMD_CAP[CMD.BE_GET] === 0x400 && P.CMD_CAP[CMD.BE_SET] === 0x400, "BE_SET DATA fits the request limit; BE_SET is a write (duplicate rule), BE_GET is not; both need cap 0x400");
   }
 
-  /* ---- against the mock */
+  /* ---- against the mock: imports must be native-valid (an enabled morph needs an FM voice and FM endpoints), so the golden record
+   * (a codec fixture: S909 endpoints) is used with its endpoints of the FM model */
+  const FMID = data.models.findIndex((x) => x.name === "FM");
+  const gimp = (() => { const g2 = decodeSession(gold); g2.endpoints[0][0].model = g2.endpoints[0][1].model = FMID; return encodeSession(g2); })();
+  const GIMP_HEX = hex(gimp);
   const start = async (o = {}) => {
     const m = createMockDevice(o.be === false ? legacy : data, { be: true, ...o }), r = await connect(m.access, { timing: FAST });
+    if (o.be !== false) m.tracks[0].p[m.P.MODEL] = data.models.findIndex((x) => x.name === "FM");   // an enabled morph needs an FM voice (as the firmware's COMMIT)
     return { m, s: r.session };
   };
   const calls = (m, from, cmd) => m.received.slice(from).map((f) => { try { return P.decodeRequest(f); } catch { return null; } }).filter((x) => x && x.cmd === cmd);
@@ -128,16 +133,16 @@ export async function runBeTests(log = console.log) {
     {
     const { m, s } = await start();
     const ex = await readExport(s);
-    const rec = gold;
+    const rec = gimp;
     let n0 = m.received.length;
     const r = await writeImport(s, rec, { expectBase: ex.base });
-    ok(r.changed && r.verified && r.token.rev === 1 && hex(m.be.rec) === GOLDEN_HEX && !m.be.imp, "import: the record is live, read back equal, one revision, the owner released");
+    ok(r.changed && r.verified && r.token.rev === 1 && hex(m.be.rec) === GIMP_HEX && !m.be.imp, "import: the record is live, read back equal, one revision, the owner released");
     ok(calls(m, n0, CMD.BE_SET).map((x) => x.args.op).join() === "0,1,1,1,2", "import: BEGIN, three DATA pieces (256 256 64), COMMIT");
     n0 = m.received.length;
     const again = await writeImport(s, rec);
     ok(!again.changed && again.token.rev === 1, "import of the identical record: changed 0, the revision stays");
     const back = await readExport(s, { base: false });
-    ok(hex(back.record) === GOLDEN_HEX && back.session.endpoints[0][0].p[2] === 20 && back.session.endpoints[0][1].p[2] === 100 && back.session.on[0] === 1,
+    ok(hex(back.record) === GIMP_HEX && back.session.endpoints[0][0].p[2] === 20 && back.session.endpoints[0][1].p[2] === 100 && back.session.on[0] === 1,
       "export after import: the same bytes; INDEX A 20 / B 100, ON");
     s.close();
   }
@@ -146,7 +151,7 @@ export async function runBeTests(log = console.log) {
     const ex = await readExport(s);
     m.editStep(3, 2, { flags: STEP.ON, note: 64 }); // the device's patterns changed since the export
     const n0 = m.received.length;
-    ok(await code(writeImport(s, gold, { expectBase: ex.base })) === "mismatch" && calls(m, n0, CMD.BE_SET).length === 0 && m.be.rec[0] === 0x42 && m.be.rev === 1,
+    ok(await code(writeImport(s, gimp, { expectBase: ex.base })) === "mismatch" && calls(m, n0, CMD.BE_SET).length === 0 && m.be.rec[0] === 0x42 && m.be.rev === 1,
       "import: a device whose base moved since the export is a mismatch, nothing sent, nothing changed");
     const n1 = m.received.length;
     ok(await code(writeImport(s, bad((b) => { b[20] ^= 1; }))) === "invalid" && m.received.length === n1, "import: an invalid file is refused before any frame is sent");
@@ -155,11 +160,11 @@ export async function runBeTests(log = console.log) {
     const feed = m.feed.bind(m);
     m.feed = (f) => { if (f[4] === CMD.BE_SET && !hit && P.decodeRequest(f).args.op === BE.SET.COMMIT) { hit = true; m.editStep(5, 1, { flags: STEP.ON }); } return feed(f); };
     const before = hex(m.be.rec);
-    ok(await code(writeImport(s, gold)) === "stale" && hex(m.be.rec) === before && !m.be.imp, "import: a change between DATA and COMMIT is STALE, nothing applied, the owner released");
+    ok(await code(writeImport(s, gimp)) === "stale" && hex(m.be.rec) === before && !m.be.imp, "import: a change between DATA and COMMIT is STALE, nothing applied, the owner released");
     m.feed = feed;
     // PLAY during the import
     m.playing = true;
-    ok(await code(writeImport(s, gold)) === "busy" && !m.be.imp && hex(m.be.rec) === before, "import: refused while the FM-1 plays");
+    ok(await code(writeImport(s, gimp)) === "busy" && !m.be.imp && hex(m.be.rec) === before, "import: refused while the FM-1 plays");
     m.playing = false;
     s.close();
   }
@@ -169,22 +174,22 @@ export async function runBeTests(log = console.log) {
     const feed = m.feed.bind(m);
     let dropped = 0;
     m.feed = (f) => { const out = feed(f); if (f[4] === CMD.BE_SET && P.decodeRequest(f).args.op === BE.SET.COMMIT && dropped < 1 && ++dropped) return []; return out; };
-    const r = await writeImport(s, gold);
-    ok(dropped === 1 && r.changed && m.be.rev === 1 && hex(m.be.rec) === GOLDEN_HEX, "import: a lost COMMIT reply is retried (same seq): replayed, applied once, one revision");
+    const r = await writeImport(s, gimp);
+    ok(dropped === 1 && r.changed && m.be.rev === 1 && hex(m.be.rec) === GIMP_HEX, "import: a lost COMMIT reply is retried (same seq): replayed, applied once, one revision");
     s.close();
   }
   {
     /* a bad CRC and a sealed-but-refused record go through the device's own checks */
     const { m, s } = await start();
     const st = await readStatus(s), t = { epoch: st.epoch, rev: st.rev };
-    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: (P.crc32(gold) ^ 1) >>> 0 });
-    for (let o = 0; o < 576; o += 256) await s.request(CMD.BE_SET, { op: BE.SET.DATA, ...t, offset: o, count: Math.min(256, 576 - o), data: gold.subarray(o, o + 256) });
+    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: (P.crc32(gimp) ^ 1) >>> 0 });
+    for (let o = 0; o < 576; o += 256) await s.request(CMD.BE_SET, { op: BE.SET.DATA, ...t, offset: o, count: Math.min(256, 576 - o), data: gimp.subarray(o, o + 256) });
     const e = await s.request(CMD.BE_SET, { op: BE.SET.COMMIT, ...t }).catch((x) => x);
-    ok(e.rc === RC.REFUSED && e.detail === DETAIL.CRC && hex(m.be.rec) !== GOLDEN_HEX && !m.be.imp, "device: a CRC other than the record's is refused (rc 2), nothing applied");
-    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: P.crc32(gold) });
-    await s.request(CMD.BE_SET, { op: BE.SET.DATA, ...t, offset: 100, count: 10, data: gold.subarray(100, 110) }).then(() => ok(false, "out of order accepted"), (x) => ok(x.rc === RC.STALE && x.detail === DETAIL.ORDER, "device: DATA out of order is ORDER (rc 5)"));
+    ok(e.rc === RC.REFUSED && e.detail === DETAIL.CRC && hex(m.be.rec) !== GIMP_HEX && !m.be.imp, "device: a CRC other than the record's is refused (rc 2), nothing applied");
+    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: P.crc32(gimp) });
+    await s.request(CMD.BE_SET, { op: BE.SET.DATA, ...t, offset: 100, count: 10, data: gimp.subarray(100, 110) }).then(() => ok(false, "out of order accepted"), (x) => ok(x.rc === RC.STALE && x.detail === DETAIL.ORDER, "device: DATA out of order is ORDER (rc 5)"));
     await s.request(CMD.BE_SET, { op: BE.SET.ABORT });
-    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: P.crc32(gold) });   // a fresh import, independent of the cases above
+    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: P.crc32(gimp) });   // a fresh import, independent of the cases above
     ok(!!m.be.imp, "device: a fresh import is active before the clock moves");
     m.advance(BE.IDLE_MS + 1);
     ok(!m.be.imp, "device: an import left idle is dropped");
@@ -196,17 +201,17 @@ export async function runBeTests(log = console.log) {
     const { m, s } = await start();
     const mo = new SessionModel(s);
     ok(mo.available && mo.state === "idle", "model: available with the capability, idle");
-    ok(!mo.loadFile(gold.subarray(0, 100)) && mo.state === "error" && /576/.test(mo.message), "model: a short file is an error with words, nothing waits");
+    ok(!mo.loadFile(gimp.subarray(0, 100)) && mo.state === "error" && /576/.test(mo.message), "model: a short file is an error with words, nothing waits");
     ok(await mo.apply() === null && mo.state === "error" && /No session file/.test(mo.message), "model: Apply without a file does nothing");
     ok((await mo.exportNow()) && mo.state === "held" && mo.recordOf().bytes.length === 576 && mo.recordOf().name === "session.bev1" && mo.fileOf().name.endsWith(".json"), "model: export held, a package and a bare record offered");
     // a bare record has no basis: Apply needs the explicit metadata-only confirmation, and the held export is never its basis
-    ok(mo.loadFile(gold) && mo.state === "loaded" && mo.file.kind === "record" && /no basis/.test(mo.message), "model: a bare record waits for Apply and says it has no basis");
-    ok(m.be.rev === 0 && hex(m.be.rec) !== GOLDEN_HEX, "model: loading wrote nothing");
+    ok(mo.loadFile(gimp) && mo.state === "loaded" && mo.file.kind === "record" && /no basis/.test(mo.message), "model: a bare record waits for Apply and says it has no basis");
+    ok(m.be.rev === 0 && hex(m.be.rec) !== GIMP_HEX, "model: loading wrote nothing");
     const sent = m.received.length;
     ok(await mo.apply() === null && mo.state === "error" && /confirm/.test(mo.message) && m.received.length === sent, "model: a bare record is not applied without the confirmation (nothing sent)");
     m.editStep(1, 1, { flags: STEP.ON });
     const r = await mo.apply({ metadataOnly: true });
-    ok(r && mo.state === "done" && /verified/.test(mo.message) && hex(m.be.rec) === GOLDEN_HEX, "model: confirmed metadata-only Apply: done, verified (the moved pattern was not compared)");
+    ok(r && mo.state === "done" && /verified/.test(mo.message) && hex(m.be.rec) === GIMP_HEX, "model: confirmed metadata-only Apply: done, verified (the moved pattern was not compared)");
     // a package: save, a fresh model, load, compare the basis; the file's OWN basis decides
     const mp = new SessionModel(s);
     ok(await mp.exportNow(), "model: second export");
@@ -222,9 +227,9 @@ export async function runBeTests(log = console.log) {
       "model: a package whose basis the FM-1 no longer has: mismatch, no BE_SET sent");
     ok(!fresh.loadFile(new Uint8Array([1, 2, 3])) && fresh.file === null && fresh.state === "error", "model: a failed load leaves no file to apply");
     ok(await fresh.apply() === null && /No session file/.test(fresh.message), "model: nothing to apply after a failed load");
-    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 2, record: hex(gold), base: mp.held.base }))) && /version 2/.test(fresh.message), "package: another version is refused");
-    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 1, record: hex(gold), base: { ...mp.held.base, steps: mp.held.base.steps.slice(1) } }))) && /basis/.test(fresh.message), "package: a damaged basis is refused");
-    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 1, record: hex(gold).slice(2), base: mp.held.base }))) && fresh.file === null, "package: a short record is refused");
+    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 2, record: hex(gimp), base: mp.held.base }))) && /version 2/.test(fresh.message), "package: another version is refused");
+    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 1, record: hex(gimp), base: { ...mp.held.base, steps: mp.held.base.steps.slice(1) } }))) && /basis/.test(fresh.message), "package: a damaged basis is refused");
+    ok(!fresh.loadFile(new TextEncoder().encode(JSON.stringify({ format: "grind-be-session", version: 1, record: hex(gimp).slice(2), base: mp.held.base }))) && fresh.file === null, "package: a short record is refused");
     // COMMIT acknowledged, read-back lost: the import stands (unverified), no ABORT follows
     {
       const { m: m2, s: s2 } = await start();
@@ -237,10 +242,10 @@ export async function runBeTests(log = console.log) {
         return feed(f);
       };
       const mu = new SessionModel(s2);
-      mu.loadFile(gold);
+      mu.loadFile(gimp);
       const n = m2.received.length;
       const ru = await mu.apply({ metadataOnly: true });
-      ok(metaAfter > 0 && ru && ru.verified === false && ru.readBack === "failed" && mu.state === "unverified" && /acknowledged/.test(mu.message) && hex(m2.be.rec) === GOLDEN_HEX &&
+      ok(metaAfter > 0 && ru && ru.verified === false && ru.readBack === "failed" && mu.state === "unverified" && /acknowledged/.test(mu.message) && hex(m2.be.rec) === GIMP_HEX &&
         !calls(m2, n, CMD.BE_SET).some((c) => c.args.op === BE.SET.ABORT), "model: COMMIT acknowledged but the read-back failed: applied-but-unverified, no ABORT");
       s2.close();
     }
@@ -281,14 +286,14 @@ export async function runBeTests(log = console.log) {
     {
       const { m: mk, s: sk } = await start();
       const e0 = await readExport(sk);
-      await writeImport(sk, gold, { expectBase: e0.base });
+      await writeImport(sk, gimp, { expectBase: e0.base });
       const imp = decodeSession(mk.be.rec);
       ok(imp.keep[3] === 5 && mk.grind.kept[0][24] === 1 && mk.grind.kept[0][26] === 1 && mk.grind.kept[0][25] === 0, "shared KEEP: an import lands in the GRIND KEEP state");
       mk.grind.kept[2][5] = 1;
       const e1 = await readExport(sk);
       ok((decodeSession(e1.record).keep[(2 * 64 + 5) >> 3] >> 5 & 1) === 1 && e1.token.rev > e0.token.rev, "shared KEEP: a KEEP step set through GRIND shows in the record and moves the token");
       const st0 = await readStatus(sk);
-      await sk.request(CMD.BE_SET, { op: BE.SET.BEGIN, epoch: st0.epoch, rev: st0.rev, total: 576, crc: P.crc32(gold) });
+      await sk.request(CMD.BE_SET, { op: BE.SET.BEGIN, epoch: st0.epoch, rev: st0.rev, total: 576, crc: P.crc32(gimp) });
       mk.switchTo(1, 0);
       const e2 = await readExport(sk), sw = decodeSession(e2.record);
       ok(e2.token.epoch > st0.epoch && !mk.be.imp && sw.on.every((x) => !x) && sw.pos.every((x) => !x) && sw.keep.every((x) => !x) &&
@@ -322,6 +327,44 @@ export async function runBeTests(log = console.log) {
       const wrong = { info: { gcount: sr.info.gcount + 1, pcount: sr.info.pcount }, request: sr.request.bind(sr) };
       ok(await code(readBase(wrong, held.token)) === "invalid", "base read: another global count than the negotiated one is invalid");
       sr.close();
+    }
+    // CodeRabbit: the mock enforces the native FM check; a changed import clears the GRIND undo (a no-change one keeps it); INFO / WATCH 0 stale the token
+    {
+      const { m: mf, s: sf } = await start();
+      const nonfm = decodeSession(gimp);
+      mf.tracks[0].p[mf.P.MODEL] = 24;   // BDTRX: not the FM voice
+      const before = hex(mf.be.rec);
+      ok(await code(writeImport(sf, gimp)) === "refused" && hex(mf.be.rec) === before && !mf.be.imp, "mock: a morph ON on a track that is not FM is refused like the firmware, nothing replaced");
+      mf.tracks[0].p[mf.P.MODEL] = FMID;
+      mf.grind.undo = 1;
+      const same = hex(mf.be.rec);
+      await writeImport(sf, gimp);
+      ok(mf.grind.undo === 0 && hex(mf.be.rec) === GIMP_HEX, "mock: a changed import clears the GRIND undo");
+      mf.grind.undo = 1;
+      const r2 = await writeImport(sf, gimp);
+      ok(r2.changed === false && mf.grind.undo === 1, "mock: an import that changes nothing keeps the undo");
+      const st = await readStatus(sf);
+      await sf.request(CMD.BE_SET, { op: BE.SET.BEGIN, epoch: st.epoch, rev: st.rev, total: 576, crc: P.crc32(gimp) });
+      await sf.request(CMD.INFO, {}, { raw: true, quiet: true });
+      ok(!mf.be.imp && (await readStatus(sf)).epoch > st.epoch, "mock: a valid INFO ends an import and stales the token");
+      const st2 = await readStatus(sf);
+      await sf.request(CMD.BE_SET, { op: BE.SET.BEGIN, epoch: st2.epoch, rev: st2.rev, total: 576, crc: P.crc32(gimp) });
+      await sf.request(CMD.WATCH, { on: 0 });
+      ok(!mf.be.imp && (await readStatus(sf)).epoch > st2.epoch, "mock: WATCH 0 (pushes off or on) ends an import and stales the token");
+      sf.close();
+    }
+    // a package whose JSON keys are in another order is the same basis
+    {
+      const { s: sk2 } = await start();
+      const held2 = await readExport(sk2);
+      const shuffled = (o) => Array.isArray(o) ? o.map(shuffled) : o && typeof o === "object" ? Object.fromEntries(Object.keys(o).reverse().map((k) => [k, shuffled(o[k])])) : o;
+      const pkg2 = shuffled({ format: "grind-be-session", version: 1, record: hex(held2.record), base: held2.base, counts: { global: held2.base.global.values.length, params: held2.base.params[0].values.length }, refs: "unverified" });
+      const mm = new SessionModel(sk2);
+      ok(mm.loadFile(new TextEncoder().encode(JSON.stringify(pkg2))) && baseDigest(mm.file.base) === baseDigest(held2.base) && JSON.stringify(mm.file.base) === JSON.stringify(canonBase(held2.base)),
+        "package: a basis with its keys in another order is normalized and compares equal");
+      const rr = await mm.apply();
+      ok(rr && mm.state === "done", "package: ... and Apply is not refused as a mismatch");
+      sk2.close();
     }
     // strict base headers: a reply for another section/track/range is refused
     {
