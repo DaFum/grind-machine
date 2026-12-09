@@ -653,6 +653,39 @@ A detected USB MIDI device, a loaded firmware container or `Resuming OTA recover
 | **ARP** shows only `GRIDS` | GRIND was not enabled in the build. | Check the build switch and whether you went through the full page sequence. | Build the simulator with `GRIND_NATIVE=1` and load the newly built page. |
 | The simulator reports `This browser blocks storage here` or `Saving to this browser failed`. | The browser could not open or write the IndexedDB storage. | Check whether the website may store data in the current browser profile. | Keep the page open. As soon as storage is available again, save again before you close the page. |
 
+## Not yet in a release: SOUND MORPH and the session file
+
+> **Status:** this section describes source on `main` after Preview .19 (BE05, merged in #62, #64 and #65). It is not in any published package or in the public simulator yet. It is derived from source code and host tests, not measured on a device. The page numbers below count the ARP family on current `main` (`3/12` to `12/12`); Preview .19 shows `3/11` to `11/11`.
+
+### Morph an FM track between two sounds
+
+The ninth GRIND page, `MORPH` (footer `11/12`, after `BRUTAL`; `PIXEL FORGE` moves to `12/12`), plays the selected track on the `FM` model between two sounds you capture.
+
+1. Select a track with the `FM` model with **ALGORITHM** and set its sound.
+2. Use **ARP** to open the page with `POS`, `CAP A`, `CAP B` and `MORPH`. Turn **KNOB 2** (`CAP A`) to the right detent: the track's current FM sound becomes end A. The knob rests at `--`.
+3. Change the sound, then turn **KNOB 3** (`CAP B`) to the right detent for end B.
+4. Set `POS` (0–100) with **KNOB 1**: 0 is A, 100 is B. Switch `MORPH` on with **KNOB 4**.
+5. Play the track. Each hit sounds at `POS` between A and B. A voice that is already sounding keeps the values it started with. A `POS` turn is heard from the next step or roll on; a roll under way keeps its latched `POS` only while the two captures stay compatible. A later hit of the roll can use new endpoints or automation, and if a new capture makes the pair incompatible the rest of the roll is no longer morphed (the `TIMBRE` contour, automation, parameter locks and LFOs still apply as usual).
+
+The graph says in words what is missing: `EMPTY: CAP A AND CAP B`, `A CAPTURED: CAP B`, `B CAPTURED: CAP A`, `READY: MORPH ON`, `ON: NEXT HIT AT POS`. A track on another model says `FM ONLY`, and changing a track to another model clears both captures (back on `FM` the page says `EMPTY: CAP A AND CAP B`). The two captures must also agree on `RATIO` and on the `BRUTAL` `MODE`: if either differs, the page says `MODEL MISMATCH: CAP AGAIN` and `MORPH` cannot be switched on. Continuous knobs such as `INDEX` may differ.
+
+The morph sits below **MOTION** and parameter locks: a locked or recorded value wins. It ends (`MORPH` off) on a manual edit of the base sound, **INIT SOUND**, a committed preset load, a `BRUTAL` `MODE` or `BRUT` edit or a model change. A **PRESETS** audition suspends it. The state is session state and is not saved with a project.
+
+### Save and restore the session in the web editor
+
+The **GRIND** tab of the editor shows a **Session (BRUTAL EVOLUTION)** panel when the FM-1 firmware offers session transfer (editor protocol minor 6, capability 0x400). The session is what lives only in RAM: the eight tracks' `TIMBRE` recipes, the `MORPH` endpoints with `POS` and `MORPH` on or off, and the `KEEP` mask.
+
+| Button | What it does |
+| --- | --- |
+| **Read session** | Reads one consistent state from the FM-1. If the FM-1 changes during the read, the editor says so and you read again. |
+| **Save package** | Saves a JSON file (`grind-be-session`) with the session and the patterns it was read against. |
+| **Save bare record** | Saves only the 576-byte `.bev1` record. It cannot be checked against the FM-1's patterns. |
+| **Session file**, **Apply file** | Choose a file, then apply it. Nothing is sent to the FM-1 before you confirm. |
+
+Applying a session replaces the recipes, endpoints and `KEEP` on the FM-1. An import that changes something drops the FM-1's **UNDO**; applying a session the FM-1 already has changes nothing and leaves **UNDO** alone (the panel says "The FM-1 already had this session: nothing changed."). The FM-1 takes it in one step or not at all. Reading and applying are both refused while a song chain runs, an external clock leads, a restore, sample upload or update is under way, or a preset is auditioned. Applying is also refused while the transport plays or a PLAY is queued, while a slot or variation cue, or a GRIND pattern, is waiting or being made, and, for a record that switches `MORPH` on, when a track with `MORPH` on is not an `FM` voice (`MORPH NEEDS AN FM VOICE`); reading is not blocked by these. A read or an import is also refused if the exported state changes while it runs (an edit on the panel) or the connection changes: the token is stale. An import in progress additionally ends on **STOP**, **CUT**, five seconds without a request, or when a GRIND pattern is admitted; a read has no such owner or deadline, and a **STOP** that changes no exported byte does not spoil it. A refusal before the commit writes nothing; read the session again. The check covers only the transfer in progress and, for a package, that the FM-1's patterns and knobs still equal the ones the package was saved with; **a file saved earlier replaces newer KEEP, recipe, morph or layer-lock settings** after your confirmation, and a bare record has no such check at all. A refusal before the FM-1 acknowledges the commit leaves the live state unchanged; a lost reply is not a refusal, so if the commit gets no answer, reconnect and read the session to see whether it was applied. Once the commit is acknowledged the import stands, whatever happens next. After applying, the editor reads the session back: "Applied and verified" means it matches what was sent; if the read-back fails or differs the panel says the import is applied but unverified and you read it again (an error during that read-back does not mean nothing was written). Samples and presets the sound refers to are not part of the file and are never verified.
+
+**Save the session before you replace the context.** The recipes, endpoints, `POS`, `MORPH` and `KEEP` are lost when the FM-1 loads a project or a cue switches the pattern or variation, even while it stays powered on; going back to the former slot or variation does not bring them back. The layer locks (`RHY`, `TIME`, `TMBR`) are your setting and stay. A package checks that the FM-1's current patterns and knobs match the ones it was saved with but does not restore them: restore the matching project separately first.
+
 ## Verification status
 
 This edition documents [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) (`grind-v0.1.0-preview.19`, commit `b926606`). Its firmware matches source revision `ac8741f`. Compared with Preview .18 (`26eb6f8`) it adds TIMBRE DNA, DSP integrity evidence and BRUTAL PERC. Between Preview .10 and .18 there were also fixes to the cue handover, project restore and LFO sync, with no new control steps. The firmware shows `1.0.1`; the preview tag identifies the GRIND build. The control procedures were checked against the firmware source code, the web editor and the published GitHub Pages files. The illustrations use LCD captures from the host test's firmware renderer. The captures in `docs/manual-lcd/` still show the state of Preview .10. Page footers, colours and the LOCKS matrix therefore differ from the current display. There are no illustrations yet for TIMBRE, BRUTAL and PIXEL FORGE.
@@ -668,6 +701,8 @@ Automated browser checks in the release workflow do not replace a check on a phy
 | Cue | Queued switch to another project or variant. |
 | GRIDS | Inherited rhythm generator in the same page family as GRIND. |
 | KEEP | Temporary protection for hits and rests during GRIND generation. |
+| Morph (unreleased) | Hit-wise blend of an FM track between two captured sounds A and B (`POS`). |
+| Session (unreleased) | The RAM-only BRUTAL EVOLUTION state (recipes, morph endpoints, KEEP) that the web editor can read and apply. |
 | Parameter lock | Sound or effect value that the sequencer uses for a specific step. |
 | Pattern | Sequence of steps of one or more tracks. |
 | PIXEL FORGE | Graphics page at the end of the ARP family, driven by style, transport and track levels. |
