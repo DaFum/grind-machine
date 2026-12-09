@@ -125,7 +125,7 @@ const moveUnsupported = (move) => new BeError("unsupported", `This file sets MOV
  * it names the session-wide MOVE value and its effect on all eight tracks, and says what happens to UNDO */
 export function applyConfirmText(f) {
   const move = f.move ?? decodeSession(f.record).move;
-  const mv = move === BEV1.MOVE_NEUTRAL ? "MOVE stays at 100% (neutral) on all eight tracks"
+  const mv = move === BEV1.MOVE_NEUTRAL ? "MOVE is set to 100% (neutral) on all eight tracks"
     : `MOVE is set to ${move}%, a session-wide value that applies to all eight tracks`;
   const head = f.kind === "record"
     ? "This bare record has no basis: the FM-1's patterns and knobs cannot be checked against it. Replace the recipes, morph endpoints, KEEP and MOVE anyway?"

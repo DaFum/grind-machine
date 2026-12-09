@@ -198,7 +198,7 @@ export async function runBeTests(log = console.log) {
       const rec = applyConfirmText({ kind: "record", record: m150imp });
       ok(/no basis/.test(rec) && /MOVE is set to 150%/.test(rec) && /all eight tracks/.test(rec), "the bare-record confirmation names MOVE 150% too");
       const neutral = applyConfirmText({ kind: "package", record: gimp });
-      ok(/MOVE stays at 100% \(neutral\)/.test(neutral), "a neutral file says MOVE stays at 100%");
+      ok(/MOVE is set to 100% \(neutral\)/.test(neutral), "a neutral file says MOVE is set to 100%");
       mo.message = "unrelated read result";   // a later status update cannot change what the confirmation says
       ok(applyConfirmText(mo.file) === ctx, "the confirmation does not depend on the status line");
     }
