@@ -38,6 +38,8 @@ static struct {
     uint8_t lock[GM_LOCK_BYTES];                          /* KEEP: the cells the generator leaves as they are */
     gm_native_stage undo;                                 /* the pattern before the last GRIND publish (or, after an UNDO, the one it undid) */
     uint8_t undo_ok, undo_was_undo;
+    uint8_t scratch;                                      /* the web editor's session import holds gmrt.out (editor_be.c): no generator or preview writes it */
+    uint32_t sc_e, sc_r, sc_nrev;                         /* ... the owner: the session token it began on and the request counter then */
     uint32_t undo_id;                                     /* which snapshot undo_ok speaks of: advanced by every publish, edit and reset */
     gm_pattern out;
     union {
@@ -107,6 +109,7 @@ static void gm_context_isr(void)
 /* STOP (seq_stop -> cue_stop) and a load or context reset: nothing pending, nothing waiting for a boundary. */
 static void gm_runtime_stop(void)
 {
+    gmrt.scratch = 0;                                     /* (STOP / CUT ends a session import too: its next DATA or COMMIT is refused; one byte, ISR or main loop) */
     gm_ctl_cancel(&gmrt.ctl);
     cue.q_gm = 0;
 }
@@ -263,6 +266,7 @@ static gm_result gm_runtime_submit(const gm_config *c, gm_boundary at, gm_reques
     gm_result v;
     if (chain.running || (at != GM_BOUNDARY_STEP && at != GM_BOUNDARY_PATTERN))
         return GM_UNSUPPORTED;
+    gmrt.scratch = 0;                                     /* (admission policy: the player's hand wins; a session import under way ends, its next DATA / COMMIT says ORDER) */
     memset(&r, 0, sizeof r);
     if (!++gmrt.next_rev)
         ++gmrt.next_rev;                                  /* (0 is no request) */
@@ -297,9 +301,18 @@ static gm_result gm_runtime_base(void)
     }
     return GM_OK;
 }
+/* The import that owns gmrt.out is over when the session it began on is gone (a project load, a cue's pattern, any edit) or a
+ * request was submitted since: it is released here, before the generator or a preview would meet it. Main loop, outside a
+ * guard (be_sx_current takes one). 1: it is owned and still valid (the bytes are not free). */
+static int gm_scratch_live(void)
+{
+    if (gmrt.scratch && !(be_sx_current(gmrt.sc_e, gmrt.sc_r) && gmrt.next_rev == gmrt.sc_nrev))
+        gmrt.scratch = 0;
+    return gmrt.scratch;
+}
 static gm_result gm_runtime_make(const gm_config *cfg)
 {
-    gm_result res = gm_runtime_base();
+    gm_result res = gm_scratch_live() ? GM_STALE : gm_runtime_base();   /* (an import under way: a request waits, NOT APPLIED) */
     return res == GM_OK ? gm_generate(cfg, &gmrt.u.base, &gmrt.out) : res;
 }
 

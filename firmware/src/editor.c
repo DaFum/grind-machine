@@ -391,7 +391,7 @@ static void ed_info(void)
     caps |= ED_CAP_SAMPLES;
 #endif
 #if GRIND_NATIVE
-    caps |= ED_CAP_GRIND;
+    caps |= ED_CAP_GRIND | ED_CAP_BE;
 #endif
     if (fw[0] == 'D' && fw[1] == 'R' && fw[2] == 'U' && fw[3] == 'M' && fw[4] == '-')
         fw += 5;                           /* as VERSION.txt holds it */
@@ -725,7 +725,11 @@ static int ed_is_write(uint32_t cmd)
 {
     return cmd == ED_SET || cmd == ED_SELECT || cmd == ED_PRESET_LOAD || cmd == ED_STEPS_SET || cmd == ED_LOCK_EDIT ||
            cmd == ED_CUE || cmd == ED_SAVE || cmd == ED_RESTORE || cmd == ED_SMP_BEGIN || cmd == ED_SMP_DATA ||
-           cmd == ED_SMP_END || cmd == ED_SMP_CLEAR || cmd == ED_SMP_RENAME || cmd == ED_GRIND_SET;
+           cmd == ED_SMP_END || cmd == ED_SMP_CLEAR || cmd == ED_SMP_RENAME || cmd == ED_GRIND_SET
+#if GRIND_NATIVE
+           || cmd == ED_BE_SET
+#endif
+        ;
 }
 static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
 {
@@ -743,10 +747,18 @@ static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
     case ED_GRIND_SET:
         ed_grind_cmd(cmd, a, n);
         return;
+    case ED_BE_GET:
+    case ED_BE_SET:
+        ed_be_cmd(cmd, a, n);
+        return;
 #endif
     case ED_INFO:
-        if (ed_len(cmd, n, ED_LEN_INFO))
+        if (ed_len(cmd, n, ED_LEN_INFO)) {
+#if GRIND_NATIVE
+            edbe_conn();                   /* a fresh handshake: the earlier connection's transfer tokens are stale, its import is over */
+#endif
             ed_info();
+        }
         return;
     case ED_PAGES:
         if (ed_len(cmd, n, ED_LEN_PAGES))
@@ -793,6 +805,10 @@ static void ed_dispatch(uint32_t cmd, const uint8_t *a, uint32_t n)
             ed_pattern_sync();
 #endif
         }
+#if GRIND_NATIVE
+        if (!a[0])
+            edbe_conn();   /* (whether or not pushes were on: BEGIN needs no WATCH 1) */                   /* WATCH 0 ends the page's session: a session import is dropped (as a restore is), its tokens are stale */
+#endif
         ed.on = a[0] ? 1u : 0u;
         ed.scan_ms = fm1_ms;
         ed_reply(cmd, ED_OK);
@@ -897,6 +913,9 @@ static void ed_hush(uint32_t now)          /* update traffic: silent ED_SILENCE_
 {
     if (!ed.hush) {
         ed.on = 0;
+#if GRIND_NATIVE
+        edbs_release();                    /* an update takes the line: a session import is dropped */
+#endif
 #ifdef ED_HAS_BACKUP
         ed_backup_drop();                  /* an uncommitted restore: dropped, its RAM homes reloaded */
 #endif
@@ -919,6 +938,9 @@ static void ed_service(void)
     if (ed.hush && now - ed.call_ms > ED_STALL_MS)
         ed.hush_ms = now;                  /* the main loop was held (an update session): silent from now */
     ed.call_ms = now;
+#if GRIND_NATIVE
+    edbe_tick(now);                        /* editor_be.c: an idle session import is dropped */
+#endif
     if (ed.hush && now - ed.hush_ms >= ED_SILENCE_MS)
         ed.hush = 0;
     if (usb.ota_req)

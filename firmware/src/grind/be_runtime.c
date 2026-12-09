@@ -64,6 +64,12 @@ static void be_sx_context_isr(void)
 }
 
 static uint32_t be_sx_epoch_isr(void) { return be_sx_epoch; }
+static int be_sx_is_isr(uint32_t epoch, uint32_t rev) { return epoch == be_sx_epoch && rev == be_sx_rev; }
+static void be_sx_token_isr(uint32_t *epoch, uint32_t *rev)
+{
+    *epoch = be_sx_epoch;
+    *rev = be_sx_rev;
+}
 
 /* the token, both halves read under one guard */
 static void be_sx_token(uint32_t *epoch, uint32_t *rev)
@@ -84,55 +90,37 @@ static int be_sx_current(uint32_t epoch, uint32_t rev)
     return ok;
 }
 
-/* FNV-1a of track t's pattern cells (every one, the ones past LEN too): for a writer that rewrites many cells (CLEAR) */
-static uint32_t be_sx_steps_fp(uint32_t k)
-{
-    uint32_t h = 2166136261u, i;
-    const uint8_t *b = (const uint8_t *)trk[k].step;
-    for (i = 0; i < sizeof trk[k].step; i++)
-        h = (h ^ b[i]) * 16777619u;
-    return h;
-}
-
 static int be_sx_recipes_differ(void) { return memcmp(be_act, be_undo, sizeof be_act) != 0; }
 
-/* FNV-1a of every track's pattern cells and timing (LEN DIV SWG SRC): for the whole-pattern writers (publish) */
-static uint32_t be_sx_pat_fp(void)
+/* What track k's sound export reads, as bytes: the resting knobs (never an LFO's or a lock's transient), the recipe with its
+ * layer locks, the morph endpoints, POS and ON, the preset the sound is a copy of and whether it was edited. A copy and a
+ * byte compare, not a hash: for the compound writers (a model, a preset, a recipe) that touch many bytes. The recipe and the
+ * endpoints are held as bytes and moved by memcpy (no object is read through another type). */
+_Static_assert(sizeof(be_recipe) == 20 && sizeof(be_endpoint) == 20, "be_sx_snap_t holds a recipe and two endpoints as 20 bytes each");
+static void be_sx_snap_take(be_sx_snap_t *o, uint32_t k)
 {
-    uint32_t h = 2166136261u, k;
-    for (k = 0; k < NTRK; k++) {
-        h = (h ^ be_sx_steps_fp(k)) * 16777619u;
-        h = (h ^ (uint16_t)trk[k].p[P_SLEN]) * 16777619u;
-        h = (h ^ (uint16_t)trk[k].p[P_SDIV]) * 16777619u;
-        h = (h ^ (uint16_t)trk[k].p[P_SSWING]) * 16777619u;
-        h = (h ^ (uint16_t)trk[k].p[P_SRC]) * 16777619u;
-    }
-    return h;
+    uint32_t i;
+    memset(o, 0, sizeof *o);                              /* (the padding is the same bytes every time) */
+    for (i = 0; i < P_COUNT; i++)
+        o->rest[i] = be_sx_rest(k, i);
+    memcpy(o->act, &be_act[k], sizeof o->act);
+    memcpy(o->ep[0], &be_ep[k][0], sizeof o->ep[0]);
+    memcpy(o->ep[1], &be_ep[k][1], sizeof o->ep[1]);
+    o->pos = be_mpos[k];
+    o->on = be_mon[k];
+    o->pre_lo = (uint8_t)(trk[k].pre & 0xFFu);
+    o->pre_hi = (uint8_t)(trk[k].pre >> 8);
+    o->pre_ed = trk[k].pre_ed;
 }
-
-/* FNV-1a of what track k's sound export reads: the resting knobs (never an LFO's or a lock's transient), the recipe with its
- * layer locks, the morph endpoints, POS and ON. For compound writers (a model, a preset, a recipe) that touch many bytes. */
-static uint32_t be_sx_track_fp(uint32_t k)
+static int be_sx_snap_differs(const be_sx_snap_t *o, uint32_t k)
 {
-    uint32_t h = 2166136261u, i;
-    const uint8_t *b;
-    for (i = 0; i < P_COUNT; i++) {
-        uint32_t v = (uint16_t)be_sx_rest(k, i);
-        h = (h ^ (v & 0xFFu)) * 16777619u;
-        h = (h ^ (v >> 8)) * 16777619u;
-    }
-    b = (const uint8_t *)&be_act[k];
-    for (i = 0; i < sizeof be_act[k]; i++)
-        h = (h ^ b[i]) * 16777619u;
-    b = (const uint8_t *)be_ep[k];
-    for (i = 0; i < sizeof be_ep[k]; i++)
-        h = (h ^ b[i]) * 16777619u;
-    h = (h ^ be_mpos[k]) * 16777619u;
-    h = (h ^ be_mon[k]) * 16777619u;
-    h = (h ^ (trk[k].pre & 0xFFu)) * 16777619u;           /* the preset the sound is a copy of, and whether it was edited */
-    h = (h ^ (trk[k].pre >> 8)) * 16777619u;
-    h = (h ^ trk[k].pre_ed) * 16777619u;
-    return h;
+    uint32_t i;
+    for (i = 0; i < P_COUNT; i++)
+        if (o->rest[i] != be_sx_rest(k, i))
+            return 1;
+    return memcmp(o->act, &be_act[k], sizeof o->act) != 0 || memcmp(o->ep[0], &be_ep[k][0], sizeof o->ep[0]) != 0 ||
+           memcmp(o->ep[1], &be_ep[k][1], sizeof o->ep[1]) != 0 || o->pos != be_mpos[k] || o->on != be_mon[k] ||
+           o->pre_lo != (uint8_t)(trk[k].pre & 0xFFu) || o->pre_hi != (uint8_t)(trk[k].pre >> 8) || o->pre_ed != trk[k].pre_ed;
 }
 
 static const uint8_t BE_TARGET_PID[BE_TARGET_N] = {P_E2, P_E4, P_E6};   /* INDEX, MDEC, FBK of the generic FM model */
@@ -450,6 +438,7 @@ static gm_result be_submit_cfg(uint8_t track, uint8_t layers, const gm_config *p
         layers &= (uint8_t)~BE_TMBR;                      /* (the timbre recipe drives the generic FM model only) */
     if (!layers || chain.running)
         return GM_UNSUPPORTED;
+    gmrt.scratch = 0;                                     /* (admission policy: the player's hand wins; a session import under way ends, its next DATA / COMMIT says ORDER) */
     memset(&r, 0, sizeof r);
     if (!++gmrt.next_rev)
         ++gmrt.next_rev;                                  /* (0 is no request) */
@@ -536,8 +525,8 @@ static gm_result be_build(const gm_request *r)
     uint8_t swing;
     unsigned tr, layers, timbre;
     gm_result res;
-    if (p.request != r->revision || p.track >= NTRK)
-        return GM_STALE;
+    if (gm_scratch_live() || p.request != r->revision || p.track >= NTRK)
+        return GM_STALE;                                  /* (a session import holds gmrt.out: the request is dropped, NOT APPLIED) */
     tr = p.track;
     layers = p.layers & (BE_RHY | BE_TIME);
     timbre = trk[tr].p[P_MODEL] == DM_FM ? p.layers & BE_TMBR : 0u;   /* (the model may have changed since the submit) */

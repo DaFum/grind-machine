@@ -35,6 +35,9 @@ static uint32_t ota_now_ms(void) { return fm1_ms; }
 static void ota_idle(void) { usb_host_take(); }
 #include "../../firmware/src/editor_proto.h"
 #include "../../firmware/src/editor_pattern.c"
+#if GRIND_NATIVE
+#include "../../firmware/src/editor_be.c"
+#endif
 #include "../../firmware/src/editor.c"
 #include "../../firmware/src/grind/boot_ui.c"
 
@@ -807,6 +810,35 @@ static void one_bump_case(void)                            /* a step whose cell 
     cur_name = "paste";
     check_("a step with its cell and its locks changed: the revision moves once", e1 == e0 && r1 == r0 + 1u);
 }
+static void snap_flip(const char *what, void *p, uint32_t n)   /* every byte of a region the snapshot must cover: one flipped bit is seen, put back it is not */
+{
+    be_sx_snap_t s;
+    uint8_t *b = (uint8_t *)p;
+    uint32_t i, miss = 0, spur = 0;
+    be_sx_snap_take(&s, K);
+    for (i = 0; i < n; i++) {
+        b[i] ^= 1u;
+        miss += !be_sx_snap_differs(&s, K);
+        b[i] ^= 1u;
+        spur += be_sx_snap_differs(&s, K);
+    }
+    cur_name = what;
+    check_("the snapshot sees a flipped bit in every byte", miss == 0);
+    check_("(and none once it is put back)", spur == 0);
+}
+static void snap_tests(void)                               /* the change check is an exact copy: nothing the export reads is left out */
+{
+    uint32_t i;
+    for (i = 0; i < P_COUNT; i++)
+        trk[K].p[i] = (int16_t)(trk[K].p[i] & 0x3FFF);     /* (a bit flip stays inside the value) */
+    snap_flip("snapshot: the resting knobs", trk[K].p, sizeof trk[K].p);
+    snap_flip("snapshot: the recipe", &be_act[K], sizeof be_act[K]);
+    snap_flip("snapshot: the morph endpoints", be_ep[K], sizeof be_ep[K]);
+    snap_flip("snapshot: POS", &be_mpos[K], 1);
+    snap_flip("snapshot: ON", &be_mon[K], 1);
+    snap_flip("snapshot: the preset reference", &trk[K].pre, sizeof trk[K].pre);
+    snap_flip("snapshot: the preset's edited mark", &trk[K].pre_ed, 1);
+}
 static void switch_tests(void)                             /* (last: the loaded project is another one afterwards) */
 {
     staged_switch_case("paste step, real slot switch after the last lock", 0, 3);
@@ -825,6 +857,7 @@ int main(void)
     context_tests();
     playback_tests();
     token_tests();
+    snap_tests();
     one_bump_case();
     switch_tests();
     dup_guard_case();

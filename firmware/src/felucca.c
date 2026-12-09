@@ -214,6 +214,9 @@ static void ota_commit(const uint8_t *parm)
 #if __has_include("editor_sample.c")
 #include "editor_sample.c"           /* SMP_INFO .. SMP_RENAME: the user sample slots */
 #endif
+#if GRIND_NATIVE
+#include "editor_be.c"               /* BE_GET / BE_SET: the revision-bound session transfer (cap 0x400) */
+#endif
 #include "editor.c"                   /* framing, INFO .. WATCH, TEXT, pushes, the update-silence rule */
 #endif
 #if GRIND_NATIVE

@@ -79,8 +79,20 @@ const fresh = (o) => createMockDevice(data, o);
 
 /* ------------------------------------------------------------ the copies agree --- */
 {
-  const h = readFileSync(join(ROOT, "firmware/src/editor_proto.h"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const E = {};
+  const raw = readFileSync(join(ROOT, "firmware/src/editor_proto.h"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  /* the header as one build sees it: `#if GRIND_NATIVE` .. `#else` .. `#endif` resolved (the page speaks to both) */
+  const view = (native) => raw.replace(/#if GRIND_NATIVE([\s\S]*?)(?:#else([\s\S]*?))?#endif/g, (_, a, b) => (native ? a : b || ""));
+  const h = view(false), hN = view(true);
+  const E = {}, EN = {};
+  for (const m of hN.matchAll(/enum\s*\{([^}]*)\}/g)) {
+    let v = -1;
+    for (const part of m[1].split(",").map((s) => s.trim()).filter(Boolean)) {
+      const [n, x] = part.split("=").map((s) => s.trim());
+      v = x !== undefined ? (/^ED_/.test(x.split(/\s/)[0]) ? EN[x.split(/\s/)[0]] + Number(x.split("+")[1] || 0) : Number(x)) : v + 1;
+      EN[n] = v;
+    }
+  }
+  for (const m of hN.matchAll(/#define\s+(ED_\w+)\s+(0x[0-9A-Fa-f]+|\d+)u?\b/g)) EN[m[1]] = Number(m[2]);
   for (const m of h.matchAll(/enum\s*\{([^}]*)\}/g)) {
     let v = -1;
     for (const part of m[1].split(",").map((s) => s.trim()).filter(Boolean)) {
@@ -91,12 +103,17 @@ const fresh = (o) => createMockDevice(data, o);
   }
   for (const m of h.matchAll(/#define\s+(ED_\w+)\s+(0x[0-9A-Fa-f]+|\d+)u?\b/g)) E[m[1]] = Number(m[2]);
   const toC = (k) => k.replace(/([a-z])([A-Z])/g, "$1_$2").toUpperCase();
-  ok(Object.entries(CMD).every(([k, v]) => E[`ED_${k}`] === v) && E.ED_CMD_N === 30, "header: command ids = proto.mjs CMD");
+  ok(Object.entries(CMD).every(([k, v]) => EN[`ED_${k}`] === v) && EN.ED_CMD_N === 34 && E.ED_CMD_N === 30 && E.ED_BE_GET === undefined
+    && EN.ED_DNA_RESERVED_GET === 30 && EN.ED_DNA_RESERVED_SET === 31, "header: command ids = proto.mjs CMD (GRIND_NATIVE builds: 32 / 33, 30 / 31 left to GRIND DNA; the default build keeps 30 commands)");
   ok(Object.entries(PUSH).every(([k, v]) => E[`ED_P_${k}`] === v), "header: push ids");
   const rcName = { OK: "ED_OK", BAD: "ED_E_BAD", REFUSED: "ED_E_REFUSED", STOP: "ED_E_STOP", FLASH: "ED_E_FLASH", STALE: "ED_E_STALE", BUSY: "ED_E_BUSY" };
   ok(Object.entries(RC).every(([k, v]) => E[rcName[k]] === v), "header: rc codes");
-  ok(Object.entries(DETAIL).every(([k, v]) => E[`ED_D_${toC(k)}`] === v), "header: detail codes");
-  ok(Object.entries(CAP).every(([k, v]) => E[`ED_CAP_${k}`] === v), "header: capability bits");
+  ok(Object.entries(DETAIL).every(([k, v]) => EN[`ED_D_${toC(k)}`] === v), "header: detail codes");
+  ok(Object.entries(CAP).every(([k, v]) => EN[`ED_CAP_${k}`] === v), "header: capability bits");
+  ok(EN.ED_PROTO_MINOR === P.BE.MINOR && E.ED_PROTO_MINOR === P.PROTO.minor && EN.ED_BE_SCHEMA === P.BE.SCHEMA && EN.ED_BE_SET_IDLE_MS === P.BE.IDLE_MS
+    && Object.entries(P.BE.GET).every(([k, v]) => EN[`ED_BE_${k}`] === v && true) && Object.entries(P.BE.SET).every(([k, v]) => EN[`ED_BE_SET_${k}`] === v)
+    && Object.entries(P.BE.SEC).every(([k, v]) => EN[`ED_BE_SEC_${k}`] === v)
+    && Object.entries(P.BE.BUSY).every(([k, v]) => EN[`ED_BE_${k}`] === v), "header: the session transfer (minor 6, schema, ops, sections, busy reasons, idle time) = proto.mjs BE");
   ok(Object.entries(P.DF).every(([k, v]) => E[`ED_DF_${k === "RO" ? "RO" : k}`] === v) && E.ED_SF_RESTORING === P.SF.RESTORING
     && E.ED_SF_SONG === P.SF.SONG && E.ED_SF_NOFLASH === P.SF.NOFLASH, "header: DESC / state flags");
   ok(E.ED_H0 === P.HDR[0] && E.ED_H1 === P.HDR[1] && E.ED_H2 === P.HDR[2] && E.ED_PROTO_MAJOR === P.PROTO.major

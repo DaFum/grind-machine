@@ -389,6 +389,8 @@ await (async () => { const r = await (await import("./editor/test_tab_projects.m
 await import("./editor/test_insert_sine.mjs").then(async (t) => { const r = await t.runSineTests((s) => console.log(s)); ok(!r.failed && r.passed > 40, `editor: INSERT TYPE 9 SINE (Native0 / Native1 data, protocol, presets, backup, restore; ${r.passed} checks)`); });
 await import("./editor/test_tab_presets.mjs").then(async (t) => { const r = await t.runPresetsTests((s) => console.log(s)); ok(!r.failed, `editor: Presets tab against the mock device (${r.passed} checks)`); });
 { const r = await (await import("./editor/test_tab_patterns.mjs")).runPatternTests((x) => console.log(x)); ok(!r.failed, `editor: Patterns tab against the mock device (${r.passed} checks)`); }
+{ const r = await (await import("./editor/test_be_session.mjs")).runBeTests((x) => console.log(x)); ok(!r.failed, `editor: BRUTAL EVOLUTION session transfer against the mock device (${r.passed} checks)`); }
+{ const { spawnSync } = await import("node:child_process"); const r = spawnSync(process.execPath, [new URL("./editor/test_session_panel.mjs", import.meta.url).pathname], { encoding: "utf8", timeout: 110000 }); { const line = (r.stdout || "").trim().split("\n").pop(); if (/SKIPPED/.test(line)) console.log(`${"editor: SESSION panel in a real browser".padEnd(64)} SKIPPED (${line})`); else ok(r.status === 0, `editor: the real GRIND tab mounts the SESSION panel on the native mock (${line})`); }; }
 { const r = await (await import("./editor/test_tab_samples.mjs")).runSamplesTests((x) => console.log(x)); ok(!r.failed, `editor: Samples tab against the mock device (${r.passed} checks)`); }
 await packages();
 await updater();

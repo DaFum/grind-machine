@@ -16,23 +16,23 @@ uint32_t be_crc32(uint32_t prev, const uint8_t *p, uint32_t n)
     return c ^ 0xFFFFFFFFu;
 }
 
-enum { O_REC = 16, O_EP = O_REC + 8 * 20, O_PO = O_EP + 8 * 2 * 20, O_KEEP = O_PO + 16, O_END = O_KEEP + 64 };
-_Static_assert(O_END == 576 && BE_SESSION_LEN == 576u && BE_SESSION_HEAD == 16u && BE_KEEP_BYTES == 64u, "BEV1: 16 + 160 + 320 + 16 + 64");
+enum { BES_O_REC = 16, BES_O_EP = BES_O_REC + 8 * 20, BES_O_PO = BES_O_EP + 8 * 2 * 20, BES_O_KEEP = BES_O_PO + 16, BES_O_END = BES_O_KEEP + 64 };
+_Static_assert(BES_O_END == 576 && BE_SESSION_LEN == 576u && BE_SESSION_HEAD == 16u && BE_KEEP_BYTES == 64u, "BEV1: 16 + 160 + 320 + 16 + 64");
 
-static void w32(uint8_t *p, uint32_t v)
+static void bes_w32(uint8_t *p, uint32_t v)
 {
     p[0] = (uint8_t)v;
     p[1] = (uint8_t)(v >> 8);
     p[2] = (uint8_t)(v >> 16);
     p[3] = (uint8_t)(v >> 24);
 }
-static uint32_t r32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static uint32_t bes_r32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
-static void rec_out(uint8_t *o, const be_recipe *r)
+static void bes_rec_out(uint8_t *o, const be_recipe *r)
 {
-    w32(o, r->key[0]);
-    w32(o + 4, r->key[1]);
-    w32(o + 8, r->key[2]);
+    bes_w32(o, r->key[0]);
+    bes_w32(o + 4, r->key[1]);
+    bes_w32(o + 8, r->key[2]);
     o[12] = r->curve;
     o[13] = r->amount;
     o[14] = r->span;
@@ -42,11 +42,11 @@ static void rec_out(uint8_t *o, const be_recipe *r)
     o[18] = r->locks;
     o[19] = r->flags;
 }
-static void rec_in(be_recipe *r, const uint8_t *o)
+static void bes_rec_in(be_recipe *r, const uint8_t *o)
 {
-    r->key[0] = r32(o);
-    r->key[1] = r32(o + 4);
-    r->key[2] = r32(o + 8);
+    r->key[0] = bes_r32(o);
+    r->key[1] = bes_r32(o + 4);
+    r->key[2] = bes_r32(o + 8);
     r->curve = o[12];
     r->amount = o[13];
     r->span = o[14];
@@ -56,7 +56,7 @@ static void rec_in(be_recipe *r, const uint8_t *o)
     r->locks = o[18];
     r->flags = o[19];
 }
-static void ep_out(uint8_t *o, const be_endpoint *e)
+static void bes_ep_out(uint8_t *o, const be_endpoint *e)
 {
     uint32_t i;
     for (i = 0; i < 20u; i++)
@@ -72,7 +72,7 @@ static void ep_out(uint8_t *o, const be_endpoint *e)
     o[18] = e->brutal;
     o[19] = e->flags;
 }
-static void ep_in(be_endpoint *e, const uint8_t *o)
+static void bes_ep_in(be_endpoint *e, const uint8_t *o)
 {
     uint32_t i;
     for (i = 0; i < 8u; i++)
@@ -98,19 +98,19 @@ void be_session_encode(const be_session *s, uint8_t out[BE_SESSION_LEN])
     out[9] = (uint8_t)(BE_SESSION_LEN >> 8);
     out[10] = s->move;
     for (i = 0; i < 8u; i++) {
-        rec_out(out + O_REC + 20u * i, &s->rec[i]);
-        ep_out(out + O_EP + 40u * i, &s->ep[i][0]);
-        ep_out(out + O_EP + 40u * i + 20u, &s->ep[i][1]);
-        out[O_PO + 2u * i] = s->pos[i];
-        out[O_PO + 2u * i + 1u] = s->on[i];
+        bes_rec_out(out + BES_O_REC + 20u * i, &s->rec[i]);
+        bes_ep_out(out + BES_O_EP + 40u * i, &s->ep[i][0]);
+        bes_ep_out(out + BES_O_EP + 40u * i + 20u, &s->ep[i][1]);
+        out[BES_O_PO + 2u * i] = s->pos[i];
+        out[BES_O_PO + 2u * i + 1u] = s->on[i];
     }
     for (i = 0; i < BE_KEEP_BYTES; i++)
-        out[O_KEEP + i] = s->keep[i];
-    w32(out + 12, be_crc32(0, out, BE_SESSION_LEN));     /* (the CRC field is still zero here) */
+        out[BES_O_KEEP + i] = s->keep[i];
+    bes_w32(out + 12, be_crc32(0, out, BE_SESSION_LEN));     /* (the CRC field is still zero here) */
 }
 
 /* A record's CRC: the whole record with the four CRC bytes read as zero. */
-static uint32_t rec_crc(const uint8_t *in)
+static uint32_t bes_rec_crc(const uint8_t *in)
 {
     static const uint8_t z[4] = { 0, 0, 0, 0 };
     uint32_t c = be_crc32(0, in, 12);
@@ -130,7 +130,7 @@ int be_session_decode(const uint8_t *in, uint32_t n, be_session *s)
         return BE_SES_VERSION;
     if (((uint32_t)in[8] | (uint32_t)in[9] << 8) != BE_SESSION_LEN)
         return BE_SES_SIZE;
-    if (r32(in + 12) != rec_crc(in))
+    if (bes_r32(in + 12) != bes_rec_crc(in))
         return BE_SES_CRC;                                 /* (before any field, MOVE included) */
     if (in[5] != 8u || in[6] != 0u || in[7] != 0u || in[11] != 0u)
         return BE_SES_FIELD;
@@ -139,13 +139,13 @@ int be_session_decode(const uint8_t *in, uint32_t n, be_session *s)
     if (in[10] != BE_MOVE_NEUTRAL)
         return BE_SES_MOVE;
     for (i = 0; i < 8u; i++) {
-        rec_in(&t.rec[i], in + O_REC + 20u * i);
+        bes_rec_in(&t.rec[i], in + BES_O_REC + 20u * i);
         if (!be_recipe_valid(&t.rec[i]))
             return BE_SES_FIELD;
         for (j = 0; j < 2u; j++) {
-            const uint8_t *o = in + O_EP + 40u * i + 20u * j;
+            const uint8_t *o = in + BES_O_EP + 40u * i + 20u * j;
             uint32_t k, any = 0;
-            ep_in(&t.ep[i][j], o);
+            bes_ep_in(&t.ep[i][j], o);
             if (t.ep[i][j].flags & BE_EP_VALID) {
                 if (!be_endpoint_valid(&t.ep[i][j]))
                     return BE_SES_FIELD;
@@ -156,15 +156,15 @@ int be_session_decode(const uint8_t *in, uint32_t n, be_session *s)
                     return BE_SES_FIELD;                   /* (an endpoint that is not valid is all zero) */
             }
         }
-        t.pos[i] = in[O_PO + 2u * i];
-        t.on[i] = in[O_PO + 2u * i + 1u];
+        t.pos[i] = in[BES_O_PO + 2u * i];
+        t.on[i] = in[BES_O_PO + 2u * i + 1u];
         if (t.pos[i] > BE_POS_MAX || t.on[i] > 1u)
             return BE_SES_FIELD;
         if (t.on[i] && !be_morph_compatible(&t.ep[i][0], &t.ep[i][1]))
             return BE_SES_FIELD;                           /* (ON needs two valid endpoints that can be interpolated) */
     }
     for (i = 0; i < BE_KEEP_BYTES; i++)
-        t.keep[i] = in[O_KEEP + i];
+        t.keep[i] = in[BES_O_KEEP + i];
     t.move = in[10];
     *s = t;
     return BE_SES_OK;

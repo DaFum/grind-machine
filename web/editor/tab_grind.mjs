@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { CAP, CMD, GRIND, GRIND_MAX, SF } from "./proto.mjs";
+import { SessionModel } from "./be_session.mjs";
+import { clockGuard } from "./session.mjs";
+import { chooser } from "./ui.mjs";
 
 const STYLES = [
   "Traditional", "Hammer", "Bomb", "Gravity", "Grind Blast", "D-Beat", "Skank", "Doublebass",
@@ -8,7 +11,8 @@ const STYLES = [
 ];
 const ROLES = ["Kick", "Snare", "Hi-hat", "Ride", "Crash", "China", "High tom", "Low tom"];
 
-function mount(panel, { session, confirm }) {
+function mount(panel, ctx) {
+  const { session, confirm } = ctx;
   panel.innerHTML = `
     <h2>GRIND</h2>
     <p>Generate a pattern across eight tracks. Stop playback and use <strong>Patterns → Save on FM-1</strong> to save the loaded project. If no project is loaded, choose a slot with <strong>SAVE</strong> on the device.</p>
@@ -22,6 +26,14 @@ function mount(panel, { session, confirm }) {
       <div class="grind-actions"><button type="button" data-protect>Keep track</button>
         <button type="button" data-clear>Free track</button><button type="button" data-free>Free all tracks</button></div>
       <div class="grind-steps" data-steps></div>
+    </fieldset>
+    <fieldset data-session hidden><legend>Session (BRUTAL EVOLUTION)</legend>
+      <p>The recipes, SOUND MORPH endpoints and KEEP as one file. A read is one consistent state: if the FM-1 changes meanwhile it says so and you read again. Nothing is sent to the FM-1 until you press Apply. Samples and presets the sound refers to are not part of the file and are not verified.</p>
+      <div class="grind-actions"><button type="button" data-sx-read>Read session</button>
+        <button type="button" data-sx-save>Save package</button><button type="button" data-sx-save-record>Save bare record</button>
+        <label>Session file <input type="file" data-sx-file accept=".json,.bev1,application/json,application/octet-stream"></label>
+        <button type="button" data-sx-apply>Apply file</button></div>
+      <p data-sx-status role="status"></p>
     </fieldset>
     <p data-status role="status"></p>`;
   const get = (s) => panel.querySelector(s);
@@ -91,9 +103,61 @@ function mount(panel, { session, confirm }) {
     return node;
   });
 
+  const sx = new SessionModel(session);
+  sx.guard = () => clockGuard(session, chooser(ctx), (t) => ctx.toast?.(t)); // playing with SYNC out on: a 7 ms clock hold per frame: Stop / Continue / Cancel
+  let sxBusy = false;
+  const sxRun = async (fn) => { sxBusy = true; render(); try { await fn(); } finally { sxBusy = false; render(); } };
+  get("[data-sx-read]").addEventListener("click", () => sxRun(() => sx.exportNow()));
+  const download = (f) => {
+    if (!f) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([f.bytes], { type: "application/octet-stream" }));
+    a.download = f.name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  get("[data-sx-save]").addEventListener("click", () => download(sx.fileOf()));
+  get("[data-sx-save-record]").addEventListener("click", () => download(sx.recordOf()));
+  let sxPick = 0, sxLoading = false; // the newest choice wins; Apply waits while a file is being read
+  get("[data-sx-file]").addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0], mine = ++sxPick;
+    sx.clearFile();
+    if (!file) { render(); return; }
+    sxLoading = true; render();
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (mine === sxPick) sx.loadFile(bytes);
+    } catch (e) {
+      if (mine === sxPick) { sx.file = null; sx.state = "error"; sx.message = `The file could not be read: ${e?.message || e}`; }
+    } finally { if (mine === sxPick) sxLoading = false; render(); }
+  });
+  get("[data-sx-apply]").addEventListener("click", () => {
+    const f = sx.file;
+    if (!f || sxLoading) return;
+    const meta = f.kind === "record";
+    const ask = meta
+      ? "This bare record has no basis: the FM-1's patterns and knobs cannot be checked against it. Replace the recipes, morph endpoints and KEEP anyway? Its UNDO is dropped."
+      : "Replace the recipes, morph endpoints and KEEP on the FM-1 with this session? Its UNDO is dropped.";
+    if (confirm(ask)) sxRun(() => sx.apply({ metadataOnly: meta }));
+  });
+  function renderSession() {
+    const box = get("[data-session]");
+    box.hidden = !sx.available;
+    if (!sx.available) return;
+    const off = sxBusy || writing || session.busy || !!session.restoring;
+    get("[data-sx-read]").disabled = off;
+    get("[data-sx-save]").disabled = off || !sx.held;
+    get("[data-sx-save-record]").disabled = off || !sx.held;
+    get("[data-sx-file]").disabled = off;
+    get("[data-sx-apply]").disabled = off || sxLoading || !sx.file;
+    const text = sx.message || "No session read yet.";
+    if (get("[data-sx-status]").textContent !== text) get("[data-sx-status]").textContent = text;
+    box.dataset.state = sx.state;
+  }
   function render() {
+    renderSession();
     const flags = session.state?.flags ?? 0;
-    const blocked = !state || writing || session.busy || !!session.restoring || !!(flags & SF.RESTORING);
+    const blocked = !state || writing || sxBusy || session.busy || !!session.restoring || !!(flags & SF.RESTORING);
     const song = !!(flags & SF.SONG);
     controls.forEach((input, i) => {
       input.disabled = blocked || song;
@@ -171,6 +235,7 @@ function mount(panel, { session, confirm }) {
     show() {
       hide();
       active = true;
+      if (sx.available) sx.refresh().then(render);
       refresh();
       timer = setInterval(refresh, 500);
     },

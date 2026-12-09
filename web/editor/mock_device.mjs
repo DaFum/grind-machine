@@ -28,8 +28,9 @@
 // compares the replies byte for byte.
 // opts: name ("Hortator"), editor (false: an FM-1 without the editor, it never answers), firmware ("1.0.0"),
 //       major / minor, magic, caps, latency (ms, the access' replies), powerOnKit (no slot loaded), seed
+import { BEV1, decodeSession, encodeSession, neutralSession } from "./be_session.mjs";
 import {
-  BF, CAP, CMD, CMD_CAP, CUE, DESC_ORDER, DETAIL, DF, GRIND, GRIND_MAX, LAYOUT, LIMITS, LK, MAGIC, NONE, OLD_PROJECTS, PROTO, PUSH,
+  BE, BF, CAP, CMD, CMD_CAP, CUE, DESC_ORDER, DETAIL, DF, GRIND, GRIND_MAX, LAYOUT, LIMITS, LK, MAGIC, NONE, OLD_PROJECTS, PROTO, PUSH,
   RC, RK, RS, SCOPE, SEQ_PUSH, STEP, SZ, TIMING, U14_NONE, WRITES, crc32, decodeFrame, decodeLocks,
   decodePresets, decodeProject, decodeRequest, decodeVars, emptyStep, encodeLocks, encodePresets, encodePresetsV1, encodeProject,
   encodePush, encodeReply, encodeRequest, encodeVars, isFullRecord, lockLink, lockOrd, sealProject, varLink,
@@ -94,11 +95,17 @@ export class MockDevice {
     this.o = { name: "Hortator", editor: true, firmware: "1.0.0", major: PROTO.major, minor: PROTO.minor,
       magic: PROTO.magic, caps: CAP.LIVE | CAP.PRESETS | CAP.PATTERNS | CAP.BACKUP | CAP.RESTORE | CAP.NUDGE | CAP.UPR2 | CAP.SAMPLES, latency: 1,
       seed: 7, ...opts };
+    if (opts.be && opts.grind === undefined) opts.grind = true; // a native firmware with the session transfer always has GRIND too (`be: true, grind: false` stays possible for a test)
     if (opts.grind) {
       this.o.caps |= CAP.GRIND;
       // The mock exercises the editor protocol and UI. Rhythm generation runs on the real firmware.
       this.grind = { knobs: [0, 75, 65, 20, 25, 0, 1], kept: Array.from({ length: 8 }, () => Array(64).fill(0)),
         undo: 0, redo: 0, pending: 0, commits: 0, message: "" };
+    }
+    if (opts.be) { // a GRIND_NATIVE firmware with the BRUTAL EVOLUTION session transfer (minor 6)
+      this.o.caps |= CAP.BE;
+      this.o.minor = opts.minor ?? BE.MINOR;
+      this.be = { epoch: 1, rev: 0, rec: encodeSession(neutralSession()), busy: 0, imp: null, sig: "", ctx: "" };
     }
     this.uprOld = !(this.o.caps & CAP.UPR2); // an FM-1 before minor 2: "UPR1", 128 voices
     this.nuser = this.uprOld ? LAYOUT.nuserOld : LAYOUT.nuser;
@@ -319,6 +326,7 @@ export class MockDevice {
     this.sel = img.sel;
     this.varCur = 0;
     this.loadVar(0);
+    this.beContext();
   }
   fileLive() { // the live steps and knobs back into the loaded slot's image (a write-back)
     const img = this.img();
@@ -343,8 +351,10 @@ export class MockDevice {
   }
   switchTo(s, v) {
     if (s === this.loaded) {
+      const was = this.varCur;
       this.fileLive();
       this.loadVar(v);
+      if (v !== was) this.beContext();
       return;
     }
     this.fileLive();
@@ -354,6 +364,7 @@ export class MockDevice {
     img.tracks.forEach((t, k) => { this.tracks[k].p = this.liveParams(t.p); this.tracks[k].pre = t.pre; this.tracks[k].preEd = t.preEd; });
     this.loadVar(0);
     if (v) this.loadVar(v);
+    this.beContext();
   }
   liveImage() { // the loaded slot's image with the live state written back (not stored)
     const save = { img: clone({ ...this.img(), old: null }), old: this.img().old };
@@ -528,6 +539,7 @@ export class MockDevice {
     if (this.restore && this.t - this.restore.at > TIMING.restoreIdle) this.abortRestore();
     if (this.smp.up && this.t - this.smp.up.at > TIMING.restoreIdle) this.smp.up = null;
     if (this.grind?.pending && this.t >= this.grindBoundaryAt) this.commitGrind();
+    if (this.be?.imp && this.t - this.be.imp.at > BE.IDLE_MS) this.be.imp = null; // an idle import is dropped
     return this.poll();
   }
   get silent() { return this.t < this.silentUntil; }
@@ -570,6 +582,142 @@ export class MockDevice {
     while (f.length > LIMITS.reply && key && body[key].length) { body[key].pop(); f = encodeReply(cmd, seq, RC.OK, body); }
     if (f.length > LIMITS.reply) throw new Error(`mock: reply ${cmd} ${f.length} B`);
     return f;
+  }
+  /* BRUTAL EVOLUTION session transfer (editor_be.c): the token moves when a byte of the session really changes (here: a write
+   * command that changed the signature of the knobs, steps, globals, locks or the record), the epoch with the loaded slot / variation */
+  beSig() {
+    return JSON.stringify([this.g, this.tracks.map((t) => [t.p, t.steps]), this.img().locks, this.img().lockOn, Array.from(this.be.rec)]);
+  }
+  /** the record with the GRIND KEEP mask in it (one source of truth: grind.kept, bit track * 64 + step) */
+  /** a connection transition (a valid INFO, WATCH 0): the token of the earlier connection is stale, an import is over; nothing is reset */
+  beConn() {
+    if (!this.be?.ctx) return;
+    this.be.epoch++;
+    this.be.imp = null;
+  }
+  beKeep() {
+    if (!this.grind) return;
+    const s = decodeSession(this.be.rec), keep = Array(64).fill(0);
+    this.grind.kept.forEach((row, t) => row.forEach((v, i) => { if (v) keep[(t * 64 + i) >> 3] |= 1 << (i & 7); }));
+    if (keep.some((x, i) => x !== s.keep[i])) { s.keep = keep; this.be.rec = encodeSession(s); }
+  }
+  /** the project / pattern context was replaced (firmware gm_context_isr + be_context_reset): recipes, endpoints, POS, ON and KEEP go
+   * back to neutral, the layer locks stay, an import in progress is gone, the epoch moves */
+  beContext() {
+    if (!this.be?.ctx) return; // (before the first request there is no session context yet)
+    const old = decodeSession(this.be.rec), s = neutralSession();
+    s.recipes.forEach((r, i) => { r.locks = old.recipes[i].locks; });
+    this.be.rec = encodeSession(s);
+    if (this.grind) this.grind.kept = Array.from({ length: 8 }, () => Array(64).fill(0));
+    this.be.imp = null;
+    this.be.epoch++;
+    this.be.ctx = `${this.loaded}/${this.varCur}`;
+    this.be.sig = this.beSig();
+  }
+  beSync() { // a request about the session: whatever moved since the last one (any writer, the tests' hooks too) is one more revision
+    this.beKeep();
+    const ctx = `${this.loaded}/${this.varCur}`, sig = this.beSig();
+    if (this.be.ctx && ctx !== this.be.ctx) this.beContext();
+    else if (this.be.sig && sig !== this.be.sig) this.be.rev++;
+    this.be.ctx = ctx;
+    this.be.sig = sig;
+  }
+  beBusy(write) { // 0 or the reason, as editor_be.c edbe_busy / edbe_set_busy
+    if (this.be.busy) return this.be.busy;
+    if (this.song) return BE.BUSY.CHAIN;
+    if (this.restore) return BE.BUSY.RESTORE;
+    if (this.smp.up) return BE.BUSY.UPLOAD;
+    if (this.g[this.G.CLOCK]) return BE.BUSY.EXTCLK;
+    if (write && this.playing) return BE.BUSY.PLAYING;
+    if (write && this.grind?.pending) return BE.BUSY.GEN;
+    return 0;
+  }
+  beCurrent(a) { return a.epoch === this.be.epoch && a.rev === this.be.rev; }
+  beStale() { refuse(RC.STALE, DETAIL.CHANGED, "SESSION CHANGED"); }
+  beSection(sec, tk) {
+    const w = [], u16 = (v) => w.push(v & 255, (v >> 8) & 255);
+    if (sec === BE.SEC.GLOBAL) { w.push(BE.SCHEMA); u16(this.g.length); this.g.forEach((v) => u16(v & 0xffff)); }
+    else if (sec === BE.SEC.PARAMS) { w.push(BE.SCHEMA, tk); const p = this.tracks[tk].p; u16(p.length); p.forEach((v) => u16(v & 0xffff)); }
+    else if (sec === BE.SEC.STEPS) {
+      w.push(BE.SCHEMA, tk); u16(64);
+      for (let i = 0; i < 64; i++) {
+        const c = this.tracks[tk].steps[i] || emptyStep();
+        w.push(c.flags & 255, c.cond & 255, (c.note - 60) & 255, (c.micro || 0) & 255);
+      }
+    } else {
+      const ev = this.img().locks;
+      w.push(BE.SCHEMA, this.img().lockOn & 255); u16(ev.length); // the PLAY mask (the lock bank's `on`), as editor_be.c's mo.b.on
+      for (const e of ev) { const key = e.track << 13 | e.step << 7 | e.param; w.push(key & 255, key >> 8, e.kind === LK.LOCK ? 1 : 0, e.value & 255); }
+    }
+    return Uint8Array.from(w);
+  }
+  beGet(a) {
+    const be = this.be;
+    this.beSync();
+    if (a.op === BE.GET.STATUS) {
+      const busy = this.beBusy(false);
+      return { op: a.op, epoch: be.epoch, rev: be.rev, schema: BE.SCHEMA, len: BEV1.LEN, slot: this.loaded < 0 ? NONE : this.loaded, var: this.varCur,
+        busy, crc: busy ? 0 : crc32(be.rec) };
+    }
+    const busy = this.beBusy(false);
+    if (busy) refuse(RC.BUSY, DETAIL.BE_BUSY + busy, busy === BE.BUSY.EXTCLK ? "CLK INT REQUIRED" : "NOT NOW");
+    if (a.op === BE.GET.END) { if (!this.beCurrent(a)) this.beStale(); return { op: a.op, epoch: a.epoch, rev: a.rev }; }
+    const range = () => refuse(RC.BAD, DETAIL.RANGE, "OUT OF RANGE");
+    if (a.count < 1 || a.count > BE.PIECE) range();
+    let src;
+    if (a.op === BE.GET.READ_META) src = be.rec;
+    else {
+      if (a.section >= BE.SEC.REFS + 1 || (a.section === BE.SEC.PARAMS || a.section === BE.SEC.STEPS ? a.track >= 8 : a.track !== NONE)) range();
+      if (a.section === BE.SEC.REFS) refuse(RC.REFUSED, DETAIL.NOT_PRESENT, "NOT IN THIS FIRMWARE");
+      if (!this.beCurrent(a)) this.beStale();
+      src = this.beSection(a.section, a.track);
+    }
+    if (!this.beCurrent(a)) this.beStale();
+    if (a.offset >= src.length || a.count > src.length - a.offset) range();
+    const data = src.subarray(a.offset, a.offset + a.count);
+    return a.op === BE.GET.READ_META ? { op: a.op, epoch: a.epoch, rev: a.rev, offset: a.offset, count: a.count, data }
+      : { op: a.op, epoch: a.epoch, rev: a.rev, section: a.section, track: a.track, offset: a.offset, count: a.count, data };
+  }
+  beSet(a) {
+    const be = this.be, got = () => ({ op: a.op, received: be.imp ? be.imp.got : 0 });
+    this.beSync();
+    if (a.op === BE.SET.ABORT) { be.imp = null; return { op: a.op }; }
+    if (a.op === BE.SET.BEGIN) {
+      be.imp = null;
+      if (a.total !== BEV1.LEN) refuse(RC.BAD, DETAIL.RANGE, "OUT OF RANGE");
+      const busy = this.beBusy(true);
+      if (busy) refuse(RC.BUSY, DETAIL.BE_BUSY + busy, "NOT NOW");
+      if (!this.beCurrent(a)) this.beStale();
+      be.imp = { epoch: a.epoch, rev: a.rev, crc: a.crc, got: 0, buf: new Uint8Array(BEV1.LEN), at: this.t };
+      return got();
+    }
+    const imp = be.imp;
+    if (!imp) refuse(RC.STALE, DETAIL.ORDER, "NO IMPORT");
+    const busy = this.beBusy(true);
+    if (busy) { be.imp = null; refuse(RC.BUSY, DETAIL.BE_BUSY + busy, "NOT NOW"); }
+    if (a.epoch !== imp.epoch || a.rev !== imp.rev || !this.beCurrent(a)) { be.imp = null; this.beStale(); }
+    imp.at = this.t;
+    if (a.op === BE.SET.DATA) {
+      if (a.count < 1 || a.count > BE.PIECE || a.offset + a.count > BEV1.LEN || a.data.length !== a.count) refuse(RC.BAD, DETAIL.RANGE, "OUT OF RANGE");
+      const same = a.offset + a.count <= imp.got && a.data.every((x, i) => x === imp.buf[a.offset + i]);
+      if (a.offset === imp.got) { imp.buf.set(a.data, a.offset); imp.got += a.count; }
+      else if (!same) refuse(RC.STALE, DETAIL.ORDER, "OUT OF ORDER");
+      return got();
+    }
+    if (imp.got !== BEV1.LEN) refuse(RC.STALE, DETAIL.ORDER, "INCOMPLETE");
+    be.imp = null;
+    if (crc32(imp.buf) !== imp.crc) refuse(RC.REFUSED, DETAIL.CRC, "BAD CRC");
+    try { decodeSession(imp.buf); } catch { refuse(RC.REFUSED, DETAIL.INVALID, "INVALID SESSION"); }
+    const FM = this.d.models.findIndex((x) => x.name === "FM"), ns = decodeSession(imp.buf);
+    if (ns.on.some((on, k) => on && (this.tracks[k].p[this.P.MODEL] !== FM || ns.endpoints[k][0].model !== FM))) refuse(RC.REFUSED, DETAIL.INVALID, "MORPH NEEDS AN FM VOICE");   // as editor_be.c: before any live write
+    const changed = imp.buf.some((x, i) => x !== be.rec[i]) ? 1 : 0;
+    if (changed) {
+      be.rec = imp.buf;
+      if (this.grind) this.grind.undo = 0;   // gm_touch_isr: the undo of the old pattern is gone (no change: it stays)
+      if (this.grind) { const k = decodeSession(imp.buf).keep; this.grind.kept = Array.from({ length: 8 }, (_, t) => Array.from({ length: 64 }, (_, i) => (k[(t * 64 + i) >> 3] >> (i & 7)) & 1)); this.invalidateGrind?.(); }
+      be.rev++; be.sig = this.beSig();
+    }
+    return { op: a.op, epoch: be.epoch, rev: be.rev, changed };
   }
   busy() { if (this.restore) refuse(RC.BUSY, DETAIL.RESTORING); }
   flashOk() { if (this.faults.noFlash) refuse(RC.REFUSED, DETAIL.NO_FLASH); }
@@ -655,7 +803,10 @@ export class MockDevice {
     switch (cmd) {
       case CMD.GRIND_GET:
       case CMD.GRIND_SET: return this.grindOp(cmd, a);
+      case CMD.BE_GET: return this.beGet(a);
+      case CMD.BE_SET: return this.beSet(a);
       case CMD.INFO:
+        this.beConn();
         return { magic: this.o.magic, firmware: this.o.firmware, major: this.o.major, minor: this.o.minor, caps: this.o.caps,
           ntrk: 8, nstep: 64, pcount: this.d.tp.length, gcount: this.d.gp.length, nmodels: this.d.models.length,
           nfact: this.d.presets.length, nuser: this.nuser, nbanks: this.d.banks.length, nslot: 4, nvar: 8,
@@ -706,6 +857,7 @@ export class MockDevice {
         }
         return { track: this.sel };
       case CMD.WATCH:
+        if (!a.on) this.beConn();
         if (a.on) { if (this.watchUntil < this.t) this.shadowAll(); this.watchUntil = this.t + TIMING.watch; } else this.watchUntil = -1;
         return { on: a.on ? 1 : 0 };
       case CMD.NAMES: {

@@ -246,7 +246,7 @@ static void gm_pv_update(void)                         /* the browser: the brows
         return;
     gm_pv.idx = (uint8_t)idx;
     gm_pv.live = 0;
-    if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending) {   /* a request is staged: wait, never share its bytes */
+    if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending || gm_scratch_live()) {   /* a request is staged, or a session import owns gmrt.out: wait (not cached), never share its bytes */
         gm_pv.state = PV_BUSY;
         return;
     }
@@ -283,6 +283,11 @@ static void gm_pv_live(void)
         return;
     if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending)
         return;
+    if (gm_scratch_live()) {                                   /* an import owns gmrt.out: a browser grid still cached must not pass for the live preview */
+        if (!gm_pv.live)
+            gm_pv.state = PV_BUSY;
+        return;
+    }
     r = gm_ui_config(&c);
     if (r == GM_OK) {
         gm_pv.bpm = c.bpm;

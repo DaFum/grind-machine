@@ -31,12 +31,17 @@ static void be_events_changed_isr(uint32_t track, uint32_t step);   /* a paramet
 static void be_sx_bump_isr(void);                      /* BE05 T14: the exported session state really changed (IRQ off, or in the ISR) */
 static void be_sx_bump(void);                          /* ... the same from the main loop outside an IRQ guard */
 static void be_sx_context_isr(void);                   /* ... the whole context was replaced (IRQ off, or in the ISR): a new epoch */
-static uint32_t be_sx_track_fp(uint32_t k);
+/* BE05 T14: change detection by an exact copy, never a hash (a collision would leave a stale token current). The snapshot
+ * holds what track k's sound export reads (be_runtime.c be_sx_snap_take checks that it fits). */
+typedef struct be_sx_snap_s be_sx_snap_t;                /* (complete below, once P_COUNT is known) */
+static void be_sx_snap_take(be_sx_snap_t *s, uint32_t k);
+static int be_sx_snap_differs(const be_sx_snap_t *s, uint32_t k);   /* 1: any byte of it is not what the copy holds */
+static int be_sx_is_isr(uint32_t epoch, uint32_t rev);
+static void be_sx_token_isr(uint32_t *epoch, uint32_t *rev);       /* ... the token itself (IRQ off, or in the ISR) */           /* 1: the token is current (IRQ off, or in the ISR) */
 static uint32_t be_sx_epoch_isr(void);                          /* (its epoch alone: IRQ off, or in the ISR; the guard is not nestable) */
+static int be_sx_current(uint32_t epoch, uint32_t rev);          /* (main loop: takes its own guard) */
 static void be_sx_token(uint32_t *epoch, uint32_t *rev);       /* (the session token: epoch moves with a context change) */
 static int be_sx_recipes_differ(void);                   /* (the live recipes against the ones kept for UNDO) */
-static uint32_t be_sx_pat_fp(void);                      /* (every track's cells and timing) */
-static uint32_t be_sx_steps_fp(uint32_t k);              /* ... and of track k's pattern cells (be_runtime.c) */
 #define be_sx_rest(k, id) (motion_param(id) ? motion_rest((k), (id)) : *motion_slot(&trk[k], (id)))   /* what the export reads: a knob motion can record rests in motion's base, any other in its own byte (the base is a stale copy of it) */
 #define be_sx_rest_decl(v, k, id) int16_t v = be_sx_rest((k), (id))
 #define be_sx_rest_chk_isr(v, k, id) do { if ((v) != be_sx_rest((k), (id))) be_sx_bump_isr(); } while (0)   /* a resting knob compared with its value before the write (be_rest_decl) */
@@ -48,11 +53,11 @@ static uint32_t be_sx_steps_fp(uint32_t k);              /* ... and of track k's
 #define be_sx_step_decl(v, s) step_t v = *(s)                              /* a step cell before ... */
 #define be_sx_step_chk(v, s) do { if (memcmp(&(v), (s), sizeof(v))) be_sx_bump(); } while (0)   /* ... and after (the main loop outside a guard) */
 #define be_sx_step_chk_isr(v, s) do { if (memcmp(&(v), (s), sizeof(v))) be_sx_bump_isr(); } while (0)   /* (IRQ off, or the ISR) */
-#define be_sx_steps_decl(v, t) uint32_t v = be_sx_steps_fp((uint32_t)((t) - trk))              /* a track's whole pattern before ... */
-#define be_sx_steps_chk(v, t) do { if ((v) != be_sx_steps_fp((uint32_t)((t) - trk))) be_sx_bump(); } while (0)
-#define be_sx_fp_decl(v, k) uint32_t v = be_sx_track_fp(k)                 /* a compound writer: the track's fingerprint before ... */
-#define be_sx_fp_chk_isr(v, k) do { if ((v) != be_sx_track_fp(k)) be_sx_bump_isr(); } while (0)   /* ... and after (IRQ off) */
-#define be_sx_fp_chk(v, k) do { if ((v) != be_sx_track_fp(k)) be_sx_bump(); } while (0)               /* ... the main loop outside a guard */
+#define be_sx_steps_decl(v, t) step_t v[NSTEP]; memcpy(v, (t)->step, sizeof v)                  /* a track's whole pattern before (a copy) ... */
+#define be_sx_steps_chk(v, t) do { if (memcmp(v, (t)->step, sizeof v)) be_sx_bump(); } while (0)
+#define be_sx_fp_decl(v, k) be_sx_snap_t v; be_sx_snap_take(&v, (k))      /* a compound writer: the track's exported sound before (a copy) ... */
+#define be_sx_fp_chk_isr(v, k) do { if (be_sx_snap_differs(&v, (k))) be_sx_bump_isr(); } while (0)   /* ... and after (IRQ off) */
+#define be_sx_fp_chk(v, k) do { if (be_sx_snap_differs(&v, (k))) be_sx_bump(); } while (0)           /* ... the main loop outside a guard */
 /* the globals a session export reads: the stored ones (G_BPM .. G_DMODE) but not the readouts, the slot / name pickers and the GO buttons */
 #define be_sx_global(id) ((id) < G_COUNT && ((id) >= 32u || !((((1u << G_MIDI) | (1u << G_INFO) | (1u << G_SLOT) | (1u << G_NAME) | (1u << G_LOAD) | (1u << G_SAVE) | (1u << G_CLRSEQ) | (1u << G_INITSND)) >> (id)) & 1u)))   /* (ids past 31 are all exported: the shift stays below the mask's width) */
 #define be_sx_rh_hold(t, i) (be_rh_trk = (uint8_t)trk_index(t), be_rh_idx = (uint8_t)(i), be_rh_old = (t)->step[i])   /* rec_hit: the cell before a recorded hit ... */
@@ -84,7 +89,6 @@ static uint32_t be_sx_steps_fp(uint32_t k);              /* ... and of track k's
 #define be_sx_fp_chk(v, k) ((void)0)
 #define be_sx_store16(p, v) (*(p) = (int16_t)(v))
 #define be_sx_store16_isr(p, v) (*(p) = (int16_t)(v))
-#define be_sx_pat_fp() 0u
 #define be_sx_recipes_differ() 0
 #define be_sx_rh_hold(t, i) ((void)0)
 #define be_sx_rh_chk() ((void)0)
@@ -166,6 +170,12 @@ enum {                          /* per-track parameters */
     P_SCUT,                      /* .. CUT: 0 OFF (as before: hits overlap), 1 ON (a hit cuts the sounding one); xp3 */
     P_COUNT
 };
+#if GRIND_NATIVE
+struct be_sx_snap_s {                                    /* what track k's sound export reads (be_runtime.c): typed members, each read as its own type; the recipe and the endpoints as bytes (memcpy) */
+    int16_t rest[P_COUNT];
+    uint8_t act[20], ep[2][20], pos, on, pre_lo, pre_hi, pre_ed;
+};
+#endif
 #define P_NSTORED P_RKEY         /* the parameters in a project's block (FDRE: P_MODEL .. P_LS4DEPTH) */
 
 enum {                          /* global parameters */

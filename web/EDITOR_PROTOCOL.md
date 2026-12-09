@@ -90,6 +90,8 @@ the command needs.
 | 27 | SMP_RENAME | SAMPLES | slot u7, name str (1..8 characters) | slot u7, name str |
 | 28 | GRIND_GET | GRIND | track u7 | GRIND state |
 | 29 | GRIND_SET | GRIND | track, action, index, value (u7 each) | — |
+| 32 | BE_GET | BE | op u7 + its fields (§ BRUTAL EVOLUTION session) | op u7 + its fields |
+| 33 | BE_SET | BE | op u7 + its fields (§ BRUTAL EVOLUTION session) | op u7 + its fields |
 
 Pushes (only while WATCH is on; seq `7F`; ignore push commands you do not know):
 
@@ -343,6 +345,69 @@ can still be pending. Poll GRIND_GET for the commit count and status.
 A KEEP mask change invalidates an already staged pattern. Generate again to apply the new mask.
 Use SAVE to persist the resulting project.
 
+### BRUTAL EVOLUTION session: BE_GET, BE_SET (protocol minor 6, capability 0x400, GRIND_NATIVE builds)
+
+Commands 30 and 31 and capability 0x200 / minor 5 stay reserved for GRIND DNA. The session is what a player builds on the FM-1
+and loses when the power goes: the BRUTAL EVOLUTION recipes, the SOUND MORPH endpoints with POS and ON, and KEEP, as one
+576-byte record **BEV1** (all little-endian): header 16 B { "BEV1", version 1, tracks 8, flags u16 0, length u16 576, MOVE u8
+(100 until BE06; another value is refused), reserved 0, CRC-32 u32 }, 8 recipes x 20 { key[3] u32, curve, amount, span, target,
+mode, brutal, locks, flags }, 8 x 2 endpoints x 20 { p[8] i16, model, mode, brutal, flags } (an endpoint never captured is all
+zero), 8 x { POS, ON }, KEEP 64 B (track * 64 + step, one bit each). Two CRC-32/ISO-HDLC values (check value of "123456789":
+CBF43926) are not the same number: the **embedded** CRC (header bytes 12..15) is computed over the record with those four bytes read
+as zero; the **transfer** CRC (STATUS `crc`, BEGIN `crc`) is computed over all 576 bytes as they are, the embedded CRC included.
+The golden record's embedded CRC is 0x00E875F3 and its transfer CRC 0xF2EAE0FB.
+
+**Token.** Every request names the session token `{epoch u35, revision u35}` that STATUS gave. The revision advances when a byte
+the record or the base sections carry really changes (a same-value store, a playhead, an LFO moving a knob do not move it); the
+epoch when the context is replaced (a project load, a cue's pattern switch, INIT ALL), when the revision wraps, and once on every connection transition (a valid INFO, `WATCH 0`, USB configured or gone: an edge, not every pass: a token of an earlier connection is stale; no musical byte is reset by that). A reply is the
+bytes of that token or `rc 5 detail 33` (SESSION CHANGED); the page reads again. Replies echo the op first.
+
+BE_GET (a read, never changes the device): op 0 STATUS (no token) -> token, schema u7 (1), length u14 (576), slot u7, var u7, busy u7
+(0 ready), crc u35 (the record's transfer CRC, 0 while busy); op 1 READ_META token, offset u14, count u14 (1..256) -> token, offset, count,
+data pack; op 2 READ_BASE token, section u7, track u7, offset u14, count u14 -> token, section, track, offset, count, data pack;
+op 3 END token -> token (the session is still that token: the last word of a coherent export). Base sections (little-endian): 0
+GLOBAL (track 7F) u8 schema, u16 count, i16[count] (readouts and pickers read 0); 1 PARAMS u8 schema, u8 track, u16 count, i16[count]
+(the resting knobs); 2 STEPS u8 schema, u8 track, u16 64, 64 x { flags (ON 1, ACC 2, SLIDE 4, TIE 8, RATCH-1 << 4), cond, note - 60 i8,
+micro i8 }; 3 AUTOMATION (track 7F) u8 schema, u8 PLAY mask, u16 count, count x { key u16 (track << 13 | step << 7 | param), kind
+(0 motion, 1 lock), value i8 }; 4 REFS is not in this firmware (rc 2 detail 30). Not offered (STATUS still answers and names the
+reason; the other ops: rc 6 detail 48 + reason; a preset audition (8): STATUS answers rc 0 with `busy` 8 and `crc` 0; the reads, END and BEGIN are refused with rc 6): 1 a song chain runs, 2 a restore, 3 a sample upload, 4 an update, 5 an external
+clock leads (its tempo moves with every beat), and for an import also 6 the transport plays, 7 a GRIND pattern waits or is made,
+8 a preset is auditioned.
+
+BE_SET (a write: the duplicate rule applies): op 0 BEGIN token, total u14 (576), crc u35 -> received u14 (0); op 1 DATA token, offset
+u14, count u14 (1..256), data pack -> received u14; op 2 COMMIT token -> token (the new one), changed u7; op 3 ABORT -> nothing.
+The pieces are taken in order (an exact repeat of taken bytes is acknowledged again; anything else is rc 5 detail 34); they land
+in scratch RAM (the generator's output buffer, which nothing else writes while the import is owned), are validated whole outside
+the audio-critical guard (the CRC, the record's fields, a MOVE other than 100) and taken over in one short guard that checks again
+that the token is current, the transport stopped and the generator idle: all of the record or none; one revision; a pending
+mutation, the undo and the preview are dropped; no flash is written (SAVE is the player's). A record that switches a track's SOUND
+MORPH ON needs an FM voice on that track and in its endpoints: otherwise rc 2 detail 26 "MORPH NEEDS AN FM VOICE", checked before
+any live write (OFF is always accepted). The COMMIT reply's token is taken inside the same guard as the write.
+One import at a time. It ends on COMMIT, ABORT, a refusal at BEGIN or COMMIT (CRC, invalid record, busy, stale), and it is
+**released by the device** (the next request then says rc 5 detail 34 ORDER) after 5 s without a request, when USB is deconfigured,
+on a valid INFO (a new handshake), on `WATCH 0` and on update traffic (`ed_hush`), and when the session changed under it (the token or
+the revision the pattern generator was asked for moved: a context change, a cue, a generator run), on STOP / CUT, and when a physical STYLE / MUT or layer MUT is
+admitted (the player's hand wins: the request lives, the import ends). An incomplete COMMIT or an
+out-of-order DATA does NOT end it: the page sends ABORT. While an import is owned a waiting preview shows busy rather than a
+cached failure. Refusals: rc 2 detail 25 (CRC), 26 (invalid record), rc 5 (33 CHANGED, 34 ORDER), rc 6 as above.
+
+A session transfer is a large one: the tab asks the same Stop / Continue / Cancel question as §4 rule 8 before a read or an import while the FM-1
+plays with SYNC out on (Cancel sends no BE_GET).
+
+Page flow (web/editor/be_session.mjs): export = STATUS, the record, the base, END, then save; import = STATUS, (matched base: read the
+device's base: it must equal the one the file was exported with, else nothing is sent), BEGIN, DATA, COMMIT, read the record back
+(it must equal what was sent), ABORT on any failure before the COMMIT acknowledgement. After the acknowledgement the import stands:
+a failed or differing read-back is shown as "applied, unverified" and no ABORT follows. The tab shows the state (stale, busy and
+why, mismatch, unverified) and sends nothing without the explicit Apply; it blocks GRIND edits while a transfer runs.
+
+Session files (host side only; the wire layout and the reserved DNA ids are untouched): a **package** `*.grindbe.json`
+`{ "format": "grind-be-session", "version": 1, "record": <576 B as hex>, "base": <the decoded base of the same export>, "counts": { "global", "params" }, "refs": "unverified" }` carries its own
+basis, so Apply compares the FM-1 with that file's basis (never with an export held in the tab) and sends nothing on a mismatch. A
+bare `.bev1` record carries no basis: it is metadata only and Apply needs the explicit confirmation. The selected file is checked
+whole (record, version, basis shape and counts) when it is chosen; a failed or superseded choice leaves nothing to apply. Base reads
+check each reply's section, track and range, the header's schema and counts (STEPS 64) and that the assembled bytes agree with the
+header. The package's parameter counts must equal the FM-1's INFO `gcount` / `pcount` (a base read with other counts is invalid; another map: mismatch, nothing sent). `refs` is always "unverified": the FM-1 has no reference inventory (REFS, rc 2 detail 30), so samples and presets the sound refers to are not checked or carried, and the tab says so. A package never restores a project and writes no flash.
+
 ### 2.7 Samples: SMP_INFO, SMP_BEGIN, SMP_DATA, SMP_END, SMP_READ, SMP_CLEAR, SMP_RENAME
 
 The three user sample slots USR1..USR3 (the SAMPLE model's and the LAYER's sets after the built-in ones), in flash,
@@ -491,7 +556,7 @@ projects, the presets, the variations or the lock banks.
 | 19 | NOT LOCKABLE | 29 | USR2 ERROR: NO SAVE / USR3 CLAMP FAILED |
 | 20 | LOCKS FULL | 30 | NO DATA (not present) |
 | 31 | TOO BIG (a sample longer than the slot) | 35 | DATA REFUSED (a sample sector that could read as an update record) |
-| 41 | NO RESTORE / NO UPLOAD (rc 1) | | |
+| 41 | NO RESTORE / NO UPLOAD (rc 1) | 48 + r | rc 6: the session transfer is not offered, r the reason (CHAIN 1 .. PREVIEW 8): NOT NOW; CLK INT REQUIRED (EXTCLK) |
 
 Details 1..11 are cue.c's `CUE_E_*` as they are. Detail 0 with rc 2: the device's own message (RESON MODEL's caps).
 The page shows `msg` and branches on rc / detail.
