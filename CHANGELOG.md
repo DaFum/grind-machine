@@ -12,8 +12,8 @@ released yet are listed under Unreleased.
   and applied at once only if nothing changed meanwhile, otherwise it is refused and nothing is written. A song chain, an external clock,
   an upload, a restore, an update or a preset audition refuse both a read and an import; an import is also refused while the
   transport plays or a PLAY is queued, while a slot or variation cue or a GRIND pattern is waiting, and for a record with MORPH on
-  that meets a track that is not an FM voice. STOP/CUT, a connection change, 5 s of silence or an edit on the FM-1 during the
-  transfer end it. The stale check covers the transfer in progress (and, for a package, that the patterns and knobs still equal
+  that meets a track that is not an FM voice. A connection change or an edit of the exported state invalidates the token of a read and of an import alike; STOP/CUT, 5 s
+  of silence and the generator being admitted end only an import in progress (a read has no owner or deadline). The stale check covers the transfer in progress (and, for a package, that the patterns and knobs still equal
   the saved ones), not changes since the file was saved. An import that changes something drops UNDO; an identical import is a
   no-op. The recipes, endpoints and KEEP are lost on a project load or a cue's pattern switch, so save the session first (layer
   locks stay). The browser editor's GRIND tab gets a Session panel: Read session, Save package (JSON `grind-be-session`, with
