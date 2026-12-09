@@ -1379,8 +1379,82 @@ static void event_owns_an_lfo_modulated_knob(void)
     be_move_set(100);
 }
 
+/* T17 roll: the FM voices of track SEL that started since the last scan, oldest first: the INDEX fm_trigger resolved */
+static int16_t roll_idx[40];
+static uint32_t roll_n, roll_age;
+static void roll_scan(void)
+{
+    for (;;) {
+        dvoice_t *best = 0;
+        uint32_t i;
+        for (i = 0; i < NDV; i++) {
+            dvoice_t *v = &trk[SEL].v[i];
+            if (v->active && v->age > roll_age && (!best || v->age < best->age))
+                best = v;
+        }
+        if (!best)
+            return;
+        roll_age = best->age;
+        if (roll_n < 40u)
+            roll_idx[roll_n++] = (int16_t)best->x[0];
+    }
+}
+
+/* ALTERNATE AMT 20 SPAN 16 on INDEX 60, VEL 0 (test_be_sound.c's independent model: raw -25 on even steps, +25 on odd ones,
+ * so Step8 35 and Step9 85). Step9 rolls (4 hits) 50 % early, over 1.5 steps: hits at -0.5, -0.125, +0.25, +0.625 of a step,
+ * two of them before the Step8/9 boundary (while the sequencer still plays Step8), two after. Right
+ * after that first hit MOVE goes to 200 and a direct MIDI note (ROUTE TRACK, channel SEL) plays. The roll keeps Step9's raw
+ * +25, now scaled per hit (60 + 50 = 110); the MIDI hit gets no contour at all (60); Step10 (raw -25) plays 60 - 50 = 10. */
+static void early_roll_keeps_its_step_and_a_midi_hit_stays_plain(void)
+{
+    uint32_t i, b, sent = 0, plain = 0, rolled = 0, ok;
+    fresh();
+    song.g[G_BPM] = 240;
+    drum_set_model(&trk[SEL], DM_FM);
+    for (i = 0; i < 16u; i++) {
+        trk[SEL].step[i].on = 1;
+        trk[SEL].step[i].rat = 0;
+        trk[SEL].step[i].micro = 0;
+        trk[SEL].step[i].cond = 0;
+    }
+    trk[SEL].p[P_SLEN] = 16;
+    trk[SEL].p[P_E2] = 60;
+    trk[SEL].p[P_E7] = 0;
+    trk[SEL].step[9].rat = 3;
+    trk[SEL].step[9].micro = -50;
+    song.g[G_ROUTE] = RT_TRACK;
+    ok = be_recipe_set(SEL, BE_SET_CURVE, BE_ALTERNATE) == GM_OK && be_recipe_set(SEL, BE_SET_SPAN, 16) == GM_OK &&
+         be_recipe_set(SEL, BE_SET_TARGET, BE_INDEX) == GM_OK && be_recipe_set(SEL, BE_SET_AMOUNT, 20) == GM_OK;
+    for (i = 0; i < NTRK; i++)
+        if (i != SEL)
+            trk[i].p[P_MUTE] = 1;
+    roll_n = roll_age = 0;
+    transport_req = 1;
+    for (b = 0; b < 1500u && roll_n < 15u; b++) {
+        render_mix(0, 0, CTL);
+        roll_scan();
+        if (!sent && roll_n >= 10u) {                             /* Step9's first (early) hit has played */
+            be_move_set(200);
+            midi_in_event(0x09u | (0x90u | SEL) << 8 | 60u << 16 | 100u << 24);
+            sent = 1;
+        }
+    }
+    song.playing = 0;
+    for (i = 0; i < 9u; i++)
+        ok &= roll_idx[i] == ((i & 1u) ? 85 : 35);               /* Steps 0..8 at MOVE 100 (Step8: 35) */
+    ok &= roll_n >= 15u && roll_idx[9] == 85;                     /* Step9's first hit, before the boundary */
+    for (i = 10; i < 14u; i++) {
+        plain += roll_idx[i] == 60;
+        rolled += roll_idx[i] == 110;
+    }
+    ok &= plain == 1u && rolled == 3u && roll_idx[14] == 10;
+    check("T17 early roll: all four Step9 hits keep Step9's raw latch across the boundary (MOVE scales it per hit); a MIDI hit in the roll plays plain", ok);
+    be_move_set(100);
+}
+
 int main(void)
 {
+    early_roll_keeps_its_step_and_a_midi_hit_stays_plain();
     timbre_publish_keeps_every_native_cell();
     recorded_hit_ends_a_fresh_undo();
     event_owns_an_lfo_modulated_knob();
