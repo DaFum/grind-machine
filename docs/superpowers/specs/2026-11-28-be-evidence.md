@@ -26,7 +26,9 @@ GRIND_NATIVE=0: the preprocessed `tests/boot_test.c` unit is byte-identical to t
 
 ### Not measured here
 
-- Native RAM, image, pool and stack for the BE06 head: the pinned JieLi toolchain is not available in this environment. Static state added by the firmware: `be_move` (1 B, `.data`). The CI native lane gives the figure of record; AGENTS.md carries it after CI.
+- Native RAM, image and pool, CI run 48322742619 at head 1883b86d (firmware tree 840f3a8c, same as the audit pin): `image 473712 B; RAM .data+.bss 86728 B of 98304; pool 322648 B of 344064`, T03 `PASS: T03/audit`; Native0 identity, Host Core, Host Upstream, WASM and web, Asset/license and the Foundation gate green. Image +864 B against the BE05 baseline (472,848 B); RAM unchanged at 86,728 B. Not measured: stack, the target CPU cost of a non-neutral MOVE (the JieLi toolchain is not available locally) and device timing.
+- Performance job of run 48322742619: cancelled by the runner, not a test result; no performance figure is claimed.
 - `tools/check_untouched.py` printed SKIPPED locally (historical base unavailable); no frozen file is in the diff.
-- WASM and browser smoke, instruction counts, device timing, hardware: not run, OPEN.
-- Not covered by a test: steps are not part of the BEV1 record, so an import does not restore them (by design). Scenario "BRUT voice and insert types unchanged by an unrelated MOVE change" is covered only through the allowlist tests of T15, not by a separate integration test.
+- Instruction counts, device timing, hardware: not run, OPEN.
+- Not covered by a test: steps are not part of the BEV1 record, so an import does not restore them (by design). The scenario "BRUT voice and insert types unchanged by an unrelated MOVE change" is covered by 0cbfb59b (`be_move`).
+- Known limitation, accepted by the owner (user decision on PR 67): after a cue or variation switch the R.TUN fine-pitch LFO contribution is cached for one block, so the first block after the switch can use the previous MOVE-scaled value. It pre-dates MOVE and is not changed here; Native0 is not touched for it.
