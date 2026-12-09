@@ -42,10 +42,10 @@ export const DETAIL = {
   UNKNOWN: 43, LENGTH: 44, RANGE: 45, NO_CAP: 46,
   BE_BUSY: 48, // rc 6: + a BE.BUSY reason
 };
-export const CAP = { LIVE: 0x01, PRESETS: 0x02, PATTERNS: 0x04, BACKUP: 0x08, RESTORE: 0x10, NUDGE: 0x20, UPR2: 0x40, SAMPLES: 0x80, GRIND: 0x100, BE: 0x400 };
-/** the BRUTAL EVOLUTION session transfer (BE_GET / BE_SET, minor 6): ops, base sections, the reasons it is not offered */
+export const CAP = { LIVE: 0x01, PRESETS: 0x02, PATTERNS: 0x04, BACKUP: 0x08, RESTORE: 0x10, NUDGE: 0x20, UPR2: 0x40, SAMPLES: 0x80, GRIND: 0x100, BE: 0x400, BE_MOVE: 0x800 };
+/** the BRUTAL EVOLUTION session transfer (BE_GET / BE_SET, minor 6; minor 7: CAP.BE_MOVE, the record's MOVE applied): ops, base sections, the reasons it is not offered */
 export const BE = {
-  MINOR: 6, SCHEMA: 1, LEN: 576, PIECE: 256, IDLE_MS: 5000,
+  MINOR: 7, MINOR_NO_MOVE: 6, SCHEMA: 1, LEN: 576, PIECE: 256, IDLE_MS: 5000,
   GET: { STATUS: 0, READ_META: 1, READ_BASE: 2, END: 3 },
   SET: { BEGIN: 0, DATA: 1, COMMIT: 2, ABORT: 3 },
   SEC: { GLOBAL: 0, PARAMS: 1, STEPS: 2, AUTOMATION: 3, REFS: 4 },

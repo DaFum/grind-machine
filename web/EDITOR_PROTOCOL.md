@@ -345,12 +345,12 @@ can still be pending. Poll GRIND_GET for the commit count and status.
 A KEEP mask change invalidates an already staged pattern. Generate again to apply the new mask.
 Use SAVE to persist the resulting project.
 
-### BRUTAL EVOLUTION session: BE_GET, BE_SET (protocol minor 6, capability 0x400, GRIND_NATIVE builds)
+### BRUTAL EVOLUTION session: BE_GET, BE_SET (protocol minor 6, capability 0x400; MOVE: minor 7, capability 0x800; GRIND_NATIVE builds)
 
 Commands 30 and 31 and capability 0x200 / minor 5 stay reserved for GRIND DNA. The session is what a player builds on the FM-1
 and loses when the power goes: the BRUTAL EVOLUTION recipes, the SOUND MORPH endpoints with POS and ON, and KEEP, as one
 576-byte record **BEV1** (all little-endian): header 16 B { "BEV1", version 1, tracks 8, flags u16 0, length u16 576, MOVE u8
-(100 until BE06; another value is refused), reserved 0, CRC-32 u32 }, 8 recipes x 20 { key[3] u32, curve, amount, span, target,
+(0..200, 100 neutral: the live MOVE of ALL tracks; above 200 is refused), reserved 0, CRC-32 u32 }, 8 recipes x 20 { key[3] u32, curve, amount, span, target,
 mode, brutal, locks, flags }, 8 x 2 endpoints x 20 { p[8] i16, model, mode, brutal, flags } (an endpoint never captured is all
 zero), 8 x { POS, ON }, KEEP 64 B (track * 64 + step, one bit each). Two CRC-32/ISO-HDLC values (check value of "123456789":
 CBF43926) are not the same number: the **embedded** CRC (header bytes 12..15) is computed over the record with those four bytes read
@@ -378,7 +378,7 @@ BE_SET (a write: the duplicate rule applies): op 0 BEGIN token, total u14 (576),
 u14, count u14 (1..256), data pack -> received u14; op 2 COMMIT token -> token (the new one), changed u7; op 3 ABORT -> nothing.
 The pieces are taken in order (an exact repeat of taken bytes is acknowledged again; anything else is rc 5 detail 34); they land
 in scratch RAM (the generator's output buffer, which nothing else writes while the import is owned), are validated whole outside
-the audio-critical guard (the CRC, the record's fields, a MOVE other than 100) and taken over in one short guard that checks again
+the audio-critical guard (the CRC, the record's fields, a MOVE above 200) and taken over in one short guard that checks again
 that the token is current, the transport stopped and the generator idle: all of the record or none; one revision; a pending
 mutation, the undo and the preview are dropped; no flash is written (SAVE is the player's). A record that switches a track's SOUND
 MORPH ON needs an FM voice on that track and in its endpoints: otherwise rc 2 detail 26 "MORPH NEEDS AN FM VOICE", checked before
@@ -390,6 +390,11 @@ the revision the pattern generator was asked for moved: a context change, a cue,
 admitted (the player's hand wins: the request lives, the import ends). An incomplete COMMIT or an
 out-of-order DATA does NOT end it: the page sends ABORT. While an import is owned a waiting preview shows busy rather than a
 cached failure. Refusals: rc 2 detail 25 (CRC), 26 (invalid record), rc 5 (33 CHANGED, 34 ORDER), rc 6 as above.
+**MOVE (capability 0x800, minor 7).** A firmware with 0x800 exports its live MOVE (be_move, 0..200) in the record and applies
+the record's MOVE in the same COMMIT guard (part of `changed`, one revision for all of it; an identical record changes nothing).
+MOVE is a live control only: SAVE does not store it and a project load, a cue's pattern switch or INIT ALL bring it back to 100.
+A minor 6 firmware (0x400 without 0x800) exports MOVE 100 and refuses a record with any other MOVE (rc 2 detail 26): the page
+refuses such a file before BEGIN and says the FM-1 needs an update; it never drops MOVE silently.
 
 A session transfer is a large one: the tab asks the same Stop / Continue / Cancel question as §4 rule 8 before a read or an import while the FM-1
 plays with SYNC out on (Cancel sends no BE_GET).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Drum machine fork: 2026 DEADACTIVE
 //
-// BRUTAL EVOLUTION session transfer, the page's side (BE_GET 32 / BE_SET 33, capability BE 0x400, protocol minor 6;
+// BRUTAL EVOLUTION session transfer, the page's side (BE_GET 32 / BE_SET 33, capability BE 0x400, protocol minor 6; MOVE: BE_MOVE 0x800, minor 7;
 // firmware/src/editor_be.c, firmware/src/grind/be_session.c). No DOM here: node tests drive it against the mock.
 //
 // The device keeps a session token {epoch, revision}: it moves when an exported byte really changes (a knob, a step, a lock,
@@ -10,11 +10,11 @@
 //   export: STATUS -> the BEV1 record in pieces -> the base sections in pieces -> END (still current?) -> save
 //   import: STATUS -> (matched base: read the device's base, it must be the one the file was made against) -> BEGIN ->
 //           DATA pieces -> COMMIT (all or nothing, one revision) -> read the record back: it must equal what was sent
-// BEV1 (576 bytes, little-endian): header 16 { "BEV1", version 1, tracks 8, flags u16 0, length u16 576, MOVE u8 (100 until
-// BE06), reserved 0, CRC-32 u32 over the record with these four bytes read as zero }, 8 recipes x 20, 8 x 2 endpoints x 20,
+// BEV1 (576 bytes, little-endian): header 16 { "BEV1", version 1, tracks 8, flags u16 0, length u16 576, MOVE u8 (0..200, 100
+// neutral; a firmware without CAP.BE_MOVE takes 100 only), reserved 0, CRC-32 u32 over the record with these four bytes read as zero }, 8 recipes x 20, 8 x 2 endpoints x 20,
 // 8 x { POS, ON }, KEEP 64 bytes (8 tracks x 64 steps, one bit each, dormant bits too). The device validates again: it
 // is the authority; this check only keeps a broken file from being sent.
-import { BE, CMD, DETAIL, RC, crc32 } from "./proto.mjs";
+import { BE, CAP, CMD, DETAIL, RC, crc32 } from "./proto.mjs";
 import { DeviceError } from "./link.mjs";
 
 export const BEV1 = { LEN: 576, HEAD: 16, REC: 16, EP: 176, PO: 496, KEEP: 512, TRACKS: 8, MOVE_NEUTRAL: 100, MOVE_MAX: 200 };
@@ -32,7 +32,7 @@ export const BUSY_TEXT = {
   [BE.BUSY.PREVIEW]: "A preset is being auditioned on the FM-1: leave the list first.",
 };
 
-/** code: "stale" (the session changed: read again), "busy" (reason: a BE.BUSY), "refused" (the device refused the record:
+/** code: "stale" (the session changed: read again), "busy" (reason: a BE.BUSY), "unsupported" (the file's MOVE needs CAP.BE_MOVE: nothing sent), "refused" (the device refused the record:
  * detail), "invalid" (the record or a reply is not a valid session), "mismatch" (the device's base is not the file's, or the
  * read-back differs) */
 export class BeError extends Error {
@@ -94,8 +94,7 @@ export function decodeSession(b) {
   if ((b[8] | b[9] << 8) !== BEV1.LEN) throw bad("length field");
   if (rd32(b, 12) !== recordCrc(b)) throw bad("CRC");
   if (b[5] !== 8 || b[6] || b[7] || b[11]) throw bad("header field");
-  if (b[10] > BEV1.MOVE_MAX) throw bad("MOVE out of range");
-  if (b[10] !== BEV1.MOVE_NEUTRAL) throw bad(`MOVE ${b[10]}: only 100 until BE06`);
+  if (b[10] > BEV1.MOVE_MAX) throw bad(`MOVE ${b[10]} out of range (0..${BEV1.MOVE_MAX})`);
   const s = neutralSession();
   s.move = b[10];
   for (let i = 0; i < 8; i++) {
@@ -117,6 +116,12 @@ export function decodeSession(b) {
   s.keep = Array.from(b.subarray(BEV1.KEEP, BEV1.KEEP + 64));
   return s;
 }
+
+/** a MOVE other than 100 needs CAP.BE_MOVE (minor 7): a T14 firmware (0x400 only) refuses it, so the page does not offer it there */
+export const canApplyMove = (session, move) => move === BEV1.MOVE_NEUTRAL || !!(session.info && (session.info.caps & CAP.BE_MOVE));
+const moveUnsupported = (move) => new BeError("unsupported", `This file sets MOVE ${move}%, and this FM-1's firmware cannot apply MOVE (protocol minor ${BE.MINOR_NO_MOVE}, no MOVE capability): update the FM-1 to a firmware with protocol minor ${BE.MINOR} first. Nothing was sent.`, { move });
+/** the one-line summary of a loaded file the panel shows */
+export const sessionSummary = (s) => `MOVE ${s.move}% (ALL tracks), ${s.on.filter((x) => x).length} morph${s.on.filter((x) => x).length === 1 ? "" : "s"} ON, ${s.keep.reduce((n, x) => { for (; x; x &= x - 1) n++; return n; }, 0)} KEEP steps`;
 
 /* -------------------------------------------------------------------- the base --- */
 /** the canonical base sections the device reads from its tracks (what the record does not carry): GLOBAL u8 schema, u16 count,
@@ -154,7 +159,7 @@ function fail(e) {
     return new BeError("busy", BUSY_TEXT[reason] || "The FM-1 cannot do this now.", { reason });
   }
   if (e.rc === RC.REFUSED) return new BeError("refused", e.detail === DETAIL.CRC ? "The FM-1 found the record damaged (CRC)." :
-    e.detail === DETAIL.INVALID ? "The FM-1 refused the record (a field outside its range, or MOVE not 100)." : e.message, { detail: e.detail });
+    e.detail === DETAIL.INVALID ? "The FM-1 refused the record (a field outside its range)." : e.message, { detail: e.detail });
   return e;
 }
 const get = (session, args) => session.request(CMD.BE_GET, args).catch((e) => { throw fail(e); });
@@ -233,7 +238,8 @@ export async function readExport(session, { base = true } = {}) {
  * is how the check went, the import itself stands). Any failure before the COMMIT ack sends ABORT. */
 export async function writeImport(session, record, { expectBase = null } = {}) {
   record = Uint8Array.from(record);
-  decodeSession(record);
+  const ses = decodeSession(record);
+  if (!canApplyMove(session, ses.move)) throw moveUnsupported(ses.move);   // before STATUS and any BE_SET: never dropped silently
   const status = await readStatus(session);
   if (status.busy) throw new BeError("busy", BUSY_TEXT[status.busy] || "The FM-1 cannot import now.", { reason: status.busy });
   const token = { epoch: status.epoch, rev: status.rev };
@@ -377,9 +383,13 @@ export class SessionModel {
     this.file = null;
     try {
       this.file = parseSessionFile(bytes);
+      const ses = decodeSession(this.file.record);
+      this.file.summary = sessionSummary(ses);
+      this.file.moveOk = canApplyMove(this.session, ses.move);
       this.state = "loaded";
-      this.message = this.file.kind === "package" ? `Session package read: press Apply to send it to the FM-1. ${REFS_NOTE}`
-        : `Bare record read (no basis): its patterns and knobs cannot be checked. Apply needs your confirmation. ${REFS_NOTE}`;
+      this.message = (this.file.kind === "package" ? `Session package read (${this.file.summary}): press Apply to send it to the FM-1. ${REFS_NOTE}`
+        : `Bare record read (${this.file.summary}, no basis): its patterns and knobs cannot be checked. Apply needs your confirmation. ${REFS_NOTE}`)
+        + (this.file.moveOk ? "" : ` ${moveUnsupported(ses.move).message.replace(" Nothing was sent.", " Apply is refused.")}`);
       return true;
     } catch (e) { return this.#fail(e); }
   }
@@ -389,6 +399,8 @@ export class SessionModel {
   async apply({ metadataOnly = false } = {}) {
     const f = this.file;
     if (!f) { this.state = "error"; this.message = "No session file loaded."; return null; }
+    const fm = decodeSession(f.record).move;
+    if (!canApplyMove(this.session, fm)) { this.#fail(moveUnsupported(fm)); return null; }   // (a T14 firmware: refused here, no BE_SET)
     if (!f.base && !metadataOnly) { this.state = "error"; this.message = "This file has no basis to check the FM-1's patterns against: confirm to apply the recipes, morphs and KEEP only."; return null; }
     const info = this.session.info;
     if (f.counts && info && (info.gcount !== f.counts.global || info.pcount !== f.counts.params)) {

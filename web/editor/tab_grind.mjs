@@ -149,7 +149,7 @@ function mount(panel, ctx) {
     get("[data-sx-save]").disabled = off || !sx.held;
     get("[data-sx-save-record]").disabled = off || !sx.held;
     get("[data-sx-file]").disabled = off;
-    get("[data-sx-apply]").disabled = off || sxLoading || !sx.file;
+    get("[data-sx-apply]").disabled = off || sxLoading || !sx.file || sx.file.moveOk === false;   // (a MOVE this firmware cannot apply: refused, never dropped)
     const text = sx.message || "No session read yet.";
     if (get("[data-sx-status]").textContent !== text) get("[data-sx-status]").textContent = text;
     box.dataset.state = sx.state;

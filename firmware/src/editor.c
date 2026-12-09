@@ -391,7 +391,7 @@ static void ed_info(void)
     caps |= ED_CAP_SAMPLES;
 #endif
 #if GRIND_NATIVE
-    caps |= ED_CAP_GRIND | ED_CAP_BE;
+    caps |= ED_CAP_GRIND | ED_CAP_BE | ED_CAP_BE_MOVE;
 #endif
     if (fw[0] == 'D' && fw[1] == 'R' && fw[2] == 'U' && fw[3] == 'M' && fw[4] == '-')
         fw += 5;                           /* as VERSION.txt holds it */

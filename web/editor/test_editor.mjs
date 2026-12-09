@@ -113,7 +113,7 @@ const fresh = (o) => createMockDevice(data, o);
   ok(EN.ED_PROTO_MINOR === P.BE.MINOR && E.ED_PROTO_MINOR === P.PROTO.minor && EN.ED_BE_SCHEMA === P.BE.SCHEMA && EN.ED_BE_SET_IDLE_MS === P.BE.IDLE_MS
     && Object.entries(P.BE.GET).every(([k, v]) => EN[`ED_BE_${k}`] === v && true) && Object.entries(P.BE.SET).every(([k, v]) => EN[`ED_BE_SET_${k}`] === v)
     && Object.entries(P.BE.SEC).every(([k, v]) => EN[`ED_BE_SEC_${k}`] === v)
-    && Object.entries(P.BE.BUSY).every(([k, v]) => EN[`ED_BE_${k}`] === v), "header: the session transfer (minor 6, schema, ops, sections, busy reasons, idle time) = proto.mjs BE");
+    && Object.entries(P.BE.BUSY).every(([k, v]) => EN[`ED_BE_${k}`] === v), "header: the session transfer (minor 7, schema, ops, sections, busy reasons, idle time) = proto.mjs BE");
   ok(Object.entries(P.DF).every(([k, v]) => E[`ED_DF_${k === "RO" ? "RO" : k}`] === v) && E.ED_SF_RESTORING === P.SF.RESTORING
     && E.ED_SF_SONG === P.SF.SONG && E.ED_SF_NOFLASH === P.SF.NOFLASH, "header: DESC / state flags");
   ok(E.ED_H0 === P.HDR[0] && E.ED_H1 === P.HDR[1] && E.ED_H2 === P.HDR[2] && E.ED_PROTO_MAJOR === P.PROTO.major

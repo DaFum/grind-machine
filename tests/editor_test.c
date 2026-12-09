@@ -232,7 +232,7 @@ static void t_info(void)
     rd_str(&r, fw, sizeof fw);
     const uint32_t caps = ED_CAP_LIVE | ED_CAP_UPR2
 #if GRIND_NATIVE
-                          | ED_CAP_GRIND | ED_CAP_BE
+                          | ED_CAP_GRIND | ED_CAP_BE | ED_CAP_BE_MOVE
 #endif
     ;
     v[0] = rd_b(&r);                                   /* major, minor, caps */
@@ -252,10 +252,10 @@ static void t_info(void)
     v[14] = rd_b(&r);
     for (i = 0; i < ED_STATE_N; i++)
         rd_b(&r);
-    check("INFO: HORTATOR, the firmware version without DRUM-, protocol 1.4 (1.6 native) and the build capabilities, the "
+    check("INFO: HORTATOR, the firmware version without DRUM-, protocol 1.4 (1.7 native) and the build capabilities, the "
           "sizes, the state block",
           rc_is(f, 0, 0) && ends_ok(f, &r) && !strcmp(magic, "HORTATOR") && !strcmp(fw, "DEV") && v[0] == 1u &&
-              v[1] == ED_PROTO_MINOR && ED_PROTO_MINOR == (GRIND_NATIVE ? 6u : 4u) && v[2] == caps && v[3] == 8u && v[4] == 64u && v[5] == P_COUNT && v[6] == G_COUNT &&
+              v[1] == ED_PROTO_MINOR && ED_PROTO_MINOR == (GRIND_NATIVE ? 7u : 4u) && v[2] == caps && v[3] == 8u && v[4] == 64u && v[5] == P_COUNT && v[6] == G_COUNT &&
               v[7] == NMODELS && v[8] == 151u && v[9] == 96u && v[10] == 3u && v[11] == 4u && v[12] == 8u &&
               v[13] == 640u && v[14] == 0u && f->b[f->n - 1u - ED_STATE_N + 1u] == ED_NONE &&
               f->b[f->n - 1u - ED_STATE_N + 5u] == song.sel);

@@ -46,8 +46,16 @@ export async function runBeTests(log = console.log) {
   const rej = (b) => { try { decodeSession(b); return null; } catch (e) { if (e instanceof BeError && e.code === "invalid") return e.message; throw e; } };   // anything but a BeError "invalid" (a RangeError ...) fails the test run loudly
   ok(rej(gold.subarray(0, 575)) && rej(bad((b) => { b[0] = 0x58; })) && rej(bad((b) => { b[4] = 2; })) && rej(bad((b) => { b[300] ^= 1; })),
     "rejected: a short record, magic, version, a flipped byte (CRC)");
-  ok(/MOVE 150/.test(rej(reseal(bad((b) => { b[10] = 150; })))) && /MOVE out/.test(rej(reseal(bad((b) => { b[10] = 201; })))),
-    "rejected: a MOVE other than 100 (sealed): not before BE06");
+  // BE06: MOVE 0..200 is taken. MOVE150_HEAD: the golden header with byte 10 = 150 (0x96) and its embedded CRC, both computed by
+  // hand / Python zlib.crc32 over the record with bytes 12..15 zero (0xE11FA894), not by this code; transfer CRC 0xE4E2397C
+  const MOVE150_HEAD = "42455631010800004002960094a81fe1", MOVE150_XFER = 0xe4e2397c;
+  const m150 = Uint8Array.from(gold); m150[10] = 0x96; m150.set([0x94, 0xa8, 0x1f, 0xe1], 12);
+  ok(hex(m150.subarray(0, 16)) === MOVE150_HEAD && P.crc32(m150) === MOVE150_XFER && !rej(m150) && decodeSession(m150).move === 150
+    && hex(encodeSession(decodeSession(m150))) === hex(m150), "MOVE 150: the hand-sealed record decodes (move 150) and re-encodes byte for byte, its CRC the zlib one");
+  ok(decodeSession(reseal(bad((b) => { b[10] = 0; }))).move === 0 && decodeSession(reseal(bad((b) => { b[10] = 200; }))).move === 200,
+    "MOVE 0 and 200 (sealed) are taken");
+  ok(/MOVE 201 out of range/.test(rej(reseal(bad((b) => { b[10] = 201; })))) && /MOVE 255 out/.test(rej(reseal(bad((b) => { b[10] = 255; })))),
+    "rejected: a MOVE above 200 (sealed)");
   ok(/recipe 3/.test(rej(reseal(bad((b) => { b[BEV1.REC + 40 + 12] = 99; })))) && /recipe 1/.test(rej(reseal(bad((b) => { b[BEV1.REC + 14] = 0; })))),
     "rejected: a recipe curve outside its range, a span of 0 (sealed)");
   ok(/endpoint 1A/.test(rej(reseal(bad((b) => { b[BEV1.EP + 4] = 200; })))) && /endpoint 2A/.test(rej(reseal(bad((b) => { b[BEV1.EP + 40 + 3] = 1; })))),
@@ -83,7 +91,8 @@ export async function runBeTests(log = console.log) {
   const calls = (m, from, cmd) => m.received.slice(from).map((f) => { try { return P.decodeRequest(f); } catch { return null; } }).filter((x) => x && x.cmd === cmd);
   {
     const { m, s } = await start();
-    ok(s.info.minor === 6 && (s.info.caps & P.CAP.BE) && s.has(CMD.BE_GET) && s.has(CMD.BE_SET), "INFO: minor 6, capability 0x400");
+    ok(s.info.minor === 7 && (s.info.caps & P.CAP.BE) && (s.info.caps & 0x800) && P.CAP.BE_MOVE === 0x800 && s.has(CMD.BE_GET) && s.has(CMD.BE_SET),
+      "INFO: minor 7, capabilities 0x400 and 0x800 (MOVE)");
     const st = await readStatus(s);
     ok(st.len === 576 && st.busy === 0 && st.epoch === 1 && st.rev === 0 && st.crc === P.crc32(m.be.rec), "STATUS: token, length, the record's CRC");
     const ex = await readExport(s);
@@ -126,6 +135,64 @@ export async function runBeTests(log = console.log) {
       off();
     }
     ok((await readExport(s)).token.rev >= 0, "ready again once the reason is gone");
+    s.close();
+  }
+
+  /* ---- BE06 MOVE: applied with CAP.BE_MOVE, refused before any BE_SET without it */
+  {
+    const m150imp = (() => { const x = decodeSession(gimp); x.move = 150; return encodeSession(x); })();
+    ok(m150imp[10] === 150 && hex(m150imp.subarray(16)) === GIMP_HEX.slice(32), "the MOVE fixture differs from the import fixture in MOVE (and its CRC) only");
+    const { m, s } = await start();
+    await writeImport(s, gimp);
+    const r0 = m.be.rev;
+    let n0 = m.received.length;
+    const r1 = await writeImport(s, m150imp);
+    ok(r1.changed && r1.verified && r1.readBack === "ok" && m.be.rec[10] === 150 && m.be.rev === r0 + 1 && calls(m, n0, CMD.BE_SET).map((x) => x.args.op).join() === "0,1,1,1,2",
+      "MOVE-only difference: applied once, one revision, the read-back (which covers MOVE) verified");
+    ok((await readExport(s, { base: false })).session.move === 150, "export after the import: MOVE 150");
+    const r2 = await writeImport(s, m150imp);
+    ok(!r2.changed && r2.verified && m.be.rev === r0 + 1, "the identical import again: no change, no revision");
+    // the read-back compares MOVE: a device that keeps the old MOVE is reported, not called verified
+    const commit = m.beSet.bind(m);
+    m.beSet = (a) => { const out = commit(a); if (a.op === BE.SET.COMMIT && out.changed) { m.be.rec = Uint8Array.from(m.be.rec); m.be.rec[10] = 100; m.be.rec.set([0, 0, 0, 0], 12); const z = P.crc32(m.be.rec); m.be.rec.set([z & 255, (z >>> 8) & 255, (z >>> 16) & 255, z >>> 24], 12); m.be.sig = m.beSig(); } return out; };
+    const r3 = await writeImport(s, (() => { const x = decodeSession(gimp); x.move = 30; return encodeSession(x); })());
+    ok(r3.changed && !r3.verified && r3.readBack === "differs", "a device that drops MOVE: the read-back differs (MOVE is verified)");
+    m.beSet = commit;
+    s.close();
+  }
+  {
+    const { m, s } = await start({ beMove: false });   // a T14 firmware: 0x400, minor 6, MOVE 100 only
+    ok(s.info.minor === 6 && (s.info.caps & P.CAP.BE) && !(s.info.caps & P.CAP.BE_MOVE), "a T14 firmware: minor 6, 0x400 without 0x800");
+    const m150imp = (() => { const x = decodeSession(gimp); x.move = 150; return encodeSession(x); })();
+    const rec0 = hex(m.be.rec), n0 = m.received.length;
+    const e = await writeImport(s, m150imp).catch((x) => x);
+    ok(e instanceof BeError && e.code === "unsupported" && /cannot apply MOVE/.test(e.message) && /update/.test(e.message) && /minor 7/.test(e.message)
+      && calls(m, n0, CMD.BE_SET).length === 0 && calls(m, n0, CMD.BE_GET).length === 0 && hex(m.be.rec) === rec0,
+    "T14 firmware: a MOVE 150 file is refused before any request, with words (update), nothing changed");
+    const ok100 = await writeImport(s, gimp);
+    ok(ok100.changed && ok100.verified, "T14 firmware: a MOVE 100 file still imports");
+    // the mock's T14 COMMIT refuses MOVE != 100 as the firmware would (the page never gets there; this pins the mock's parity)
+    const st = await readStatus(s), t = { epoch: st.epoch, rev: st.rev };
+    await s.request(CMD.BE_SET, { op: BE.SET.BEGIN, ...t, total: 576, crc: P.crc32(m150imp) });
+    for (let o = 0; o < 576; o += 256) await s.request(CMD.BE_SET, { op: BE.SET.DATA, ...t, offset: o, count: Math.min(256, 576 - o), data: m150imp.subarray(o, Math.min(576, o + 256)) });
+    const c = await s.request(CMD.BE_SET, { op: BE.SET.COMMIT, ...t }).catch((x) => x);
+    ok(c?.rc === RC.REFUSED && c?.detail === DETAIL.INVALID && m.be.rec[10] === 100, "mock T14 COMMIT: MOVE 150 refused (rc 2 detail 26), MOVE stays 100");
+    // the model: the summary shows MOVE, Apply is refused before any BE_SET
+    const mo = new SessionModel(s);
+    ok(mo.loadFile(m150imp) && mo.state === "loaded" && /MOVE 150%/.test(mo.message) && /cannot apply MOVE/.test(mo.message) && mo.file.moveOk === false,
+      "model on a T14 firmware: the loaded file shows MOVE 150% and says it cannot be applied");
+    const n1 = m.received.length;
+    ok(await mo.apply({ metadataOnly: true }) === null && mo.state === "error" && /update the FM-1/.test(mo.message) && calls(m, n1, CMD.BE_SET).length === 0,
+      "model on a T14 firmware: Apply refused with words, no BE_SET");
+    s.close();
+  }
+  {
+    const { m, s } = await start();
+    const mo = new SessionModel(s);
+    const m150imp = (() => { const x = decodeSession(gimp); x.move = 150; return encodeSession(x); })();
+    ok(mo.loadFile(m150imp) && /MOVE 150%/.test(mo.message) && !/cannot apply/.test(mo.message) && mo.file.moveOk === true, "model with 0x800: the summary shows MOVE 150%, no warning");
+    const r = await mo.apply({ metadataOnly: true });
+    ok(r && mo.state === "done" && m.be.rec[10] === 150, "model with 0x800: Apply sets MOVE 150, verified");
     s.close();
   }
 
