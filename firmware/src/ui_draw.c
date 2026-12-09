@@ -1134,6 +1134,17 @@ static void graph_grind_macros(void)
         cv_rect(clamp(6 + gm_v[GU_SWELL] * 224 / 100 - 3, 6, 238), 40 + 18, 3, pf_fx_reduced() ? 4 : 8, pf_fx_color(5));
     md_text(4, 84, &MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  CUT STOPS", C_INK);
 #if GRIND_NATIVE
+    {                                                        /* BE06: MOVE, one value for ALL tracks (be_move, 100 neutral) */
+        char mb[12];
+        uint32_t n;
+        fmt_int(mb, (int32_t)be_move);
+        for (n = 0; mb[n]; n++)
+            ;
+        mb[n] = '%';
+        mb[n + 1] = 0;
+        md_text(4, 72, &MD_F3, 1, "MOVE ALL", C_INK);
+        md_text(236 - md_text_w(&MD_F3, 1, mb), 72, &MD_F3, 1, mb, C_INK);
+    }
     if (pf_fx_cut())                                         /* PIXEL FORGE: a CUT that stopped something, "CUT STOPS" underlined */
         cv_rect(4 + md_text_w(&MD_F3, 1, "SINK DARKENS  SWELL OPENS DLY+REV  "), 84 + 7, md_text_w(&MD_F3, 1, "CUT STOPS"), 1, pf_fx_color(5));
 #endif
@@ -2555,7 +2566,7 @@ static uint32_t graph_signature(void)
                   (uint32_t)br->flags * 65537u + (uint32_t)br->key[2] * 40503u + (uint32_t)(trk[song.sel % NTRK].p[P_MODEL] == DM_FM) * 999331u)) * 16777619u;
     }
     if (pg->graph == GR_GMACRO)                        /* SINK and SWELL */
-        h = (h ^ (uint32_t)gm_v[GU_SINK] * 977u ^ (uint32_t)gm_v[GU_SWELL] * 7919u) * 16777619u;
+        h = (h ^ (uint32_t)gm_v[GU_SINK] * 977u ^ (uint32_t)gm_v[GU_SWELL] * 7919u ^ (uint32_t)be_move * 104729u) * 16777619u;   /* (and MOVE) */
 #endif
     if (pg->graph == GR_CHO)                           /* the chorus' globals */
         h = (h ^ (uint32_t)song.g[G_CRATE] * 23u ^ (uint32_t)song.g[G_CDEPTH] * 7919u) * 16777619u;

@@ -67,8 +67,7 @@ static int edbe_gather(be_session *s, uint32_t e, uint32_t r)
     _Static_assert(sizeof gmrt.lock == BE_KEEP_BYTES, "KEEP: 8 tracks x 64 steps = 64 bytes");
     if (!edbe_grab(e, r, gmrt.lock, s->keep, sizeof s->keep))
         return 0;
-    s->move = BE_MOVE_NEUTRAL;                       /* (BE06's: neutral until then) */
-    return 1;
+    return edbe_grab(e, r, &be_move, &s->move, sizeof s->move);   /* BE06: MOVE, under the same token */
 }
 
 /* the loaded slot and the variation playing, under the same guard as the token comparison (a queued variation switches in the ISR,
@@ -468,7 +467,7 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
                 nofm = 1;
         if (!nofm) {
             changed = memcmp(be_act, s.rec, sizeof be_act) || memcmp(be_ep, s.ep, sizeof be_ep) || memcmp(be_mpos, s.pos, sizeof be_mpos) ||
-                      memcmp(be_mon, s.on, sizeof be_mon) || memcmp(gmrt.lock, s.keep, sizeof gmrt.lock);
+                      memcmp(be_mon, s.on, sizeof be_mon) || memcmp(gmrt.lock, s.keep, sizeof gmrt.lock) || be_move != s.move;
             if (changed) {
                 gm_touch_isr();                      /* (a candidate and the undo are of the old pattern) */
                 gm_note.valid = 0;
@@ -479,6 +478,7 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
                 memcpy(be_mon, s.on, sizeof be_mon);
                 memset(be_mlat, 0xFF, sizeof be_mlat);
                 memcpy(gmrt.lock, s.keep, sizeof gmrt.lock);
+                be_move = s.move;                    /* BE06: MOVE in the same guarded take-over (be_move_set's value, without its own bump) */
                 be_sx_bump_isr();                    /* once, for all of it */
             }
             be_sx_token_isr(&e, &r);                 /* the token of the state this COMMIT left, before an ISR writer (a learned CC) can move it */

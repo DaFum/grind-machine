@@ -1461,10 +1461,14 @@ static void t_be_set(void)
     {
         be_session s;
         be_session_decode(rec, BE_SESSION_LEN, &s);
-        s.move = 150;
         be_session_encode(&s, bad);
+        bad[10] = 201;                                 /* MOVE above 200, sealed with a good CRC */
+        bad[12] = bad[13] = bad[14] = bad[15] = 0;
+        crc = be_crc32(0, bad, BE_SESSION_LEN);
+        bad[12] = (uint8_t)crc; bad[13] = (uint8_t)(crc >> 8); bad[14] = (uint8_t)(crc >> 16); bad[15] = (uint8_t)(crc >> 24);
+        crc = be_crc32(0, rec, BE_SESSION_LEN);
     }
-    check("BE_SET COMMIT: a sealed record with a MOVE other than 100 is refused (not before BE06), nothing written",
+    check("BE_SET COMMIT: a sealed record with MOVE 201 is refused (rc 2 INVALID), nothing written",
           rc_is(bs_begin(e1, r1, BE_SESSION_LEN, be_crc32(0, bad, BE_SESSION_LEN)), 0, 0) && bs_send_all(e1, r1, bad) &&
               rc_is(bs_op(ED_BE_SET_COMMIT, e1, r1), ED_E_REFUSED, ED_D_INVALID) && bs_same(&before));
 
@@ -1697,9 +1701,38 @@ static void t_be_set(void)
           rc_is(bs_begin(e1, r1, BE_SESSION_LEN, crc), 0, 0) && bs_send_all(e1, r1, bad) && (bs_race = 4, bs_skip = 1, host_irq_hook = bs_race_hook, 1) &&
               rc5(bs_op(ED_BE_SET_COMMIT, e1, r1)) && (host_irq_hook = 0, 1) && bs_same(&before) && !gmrt.scratch);   /* (the hook lands inside the gate: the guarded `gmrt.scratch` recheck has no earlier window in the host harness) */
 }
+/* BE06 T16: MOVE travels with the session: an export shows the live MOVE, a MOVE-only difference applies once (one revision),
+ * an identical record is a no-op, and a MOVE change between export and END makes the export STALE */
+static void t_be_move(void)
+{
+    uint8_t rec[BE_SESSION_LEN], back[BE_SESSION_LEN];
+    uint32_t e, r, e1, r1;
+    be_st_t a;
+    const frame_t *f;
+    be_session s;
+    ed_reset();
+    gm_runtime_reset();
+    be_move_set(20);
+    a = be_status();
+    check("BE MOVE: the export carries the live MOVE (20) in byte 10", be_meta_all(a.e, a.r, rec) && rec[10] == 20u);
+    be_move_set(80);
+    check("BE MOVE: MOVE 20 -> 80 after the read: the old token is STALE", !be_meta_all(a.e, a.r, back));
+    a = be_status();
+    check("BE MOVE: read again, MOVE 80", be_meta_all(a.e, a.r, rec) && rec[10] == 80u && be_session_decode(rec, BE_SESSION_LEN, &s) == BE_SES_OK && s.move == 80u);
+    e = a.e; r = a.r;
+    check("BE MOVE: the same record back (MOVE 80) is a no-op: unchanged, no revision", rc_is(bs_begin(e, r, BE_SESSION_LEN, be_crc32(0, rec, BE_SESSION_LEN)), 0, 0) &&
+          bs_send_all(e, r, rec) && (f = bs_op(ED_BE_SET_COMMIT, e, r), rc_is(f, 0, 0)) && (be_sx_token(&e1, &r1), r1 == r) && be_move == 80u);
+    s.move = 150;
+    be_session_encode(&s, rec);
+    check("BE MOVE: a MOVE-only difference (150) applies, once", rc_is(bs_begin(e1, r1, BE_SESSION_LEN, be_crc32(0, rec, BE_SESSION_LEN)), 0, 0) &&
+          bs_send_all(e1, r1, rec) && (f = bs_op(ED_BE_SET_COMMIT, e1, r1), rc_is(f, 0, 0)) && be_move == 150u && (be_sx_token(&e, &r), r == r1 + 1u));
+    check("BE MOVE: the read-back is the record sent, MOVE 150", be_meta_all(e, r, back) && !memcmp(back, rec, BE_SESSION_LEN) && back[10] == 150u);
+    be_move_set(100);
+}
 #else
 static void t_be_get(void) {}
 static void t_be_set(void) {}
+static void t_be_move(void) {}
 #endif
 
 int main(int argc, char **argv)
@@ -1723,6 +1756,7 @@ int main(int argc, char **argv)
     t_morph_edit();
     t_be_get();
     t_be_set();
+    t_be_move();
     if (dump)
         fclose(dump);
     printf(fails ? "editor_test: %d FAILED\n" : "editor_test: all passed\n", fails);
