@@ -184,6 +184,170 @@ static void inserts(void)
     check("SINE's C scales", ins_at(IT_SINE, IT_SINE, 1000, 27, P_IC, 200) == 100);
 }
 
+/* A BRUT voice already ringing: MOVE turned 100 -> 0 -> 200 -> 100 (be_move_set) between its blocks leaves every state word
+ * the trigger latched and the render advances (x k inc ph env f rng last t) and the PCM exactly as in a control run that never
+ * touched MOVE: no route, and an LFO on an excluded knob (RATIO, VEL) running through the blocks. */
+typedef struct { dvoice_t v[NDV]; int32_t pcm[16 * CTL]; } brut_run_t;
+
+static int dv_eq(const dvoice_t *a, const dvoice_t *b)
+{
+    return a->active == b->active && a->vel == b->vel && a->age == b->age && a->t == b->t &&
+           !memcmp(a->ph, b->ph, sizeof a->ph) && !memcmp(a->inc, b->inc, sizeof a->inc) && !memcmp(a->env, b->env, sizeof a->env) &&
+           !memcmp(a->k, b->k, sizeof a->k) && !memcmp(a->f, b->f, sizeof a->f) && !memcmp(a->x, b->x, sizeof a->x) &&
+           a->rng == b->rng && a->last == b->last;
+}
+
+static int brut_eq(const brut_run_t *a, const brut_run_t *b)
+{
+    uint32_t i;
+    for (i = 0; i < NDV; i++)
+        if (!dv_eq(&a->v[i], &b->v[i]))
+            return 0;
+    return !memcmp(a->pcm, b->pcm, sizeof a->pcm);
+}
+
+/* touch: turn MOVE at blocks 4, 7, 10 (0, 200, 100); before: the voices after block 3, before the first turn. Returns how many
+ * turns really changed MOVE, and whether the LFO wrote its knob in a block (lfo_hit) */
+static uint32_t brut_run(uint32_t mode, uint32_t dest, uint32_t pid, int touch, brut_run_t *r, brut_run_t *before, int *lfo_hit)
+{
+    static const uint32_t TURN[3] = {0, 200, 100};
+    track_t *t = &trk[TR];
+    uint32_t b, i, turned = 0;
+    int32_t blk[CTL];
+    setup();
+    drum_set_model(t, DM_FM);
+    t->p[P_E2] = 70;                                   /* INDEX */
+    t->p[P_E6] = 40;                                   /* FBK */
+    t->p[P_E3] = 5;                                    /* RATIO */
+    t->p[P_E7] = 40;                                   /* VEL */
+    assert(be_recipe_set(TR, BE_SET_MODE, (uint8_t)mode) == GM_OK && be_recipe_set(TR, BE_SET_BRUTAL, 90) == GM_OK);
+    if (dest) {
+        route(t, dest, 32767, 64, 0, 0);
+        t->p[P_LFO1 + LF_WAVE] = LW_SINE;              /* a free-running sine: the knob moves from block to block */
+        t->p[P_LFO1 + LF_RATE] = 100;
+    }
+    *lfo_hit = 0;
+    for (b = 0; b < 16u; b++) {
+        if (touch && (b == 4u || b == 7u || b == 10u)) {
+            uint32_t was = be_move;
+            be_move_set(TURN[(b - 4u) / 3u]);
+            turned += be_move != was;
+        }
+        t->lnum = 0;
+        lfo_track(t, CTL);
+        if (dest && t->p[pid] != (pid == P_E3 ? 5 : 40))
+            *lfo_hit = 1;
+        if (b == 0u)
+            drum_hit(t, 100);
+        drum_block_begin();
+        track_render(t, blk, CTL);
+        lfo_restore_track(t);
+        for (i = 0; i < CTL; i++)
+            r->pcm[b * CTL + i] = blk[i];
+        if (b == 3u)
+            memcpy(before->v, t->v, sizeof t->v);
+    }
+    memcpy(r->v, t->v, sizeof t->v);
+    return turned;
+}
+
+static void brut_voice(void)
+{
+    static const struct { uint32_t dest, pid; const char *what; } R[] = {{0, 0, "no route"}, {4, P_E3, "LFO on RATIO"}, {8, P_E7, "LFO on VEL"}};
+    static const uint32_t MODES[2] = {BE_GROWL, BE_NOISE};
+    static brut_run_t ctl, mv, pre_c, pre_m;
+    char s[160];
+    uint32_t m, i;
+    for (m = 0; m < 2u; m++)
+        for (i = 0; i < sizeof R / sizeof R[0]; i++) {
+            int hc, hm, active = 0;
+            uint32_t turned, v;
+            brut_run(MODES[m], R[i].dest, R[i].pid, 0, &ctl, &pre_c, &hc);
+            turned = brut_run(MODES[m], R[i].dest, R[i].pid, 1, &mv, &pre_m, &hm);
+            for (v = 0; v < NDV; v++)
+                active |= pre_m.v[v].active && pre_m.v[v].k[2] == (0x10000u | MODES[m] << 8 | 90u);
+            snprintf(s, sizeof s, "BRUT mode %lu, %s: a BRUT voice rings before MOVE turns, MOVE really turned 3 times%s",
+                     (unsigned long)MODES[m], R[i].what, R[i].dest ? ", the LFO moves its knob" : "");
+            check(s, active && brut_eq(&pre_c, &pre_m) && turned == 3u && be_move == 100 && (!R[i].dest || (hc && hm)));
+            snprintf(s, sizeof s, "BRUT mode %lu, %s: voice state and PCM after the MOVE turns equal the control run",
+                     (unsigned long)MODES[m], R[i].what);
+            check(s, brut_eq(&ctl, &mv) && memcmp(&ctl.v, &pre_c.v, sizeof ctl.v) != 0);
+        }
+}
+
+/* INSERT type transitions with an LFO on A, B or C (+30 and -10 on 0..127 around 60: legacy +20, MOVE 0 -> 0, 200 -> +40),
+ * the fade running in track_insert, MOVE turned 0 / 100 / 200 from block to block. Each block: the contribution at all three
+ * MOVE values. While the old type still fades out (ins[].w > 0, another type running) it is +20 at every MOVE; once faded,
+ * the drives' and SINE's A B C and CRUSH's C give 0 / 20 / 40, CRUSH A B and OFF +20. */
+static int32_t ins_contrib(uint32_t pid, uint32_t mv)
+{
+    track_t *t = &trk[TR];
+    int32_t v;
+    be_move_set(mv);
+    t->lnum = 0;
+    lfo_track(t, 0);
+    v = t->p[pid] - 60;
+    lfo_restore_track(t);
+    return v;
+}
+
+static void ins_block(uint32_t f)
+{
+    static const uint32_t ROT[3] = {0, 100, 200};
+    track_t *t = &trk[TR];
+    int32_t blk[CTL];
+    uint32_t i;
+    be_move_set(ROT[f % 3u]);
+    t->lnum = 0;
+    lfo_track(t, 0);
+    for (i = 0; i < CTL; i++)
+        blk[i] = (int32_t)((f * CTL + i) * 997u % 40000u) - 20000;
+    track_insert(t, blk, CTL);
+    lfo_restore_track(t);
+}
+
+static void ins_transitions(void)
+{
+    static const struct { uint32_t dest, pid; const char *what; } K[] = {{25, P_IA, "A"}, {26, P_IB, "B"}, {27, P_IC, "C"}};
+    static const int32_t NEXT[3] = {IT_CRUSH, IT_SINE, IT_OFF};
+    static const char *const NAME[3] = {"SOFT -> CRUSH", "CRUSH -> SINE", "SINE -> OFF"};
+    char s[160];
+    uint32_t k, n, f, fc = 0;
+    for (k = 0; k < 3u; k++) {
+        track_t *t = &trk[TR];
+        setup();
+        t->p[P_ITYPE] = IT_SOFT;
+        t->p[P_IMIX] = 127;
+        t->p[K[k].pid] = 60;
+        route(t, K[k].dest, O_P30, 64, O_M10, 64);
+        for (f = 0; f < 8u; f++)
+            ins_block(fc++);
+        check("SOFT runs fully in before the first switch, its knob scales (0/20/40)",
+              ins[TR].type == IT_SOFT && ins[TR].w == 32768 && ins_contrib(K[k].pid, 0) == 0 && ins_contrib(K[k].pid, 100) == 20 &&
+                  ins_contrib(K[k].pid, 200) == 40);
+        for (n = 0; n < 3u; n++) {
+            uint32_t amb = 0, done = 0, bad = 0;
+            int scales = NEXT[n] != IT_OFF && (NEXT[n] != IT_CRUSH || K[k].pid == P_IC);
+            t->p[P_ITYPE] = (int16_t)NEXT[n];
+            for (f = 0; f < 24u; f++) {
+                int fading = ins[TR].type != (uint8_t)NEXT[n] && ins[TR].w != 0;
+                int32_t c0 = ins_contrib(K[k].pid, 0), c100 = ins_contrib(K[k].pid, 100), c200 = ins_contrib(K[k].pid, 200);
+                if (fading) {
+                    amb++;
+                    bad += !(c0 == 20 && c100 == 20 && c200 == 20);
+                } else {
+                    done++;
+                    bad += scales ? !(c0 == 0 && c100 == 20 && c200 == 40) : !(c0 == 20 && c100 == 20 && c200 == 20);
+                }
+                ins_block(fc++);
+            }
+            snprintf(s, sizeof s, "INSERT %s, LFO on %s: %lu fading blocks legacy +20 at MOVE 0/100/200, %lu after it %s", NAME[n],
+                     K[k].what, (unsigned long)amb, (unsigned long)done, scales ? "0/20/40" : "+20");
+            check(s, amb >= 1u && done >= 1u && bad == 0 && (NEXT[n] == IT_OFF ? ins[TR].w == 0 : ins[TR].type == (uint8_t)NEXT[n]));
+        }
+    }
+}
+
 /* R.TUN: +6144 (DEPTH 64, out 32767) and -3071 (DEPTH -32: m -16383); sum 3073, scaled once: 50 % 1536.5 -> 1537 (per
  * slot it would be 3072 - 1536 = 1536), 200 % 6146 */
 static void rtune(void)
@@ -381,6 +545,8 @@ int main(void)
     sums();
     excluded();
     inserts();
+    brut_voice();
+    ins_transitions();
     rtune();
     resolver();
     state();
