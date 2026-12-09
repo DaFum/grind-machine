@@ -472,7 +472,7 @@
       "area": "ui_edits",
       "path": "firmware/src/grind/runtime.c",
       "symbol": "gm_runtime_submit",
-      "owner": "main loop; one GRIND request, refused while playing, clears a session scratch import",
+      "owner": "main loop; one GRIND request. Ordinary playback is supported; refused (GM_UNSUPPORTED) during a song chain or for a boundary other than step or pattern; clears a session scratch import",
       "callers": [
         "firmware/src/grind/ui.c:506"
       ]
@@ -533,7 +533,7 @@
       "area": "sequencer",
       "path": "firmware/src/grind/runtime.c",
       "symbol": "gm_context_isr",
-      "owner": "main loop with the IRQ off; pattern replaced, KEEPs and undo dropped",
+      "owner": "audio ISR (via proj_cue_apply at the cue boundary) or main loop with the IRQ off (proj_tracks_in, proj_cue_apply while stopped); pattern replaced, KEEPs and undo dropped",
       "callers": [
         "firmware/src/project.c:1065",
         "firmware/src/project.c:1422"
