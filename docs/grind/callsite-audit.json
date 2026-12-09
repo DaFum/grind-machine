@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "c9879c41f97af1e700dd4ccd2a9677327a668af2",
+  "firmware_tree": "70d58a2ad81e0de2c0f77ee5bbd07d05fc558cd0",
   "integration_points": [
     {
       "area": "sequencer",
@@ -474,7 +474,7 @@
       "symbol": "gm_runtime_submit",
       "owner": "main loop; one GRIND request. Ordinary playback is supported; refused (GM_UNSUPPORTED) during a song chain or for a boundary other than step or pattern; clears a session scratch import",
       "callers": [
-        "firmware/src/grind/ui.c:506"
+        "firmware/src/grind/ui.c:512"
       ]
     },
     {
@@ -483,7 +483,7 @@
       "symbol": "gm_runtime_undo",
       "owner": "main loop; restores the previous pattern when undo is still valid",
       "callers": [
-        "firmware/src/grind/ui.c:183"
+        "firmware/src/grind/ui.c:184"
       ]
     },
     {
@@ -492,7 +492,7 @@
       "symbol": "be_submit_cfg",
       "owner": "main loop; BRUTAL EVOLUTION submit, clears a session scratch import",
       "callers": [
-        "firmware/src/grind/ui.c:410"
+        "firmware/src/grind/ui.c:416"
       ]
     },
     {
@@ -519,7 +519,7 @@
       "symbol": "gm_touch_isr",
       "owner": "audio ISR or main loop with the IRQ off; invalidates undo and stage",
       "callers": [
-        "firmware/src/editor_be.c:473",
+        "firmware/src/editor_be.c:472",
         "firmware/src/editor_pattern.c:325",
         "firmware/src/grind/runtime.c:96",
         "firmware/src/grind/runtime.c:106",
@@ -556,10 +556,10 @@
       "owner": "ISR or main loop with the IRQ off; drops pending requests and the session scratch import",
       "callers": [
         "firmware/src/cue.c:190",
-        "firmware/src/grind/be_runtime.c:739",
+        "firmware/src/grind/be_runtime.c:755",
         "firmware/src/grind/runtime.c:119",
         "firmware/src/grind/runtime.c:181",
-        "firmware/src/grind/ui.c:337"
+        "firmware/src/grind/ui.c:338"
       ]
     },
     {
@@ -575,7 +575,7 @@
       "area": "editor_edits",
       "path": "firmware/src/editor_be.c",
       "symbol": "edbs_commit",
-      "owner": "main loop (editor command); session import commit with the IRQ off, gm_touch_isr",
+      "owner": "main loop (editor command); session import commit with the IRQ off, gm_touch_isr; also writes be_move (MOVE) in the same guarded commit, counted in the changed test so a MOVE-only import bumps the session revision once",
       "callers": [
         "firmware/src/editor_be.c:526"
       ]
@@ -633,6 +633,15 @@
       "callers": [
         "firmware/src/editor_pattern.c:410",
         "firmware/src/ui.c:671"
+      ]
+    },
+    {
+      "area": "ui_edits",
+      "path": "firmware/src/grind/be_runtime.c",
+      "symbol": "be_move_set",
+      "owner": "main loop only; writes the one-byte session-wide MOVE under the IRQ guard (the audio side reads it once per block in lfo_track), bumps the session revision only on a real change; MOVE is not a step or timing byte and is not stored",
+      "callers": [
+        "firmware/src/grind/ui.c:357"
       ]
     }
   ],
