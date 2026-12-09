@@ -95,6 +95,7 @@ case "${1:-all}" in
     be_runtime) run_native be_runtime ;;
     be_ui) run_native be_ui ;;
     be_sound) run_native be_sound ;;
+    be_move) run_native be_move ;;
     be_revision) run_native be_revision ;;
     be_perc) run_native be_perc ;;
     be_sine) run_boot_native be_sine ;;
@@ -154,6 +155,7 @@ case "${1:-all}" in
         run_native be_runtime
         run_native be_ui
         run_native be_sound
+        run_native be_move
         run_native be_revision
         run_native be_perc
         run_boot_native be_sine

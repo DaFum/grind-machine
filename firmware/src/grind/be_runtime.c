@@ -35,6 +35,10 @@ static be_endpoint be_ep[NTRK][2];
 static uint8_t be_mpos[NTRK], be_mon[NTRK];
 static uint8_t be_mlat[NTRK];
 static uint8_t be_mctx;                                /* 1 + the track whose step is playing now (0: a hit with no context) */
+/* BE06 T15 MOVE: one session-wide 0..200 (100 neutral) that scales the approved LFO contributions (lfo.c lfo_move_ok) and the
+ * TIMBRE contour at the FM hit; nothing it scales is stored. The main loop writes it under the IRQ guard, the audio side reads
+ * the one byte. Not in the session export yet (T16): every context reset (boot, INIT, a load, a cue's switch) brings 100. */
+static uint8_t be_move = 100;
 
 /* BE05 T14 part 2: the session revision. A host exports the session in several frames; the pair (epoch, revision) says whether
  * what it read is still what the device holds. The revision advances exactly when a byte the export reads really changes
@@ -191,7 +195,7 @@ static const int16_t *be_fm_params(const track_t *t, int16_t *buf)
             d = track_desc(t, pid);
             base = res[i];
             if (ctx && pid == BE_TARGET_PID[be_hit.target])
-                base = clamp(base + be_hit.delta, d->min, d->max);
+                base = clamp(base + be_scale_delta(be_hit.delta, be_move), d->min, d->max);   /* (BE06: MOVE scales the contour once) */
             buf[i] = (int16_t)clamp(base + lfo_delta_unclamped(t, pid), d->min, d->max);
         }
         return buf;
@@ -202,7 +206,7 @@ static const int16_t *be_fm_params(const track_t *t, int16_t *buf)
     for (i = 0; i < t->lnum; i++)
         if (t->lpid[i] == pid)
             base = t->lsave[i];                          /* the set value the LFO moves around */
-    base = clamp(base + be_hit.delta, d->min, d->max);
+    base = clamp(base + be_scale_delta(be_hit.delta, be_move), d->min, d->max);   /* (BE06: MOVE scales the contour once) */
     buf[pid - P_E0] = (int16_t)clamp(base + lfo_delta_unclamped(t, pid), d->min, d->max);
     return buf;
 }
@@ -264,6 +268,17 @@ static int be_morph_set_on(uint32_t k, int on)
     be_mon[k] = (uint8_t)(on != 0);
     fm1_irq_on();
     return GM_OK;
+}
+
+/* BE06 T15: MOVE 0..200 (above is 200). Main loop; the session revision moves only when the value really changes. */
+static void be_move_set(uint32_t v)
+{
+    uint8_t nv = (uint8_t)(v > 200u ? 200u : v);
+    fm1_irq_off();
+    if (be_move != nv)
+        be_sx_bump_isr();
+    be_move = nv;
+    fm1_irq_on();
 }
 
 static void be_morph_set_pos(uint32_t k, uint32_t pos)
@@ -396,6 +411,7 @@ static void be_reset(void)
     memset(be_mpos, 0, sizeof be_mpos);
     memset(be_mon, 0, sizeof be_mon);
     memset(be_mlat, 0xFF, sizeof be_mlat);
+    be_move = 100;                                         /* (BE06: MOVE is neutral in a new context) */
     be_mctx = 0;
     be_hit.on = 0;
     be_sx_context_isr();                                   /* BE05 T14: a new context (a project, a cue's pattern, INIT ALL, boot): every older token is stale */

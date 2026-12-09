@@ -686,6 +686,28 @@ Das Anwenden ersetzt Rezepte, Endpunkte und `KEEP` auf der FM-1. Ein Import, der
 
 **Sichere die Session, bevor du den Kontext ersetzt.** Rezepte, Endpunkte, `POS`, `MORPH` und `KEEP` gehen verloren, wenn die FM-1 ein Projekt lädt oder ein Cue das Muster oder die Variation wechselt, auch bei laufendem Gerät; der Rückweg zum früheren Slot oder zur früheren Variation holt sie nicht zurück. Die Layer-Locks (`RHY`, `TIME`, `TMBR`) sind deine Einstellung und bleiben. Ein Paket prüft, dass Muster und Regler der FM-1 den gespeicherten entsprechen, stellt sie aber nicht wieder her: Spiele zuerst das passende Projekt separat zurück.
 
+### MOVE: wie weit die LFOs alle Spuren bewegen
+
+> **Stand:** `MOVE` ist BRUTAL EVOLUTION BE06 (T15/T16). Es kommt nach den BE05-Funktionen oben und steckt ebenfalls in keinem Release und nicht im öffentlichen Simulator. Es ist aus Quellcode und Host-Tests abgeleitet, nicht auf einem Gerät gehört oder gemessen.
+
+Die Seite `LIVE` (vierte GRIND-Seite, Fußzeile `6/12`: `SINK`, `SWELL`, `CUT`) hat einen vierten Regler, **KNOB 4** `MOVE`, 0–200 %. Die Grafik zeigt `MOVE ALL` und den Wert, zum Beispiel `MOVE ALL 100%`: ein Wert für alle acht Spuren.
+
+`MOVE` skaliert nur, wie weit die LFOs ein Ziel bewegen, nicht den eingestellten Klang. Bei 100 % ist alles genau wie vorher. Bei 0 % lassen die skalierten LFO-Wege ihr Ziel auf dem eingestellten Wert stehen; bei 200 % bewegen sie es doppelt so weit, weiterhin innerhalb des Reglerbereichs. Die Reglerwerte, `POS` und an/aus von `MORPH`, die aufgenommenen Endpunkte und die LFO-Einstellungen (Tiefe, Rate, Phase, Zufall) bleiben unverändert. Bei 0 % laufen die LFOs im Hintergrund weiter, ein Hochdrehen von `MOVE` setzt also dort fort, wo sie gerade sind; die Klangquelle selbst wird nicht stummgeschaltet.
+
+`MOVE` skaliert die LFO-Bewegung nur dieser Ziele:
+
+- auf einer Spur mit dem generischen Modell `FM`: `TUNE`, `DECAY`, `INDEX`, `MDEC`, `SWEEP`, `FBK` (nicht `RATIO`, nicht `VEL`) sowie die `TIMBRE`-Kontur auf `INDEX`, `MDEC` oder `FBK`;
+- `LEVEL`, `PAN`;
+- der Resonator: `DECAY`, `MIX`, `TONE`, `POS`, die Feinstimmung des LFO-Wegs `R.TUN` und `STRCT` nur mit dem Modell `STRNG`, `PIPE` oder `MODAL` (nicht `CHORD`);
+- das Filter `CUT` und `RESO`, `SRR` sowie `DST`, `CHO`, `DLY` und `REV`;
+- `MIX` des INSERT und seine Regler A, B und C für den laufenden Typ: die Drives (`SOFT`, `HARD`, `FOLD`, `FUZZ`), die gesweepten Typen (`PHASR`, `FLANG`, `CHOR`) und `SINE`; bei `CRUSH` nur C (der Tiefpass), nicht `BITS` und `RATE`. Solange der INSERT `OFF` ist oder nach einem Typwechsel ein vorheriger Typ noch ausblendet, werden A, B und C nicht skaliert.
+
+Alles andere bewegt sich wie bisher, auch bei 0 %: Regler anderer Modelle, Auswahlen und stufige Werte, `VARY`, `SINK`, `SWELL`, `CUT`, Gate und Velocity, Clock, Mikrotiming und Swing sowie Geschwindigkeit und Phase des LFO selbst.
+
+`MOVE` ist ein Live-Regler: Er wird **nicht mit einem Projekt gespeichert**. Ein Projekt, gespeichert bei beliebigem `MOVE`, ist dieselbe Datei wie eines bei 100 %, und Projekte von vor `MOVE` laden mit 100 %. Er kehrt auf 100 % zurück beim Laden eines Projekts, beim Musterwechsel eines Cues, bei **INIT ALL** und beim Einschalten.
+
+**MOVE in der Session-Datei.** Eine Session-Datei enthält `MOVE` (Header-Byte 10 des `.bev1`-Datensatzes; das Layout bleibt gleich). Das Lesen der Session nimmt das aktuelle `MOVE` mit; ändert sich `MOVE` während des Lesens, ist das Lesen veraltet und du liest erneut. Das Anwenden setzt das `MOVE` der Datei im selben einzigen Schritt wie den Rest. Eine Datei, die sich nur in `MOVE` unterscheidet, wird einmal angewendet; eine identische Datei ändert nichts. Firmware mit `MOVE` bietet Editor-Protokoll Minor 7 und Capability 0x800 neben 0x400. Auf älterer Firmware mit Session-Transfer, aber ohne `MOVE` (0x400 ohne 0x800) lehnt der Editor eine Datei, deren `MOVE` nicht 100 % ist, ab, bevor er etwas sendet, sagt, dass die FM-1 aktualisiert werden muss, und sperrt **Apply file**; eine solche Datei wird nie mit stillschweigend verworfenem `MOVE` angewendet.
+
 ## Prüfstand
 
 Diese Ausgabe dokumentiert [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) (`grind-v0.1.0-preview.19`, Commit `b926606`). Seine Firmware entspricht dem Quellstand `ac8741f`. Gegenüber Preview .18 (`26eb6f8`) ergänzt es TIMBRE DNA, Nachweise zur DSP-Integrität und BRUTAL PERC. Zwischen Preview .10 und .18 kamen außerdem Korrekturen an der Cue-Übergabe, der Projektwiederherstellung und dem LFO-Sync hinzu, ohne neue Bedienschritte. Die Firmware zeigt `1.0.1`, der Preview-Tag identifiziert den GRIND-Build. Die Bedienabläufe wurden mit Firmware-Quellcode, Webeditor und den veröffentlichten GitHub-Pages-Dateien abgeglichen. Die Abbildungen verwenden LCD-Aufnahmen aus dem Firmware-Renderer des Host-Tests. Die Aufnahmen in `docs/manual-lcd/` zeigen noch den Stand von Preview .10. Seitenfußzeilen, Farben und die LOCKS-Matrix weichen deshalb vom aktuellen Display ab. Für TIMBRE, BRUTAL und PIXEL FORGE gibt es noch keine Abbildungen.
@@ -702,7 +724,8 @@ Automatisierte Browser-Prüfungen in der Veröffentlichungsroutine ersetzen kein
 | GRIDS | Geerbter Rhythmusgenerator in derselben Seitenfamilie wie GRIND. |
 | KEEP | Temporärer Schutz für Treffer und Pausen bei der GRIND-Erzeugung. |
 | Morph (unveröffentlicht) | Anschlagsweise Mischung einer FM-Spur zwischen zwei aufgenommenen Klängen A und B (`POS`). |
-| Session (unveröffentlicht) | Der nur im RAM liegende BRUTAL-EVOLUTION-Zustand (Rezepte, Morph-Endpunkte, KEEP), den der Webeditor lesen und anwenden kann. |
+| MOVE (unveröffentlicht) | Live-Regler auf der Seite `LIVE`, 0–200 %: skaliert, wie weit die LFOs freigegebene Ziele auf allen Spuren bewegen; 100 % ist unverändert, nicht im Projekt gespeichert. |
+| Session (unveröffentlicht) | Der nur im RAM liegende BRUTAL-EVOLUTION-Zustand (Rezepte, Morph-Endpunkte, KEEP und auf Firmware, die es unterstützt, MOVE), den der Webeditor lesen und anwenden kann. |
 | Parameter-Lock | Klang- oder Effektwert, den der Sequenzer für einen bestimmten Schritt verwendet. |
 | Pattern | Abfolge der Schritte einer oder mehrerer Spuren. |
 | PIXEL FORGE | Grafikseite am Ende der ARP-Familie, gesteuert von Stil, Transport und Spurpegeln. |

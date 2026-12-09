@@ -77,6 +77,7 @@ static uint32_t oracle(void)
     }
     hb(&mo.b, sizeof mo.b);                               /* locks, motion events and the play mask */
     hb(gmrt.lock, sizeof gmrt.lock);                      /* KEEP */
+    hv(be_move);                                          /* BE06 T15: MOVE, a session global */
     return H;
 }
 
@@ -434,6 +435,8 @@ static void layer_lock_off(void) { be_lock_set(K, BE_RHY, 0); }
 
 /* ---- recipes and SOUND MORPH */
 static void recipe_curve(void) { be_recipe_set(K, BE_SET_CURVE, (uint8_t)((be_act[K].curve + 1u) % BE_CURVE_N)); }
+static void move_other(void) { be_move_set(be_move == 60u ? 140u : 60u); }
+static void move_same(void) { be_move_set(be_move); }
 static void recipe_curve_same(void) { be_recipe_set(K, BE_SET_CURVE, be_act[K].curve); }
 static void recipe_mode(void) { be_recipe_set(K, BE_SET_MODE, BE_GROWL); }
 static void recipe_mode_same(void) { be_recipe_set(K, BE_SET_MODE, BE_GROWL); }
@@ -665,6 +668,8 @@ static void sound_tests(void)
     fresh("recipe");
     run("TIMBRE CURVE changed", 1, recipe_curve);
     run("TIMBRE CURVE to the same value", 0, recipe_curve_same);
+    run("MOVE to another value", 1, move_other);
+    run("MOVE to the same value", 0, move_same);
     run("BRUTAL MODE changed", 1, recipe_mode);
     run("BRUTAL MODE to the same value", 0, recipe_mode_same);
     run("BRUT changed", 1, recipe_brut);
@@ -722,6 +727,16 @@ static void context_tests(void)
     fresh("context");
     run("a context reset (a cue's pattern, a project)", 2, ctx_isr);
     run("INIT ALL", 2, ctx_init_all);
+    {   /* BE06: INIT ALL (the real init_all(), not be_reset) returns MOVE to 100 and ends the old session token */
+        uint32_t e0, r0, e1, r1;
+        be_move_set(150);
+        check_("(MOVE is 150 before INIT ALL)", be_move == 150u);
+        be_sx_token(&e0, &r0);
+        init_all();
+        be_sx_token(&e1, &r1);
+        check_("INIT ALL: MOVE back to 100", be_move == 100u);
+        check_("INIT ALL: a new session epoch", e1 != e0);
+    }
     run("a project loaded", 2, ctx_load);
     run("the runtime reset", 2, ctx_runtime_reset);
 }
@@ -839,6 +854,275 @@ static void snap_tests(void)                               /* the change check i
     snap_flip("snapshot: the preset reference", &trk[K].pre, sizeof trk[K].pre);
     snap_flip("snapshot: the preset's edited mark", &trk[K].pre_ed, 1);
 }
+/* ---- BE06 T16: the session bundle round trip with MOVE, through the editor's own BE_GET / BE_SET handlers (ed_handle) */
+#define K2 5u                                              /* a second FM track: endpoints and POS with SOUND MORPH OFF */
+/* Python zlib.crc32 over the scenario's first export (SB_XFER: the 576 bytes as sent; SB_REC: bytes 12..15 read as zero), and over
+ * that record with byte 10 = 201 / = 80 and its CRC field resealed (_EMB: the embedded CRC, _XFER: the transfer CRC); not this code's */
+#define SB_XFER 0xD32E2FEAu
+#define SB_201_EMB 0x90EC8E05u
+#define SB_201_XFER 0x32275E88u
+#define SB_80_EMB 0x0094763Eu
+#define SB_80_XFER 0x1C627E72u
+static uint8_t sb_rq[700], sb_f[700];
+static uint32_t sb_n, sb_fn, sb_seq;
+static void sb_req(uint32_t cmd, uint32_t op)
+{
+    sb_rq[0] = ED_H0;
+    sb_rq[1] = ED_H1;
+    sb_rq[2] = ED_H2;
+    sb_rq[3] = (uint8_t)cmd;
+    sb_rq[4] = (uint8_t)(sb_seq++ % 127u);
+    sb_rq[5] = (uint8_t)op;
+    sb_n = 6;
+}
+static void sb_b(uint32_t v) { sb_rq[sb_n++] = (uint8_t)(v & 0x7Fu); }
+static void sb_u14(uint32_t v) { sb_b(v); sb_b(v >> 7); }
+static void sb_u35(uint32_t v)
+{
+    uint32_t i;
+    for (i = 0; i < 5u; i++)
+        sb_b(v >> (7u * i));
+}
+static void sb_tok(uint32_t e, uint32_t r) { sb_u35(e); sb_u35(r); }
+static int sb_ask(void)                                    /* the request through ed_handle: 0 ok, else rc << 8 | detail (-1 no reply) */
+{
+    usb_host_take();
+    nwire = 0;
+    ed_handle(sb_rq, sb_n, fm1_ms);
+    usb_host_take();
+    sb_fn = nwire;
+    memcpy(sb_f, wire, nwire);
+    nwire = 0;
+    if (sb_fn < 8u || sb_f[0] != 0xF0 || sb_f[sb_fn - 1u] != 0xF7)
+        return -1;
+    return sb_f[6] ? (int)(sb_f[6] << 8 | sb_f[7]) : 0;
+}
+#define SB_RC(rc, d) ((int)((rc) << 8 | (d)))
+static void sb_status(uint32_t *e, uint32_t *r, uint32_t *crc)
+{
+    sb_req(ED_BE_GET, ED_BE_STATUS);
+    *e = *r = *crc = 0xFFFFFFFFu;
+    if (sb_ask() == 0 && sb_f[7] == ED_BE_STATUS) {
+        *e = ed_get_u35(sb_f + 8);
+        *r = ed_get_u35(sb_f + 13);
+        *crc = ed_get_u35(sb_f + 24);
+    }
+}
+static int sb_piece(uint32_t e, uint32_t r, uint32_t off, uint8_t *rec)   /* one META slice of the token into rec + off */
+{
+    uint32_t cnt = BE_SESSION_LEN - off > ED_PIECE ? ED_PIECE : BE_SESSION_LEN - off;
+    int rc;
+    sb_req(ED_BE_GET, ED_BE_READ_META);
+    sb_tok(e, r);
+    sb_u14(off);
+    sb_u14(cnt);
+    if ((rc = sb_ask()) != 0)
+        return rc;
+    return ed_get_u35(sb_f + 8) == e && ed_get_u35(sb_f + 13) == r && ed_get_u14(sb_f + 20) == cnt &&
+                   ed_unpack7(sb_f + 22, sb_fn - 23u, rec + off, cnt) == cnt
+               ? 0
+               : -1;
+}
+static int sb_export(uint8_t rec[BE_SESSION_LEN], uint32_t *e, uint32_t *r)   /* STATUS, every META slice under its token, END */
+{
+    uint32_t off, crc;
+    int rc;
+    sb_status(e, r, &crc);
+    for (off = 0; off < BE_SESSION_LEN; off += ED_PIECE)
+        if ((rc = sb_piece(*e, *r, off, rec)) != 0)
+            return rc;
+    sb_req(ED_BE_GET, ED_BE_END);
+    sb_tok(*e, *r);
+    if ((rc = sb_ask()) != 0)
+        return rc;
+    return crc == be_crc32(0, rec, BE_SESSION_LEN) ? 0 : -1;   /* (STATUS's CRC is of the bytes read) */
+}
+static int sb_import(const uint8_t rec[BE_SESSION_LEN], uint32_t xfer, int *changed)   /* BEGIN, DATA in order, COMMIT on the current token */
+{
+    uint32_t e, r, crc, off, cnt, i, j, k;
+    int rc;
+    sb_status(&e, &r, &crc);
+    sb_req(ED_BE_SET, ED_BE_SET_BEGIN);
+    sb_tok(e, r);
+    sb_u14(BE_SESSION_LEN);
+    sb_u35(xfer);
+    if ((rc = sb_ask()) != 0)
+        return rc;
+    for (off = 0; off < BE_SESSION_LEN; off += cnt) {
+        cnt = BE_SESSION_LEN - off > ED_PIECE ? ED_PIECE : BE_SESSION_LEN - off;
+        sb_req(ED_BE_SET, ED_BE_SET_DATA);
+        sb_tok(e, r);
+        sb_u14(off);
+        sb_u14(cnt);
+        for (i = 0; i < cnt; i += k) {                     /* pack7: a byte of bit 7s, then up to 7 bytes */
+            uint32_t hi = 0;
+            k = cnt - i < 7u ? cnt - i : 7u;
+            for (j = 0; j < k; j++)
+                hi |= (uint32_t)(rec[off + i + j] >> 7) << j;
+            sb_b(hi);
+            for (j = 0; j < k; j++)
+                sb_b(rec[off + i + j]);
+        }
+        if ((rc = sb_ask()) != 0)
+            return rc;
+    }
+    sb_req(ED_BE_SET, ED_BE_SET_COMMIT);
+    sb_tok(e, r);
+    if ((rc = sb_ask()) != 0)
+        return rc;
+    *changed = sb_f[18];
+    return 0;
+}
+typedef struct {
+    be_recipe a[NTRK], u[NTRK];
+    be_endpoint ep[NTRK][2];
+    uint8_t pos[NTRK], on[NTRK], mlat[sizeof be_mlat], lock[sizeof gmrt.lock], move, scratch;
+    uint32_t h, e, r;
+} sb_snap_t;
+static void sb_snap(sb_snap_t *s)                          /* every byte an import can write, the whole export (oracle) and the token */
+{
+    memset(s, 0, sizeof *s);
+    memcpy(s->a, be_act, sizeof s->a);
+    memcpy(s->u, be_undo, sizeof s->u);
+    memcpy(s->ep, be_ep, sizeof s->ep);
+    memcpy(s->pos, be_mpos, sizeof s->pos);
+    memcpy(s->on, be_mon, sizeof s->on);
+    memcpy(s->mlat, be_mlat, sizeof s->mlat);
+    memcpy(s->lock, gmrt.lock, sizeof s->lock);
+    s->move = be_move;
+    s->scratch = gmrt.scratch;
+    s->h = oracle();
+    be_sx_token(&s->e, &s->r);
+}
+static void sb_seal(uint8_t *rec, uint32_t emb)            /* a hand-sealed CRC field (little-endian) */
+{
+    uint32_t i;
+    for (i = 0; i < 4u; i++)
+        rec[12u + i] = (uint8_t)(emb >> (8u * i));
+}
+static void sb_move_40(void) { be_move_set(40); }
+static void sb_pos_50(void) { be_morph_set_pos(K, 50); }
+static void sb_on_off(void) { be_morph_set_on(K, 0); }
+static void sb_move_60(void) { be_move_set(60); }
+static void bundle_tests(void)
+{
+    uint8_t rec[BE_SESSION_LEN], back[BE_SESSION_LEN], bad[BE_SESSION_LEN];
+    be_recipe act[NTRK];
+    be_endpoint ep[NTRK][2];
+    uint8_t keep[sizeof gmrt.lock];
+    uint32_t e, r, e1, r1, i, po = BE_SESSION_HEAD + 8u * 20u + 8u * 40u;   /* (POS / ON of track k: po + 2k, po + 2k + 1) */
+    int ch = -1, rc;
+    sb_snap_t s0, s1;
+
+    fresh("bundle setup");
+    usb.config = 1;                                        /* (a host: replies longer than the SysEx ring wait for it, not dropped) */
+    be_commit();                                           /* a committed RHYTHM mutation: the live pattern is the generator's base */
+    be_recipe_set(K, BE_SET_BRUTAL, 40);                   /* a recipe off its defaults */
+    be_recipe_set(K, BE_SET_MODE, BE_GROWL);
+    keep_on();                                             /* KEEP on step ST of track K */
+    be_morph_capture(K, 0);                                /* track K: A and B apart (E2 + 10), ON at POS 37 */
+    trk[K].p[P_E2] = (int16_t)(trk[K].p[P_E2] + 10);
+    be_morph_capture(K, 1);
+    be_morph_set_on(K, 1);
+    be_morph_set_pos(K, 37);
+    drum_set_model(&trk[K2], DM_FM);                       /* track K2: A and B apart, POS 37, OFF */
+    be_morph_capture(K2, 0);
+    trk[K2].p[P_E2] = (int16_t)(trk[K2].p[P_E2] + 20);
+    be_morph_capture(K2, 1);
+    be_morph_set_pos(K2, 37);
+    be_move_set(150);
+    check_("the scenario: MOVE 150, K ON at POS 37 with A != B, K2 OFF at POS 37 with A != B, KEEP set",
+           be_move == 150u && be_mon[K] == 1u && be_mpos[K] == 37u && be_mon[K2] == 0u && be_mpos[K2] == 37u &&
+               (be_ep[K][0].flags & be_ep[K][1].flags & be_ep[K2][0].flags & be_ep[K2][1].flags & BE_EP_VALID) &&
+               memcmp(&be_ep[K][0], &be_ep[K][1], sizeof be_ep[K][0]) && memcmp(&be_ep[K2][0], &be_ep[K2][1], sizeof be_ep[K2][0]) &&
+               gmrt.lock[(K * 64u + ST) / 8u]);
+
+    /* (a) the export under one token */
+    rc = sb_export(rec, &e, &r);
+    check_("(a) BE_GET STATUS, three META slices and END under one token", rc == 0);
+    memcpy(act, be_act, sizeof act);
+    memcpy(ep, be_ep, sizeof ep);
+    memcpy(keep, gmrt.lock, sizeof keep);
+    check_("(a) the record: MOVE byte 10 is 150 (0x96), K POS 37 / ON 1, K2 POS 37 / ON 0", rec[10] == 0x96u && rec[po + 2u * K] == 37u &&
+               rec[po + 2u * K + 1u] == 1u && rec[po + 2u * K2] == 37u && rec[po + 2u * K2 + 1u] == 0u);
+    check_("(a) the record's transfer CRC is the zlib one", be_crc32(0, rec, BE_SESSION_LEN) == SB_XFER);
+    {
+        FILE *d = getenv("SB_DUMP") ? fopen(getenv("SB_DUMP"), "wb") : 0;   /* (how the zlib constants above were taken) */
+        if (d) {
+            fwrite(rec, 1, sizeof rec, d);
+            fclose(d);
+        }
+    }
+
+    /* (b) the live state moves away from it: each write changes its bytes and the token */
+    cur_name = "bundle (b)";
+    run("MOVE 150 -> 40", 1, sb_move_40);
+    run("POS 37 -> 50", 1, sb_pos_50);
+    run("ON -> OFF", 1, sb_on_off);
+    run("a step, by the editor", 1, editor_steps_other);
+    run("a recipe field (TIMBRE CURVE)", 1, recipe_curve);
+    check_("(b) MOVE 40, POS 50, OFF now", be_move == 40u && be_mpos[K] == 50u && be_mon[K] == 0u);
+    be_sx_token(&e1, &r1);
+    check_("(b) the revision advanced past the export's", e1 == e && r1 > r);
+
+    cur_name = "bundle (e)";
+    /* (e) an invalid import is refused whole: the live state and the revision as they were */
+    memcpy(bad, rec, sizeof bad);
+    bad[300] ^= 0x04u;                                     /* one payload bit, the transfer CRC of the original */
+    sb_snap(&s0);
+    rc = sb_import(bad, SB_XFER, &ch);
+    sb_snap(&s1);
+    check_("(e) a flipped payload bit: COMMIT refused (BAD CRC)", rc == SB_RC(ED_E_REFUSED, ED_D_CRC));
+    check_("(e) ... nothing applied: live state, export bytes and token as before", !memcmp(&s0, &s1, sizeof s0));
+    memcpy(bad, rec, sizeof bad);
+    bad[10] = 201;
+    sb_seal(bad, SB_201_EMB);
+    sb_snap(&s0);
+    rc = sb_import(bad, SB_201_XFER, &ch);
+    sb_snap(&s1);
+    check_("(e) MOVE 201 with valid CRCs: COMMIT refused (INVALID SESSION)", rc == SB_RC(ED_E_REFUSED, ED_D_INVALID));
+    check_("(e) ... nothing applied: live state, export bytes and token as before", !memcmp(&s0, &s1, sizeof s0));
+
+    cur_name = "bundle (c)";
+    /* (c) the first export imported back: a new export is byte for byte the first */
+    be_sx_token(&e, &r);
+    rc = sb_import(rec, SB_XFER, &ch);
+    be_sx_token(&e1, &r1);
+    check_("(c) BE_SET BEGIN / DATA / COMMIT of the first export: ok, changed, the revision once", rc == 0 && ch == 1 && e1 == e && r1 == r + 1u);
+    rc = sb_export(back, &e, &r);
+    check_("(c) a new BE_GET is byte-identical to the first export", rc == 0 && !memcmp(back, rec, sizeof rec));
+    check_("(c) live: MOVE 150, K POS 37 ON, K2 POS 37 OFF, endpoints, recipes, KEEP as exported",
+           be_move == 150u && be_mpos[K] == 37u && be_mon[K] == 1u && be_mpos[K2] == 37u && be_mon[K2] == 0u &&
+               !memcmp(be_ep, ep, sizeof ep) && !memcmp(be_act, act, sizeof act) && !memcmp(gmrt.lock, keep, sizeof keep));
+
+    cur_name = "bundle (f)";
+    /* (f) the identical record again is a no-op; a MOVE-only difference applies once */
+    be_sx_token(&e, &r);
+    rc = sb_import(rec, SB_XFER, &ch);
+    be_sx_token(&e1, &r1);
+    check_("(f) re-importing the identical record: ok, unchanged, the revision as it was", rc == 0 && ch == 0 && e1 == e && r1 == r);
+    memcpy(bad, rec, sizeof bad);
+    bad[10] = 80;
+    sb_seal(bad, SB_80_EMB);
+    rc = sb_import(bad, SB_80_XFER, &ch);
+    be_sx_token(&e1, &r1);
+    check_("(f) a MOVE-only difference (80): ok, changed, the revision once, MOVE 80", rc == 0 && ch == 1 && e1 == e && r1 == r + 1u && be_move == 80u);
+    rc = sb_export(back, &e, &r);
+    check_("(f) ... the export is that record", rc == 0 && !memcmp(back, bad, sizeof bad));
+
+    cur_name = "bundle (d)";
+    /* (d) a live MOVE edit between export pieces: the continuing read is STALE, never a mix */
+    sb_status(&e, &r, &i);
+    rc = sb_piece(e, r, 0, back);
+    check_("(d) the first META slice under the token", rc == 0);
+    run("a live MOVE edit between the pieces", 1, sb_move_60);
+    check_("(d) the next META slice is STALE (rc 5, CHANGED)", sb_piece(e, r, ED_PIECE, back) == SB_RC(ED_E_STALE, ED_D_CHANGED));
+    sb_req(ED_BE_GET, ED_BE_END);
+    sb_tok(e, r);
+    check_("(d) END on the old token is STALE", sb_ask() == SB_RC(ED_E_STALE, ED_D_CHANGED));
+    usb.config = 0;
+    cur_name = "switch";
+}
 static void switch_tests(void)                             /* (last: the loaded project is another one afterwards) */
 {
     staged_switch_case("paste step, real slot switch after the last lock", 0, 3);
@@ -859,6 +1143,7 @@ int main(void)
     token_tests();
     snap_tests();
     one_bump_case();
+    bundle_tests();
     switch_tests();
     dup_guard_case();
     printf("test_be_revision: %d/%d ok\n", total - fails, total);

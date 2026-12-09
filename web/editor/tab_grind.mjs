@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { CAP, CMD, GRIND, GRIND_MAX, SF } from "./proto.mjs";
-import { SessionModel } from "./be_session.mjs";
+import { SessionModel, applyConfirmText } from "./be_session.mjs";
 import { clockGuard } from "./session.mjs";
 import { chooser } from "./ui.mjs";
 
@@ -135,21 +135,20 @@ function mount(panel, ctx) {
     const f = sx.file;
     if (!f || sxLoading) return;
     const meta = f.kind === "record";
-    const ask = meta
-      ? "This bare record has no basis: the FM-1's patterns and knobs cannot be checked against it. Replace the recipes, morph endpoints and KEEP anyway? Its UNDO is dropped."
-      : "Replace the recipes, morph endpoints and KEEP on the FM-1 with this session? Its UNDO is dropped.";
+    const ask = applyConfirmText(f);
     if (confirm(ask)) sxRun(() => sx.apply({ metadataOnly: meta }));
   });
   function renderSession() {
     const box = get("[data-session]");
     box.hidden = !sx.available;
     if (!sx.available) return;
+    sx.refreshMove();
     const off = sxBusy || writing || session.busy || !!session.restoring;
     get("[data-sx-read]").disabled = off;
     get("[data-sx-save]").disabled = off || !sx.held;
     get("[data-sx-save-record]").disabled = off || !sx.held;
     get("[data-sx-file]").disabled = off;
-    get("[data-sx-apply]").disabled = off || sxLoading || !sx.file;
+    get("[data-sx-apply]").disabled = off || sxLoading || !sx.file || sx.file.moveOk === false;   // (a MOVE this firmware cannot apply: refused, never dropped)
     const text = sx.message || "No session read yet.";
     if (get("[data-sx-status]").textContent !== text) get("[data-sx-status]").textContent = text;
     box.dataset.state = sx.state;

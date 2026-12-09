@@ -102,9 +102,10 @@ export class MockDevice {
       this.grind = { knobs: [0, 75, 65, 20, 25, 0, 1], kept: Array.from({ length: 8 }, () => Array(64).fill(0)),
         undo: 0, redo: 0, pending: 0, commits: 0, message: "" };
     }
-    if (opts.be) { // a GRIND_NATIVE firmware with the BRUTAL EVOLUTION session transfer (minor 6)
+    if (opts.be) { // a GRIND_NATIVE firmware with the BRUTAL EVOLUTION session transfer (minor 7 with MOVE; `beMove: false`: a T14 firmware, minor 6)
       this.o.caps |= CAP.BE;
-      this.o.minor = opts.minor ?? BE.MINOR;
+      if (opts.beMove !== false) this.o.caps |= CAP.BE_MOVE;
+      this.o.minor = opts.minor ?? (opts.beMove === false ? BE.MINOR_NO_MOVE : BE.MINOR);
       this.be = { epoch: 1, rev: 0, rec: encodeSession(neutralSession()), busy: 0, imp: null, sig: "", ctx: "" };
     }
     this.uprOld = !(this.o.caps & CAP.UPR2); // an FM-1 before minor 2: "UPR1", 128 voices
@@ -708,6 +709,7 @@ export class MockDevice {
     be.imp = null;
     if (crc32(imp.buf) !== imp.crc) refuse(RC.REFUSED, DETAIL.CRC, "BAD CRC");
     try { decodeSession(imp.buf); } catch { refuse(RC.REFUSED, DETAIL.INVALID, "INVALID SESSION"); }
+    if (!(this.o.caps & CAP.BE_MOVE) && imp.buf[10] !== BEV1.MOVE_NEUTRAL) refuse(RC.REFUSED, DETAIL.INVALID, "INVALID SESSION");   // a T14 firmware (minor 6): MOVE 100 only
     const FM = this.d.models.findIndex((x) => x.name === "FM"), ns = decodeSession(imp.buf);
     if (ns.on.some((on, k) => on && (this.tracks[k].p[this.P.MODEL] !== FM || ns.endpoints[k][0].model !== FM))) refuse(RC.REFUSED, DETAIL.INVALID, "MORPH NEEDS AN FM VOICE");   // as editor_be.c: before any live write
     const changed = imp.buf.some((x, i) => x !== be.rec[i]) ? 1 : 0;

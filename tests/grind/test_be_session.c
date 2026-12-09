@@ -155,6 +155,21 @@ static void round_trip(void)
     check("an endpoint without its valid flag is written as zeros whatever its bytes", b[16 + 160] == 0 && b[16 + 160 + 1] == 0);
 }
 
+/* BE06 T16: MOVE 150 travels in header byte 10, sealed by the CRC, and comes back */
+static void move_round_trip(void)
+{
+    be_session s = sample(), d;
+    uint8_t b[BE_SESSION_LEN], z[BE_SESSION_LEN];
+    s.move = 150;
+    be_session_encode(&s, b);
+    memcpy(z, b, sizeof z);
+    z[12] = z[13] = z[14] = z[15] = 0;
+    check("MOVE 150 is header byte 10 (0x96), the CRC covers it", b[10] == 0x96u && get32(b + 12) == be_crc32(0, z, sizeof z));
+    check("... and decodes to the same session, MOVE 150, POS/ON, endpoints, recipe and KEEP included",
+          be_session_decode(b, sizeof b, &d) == BE_SES_OK && d.move == 150u && d.pos[2] == 37u && d.on[2] == 1u &&
+          !memcmp(d.ep, s.ep, sizeof d.ep) && !memcmp(d.rec, s.rec, sizeof d.rec) && !memcmp(d.keep, s.keep, sizeof d.keep));
+}
+
 static void corruption(void)
 {
     be_session s = sample(), keep;
@@ -202,7 +217,12 @@ static void fields(void)
         memcpy(c, b, sizeof c); c[10] = 201; reseal(c);
         check("MOVE above 200 is out of range", be_session_decode(c, sizeof c, &d) == BE_SES_FIELD);
         memcpy(c, b, sizeof c); c[10] = 120; reseal(c);
-        check("a non-neutral MOVE is refused until BE06 (not silently dropped)", be_session_decode(c, sizeof c, &d) == BE_SES_MOVE);
+        check("BE06: a non-neutral MOVE (120) is taken and read as 120", be_session_decode(c, sizeof c, &d) == BE_SES_OK && d.move == 120u);
+        memcpy(c, b, sizeof c); c[10] = 0; reseal(c);
+        check("BE06: MOVE 0 and 200 are in range", be_session_decode(c, sizeof c, &d) == BE_SES_OK && d.move == 0u &&
+              (c[10] = 200, reseal(c), be_session_decode(c, sizeof c, &d) == BE_SES_OK) && d.move == 200u);
+        memcpy(c, b, sizeof c); c[10] = 120; reseal(c); c[10] ^= 0x04;
+        check("BE06: one flipped MOVE bit after sealing is a CRC error, never a quietly other MOVE", be_session_decode(c, sizeof c, &d) == BE_SES_CRC);
         memcpy(c, b, sizeof c); c[e2 + 19] = 3; reseal(c);
         check("an unknown endpoint flag is refused", be_session_decode(c, sizeof c, &d) == BE_SES_FIELD);
         memcpy(c, b, sizeof c); c[e2 + 6] = 16; reseal(c);
@@ -235,6 +255,7 @@ int main(void)
     layout();
     round_trip();
     corruption();
+    move_round_trip();
     fields();
     printf(fails ? "test_be_session: %d FAILED\n" : "test_be_session: all passed\n", fails);
     return fails != 0;

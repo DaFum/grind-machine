@@ -200,6 +200,32 @@ static void sine_type_is_stored(void)
     check("persist: a TYPE past the last is clamped to it on load (the same rule as every knob)", trk[3].p[P_ITYPE] == IT_SINE);
 }
 
+/* BE06 T17: MOVE is session RAM, never part of a saved project. The record saved at MOVE 150 is byte for byte the one saved
+ * at 100, a load after a power cycle plays at 100, and a record saved before MOVE existed (no field for it) loads at 100. */
+static void move_is_not_saved(void)
+{
+    static project_t at100, at150;
+    uint32_t ok = 1;
+    fresh_flash();
+    be_move_set(100);
+    project_save(0);
+    at100 = proj_slot[0];                                         /* (a record with no MOVE in it: what an older build wrote) */
+    be_move_set(150);
+    ok &= be_move == 150;
+    project_save(0);
+    at150 = proj_slot[0];
+    check("a project saved at MOVE 150 is byte for byte the one saved at 100", ok && !memcmp(&at100, &at150, sizeof at100));
+    rfill(proj_slot, sizeof proj_slot);                           /* (.noinit: the record comes back from the flash) */
+    power_cycle();
+    be_move = 37;                                                 /* (whatever RAM held: the load decides) */
+    ok = proj_load(0, 1) == 1 && !memcmp(&proj_slot[0], &at150, sizeof at150);
+    check("SAVE at 150, power cycle, LOAD (the saved record): MOVE 100", ok && be_move == 100);
+    proj_slot[0] = at100;
+    be_move_set(180);
+    ok = proj_load(0, 1) == 1;
+    check("an older record loads with MOVE 100", ok && be_move == 100);
+}
+
 int main(void)
 {
     setvbuf(stdout, 0, _IONBF, 0);
@@ -210,6 +236,7 @@ int main(void)
     bits_do_not_overlap();
     damaged_style_falls_back();
     a_turn_through_the_list_saves_once();
+    move_is_not_saved();
     printf("test_persist: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

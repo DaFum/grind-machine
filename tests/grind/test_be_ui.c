@@ -1289,8 +1289,70 @@ static void morph_page_draws_its_state(void)
     check("ui: the MORPH page draws its state line (EMPTY / READY / ON / FM ONLY) and the A..B marker follows POS", ok);
 }
 
+/* BE06 T16: the LIVE page's fourth knob is MOVE, a proxy of the session-wide be_move (be_move_set the one writer) */
+static int on_live(void)
+{
+    return cur_page()->scope == SC_GRIND && cur_page()->id[0] == GU_SINK;
+}
+static void live_move_knob_is_a_proxy(void)
+{
+    uint32_t ok = 1, i, e0, r0, e1, r1, id;
+    int16_t v = 0;
+    fresh();
+    for (i = 0; i < 16u && !on_live(); i++)
+        tap(B_ARP);
+    ok &= on_live() && cur_page()->id[1] == GU_SWELL && cur_page()->id[2] == GU_CUT && cur_page()->id[3] == GU_MOVE;
+    ok &= be_move == 100u && gm_v[GU_MOVE] == 100;
+    gm_v[GU_SINK] = 30;
+    gm_v[GU_SWELL] = 40;
+    gm_ui_changed(GU_SINK);
+    be_sx_token(&e0, &r0);
+    turn(EN_K4, -20);
+    frames(2);
+    be_sx_token(&e1, &r1);
+    ok &= be_move == 80u && gm_v[GU_MOVE] == 80 && e1 == e0 && r1 != r0;              /* the knob wrote be_move, the revision moved */
+    ok &= gm_v[GU_SINK] == 30 && gm_v[GU_SWELL] == 40 && gm_sink == 30u && gm_swell == 40u && song.playing == 0;
+    check("ui: LIVE's fourth knob MOVE writes the session MOVE (80), SINK/SWELL/CUT stay as they were", ok);
+
+    ok = 1;
+    turn(EN_K4, 500);
+    frames(2);
+    ok &= be_move == 200u && gm_v[GU_MOVE] == 200;
+    turn(EN_K4, -500);
+    frames(2);
+    ok &= be_move == 0u && gm_v[GU_MOVE] == 0;
+    be_move_set(140);                                             /* another writer (the editor's import): the knob follows */
+    frames(1);
+    ok &= gm_v[GU_MOVE] == 140;
+    check("ui: MOVE spans 0..200 and the knob shows be_move, not a copy of its own", ok);
+
+    ok = 1;
+    ui.env = 1;                                                   /* a held step: a step edit, never MOVE nor a lock */
+    keys(1u << STEP_KEY[2]);
+    frames(1);
+    turn(EN_K4, -30);
+    frames(2);
+    keys(0);
+    frames(2);
+    for (id = 0; id < P_COUNT; id++)
+        ok &= !lock_get(song.sel, 2, id, &v);
+    ok &= be_move == 140u && gm_v[GU_MOVE] == 140 && gm_keep_count(song.sel) == 0;
+    check("ui: MOVE with a step held neither acts nor writes a lock or KEEP", ok);
+
+    ok = 1;
+    gm_macros_reset();                                            /* TOOLS INIT of the macros: MOVE is not one of them */
+    ok &= be_move == 140u && gm_v[GU_SINK] == 0;
+    be_sx_token(&e0, &r0);
+    be_reset();                                                   /* a new context (project load, cue, INIT ALL) */
+    frames(1);
+    be_sx_token(&e1, &r1);
+    ok &= be_move == 100u && gm_v[GU_MOVE] == 100 && e1 != e0;
+    check("ui: the macros' reset keeps MOVE; a new context brings MOVE 100 and a new session token", ok);
+}
+
 int main(void)
 {
+    live_move_knob_is_a_proxy();
     mutation_follows_the_panel_style();
     mutation_after_undone_style();
     undo_restores_counter_and_saves_style();

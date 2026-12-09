@@ -26,7 +26,7 @@
 #define ED_MIN_FRAME 5u             /* header + cmd + seq; shorter frames are dropped unanswered */
 #define ED_PROTO_MAJOR 1u
 #if GRIND_NATIVE
-#define ED_PROTO_MINOR 6u           /* 5 is GRIND DNA's (cap 0x200, commands 30 / 31): not claimed here; 6: BE_GET / BE_SET (ED_CAP_BE) */
+#define ED_PROTO_MINOR 7u           /* 5 is GRIND DNA's (cap 0x200, commands 30 / 31): not claimed here; 6: BE_GET / BE_SET (ED_CAP_BE); 7: BEV1 MOVE 0..200 applied (ED_CAP_BE_MOVE) */
 #else
 #define ED_PROTO_MINOR 4u
 #endif
@@ -126,6 +126,7 @@ enum {
 
 #define ED_CAP_GRIND 0x100u          /* GRIND_GET / GRIND_SET, minor 4 (GRIND_NATIVE builds) */
 #define ED_CAP_BE 0x400u             /* BE_GET / BE_SET: the revision-bound session transfer, minor 6 (GRIND_NATIVE builds; 0x200: GRIND DNA) */
+#define ED_CAP_BE_MOVE 0x800u        /* BE06: BE_SET applies a BEV1 MOVE 0..200 (a minor 6 firmware refuses any MOVE but 100), minor 7 (GRIND_NATIVE builds) */
 #define ED_LEN_GRIND_GET 1u          /* track */
 #define ED_LEN_GRIND_SET 4u          /* track, action, index, value */
 /* BE_GET ops and their request bytes after the seq (u35 token pair: epoch, revision) */

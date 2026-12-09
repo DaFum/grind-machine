@@ -42,6 +42,9 @@ int be_recipe_valid(const be_recipe *r);
 
 /* sign(n) * floor((|n| + d/2) / d): halves round away from zero. d <= 0 is refused (0). */
 int32_t be_round_signed(int32_t n, int32_t d);
+/* BE06 MOVE: a modulation contribution scaled by move/100 (0..200), halves away from zero, widened (no wrap, saturates at
+ * the int32 range). 100 returns delta itself, 0 returns 0. */
+int32_t be_scale_delta(int32_t delta, unsigned move);
 /* The TIMBRE contour of one track at one logical step: the raw offset of the recipe's curve (-127..127, phase
  * step % span) scaled by amount/100, rounded. 0 for an invalid recipe. v1 contour math (curve, range and the
  * CHAOTIC mix are versioned with the recipe); the TIMBRE flag is the caller's switch, not read here. */
@@ -84,7 +87,7 @@ typedef struct {
     be_endpoint ep[8][2];                            /* SOUND MORPH A / B */
     uint8_t pos[8], on[8];
     uint8_t keep[BE_KEEP_BYTES];                     /* KEEP, the native bit mask (track * 64 + step), dormant bits too */
-    uint8_t move;                                    /* MOVE 0..200; 100 until BE06 */
+    uint8_t move;                                    /* MOVE 0..200, 100 neutral (BE06: the live be_move) */
 } be_session;
 enum { BE_SES_OK, BE_SES_MAGIC, BE_SES_VERSION, BE_SES_SIZE, BE_SES_CRC, BE_SES_FIELD, BE_SES_MOVE };
 /* CRC-32/ISO-HDLC (reflected 0xEDB88320, init and final xor 0xFFFFFFFF), chained over slices: crc = be_crc32(prev, p, n)
@@ -94,7 +97,7 @@ uint32_t be_crc32(uint32_t prev, const uint8_t *p, uint32_t n);
  * (header with its own four bytes zeroed + payload). */
 void be_session_encode(const be_session *s, uint8_t out[BE_SESSION_LEN]);
 /* All or nothing: the size, the CRC, then every field (and ON only with two valid, compatible endpoints); *s is written
- * only on BE_SES_OK. A non-neutral MOVE is BE_SES_MOVE (not implemented before BE06), never dropped. */
+ * only on BE_SES_OK. MOVE 0..200 is taken (BE06), above is BE_SES_FIELD; BE_SES_MOVE was T14's interim refusal and is no longer returned. */
 int be_session_decode(const uint8_t *in, uint32_t n, be_session *s);
 
 #endif

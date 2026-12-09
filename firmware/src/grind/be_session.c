@@ -135,9 +135,7 @@ int be_session_decode(const uint8_t *in, uint32_t n, be_session *s)
     if (in[5] != 8u || in[6] != 0u || in[7] != 0u || in[11] != 0u)
         return BE_SES_FIELD;
     if (in[10] > BE_MOVE_MAX)
-        return BE_SES_FIELD;
-    if (in[10] != BE_MOVE_NEUTRAL)
-        return BE_SES_MOVE;
+        return BE_SES_FIELD;                               /* (BE06: any MOVE 0..200 is taken) */
     for (i = 0; i < 8u; i++) {
         bes_rec_in(&t.rec[i], in + BES_O_REC + 20u * i);
         if (!be_recipe_valid(&t.rec[i]))

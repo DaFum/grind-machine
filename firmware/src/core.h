@@ -28,6 +28,9 @@ static void be_events_changed_isr(uint32_t track, uint32_t step);   /* a paramet
 #define be_base_edited(k, id) be_morph_base_edited((k), (id))   /* BE05: a manual edit of knob id of track k (SOUND MORPH's ON ends) */
 #define be_rest_decl(v, k, id) int16_t v = motion_rest((k), (id))   /* BE05: the resting base of knob id before an edit overwrites it (motion.c) */
 #define be_base_moved(v, k, id, nv) do { if ((v) != (int16_t)(nv)) be_morph_base_edited((k), (id)); } while (0)   /* ... ON ends only when the base really changed */
+static uint8_t be_move;                                 /* BE06 T15: MOVE 0..200 (100 neutral); be_runtime.c holds it, lfo.c reads it per block */
+int32_t be_scale_delta(int32_t delta, unsigned move);   /* grind/be_math.c: a modulation contribution scaled by MOVE (100: exact) */
+static int ins_eff_type(uint32_t k);                    /* insert.c: the INSERT type track k runs unambiguously, -1 while another fades out */
 static void be_sx_bump_isr(void);                      /* BE05 T14: the exported session state really changed (IRQ off, or in the ISR) */
 static void be_sx_bump(void);                          /* ... the same from the main loop outside an IRQ guard */
 static void be_sx_context_isr(void);                   /* ... the whole context was replaced (IRQ off, or in the ISR): a new epoch */

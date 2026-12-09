@@ -8,7 +8,7 @@ all stored: only STYLE and WHEN are (the settings word).
 | 1 | STYLE, AGGR, DENS, CHAOS | a style turn loads that style's factory controls |
 | 2 | HUMAN, MUT, WHEN, KIT | |
 | 3 | KEEP, UNDO, FREE, VARY | VARY 0..100: velocity swing per generated hit, up to +-8 at 100 (seq.c `hv_vel`, grind/hit_variation.h). Deterministic per PLAY (track, step count, roll ordinal). 0 = the exact old sound. It is a playback feel: it varies every ordinary drum step and its ratchets, hand-programmed and KEEP steps included (the firmware does not record which steps GRIND wrote). ACID/gated tracks (and their rolls), manual hits and MIDI are not varied. Not stored. |
-| 4 | SINK, SWELL, CUT | LIVE macros, see below: each macro's name and value large over a full-width bar, with a hint line |
+| 4 | SINK, SWELL, CUT, MOVE | LIVE macros, see below: each macro's name and value large over a full-width bar, with a hint line; MOVE (BE06, not in a release) is shown as `MOVE ALL nnn%` |
 | 5 | STYLE (browser), BANK, APPLY | looks at a style with a live preview; nothing changes until APPLY; leaving the page cancels |
 | 6 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
 
@@ -60,6 +60,17 @@ Technical on a 3+2+2 seven-quarter bar; see CHANGELOG. Style ids, saved bytes an
   or waiting GRIND change. The delay and reverb tails ring out. A later PLAY is an ordinary PLAY. It is not a recovery.
   Limits: on an FM-Link follower the leader's transport keeps driving the pattern, so CUT only silences the current voices; a REPEAT STEP button held (MIDI) keeps repeating after CUT, as after an ordinary STOP.
   With SINK and SWELL at 0 the output is bit-identical to a firmware without them. The levels are not stored; they reset on power-up and on TOOLS INIT.
+- **MOVE** 0..200 % (BE06 T15/T16, `GRIND_NATIVE` only, not in a release; host tests only, device unmeasured): one value for ALL tracks
+  (`be_move`, be_runtime.c; the knob `GU_MOVE` only proxies it through `be_move_set`). It scales the summed LFO contribution of a
+  positive allowlist (`lfo_move_ok`, lfo.c) before the clamp around the set value: the generic FM model's TUNE, DECAY, INDEX,
+  MDEC, SWEEP, FBK (not RATIO, VEL), LEVEL, PAN, the resonator's DECAY, MIX, TONE, POS, R.TUN fine pitch and STRCT on
+  STRNG/PIPE/MODAL only, filter CUT/RESO, SRR, DST/CHO/DLY/REV, the INSERT's MIX and its A/B/C by the effective type (drives,
+  swept types, SINE; CRUSH only C; none while OFF or while another type fades out), and the TIMBRE contour delta at the FM hit.
+  100 is the original arithmetic; 0 leaves the set value and does not mute the source; LFO phase, rate, depth and random state
+  never depend on MOVE. Every other route (VARY, SINK, SWELL, CUT, gate/velocity, clock/micro/swing, LFO speed/phase, discrete
+  choices) is unchanged at any MOVE, 0 included. Not stored in a project (a save is byte-identical at any MOVE); back to 100 on
+  boot, INIT ALL, a project load and a cue's pattern switch. The session record BEV1 carries it (header byte 10; editor
+  capability 0x800, protocol minor 7, see `web/EDITOR_PROTOCOL.md`).
 
 ## Not built (RAM)
 At 95,160 of 98,304 B app RAM (CI, PR #15) there are 3,144 B free. ANCHOR/RETURN and COMPARE (about 2.2 KB), Scene Morph

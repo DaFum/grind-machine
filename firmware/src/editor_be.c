@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Drum machine fork: 2026 DEADACTIVE */
 /* BE05 T14: the revision-bound session transfer of the web editor (BE_GET 32, BE_SET 33; capability ED_CAP_BE 0x400,
- * protocol minor 6; GRIND_NATIVE builds only). Included by felucca.c before editor.c, which calls ed_be_cmd. Main loop only.
+ * protocol minor 6; BE06: ED_CAP_BE_MOVE 0x800, minor 7, MOVE applied; GRIND_NATIVE builds only). Included by felucca.c before editor.c, which calls ed_be_cmd. Main loop only.
  *
  * Coherence: every request names the session token {context epoch, revision} the host read first. A piece of state is
  * copied with the IRQ off in the same short guard that compares the token (be_sx_is_isr), at most ED_PIECE bytes, and
@@ -67,8 +67,7 @@ static int edbe_gather(be_session *s, uint32_t e, uint32_t r)
     _Static_assert(sizeof gmrt.lock == BE_KEEP_BYTES, "KEEP: 8 tracks x 64 steps = 64 bytes");
     if (!edbe_grab(e, r, gmrt.lock, s->keep, sizeof s->keep))
         return 0;
-    s->move = BE_MOVE_NEUTRAL;                       /* (BE06's: neutral until then) */
-    return 1;
+    return edbe_grab(e, r, &be_move, &s->move, sizeof s->move);   /* BE06: MOVE, under the same token */
 }
 
 /* the loaded slot and the variation playing, under the same guard as the token comparison (a queued variation switches in the ISR,
@@ -309,7 +308,7 @@ static void edbe_get(uint32_t cmd, const uint8_t *a, uint32_t n)
 /* ------------------------------------------------------------------------------------------------ BE_SET --- */
 /* The import: BEGIN (token, total 576, CRC), DATA pieces in order, COMMIT. The pieces land in the first 576 bytes of gmrt.out
  * (gmrt.scratch keeps every generator, request and preview off it while the import is owned), are validated whole outside the
- * IRQ guard (CRC, be_session_decode: size, fields, a MOVE other than 100 refused) and then taken over in one short guard that
+ * IRQ guard (CRC, be_session_decode: size, fields, a MOVE above 200 refused) and then taken over in one short guard that
  * re-checks the token, the stopped transport and the idle generator: all of the record or none. One owner; it ends on COMMIT,
  * ABORT, any refusal, a stale token, a busy state and ED_BE_SET_IDLE_MS of silence. Nothing here writes flash. */
 static struct { uint16_t got; uint32_t crc, ms; } edbs;   /* (the owner and its token: gmrt.scratch, sc_e, sc_r, sc_nrev) */
@@ -468,7 +467,7 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
                 nofm = 1;
         if (!nofm) {
             changed = memcmp(be_act, s.rec, sizeof be_act) || memcmp(be_ep, s.ep, sizeof be_ep) || memcmp(be_mpos, s.pos, sizeof be_mpos) ||
-                      memcmp(be_mon, s.on, sizeof be_mon) || memcmp(gmrt.lock, s.keep, sizeof gmrt.lock);
+                      memcmp(be_mon, s.on, sizeof be_mon) || memcmp(gmrt.lock, s.keep, sizeof gmrt.lock) || be_move != s.move;
             if (changed) {
                 gm_touch_isr();                      /* (a candidate and the undo are of the old pattern) */
                 gm_note.valid = 0;
@@ -479,6 +478,7 @@ static void edbs_commit(uint32_t cmd, const uint8_t *a)
                 memcpy(be_mon, s.on, sizeof be_mon);
                 memset(be_mlat, 0xFF, sizeof be_mlat);
                 memcpy(gmrt.lock, s.keep, sizeof gmrt.lock);
+                be_move = s.move;                    /* BE06: MOVE in the same guarded take-over (be_move_set's value, without its own bump) */
                 be_sx_bump_isr();                    /* once, for all of it */
             }
             be_sx_token_isr(&e, &r);                 /* the token of the state this COMMIT left, before an ISR writer (a learned CC) can move it */

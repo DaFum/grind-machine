@@ -48,7 +48,7 @@ static const char *const N_MCAP[] = {"--", "CAP"};                              
 static const char *const N_MON[] = {"OFF", "ON"};
 static const char *const N_BMODE[] = {"OFF", "METAL", "GROWL", "CHAOS", "NOISE"};          /* BRUTAL: the FM voice's mode (be.h order) */
 
-enum { GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS, GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT, GU_KEEP, GU_UNDO, GU_FREE, GU_BROWSE, GU_PVBANK, GU_OK, GU_VARY, GU_SINK, GU_SWELL, GU_CUT, GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT, GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG, GU_BMODE, GU_BBRUT, GU_BTUNE, GU_BDEC, GU_MPOS, GU_MCAPA, GU_MCAPB, GU_MON, GU_N };
+enum { GU_STYLE, GU_AGGR, GU_DENS, GU_CHAOS, GU_HUMAN, GU_MUT, GU_WHEN, GU_KIT, GU_KEEP, GU_UNDO, GU_FREE, GU_BROWSE, GU_PVBANK, GU_OK, GU_VARY, GU_SINK, GU_SWELL, GU_CUT, GU_LRHY, GU_LTIME, GU_LTMBR, GU_LMUT, GU_TCURV, GU_TAMT, GU_TSPAN, GU_TTARG, GU_BMODE, GU_BBRUT, GU_BTUNE, GU_BDEC, GU_MPOS, GU_MCAPA, GU_MCAPB, GU_MON, GU_MOVE, GU_N };
 static const param_desc_t GP_GRIND[GU_N] = {
     [GU_STYLE] = PE("STYLE", N_GSTYLE, 0),
     [GU_AGGR] = PD("AGGR", F_PCT, 0, 100, 75),
@@ -85,8 +85,9 @@ static const param_desc_t GP_GRIND[GU_N] = {
     [GU_MCAPA] = PE("CAP A", N_MCAP, 0),              /* the selected FM track's sound now becomes endpoint A (right detent) */
     [GU_MCAPB] = PE("CAP B", N_MCAP, 0),              /* ... endpoint B */
     [GU_MON] = PE("MORPH", N_MON, 0),                 /* the hits play the morph (needs two compatible endpoints) */
+    [GU_MOVE] = PD("MOVE", F_INT, 0, 200, 100),       /* BE06 LIVE: the session-wide MOVE in % (100 neutral); a view of be_move, written by be_move_set */
 };
-static int16_t gm_v[GU_N] = {0, 75, 65, 20, 25, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0};   /* = the descriptors' defaults: the factory voicing of style 1 */
+static int16_t gm_v[GU_N] = {0, 75, 65, 20, 25, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100};   /* = the descriptors' defaults: the factory voicing of style 1 */
 
 /* KIT: the eight tracks' sounds for the eight roles the generator writes (gm_role order: K S H R C X TH TL), from the
  * models the default kit already has. The cymbals share one model and the toms another, told apart by TUNE and
@@ -352,6 +353,11 @@ static void gm_ui_changed(uint32_t id)
         gm_master_set((uint32_t)gm_v[GU_SINK], (uint32_t)gm_v[GU_SWELL]);
         return;
     }
+    if (id == GU_MOVE) {                               /* BE06: one global (ALL tracks); the knob only proxies be_move, the frame shows it back */
+        be_move_set((uint32_t)(gm_v[GU_MOVE] < 0 ? 0 : gm_v[GU_MOVE]));
+        gm_v[GU_MOVE] = be_move;
+        return;
+    }
     if (id == GU_CUT) {
         if (!gm_v[GU_CUT])
             return;
@@ -525,6 +531,7 @@ static void gm_ui_sync_sel(void)
     gm_v[GU_MPOS] = be_mpos[song.sel % NTRK];          /* (the MORPH page: the selected track's own state; CAP rests at "--") */
     gm_v[GU_MON] = be_mon[song.sel % NTRK];
     gm_v[GU_MCAPA] = gm_v[GU_MCAPB] = 0;
+    gm_v[GU_MOVE] = be_move;                           /* (LIVE: the session's MOVE, whoever wrote it last) */
 }
 
 /* every UI frame: the runtime's main-loop work, and what became of the requests (said once each) */

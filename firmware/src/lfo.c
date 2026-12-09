@@ -47,6 +47,25 @@ static uint32_t lfo_dest_param(uint32_t dest)
 }
 
 #if GRIND_NATIVE
+/* BE06 MOVE: the knobs whose LFO contribution MOVE scales (a positive list; R.TUN, which writes no knob, is scaled in
+ * lfo_track). Continuous knobs only: the generic FM voice's TUNE MOD INDEX MDEC DCY FBK (not RATIO E3, a ratio table, nor VEL
+ * E7), LEVEL PAN, the resonator's DECAY MIX TONE POS and STRCT on STRNG / PIPE / MODAL (not CHORD's chord type), FILTER CUT RESO,
+ * SRR, the sends, the INSERT's MIX and its A B C for the type it runs unambiguously: the drives and swept ones, SINE, CRUSH's
+ * LPF (not BITS / RATE, steps). Anything else keeps the legacy contribution at every MOVE. */
+static int lfo_move_ok(const track_t *t, uint32_t pid)
+{
+    if (pid >= P_E0 && pid <= P_E7)
+        return t->p[P_MODEL] == DM_FM && pid != P_E3 && pid != P_E7;
+    if (pid == P_RSTRCT)
+        return t->p[P_RMODEL] == RS_STRNG || t->p[P_RMODEL] == RS_PIPE || t->p[P_RMODEL] == RS_MODAL;
+    if (pid >= P_IA && pid <= P_IC) {
+        int ty = ins_eff_type((uint32_t)(t - trk));
+        return ty > IT_OFF && (ty != IT_CRUSH || pid == P_IC);
+    }
+    return pid == P_LEVEL || pid == P_PAN || pid == P_RDECAY || pid == P_RMIX || pid == P_RTONE || pid == P_RPOS ||
+           pid == P_FCUT || pid == P_FRESO || pid == P_SRR || (pid >= P_DIST && pid <= P_REV) || pid == P_IMIX;
+}
+
 static __attribute__((noinline)) uint32_t lfo_sync_fraction(uint32_t period96)
 {
     /* floor(UINT32_MAX * 96 / period96) with 32-bit divides. With a fractional period, ticks <= 144
@@ -241,6 +260,17 @@ static void lfo_track(track_t *t, uint32_t n)
         lfo_slot(t, 2, acc);
     if (used & 8u)
         lfo_slot(t, 3, acc);
+#if GRIND_NATIVE
+    {
+        uint32_t mv = be_move;                            /* BE06 MOVE: one byte, read once (the main loop writes it under the guard) */
+        if (mv != 100u) {                                 /* (100: the original arithmetic, untouched) */
+            t->rfine = be_scale_delta(t->rfine, mv);      /* R.TUN: the slots' summed fine pitch, scaled once */
+            for (k = 0; k < t->lnum; k++)
+                if (lfo_move_ok(t, t->lpid[k]))
+                    acc[k] = be_scale_delta(acc[k], mv);  /* the summed contribution, before the clamp around the set value */
+        }
+    }
+#endif
     for (k = 0; k < t->lnum; k++) {
         const param_desc_t *d = track_desc(t, t->lpid[k]);
         t->lval[k] = (int16_t)clamp(t->lsave[k] + acc[k], d->min, d->max);
@@ -265,7 +295,7 @@ static int32_t lfo_delta_unclamped(const track_t *t, uint32_t pid)
         acc += t->lfo[t->p[LS_ID[s][LS_SRC]] ? 1 : 0].out * clamp(t->p[LS_ID[s][LS_DEPTH]], -64, 64) / 64 *
                (d->max - d->min) / 32767;
     }
-    return acc;
+    return lfo_move_ok(t, pid) ? be_scale_delta(acc, be_move) : acc;   /* BE06 MOVE: the same factor as lfo_track, once */
 }
 #endif
 
@@ -354,6 +384,10 @@ static int lfo_live(const track_t *t, uint32_t pid, int32_t *val)
     }
     if (!hit)
         return 0;
+#if GRIND_NATIVE
+    if (pid != P_RTUNE && lfo_move_ok(t, pid))
+        sum = be_scale_delta(sum, be_move);               /* BE06 MOVE: what lfo_track wrote (R.TUN's rfine is scaled already) */
+#endif
     *val = pid == P_RTUNE ? clamp(t->p[P_RTUNE] + t->rfine / 256, 24, 96) : clamp(t->p[pid] + sum, d->min, d->max);
     return 1;
 }
