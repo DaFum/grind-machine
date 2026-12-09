@@ -407,6 +407,114 @@ static void morph_state_is_session_owned(void)
     check("SOUND MORPH is session state: commits and undo keep it, a project load or pattern switch clears it", ok);
 }
 
+/* FM endpoints A (INDEX 20) and B (INDEX 100) captured on SEL and ON: a valid, compatible morph pair */
+static uint32_t morph_on(void)
+{
+    uint32_t ok = 1;
+    drum_set_model(&trk[SEL], DM_FM);
+    trk[SEL].p[P_E2] = 20;
+    ok &= be_morph_capture(SEL, 0) == GM_OK;
+    trk[SEL].p[P_E2] = 100;
+    ok &= be_morph_capture(SEL, 1) == GM_OK;
+    ok &= be_morph_set_on(SEL, 1) == GM_OK && be_mon[SEL] == 1;
+    return ok;
+}
+
+/* the queued candidate crosses the END of the longest pattern (cue_tick, the real boundary) */
+static uint32_t commit_at_end(void)
+{
+    uint32_t k, len = 0, longest = 0, commits = gm_runtime_commits();
+    for (k = 0; k < NTRK; k++) {
+        trk[k].seq_pos = trk[k].seq_idx = trk[k].seq_rem = trk[k].seq_cnt = 0;
+        if ((uint32_t)trk[k].p[P_SLEN] > len) {
+            len = (uint32_t)trk[k].p[P_SLEN];
+            longest = k;
+        }
+    }
+    trk[longest].seq_idx = len - 1u;
+    cue_tick(64, 1u << 20, 0);
+    song.playing = 0;
+    return gm_runtime_commits() == commits + 1u && cue.q_gm == 0;
+}
+
+/* BE06 integration: POS and MOVE are live session controls. Turned while a mutation is READY they neither drop it nor
+ * are overwritten when it publishes: after the commit POS is the turned 80 and MOVE the last value (100, after 0). */
+static void live_controls_survive_a_pending_commit(void)
+{
+    uint32_t ok, pos0, move0;
+    fresh();
+    ok = morph_on();
+    pos0 = be_mpos[SEL];
+    move0 = be_move;
+    ok &= pos0 != 80u && move0 != 0u;
+    ok &= submit_live(SEL, BE_RHY | BE_TIME) == GM_OK;
+    song.playing = 1;
+    gm_runtime_poll();
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY && cue.q_gm == 1;
+    be_morph_set_pos(SEL, 80);
+    be_move_set(0);
+    ok &= be_mpos[SEL] == 80 && be_move == 0 && gmrt.ctl.stage_state == GM_STAGE_READY && cue.q_gm == 1;
+    be_move_set(100);                                             /* later: MOVE back up */
+    ok &= be_move == 100 && gmrt.ctl.stage_state == GM_STAGE_READY && cue.q_gm == 1;
+    ok &= commit_at_end();
+    ok &= be_mpos[SEL] == 80 && be_move == 100 && be_mon[SEL] == 1;
+    check("POS and MOVE turned while a mutation is READY: it still commits, POS stays 80 and MOVE the last value", ok);
+}
+
+/* BE06 integration: a context switch (a project load or a cue's pattern switch: gm_context_isr) resets every session
+ * control that belonged to the old context, keeps the player's layer locks and starts a new token epoch; an ordinary STOP is
+ * not a context switch and keeps a valid UNDO. */
+static void context_switch_resets_the_session_but_stop_keeps_undo(void)
+{
+    be_recipe d;
+    snap_t before;
+    uint32_t ok, e0, r0, e1, r1;
+    fresh();
+    drum_set_model(&trk[SEL], DM_FM);                             /* (the timbre recipe drives the FM model) */
+    ok = gm_runtime_submit(&gmrt.ctl.active_config, GM_BOUNDARY_PATTERN, GM_REQUEST_STYLE) == GM_OK;
+    settle();
+    ok &= be_cfg_known;                                           /* a known config: the identity of what made the pattern */
+    ok &= be_recipe_set(SEL, BE_SET_CURVE, BE_ALTERNATE) == GM_OK && be_recipe_set(SEL, BE_SET_AMOUNT, 20) == GM_OK;
+    ok &= morph_on();
+    be_morph_set_pos(SEL, 70);
+    be_move_set(150);
+    be_lock_set(SEL, BE_TMBR, 1);
+    be_lock_set(SEL + 1u, BE_TIME, 1);
+    ok &= submit_live(SEL, BE_RHY | BE_TIME) == GM_OK;
+    song.playing = 1;
+    gm_runtime_poll();
+    ok &= gmrt.ctl.stage_state == GM_STAGE_READY && cue.q_gm == 1;   /* a pending candidate */
+    be_recipe_init(&d, gmrt.ctl.active_config.seed, SEL);
+    d.locks = BE_TMBR;
+    ok &= memcmp(&be_act[SEL], &d, sizeof d) != 0 && be_cfg_known;   /* (set: the values to see go away) */
+    ok &= be_mon[SEL] == 1 && be_mpos[SEL] == 70 && be_move == 150 && (be_ep[SEL][0].flags & BE_EP_VALID) &&
+          (be_ep[SEL][1].flags & BE_EP_VALID);
+    be_sx_token(&e0, &r0);
+    fm1_irq_off();
+    gm_context_isr();                                             /* a project load or a cue's pattern switch */
+    fm1_irq_on();
+    song.playing = 0;
+    be_sx_token(&e1, &r1);
+    ok &= !(be_ep[SEL][0].flags & BE_EP_VALID) && !(be_ep[SEL][1].flags & BE_EP_VALID) && be_mpos[SEL] == 0 && be_mon[SEL] == 0;
+    ok &= !memcmp(&be_act[SEL], &d, sizeof d) && !memcmp(&be_undo[SEL], &d, sizeof d) && !be_cfg_known;
+    ok &= gmrt.ctl.stage_state != GM_STAGE_READY && cue.q_gm == 0;   /* the candidate is cancelled */
+    ok &= be_move == 100;
+    ok &= be_act[SEL].locks == BE_TMBR && be_act[SEL + 1u].locks == BE_TIME;
+    ok &= e1 != e0;
+    check("a context switch resets endpoints, POS, ON, recipe, identity and MOVE, cancels the candidate, keeps the locks, new epoch", ok);
+
+    fresh();
+    take(&before);
+    ok = submit_live(SEL, BE_RHY | BE_TIME) == GM_OK;
+    settle();
+    ok &= gm_runtime_commits() == 1u && gmrt.undo_ok && !track_same(&before, SEL);   /* a commit with a valid UNDO */
+    song.playing = 1;
+    seq_stop();                                                   /* an ordinary STOP: not a context switch */
+    ok &= !song.playing && gmrt.undo_ok;
+    ok &= gm_runtime_undo() == 1 && track_same(&before, SEL);
+    check("an ordinary STOP keeps a valid UNDO, and the UNDO still restores the pattern", ok);
+}
+
 static void dropped_candidate_says_not_applied(void)
 {
     uint32_t ok = 1;
@@ -1465,6 +1573,8 @@ int main(void)
     commit_records_the_config_that_made_it();
     layer_locks_survive_a_context_change();
     morph_state_is_session_owned();
+    live_controls_survive_a_pending_commit();
+    context_switch_resets_the_session_but_stop_keeps_undo();
     dropped_candidate_says_not_applied();
     song_start_between_submit_and_commit();
     tempo_follows_the_panel();
