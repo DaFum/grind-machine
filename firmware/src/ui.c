@@ -712,6 +712,7 @@ static void init_all(void)
     perf_k[0] = perf_k[1] = perf_k[2] = perf_k[3] = 0;   /* PERFORM's knob effects off (spec §7) */
 #if GRIND_NATIVE
     gm_macros_reset();                                  /* SINK, SWELL, VARY off too */
+    be_move = BE_MOVE_NEUTRAL;                          /* BE06: MOVE is a session value, not a macro: back to 100 (the epoch above already moved) */
 #endif
     fm1_irq_on();
     ui.bank = 0;

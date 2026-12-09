@@ -727,6 +727,16 @@ static void context_tests(void)
     fresh("context");
     run("a context reset (a cue's pattern, a project)", 2, ctx_isr);
     run("INIT ALL", 2, ctx_init_all);
+    {   /* BE06: INIT ALL (the real init_all(), not be_reset) returns MOVE to 100 and ends the old session token */
+        uint32_t e0, r0, e1, r1;
+        be_move_set(150);
+        check_("(MOVE is 150 before INIT ALL)", be_move == 150u);
+        be_sx_token(&e0, &r0);
+        init_all();
+        be_sx_token(&e1, &r1);
+        check_("INIT ALL: MOVE back to 100", be_move == 100u);
+        check_("INIT ALL: a new session epoch", e1 != e0);
+    }
     run("a project loaded", 2, ctx_load);
     run("the runtime reset", 2, ctx_runtime_reset);
 }
