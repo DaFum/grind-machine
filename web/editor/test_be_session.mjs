@@ -179,17 +179,14 @@ export async function runBeTests(log = console.log) {
     ok(c?.rc === RC.REFUSED && c?.detail === DETAIL.INVALID && m.be.rec[10] === 100, "mock T14 COMMIT: MOVE 150 refused (rc 2 detail 26), MOVE stays 100");
     // the model: the summary shows MOVE, Apply is refused before any BE_SET
     const mo = new SessionModel(s);
-    ok(mo.loadFile(m150imp) && mo.state === "loaded" && /MOVE 150%/.test(mo.message) && /cannot apply MOVE/.test(mo.message) && mo.file.moveOk === false,
+    ok(mo.loadFile(m150imp) && mo.state === "loaded" && /MOVE 150%/.test(mo.message) && /cannot apply MOVE/.test(mo.message) && !mo.canApplyFile,
       "model on a T14 firmware: the loaded file shows MOVE 150% and says it cannot be applied");
-    mo.refreshMove();
-    ok(mo.file.moveOk === false && /cannot apply MOVE/.test(mo.message), "model on a T14 firmware: drawing again without a reconnect keeps the refusal");
+    ok(!mo.canApplyFile && /cannot apply MOVE/.test(mo.message), "model on a T14 firmware: drawing again without a reconnect keeps the refusal");
     s.info = { ...s.info, caps: s.info.caps | P.CAP.BE_MOVE };   // a reconnect to a firmware with 0x800: the INFO is replaced
-    mo.refreshMove();
-    ok(mo.file.moveOk === true && !/cannot apply|Apply is refused/.test(mo.message) && /MOVE 150%/.test(mo.message),
+    ok(mo.canApplyFile && !/cannot apply|Apply is refused/.test(mo.message) && /MOVE 150%/.test(mo.message),
       "model after a reconnect to a firmware with 0x800: the loaded file is applicable and the warning is gone");
     s.info = { ...s.info, caps: s.info.caps & ~P.CAP.BE_MOVE };   // and back to a T14 firmware
-    mo.refreshMove();
-    ok(mo.file.moveOk === false && /cannot apply MOVE/.test(mo.message), "model after a reconnect to a T14 firmware: refused again");
+    ok(!mo.canApplyFile && /cannot apply MOVE/.test(mo.message), "model after a reconnect to a T14 firmware: refused again");
     // the Apply confirmation names the global MOVE and qualifies UNDO, for a package and a bare record, from the file (not the status line)
     {
       const ctx = applyConfirmText(mo.file);
@@ -205,13 +202,23 @@ export async function runBeTests(log = console.log) {
     // the file is kept while the device session is read (state "held"): eligibility still follows the INFO, the read result stays
     await mo.exportNow();
     const heldMsg = mo.message;
-    ok(mo.state === "held" && mo.file && mo.file.moveOk === false, "load on a T14 firmware, then read the device session: the file is kept, not applicable");
+    ok(mo.state === "held" && mo.file && !mo.canApplyFile, "load on a T14 firmware, then read the device session: the file is kept, not applicable");
     s.info = { ...s.info, caps: s.info.caps | P.CAP.BE_MOVE };
-    mo.refreshMove();
-    ok(mo.state === "held" && mo.file.moveOk === true && mo.message === heldMsg, "held, then a reconnect to 0x800: applicable, the read message is not overwritten");
+    ok(mo.state === "held" && mo.canApplyFile && mo.message === heldMsg, "held, then a reconnect to 0x800: applicable, the read message is not overwritten");
     s.info = { ...s.info, caps: s.info.caps & ~P.CAP.BE_MOVE };
-    mo.refreshMove();
-    ok(mo.state === "held" && mo.file.moveOk === false && mo.message === heldMsg, "held, then back to a T14 firmware: not applicable again, message untouched");
+    ok(mo.state === "held" && !mo.canApplyFile && mo.message === heldMsg, "held, then back to a T14 firmware: not applicable again, message untouched");
+    // a cancelled guard keeps its own message while the capabilities change under it (the file notice is only derived while it is the message)
+    {
+      const mc = new SessionModel(s);
+      mc.loadFile(m150imp);
+      s.info = { ...s.info, caps: s.info.caps | P.CAP.BE_MOVE };
+      mc.guard = async () => false;
+      const sentBefore = m.received.length;
+      ok(await mc.apply({ metadataOnly: true }) === null && mc.state === "loaded" && /^Cancelled: the import was not started/.test(mc.message) && m.received.length === sentBefore,
+        "a cancelled guard: its message stays and nothing is sent");
+      s.info = { ...s.info, caps: s.info.caps & ~P.CAP.BE_MOVE };
+      ok(/^Cancelled/.test(mc.message) && !mc.canApplyFile, "(a later capability change neither rewrites the message nor leaves the file applicable)");
+    }
     const n1 = m.received.length;
     ok(await mo.apply({ metadataOnly: true }) === null && mo.state === "error" && /update the FM-1/.test(mo.message) && calls(m, n1, CMD.BE_SET).length === 0,
       "model on a T14 firmware: Apply refused with words, no BE_SET");
@@ -221,7 +228,7 @@ export async function runBeTests(log = console.log) {
     const { m, s } = await start();
     const mo = new SessionModel(s);
     const m150imp = (() => { const x = decodeSession(gimp); x.move = 150; return encodeSession(x); })();
-    ok(mo.loadFile(m150imp) && /MOVE 150%/.test(mo.message) && !/cannot apply/.test(mo.message) && mo.file.moveOk === true, "model with 0x800: the summary shows MOVE 150%, no warning");
+    ok(mo.loadFile(m150imp) && /MOVE 150%/.test(mo.message) && !/cannot apply/.test(mo.message) && mo.canApplyFile, "model with 0x800: the summary shows MOVE 150%, no warning");
     const r = await mo.apply({ metadataOnly: true });
     ok(r && mo.state === "done" && m.be.rec[10] === 150, "model with 0x800: Apply sets MOVE 150, verified");
     s.close();

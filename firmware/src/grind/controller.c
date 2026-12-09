@@ -93,7 +93,8 @@ void gm_ctl_commit(gm_controller *c, uint32_t revision)
     if (c->stage_state != GM_STAGE_READING || c->stage_req.revision != revision)
         return;
     c->active_revision = revision;
-    c->active_config = c->stage_req.config;
+    if (c->stage_req.kind != GM_REQUEST_BE_LAYER)        /* (a layer mutation changes the pattern, not which generator made it) */
+        c->active_config = c->stage_req.config;
     c->native_revision++;                                    /* (the base changed: whatever was made from the old one
                                                               * is stale) */
     c->acked_revision = revision;

@@ -32,7 +32,7 @@ typedef enum {
 typedef struct {
     uint32_t native_revision;   /* every accepted change of the live pattern: a manual edit, an import, a commit */
     uint32_t active_revision;   /* the request whose result is live (0: none yet) */
-    gm_config active_config;
+    gm_config active_config;    /* the generator config of the live pattern; a BE_LAYER commit leaves it as it was */
     gm_request pending;         /* the one latest request; has_pending says whether it exists */
     gm_request stage_req;       /* what the stage was made for */
     uint8_t has_pending, stage_state;

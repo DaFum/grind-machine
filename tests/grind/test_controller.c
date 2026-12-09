@@ -29,7 +29,7 @@ static gm_controller fresh(void)
 {
     gm_config a;
     gm_controller c;
-    gm_factory_config(0, &a);
+    assert(gm_factory_config(1, &a) == GM_OK);            /* (id 0 is refused and leaves `a` unwritten) */
     gm_ctl_init(&c, &a);
     return c;
 }
@@ -204,6 +204,34 @@ static void invalid_and_wrap(void)
     check("controller: an invalid config never queues; revisions wrap past 2^32 without a stale or lost commit", ok);
 }
 
+/* S35-F01: a layer request changes the pattern but not which generator made it: its commit keeps active_config and
+ * still advances every other field; a whole-pattern request installs its config. */
+static void layer_commit_keeps_config(void)
+{
+    gm_controller c = fresh();
+    gm_config before = c.active_config;
+    gm_request r = req(&c, 1, 0), got;
+    uint32_t base = c.native_revision, ok = 1;
+    r.kind = GM_REQUEST_BE_LAYER;                         /* (req() stages factory config 2, the live one is factory 1) */
+    ok &= memcmp(&r.config, &before, sizeof before) != 0;  /* the fixture really differs from the live config */
+    ok &= gm_ctl_submit(&c, &r) == GM_OK && gm_ctl_begin(&c, &got) == GM_OK && gm_ctl_finish(&c, 1, GM_OK) == GM_OK;
+    ok &= gm_ctl_consume(&c, 1) == 1;
+    gm_ctl_commit(&c, 1);
+    ok &= memcmp(&c.active_config, &before, sizeof before) == 0;       /* the live generator identity stays */
+    ok &= c.active_revision == 1 && c.acked_revision == 1 && c.native_revision == base + 1u && c.commits == 1u;
+    ok &= c.stage_state == GM_STAGE_RETIRED && gm_ctl_reconcile(&c) == 1;
+    check("controller: a layer request commits without replacing active_config, every other field advances", ok);
+
+    c = fresh();
+    r = req(&c, 1, 0);
+    r.kind = GM_REQUEST_MORPH;
+    ok = gm_ctl_submit(&c, &r) == GM_OK && gm_ctl_begin(&c, &got) == GM_OK && gm_ctl_finish(&c, 1, GM_OK) == GM_OK;
+    ok &= gm_ctl_consume(&c, 1) == 1;
+    gm_ctl_commit(&c, 1);
+    ok &= memcmp(&c.active_config, &r.config, sizeof r.config) == 0 && memcmp(&c.active_config, &before, sizeof before) != 0;
+    check("controller: a whole-pattern request still installs its config", ok);
+}
+
 int main(void)
 {
     happy_path();
@@ -217,6 +245,7 @@ int main(void)
     superseded_while_writing();
     revision_zero_is_no_request();
     invalid_and_wrap();
+    layer_commit_keeps_config();
     printf("test_controller: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
 }

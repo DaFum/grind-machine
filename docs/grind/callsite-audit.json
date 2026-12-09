@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "840f3a8cb544a7fcbf244668dcc8ecee8730a2b3",
+  "firmware_tree": "4c9ff3e86a56ab60b55c5fc3289397bf88aac74c",
   "integration_points": [
     {
       "area": "sequencer",
@@ -556,7 +556,7 @@
       "owner": "ISR or main loop with the IRQ off; drops pending requests and the session scratch import",
       "callers": [
         "firmware/src/cue.c:190",
-        "firmware/src/grind/be_runtime.c:755",
+        "firmware/src/grind/be_runtime.c:749",
         "firmware/src/grind/runtime.c:119",
         "firmware/src/grind/runtime.c:181",
         "firmware/src/grind/ui.c:338"
