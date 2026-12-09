@@ -13,7 +13,6 @@ static be_patch be_pend, be_stage;    /* the one request's scope (main loop writ
 static gm_config be_undo_cfg;         /* the generator config that belongs to gmrt.undo (swapped with it) */
 static uint64_t be_events_seen;       /* the steps of the selected track the pending mutation already protects as events */
 static uint8_t be_last_was_be;          /* the last commit the hook saw was a layer mutation (what the panel says about it) */
-static uint8_t be_commit_was_be;       /* the commit being made is a layer mutation (hook to post-hook) */
 static uint8_t be_events_known;       /* be_events_seen is the mask the candidate was made with (set by be_build) */
 static uint8_t be_cfg_known, be_undo_known;   /* active_config (be_undo_cfg) made the live (undo) pattern; else it is only a boot or load default */
 
@@ -662,7 +661,7 @@ static void be_commit_hook(void)
     be_undo_known = be_cfg_known;
     be_last_was_be = gmrt.ctl.stage_req.kind == GM_REQUEST_BE_LAYER;
     if (be_last_was_be) {
-        be_commit_was_be = 1;                             /* (a track's layers are not a style: the live config and its known bit stay, see be_post_commit) */
+        /* (a track's layers are not a style: gm_ctl_commit keeps the live config, and its known bit stays) */
         if (be_stage.request == gmrt.ctl.stage_req.revision && be_stage.track < NTRK) {
             be_recipe *a = &be_act[be_stage.track];           /* (only the fields the request's layers own: a lock or a TIMBRE knob set while the
                                                                * candidate waited is the player's, not the patch's) */
@@ -681,7 +680,6 @@ static void be_commit_hook(void)
         }
         return;
     }
-    be_commit_was_be = 0;
     be_cfg_known = 1;                                     /* a whole pattern was generated from stage_req.config */
     if (gmrt.ctl.stage_req.kind == GM_REQUEST_STYLE ||    /* a new style is a new pattern: the recipe history starts over (the locks stay) */
         gmrt.ctl.stage_req.config.algorithm != gmrt.ctl.active_config.algorithm ||    /* (also when a WHEN turn replaced the queued STYLE request with a MORPH of the new style) */
@@ -699,21 +697,17 @@ static void be_commit_hook(void)
     }
 }
 
-/* After gm_ctl_commit (same guard): a layer mutation does not change which generator made the pattern. */
+/* After gm_ctl_commit (same guard): the commit's mark for the screen and the pixel scene. */
 static void be_post_commit(void)
 {
     gm_note.commits = gmrt.ctl.commits;                   /* the commit just made: its identity after the revision bump */
     gm_note.native_revision = gmrt.ctl.native_revision;
     gm_note.undo_id = gmrt.undo_id;
     gm_note.kind = (uint8_t)gmrt.ctl.stage_req.kind;
-    gm_note.bpm = gmrt.ctl.stage_req.config.bpm;         /* (before a layer commit restores be_undo_cfg below) */
+    gm_note.bpm = gmrt.ctl.stage_req.config.bpm;         /* (the request's tempo: a layer commit keeps active_config's) */
     gm_note.track = be_last_was_be && be_stage.track < NTRK ? be_stage.track : 0xFFu;
     gm_note.layers = be_last_was_be ? be_stage.layers : (uint8_t)(BE_RHY | BE_TIME);
     gm_note.valid = 1;
-    if (be_commit_was_be) {
-        gmrt.ctl.active_config = be_undo_cfg;
-        be_commit_was_be = 0;
-    }
 }
 
 /* UNDO / REDO (IRQ off): the recipes swap with the bytes, so a second one undoes the first. */

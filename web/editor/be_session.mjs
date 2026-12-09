@@ -346,7 +346,12 @@ export function parseSessionFile(bytes) {
  * written without apply(): a package is applied against its OWN basis; a bare record has none and needs
  * apply({ metadataOnly: true }). The held export is never used as the file's basis. */
 export class SessionModel {
-  constructor(session) { this.session = session; this.state = "idle"; this.message = ""; this.held = null; this.file = null; this.seq = 0; this.guard = null; }
+  #msg = "";   // null: the loaded file's own notice is showing, derived from the live INFO each time it is read
+  constructor(session) { this.session = session; this.state = "idle"; this.held = null; this.file = null; this.seq = 0; this.guard = null; }
+  get message() { return this.#msg === null && this.file ? this.#loadedMessage() : this.#msg ?? ""; }
+  set message(v) { this.#msg = v; }
+  /** may the loaded file be applied to the connected firmware right now? Derived from the current INFO, never cached: a reconnect changes it */
+  get canApplyFile() { return !!this.file && canApplyMove(this.session, this.file.move); }
   /** a transfer is about to start: the tab's clockGuard (playing with SYNC out on: Stop / Continue / Cancel). false: nothing is sent */
   async #go(what) {
     if (this.guard && !(await this.guard())) {
@@ -398,28 +403,16 @@ export class SessionModel {
       this.file.summary = sessionSummary(ses);
       this.file.move = ses.move;
       this.state = "loaded";
-      this.#loadedMessage();
+      this.message = null;                                // (the file's own notice, see the message getter)
       return true;
     } catch (e) { return this.#fail(e); }
   }
-  /** the loaded file's status line, from the capabilities the connected firmware has right now (MOVE support is read again, never kept from load time) */
+  /** the loaded file's status line, from the capabilities the connected firmware has right now */
   #loadedMessage() {
     const f = this.file;
-    f.moveOk = canApplyMove(this.session, f.move);
-    this.message = (f.kind === "package" ? `Session package read (${f.summary}): press Apply to send it to the FM-1. ${REFS_NOTE}`
+    return (f.kind === "package" ? `Session package read (${f.summary}): press Apply to send it to the FM-1. ${REFS_NOTE}`
       : `Bare record read (${f.summary}, no basis): its patterns and knobs cannot be checked. Apply needs your confirmation. ${REFS_NOTE}`)
-      + (f.moveOk ? "" : ` ${moveUnsupported(f.move).message.replace(" Nothing was sent.", " Apply is refused.")}`);
-  }
-  /** the panel calls this before it draws: a reconnect may have replaced the INFO the file was checked against. The file's eligibility
-   * follows the current INFO in every state that keeps the file (loaded, held, done ...); the status line is rewritten only while the
-   * file's own message is showing, so a read or apply result is never overwritten. */
-  refreshMove() {
-    const f = this.file;
-    if (!f) return;
-    const ok = canApplyMove(this.session, f.move);
-    if (ok === f.moveOk) return;
-    if (this.state === "loaded") this.#loadedMessage();
-    else f.moveOk = ok;
+      + (this.canApplyFile ? "" : ` ${moveUnsupported(f.move).message.replace(" Nothing was sent.", " Apply is refused.")}`);
   }
   /** forget the loaded file (a new choice is being read, or the user cleared it) */
   clearFile() { this.file = null; if (this.state === "loaded") { this.state = this.held ? "held" : "idle"; this.message = ""; } }
