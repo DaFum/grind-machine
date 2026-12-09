@@ -291,6 +291,17 @@ static __attribute__((noinline)) void ins_swept(ins_t *s, const track_t *t, int3
     }
 }
 
+#if GRIND_NATIVE
+/* BE06 MOVE (lfo.c): the type track k's INSERT runs from its next block, read-only. The selected TYPE when the running one is it
+ * or has faded out (track_insert takes the new one from rest), -1 while another type still fades out (A B C are ambiguous). */
+static int ins_eff_type(uint32_t k)
+{
+    const ins_t *s = &ins[k % NTRK];
+    int32_t ty = clamp(trk[k % NTRK].p[P_ITYPE], 0, IT_N - 1);
+    return s->type == ty || !s->w ? (int)ty : -1;
+}
+#endif
+
 /* the track's INSERT on its block b (mix_part, after DIST): nothing while TYPE is OFF or MIX is 0 and faded */
 static __attribute__((noinline)) void track_insert(track_t *t, int32_t *b, uint32_t n)
 {

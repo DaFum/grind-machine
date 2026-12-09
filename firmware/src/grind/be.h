@@ -42,6 +42,9 @@ int be_recipe_valid(const be_recipe *r);
 
 /* sign(n) * floor((|n| + d/2) / d): halves round away from zero. d <= 0 is refused (0). */
 int32_t be_round_signed(int32_t n, int32_t d);
+/* BE06 MOVE: a modulation contribution scaled by move/100 (0..200), halves away from zero, widened (no wrap, saturates at
+ * the int32 range). 100 returns delta itself, 0 returns 0. */
+int32_t be_scale_delta(int32_t delta, unsigned move);
 /* The TIMBRE contour of one track at one logical step: the raw offset of the recipe's curve (-127..127, phase
  * step % span) scaled by amount/100, rounded. 0 for an invalid recipe. v1 contour math (curve, range and the
  * CHAOTIC mix are versioned with the recipe); the TIMBRE flag is the caller's switch, not read here. */

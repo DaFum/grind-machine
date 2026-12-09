@@ -38,6 +38,19 @@ int32_t be_round_signed(int32_t n, int32_t d)
     return (int32_t)(n < 0 ? -q : q);                   /* (the sign before the narrowing: INT32_MIN / 1 is representable) */
 }
 
+int32_t be_scale_delta(int32_t delta, unsigned move)
+{
+    if (move == 100u)
+        return delta;                                     /* (neutral: the contribution exactly as it was) */
+    if (!move)
+        return 0;
+    int64_t p = (int64_t)delta * (int64_t)move;           /* (widened: no signed wrap at any delta) */
+    int64_t q = ((p < 0 ? -p : p) + 50) / 100;            /* halves away from zero, as be_round_signed */
+    if (p < 0)
+        q = -q;
+    return q > INT32_MAX ? INT32_MAX : q < INT32_MIN ? INT32_MIN : (int32_t)q;
+}
+
 /* The raw offset of the curve at phase i of a span (-127..127). */
 static int32_t be_raw_offset(const be_recipe *r, uint8_t track, unsigned i)
 {

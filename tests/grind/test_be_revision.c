@@ -77,6 +77,7 @@ static uint32_t oracle(void)
     }
     hb(&mo.b, sizeof mo.b);                               /* locks, motion events and the play mask */
     hb(gmrt.lock, sizeof gmrt.lock);                      /* KEEP */
+    hv(be_move);                                          /* BE06 T15: MOVE, a session global */
     return H;
 }
 
@@ -434,6 +435,8 @@ static void layer_lock_off(void) { be_lock_set(K, BE_RHY, 0); }
 
 /* ---- recipes and SOUND MORPH */
 static void recipe_curve(void) { be_recipe_set(K, BE_SET_CURVE, (uint8_t)((be_act[K].curve + 1u) % BE_CURVE_N)); }
+static void move_other(void) { be_move_set(be_move == 60u ? 140u : 60u); }
+static void move_same(void) { be_move_set(be_move); }
 static void recipe_curve_same(void) { be_recipe_set(K, BE_SET_CURVE, be_act[K].curve); }
 static void recipe_mode(void) { be_recipe_set(K, BE_SET_MODE, BE_GROWL); }
 static void recipe_mode_same(void) { be_recipe_set(K, BE_SET_MODE, BE_GROWL); }
@@ -665,6 +668,8 @@ static void sound_tests(void)
     fresh("recipe");
     run("TIMBRE CURVE changed", 1, recipe_curve);
     run("TIMBRE CURVE to the same value", 0, recipe_curve_same);
+    run("MOVE to another value", 1, move_other);
+    run("MOVE to the same value", 0, move_same);
     run("BRUTAL MODE changed", 1, recipe_mode);
     run("BRUTAL MODE to the same value", 0, recipe_mode_same);
     run("BRUT changed", 1, recipe_brut);
