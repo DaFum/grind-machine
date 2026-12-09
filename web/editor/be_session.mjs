@@ -399,9 +399,16 @@ export class SessionModel {
       : `Bare record read (${f.summary}, no basis): its patterns and knobs cannot be checked. Apply needs your confirmation. ${REFS_NOTE}`)
       + (f.moveOk ? "" : ` ${moveUnsupported(f.move).message.replace(" Nothing was sent.", " Apply is refused.")}`);
   }
-  /** the panel calls this before it draws: a reconnect may have replaced the INFO the file was checked against */
+  /** the panel calls this before it draws: a reconnect may have replaced the INFO the file was checked against. The file's eligibility
+   * follows the current INFO in every state that keeps the file (loaded, held, done ...); the status line is rewritten only while the
+   * file's own message is showing, so a read or apply result is never overwritten. */
   refreshMove() {
-    if (this.file && this.state === "loaded" && canApplyMove(this.session, this.file.move) !== this.file.moveOk) this.#loadedMessage();
+    const f = this.file;
+    if (!f) return;
+    const ok = canApplyMove(this.session, f.move);
+    if (ok === f.moveOk) return;
+    if (this.state === "loaded") this.#loadedMessage();
+    else f.moveOk = ok;
   }
   /** forget the loaded file (a new choice is being read, or the user cleared it) */
   clearFile() { this.file = null; if (this.state === "loaded") { this.state = this.held ? "held" : "idle"; this.message = ""; } }

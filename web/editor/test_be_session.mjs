@@ -190,6 +190,16 @@ export async function runBeTests(log = console.log) {
     s.info = { ...s.info, caps: s.info.caps & ~P.CAP.BE_MOVE };   // and back to a T14 firmware
     mo.refreshMove();
     ok(mo.file.moveOk === false && /cannot apply MOVE/.test(mo.message), "model after a reconnect to a T14 firmware: refused again");
+    // the file is kept while the device session is read (state "held"): eligibility still follows the INFO, the read result stays
+    await mo.exportNow();
+    const heldMsg = mo.message;
+    ok(mo.state === "held" && mo.file && mo.file.moveOk === false, "load on a T14 firmware, then read the device session: the file is kept, not applicable");
+    s.info = { ...s.info, caps: s.info.caps | P.CAP.BE_MOVE };
+    mo.refreshMove();
+    ok(mo.state === "held" && mo.file.moveOk === true && mo.message === heldMsg, "held, then a reconnect to 0x800: applicable, the read message is not overwritten");
+    s.info = { ...s.info, caps: s.info.caps & ~P.CAP.BE_MOVE };
+    mo.refreshMove();
+    ok(mo.state === "held" && mo.file.moveOk === false && mo.message === heldMsg, "held, then back to a T14 firmware: not applicable again, message untouched");
     const n1 = m.received.length;
     ok(await mo.apply({ metadataOnly: true }) === null && mo.state === "error" && /update the FM-1/.test(mo.message) && calls(m, n1, CMD.BE_SET).length === 0,
       "model on a T14 firmware: Apply refused with words, no BE_SET");
