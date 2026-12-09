@@ -29,7 +29,7 @@ static gm_controller fresh(void)
 {
     gm_config a;
     gm_controller c;
-    gm_factory_config(0, &a);
+    assert(gm_factory_config(1, &a) == GM_OK);            /* (id 0 is refused and leaves `a` unwritten) */
     gm_ctl_init(&c, &a);
     return c;
 }
@@ -212,7 +212,7 @@ static void layer_commit_keeps_config(void)
     gm_config before = c.active_config;
     gm_request r = req(&c, 1, 0), got;
     uint32_t base = c.native_revision, ok = 1;
-    r.kind = GM_REQUEST_BE_LAYER;                         /* (req() stages factory config 2, not the live factory 0) */
+    r.kind = GM_REQUEST_BE_LAYER;                         /* (req() stages factory config 2, the live one is factory 1) */
     ok &= memcmp(&r.config, &before, sizeof before) != 0;  /* the fixture really differs from the live config */
     ok &= gm_ctl_submit(&c, &r) == GM_OK && gm_ctl_begin(&c, &got) == GM_OK && gm_ctl_finish(&c, 1, GM_OK) == GM_OK;
     ok &= gm_ctl_consume(&c, 1) == 1;
