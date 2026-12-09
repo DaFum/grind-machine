@@ -13,7 +13,6 @@ else
 fi
 CFLAGS="-std=c99 -O1 -g -Wall -Wextra -Werror -UNDEBUG ${GRIND_SAN_FLAGS:-}"
 CORE=firmware/src/grind
-mkdir -p "$OUT"
 
 run_test() {
     suite=$1
@@ -97,6 +96,7 @@ suite() {
         echo "$name"
     elif [ "$want" = all ] || [ "$want" = "$name" ]; then
         ran=1
+        mkdir -p "$OUT"                                   # (only a run that executes something makes the output directory)
         "$@"
     fi
 }
