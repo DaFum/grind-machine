@@ -9,7 +9,7 @@
 
 import { pathToFileURL } from "node:url";
 import * as P from "./proto.mjs";
-import { BEV1, BeError, SessionModel, baseDigest, canonBase, decodeSession, encodeSession, readBase, readExport, readStatus, writeImport } from "./be_session.mjs";
+import { BEV1, BeError, SessionModel, applyConfirmText, baseDigest, canonBase, decodeSession, encodeSession, readBase, readExport, readStatus, writeImport } from "./be_session.mjs";
 import { clockGuard } from "./session.mjs";
 import { createMockDevice, loadDeviceData } from "./mock_device.mjs";
 import { connect } from "./session.mjs";
@@ -190,6 +190,18 @@ export async function runBeTests(log = console.log) {
     s.info = { ...s.info, caps: s.info.caps & ~P.CAP.BE_MOVE };   // and back to a T14 firmware
     mo.refreshMove();
     ok(mo.file.moveOk === false && /cannot apply MOVE/.test(mo.message), "model after a reconnect to a T14 firmware: refused again");
+    // the Apply confirmation names the global MOVE and qualifies UNDO, for a package and a bare record, from the file (not the status line)
+    {
+      const ctx = applyConfirmText(mo.file);
+      ok(/MOVE is set to 150%/.test(ctx) && /all eight tracks/.test(ctx) && /changed session drops UNDO/.test(ctx) && /identical/.test(ctx) && !/Its UNDO is dropped/.test(ctx),
+        "the confirmation of the loaded MOVE 150 file names 150%, all eight tracks, and a changed session dropping UNDO");
+      const rec = applyConfirmText({ kind: "record", record: m150imp });
+      ok(/no basis/.test(rec) && /MOVE is set to 150%/.test(rec) && /all eight tracks/.test(rec), "the bare-record confirmation names MOVE 150% too");
+      const neutral = applyConfirmText({ kind: "package", record: gimp });
+      ok(/MOVE stays at 100% \(neutral\)/.test(neutral), "a neutral file says MOVE stays at 100%");
+      mo.message = "unrelated read result";   // a later status update cannot change what the confirmation says
+      ok(applyConfirmText(mo.file) === ctx, "the confirmation does not depend on the status line");
+    }
     // the file is kept while the device session is read (state "held"): eligibility still follows the INFO, the read result stays
     await mo.exportNow();
     const heldMsg = mo.message;

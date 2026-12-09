@@ -9,6 +9,8 @@ import { readFile } from "node:fs/promises";
 import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { readFile as readF } from "node:fs/promises";
+import { decodeSession, encodeSession } from "./be_session.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let chromium;
@@ -44,6 +46,24 @@ try {
   await page.setInputFiles("[data-sx-file]", { name: "bad.bev1", mimeType: "application/octet-stream", buffer: Buffer.from([1, 2, 3]) });
   await page.waitForFunction(() => /Not a session file|576/.test(document.querySelector("[data-sx-status]").textContent), null, { timeout: 5000 });
   ok(await page.evaluate(() => document.querySelector("[data-sx-apply]").disabled), "a rejected file leaves Apply disabled");
+  // a bare record with MOVE 150: Apply names the global MOVE; cancelling sends nothing; an intervening read does not change what is asked
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("[data-sx-save-record]")]);
+  const rec = new Uint8Array(await readF(await dl.path()));
+  const ses = decodeSession(rec); ses.move = 150;
+  await page.setInputFiles("[data-sx-file]", { name: "move150.bev1", mimeType: "application/octet-stream", buffer: Buffer.from(encodeSession(ses)) });
+  await page.waitForFunction(() => /MOVE 150%/.test(document.querySelector("[data-sx-status]").textContent), null, { timeout: 5000 });
+  ok(await page.evaluate(() => !document.querySelector("[data-sx-apply]").disabled), "a MOVE 150 record on a MOVE-capable mock enables Apply");
+  const asked = [];
+  page.on("dialog", async (d) => { asked.push(d.message()); await d.dismiss(); });
+  await page.click("[data-sx-apply]");
+  await page.waitForTimeout(300);
+  ok(asked.length === 1 && /MOVE is set to 150%/.test(asked[0]) && /all eight tracks/.test(asked[0]) && /drops UNDO/.test(asked[0]), "the confirmation names MOVE 150% for all eight tracks and the UNDO rule");
+  ok(await page.evaluate(() => !/Applied|Sending/.test(document.querySelector("[data-sx-status]").textContent)), "cancelling sent nothing: no apply status");
+  await page.click("[data-sx-read]");   // an intervening read: the status line changes, the selected file stays
+  await page.waitForFunction(() => /consistent/.test(document.querySelector("[data-sx-status]").textContent), null, { timeout: 10000 });
+  await page.click("[data-sx-apply]");
+  await page.waitForTimeout(300);
+  ok(asked.length === 2 && /MOVE is set to 150%/.test(asked[1]), "after an intervening read the confirmation still names MOVE 150%");
   ok(!errors.length, `no page errors (${errors.join("; ")})`);
 } finally { await browser?.close(); srv.close(); }
 console.log(failed ? `SESSION PANEL TESTS FAILED (${failed})` : `session panel tests passed (${passed})`);

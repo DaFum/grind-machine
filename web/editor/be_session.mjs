@@ -121,6 +121,17 @@ export function decodeSession(b) {
 export const canApplyMove = (session, move) => move === BEV1.MOVE_NEUTRAL || !!(session.info && (session.info.caps & CAP.BE_MOVE));
 const moveUnsupported = (move) => new BeError("unsupported", `This file sets MOVE ${move}%, and this FM-1's firmware cannot apply MOVE (protocol minor ${BE.MINOR_NO_MOVE}, no MOVE capability): update the FM-1 to a firmware with protocol minor ${BE.MINOR} first. Nothing was sent.`, { move });
 /** the one-line summary of a loaded file the panel shows */
+/** the Apply confirmation of a loaded file, from the file itself (never from the status line, which a later read may replace):
+ * it names the session-wide MOVE value and its effect on all eight tracks, and says what happens to UNDO */
+export function applyConfirmText(f) {
+  const move = f.move ?? decodeSession(f.record).move;
+  const mv = move === BEV1.MOVE_NEUTRAL ? "MOVE stays at 100% (neutral) on all eight tracks"
+    : `MOVE is set to ${move}%, a session-wide value that applies to all eight tracks`;
+  const head = f.kind === "record"
+    ? "This bare record has no basis: the FM-1's patterns and knobs cannot be checked against it. Replace the recipes, morph endpoints, KEEP and MOVE anyway?"
+    : "Replace the recipes, morph endpoints, KEEP and MOVE on the FM-1 with this session?";
+  return `${head} ${mv}. A changed session drops UNDO; a session identical to the live one changes nothing.`;
+}
 export const sessionSummary = (s) => `MOVE ${s.move}% (ALL tracks), ${s.on.filter((x) => x).length} morph${s.on.filter((x) => x).length === 1 ? "" : "s"} ON, ${s.keep.reduce((n, x) => { for (; x; x &= x - 1) n++; return n; }, 0)} KEEP steps`;
 
 /* -------------------------------------------------------------------- the base --- */
@@ -418,7 +429,7 @@ export class SessionModel {
     if (!f) { this.state = "error"; this.message = "No session file loaded."; return null; }
     const fm = decodeSession(f.record).move;
     if (!canApplyMove(this.session, fm)) { this.#fail(moveUnsupported(fm)); return null; }   // (a T14 firmware: refused here, no BE_SET)
-    if (!f.base && !metadataOnly) { this.state = "error"; this.message = "This file has no basis to check the FM-1's patterns against: confirm to apply the recipes, morphs and KEEP only."; return null; }
+    if (!f.base && !metadataOnly) { this.state = "error"; this.message = "This file has no basis to check the FM-1's patterns against: confirm to apply the recipes, morphs, KEEP and MOVE only."; return null; }
     const info = this.session.info;
     if (f.counts && info && (info.gcount !== f.counts.global || info.pcount !== f.counts.params)) {
       this.state = "mismatch"; this.message = `This package is of another parameter map (${f.counts.global} globals / ${f.counts.params} knobs; this FM-1 has ${info.gcount} / ${info.pcount}): nothing was changed.`;

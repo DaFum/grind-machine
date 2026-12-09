@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import { CAP, CMD, GRIND, GRIND_MAX, SF } from "./proto.mjs";
-import { SessionModel } from "./be_session.mjs";
+import { SessionModel, applyConfirmText } from "./be_session.mjs";
 import { clockGuard } from "./session.mjs";
 import { chooser } from "./ui.mjs";
 
@@ -135,9 +135,7 @@ function mount(panel, ctx) {
     const f = sx.file;
     if (!f || sxLoading) return;
     const meta = f.kind === "record";
-    const ask = meta
-      ? "This bare record has no basis: the FM-1's patterns and knobs cannot be checked against it. Replace the recipes, morph endpoints and KEEP anyway? Its UNDO is dropped."
-      : "Replace the recipes, morph endpoints and KEEP on the FM-1 with this session? Its UNDO is dropped.";
+    const ask = applyConfirmText(f);
     if (confirm(ask)) sxRun(() => sx.apply({ metadataOnly: meta }));
   });
   function renderSession() {
