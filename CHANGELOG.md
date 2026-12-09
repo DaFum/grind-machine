@@ -10,8 +10,10 @@ released yet are listed under Unreleased.
   `BEV1` record with a CRC. New editor commands BE_GET (32) and BE_SET (33), protocol minor 6, capability 0x400. A read is one
   coherent snapshot under a token that changes with every real edit (an unchanged write never advances it); an import is staged
   and applied at once only if nothing changed meanwhile, otherwise it is refused and nothing is written. A song chain, an external clock,
-  an upload, a restore or an update refuse a read; playing, a waiting GRIND pattern or a preset audition also refuse an import;
-  STOP/CUT, a connection change, 5 s of silence or an edit on the FM-1 end it. The applied import
+  an upload, a restore, an update or a preset audition refuse a read; playing and a waiting GRIND pattern also refuse an import;
+  STOP/CUT, a connection change, 5 s of silence or an edit on the FM-1 during the transfer end it. The stale check covers the
+  transfer in progress (and, for a package, that the patterns and knobs still equal the saved ones), not changes since the file
+  was saved. The applied import
   drops UNDO. The browser editor's GRIND tab gets a Session panel: Read session, Save package (JSON `grind-be-session`, with
   the patterns the session sits on) or Save bare record (`.bev1`, metadata only), Apply file. Sample and preset references in
   the file are not verified. No saved project format changes; `GRIND_NATIVE=0` and older firmware are unaffected (the panel

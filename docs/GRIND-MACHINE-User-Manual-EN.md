@@ -667,7 +667,7 @@ The ninth GRIND page, `MORPH` (footer `11/12`, after `BRUTAL`; `PIXEL FORGE` mov
 4. Set `POS` (0–100) with **KNOB 1**: 0 is A, 100 is B. Switch `MORPH` on with **KNOB 4**.
 5. Play the track. Each hit sounds at `POS` between A and B. A ringing voice and a roll under way keep the sound they started with.
 
-The graph says in words what is missing: `EMPTY: CAP A AND CAP B`, `A CAPTURED: CAP B`, `B CAPTURED: CAP A`, `READY: MORPH ON`, `ON: NEXT HIT AT POS`. A track on another model says `FM ONLY`; if the track's model changed since a capture the page says `MODEL MISMATCH: CAP AGAIN`.
+The graph says in words what is missing: `EMPTY: CAP A AND CAP B`, `A CAPTURED: CAP B`, `B CAPTURED: CAP A`, `READY: MORPH ON`, `ON: NEXT HIT AT POS`. A track on another model says `FM ONLY`; the two captures must also agree on `RATIO` and on the `BRUTAL` `MODE`: if either differs, or the track's model changed since a capture, the page says `MODEL MISMATCH: CAP AGAIN` and `MORPH` cannot be switched on. Continuous knobs such as `INDEX` may differ.
 
 The morph sits below **MOTION** and parameter locks: a locked or recorded value wins. It ends (`MORPH` off) on a manual edit of the base sound, **INIT SOUND**, a committed preset load, a `BRUTAL` `MODE` or `BRUT` edit or a model change. A **PRESETS** audition suspends it. The state is session state and is not saved with a project.
 
@@ -682,7 +682,7 @@ The **GRIND** tab of the editor shows a **Session (BRUTAL EVOLUTION)** panel whe
 | **Save bare record** | Saves only the 576-byte `.bev1` record. It cannot be checked against the FM-1's patterns. |
 | **Session file**, **Apply file** | Choose a file, then apply it. Nothing is sent to the FM-1 before you confirm. |
 
-Applying a session replaces the recipes, endpoints and `KEEP` on the FM-1 and drops its **UNDO**. The FM-1 takes it in one step or not at all: it is refused while a song chain runs, an external clock leads, a restore, sample upload or update is under way, the transport plays, a GRIND pattern is waiting or being made, or a preset is auditioned (a read is refused for the first five of these), and if anything changed on the FM-1 since the file was read (an edit on the panel, **STOP**, **CUT**, another connection). Then nothing is written; read the session again. Samples and presets the sound refers to are not part of the file and are not verified; an applied session stays marked as applied but unverified.
+Applying a session replaces the recipes, endpoints and `KEEP` on the FM-1 and drops its **UNDO**. The FM-1 takes it in one step or not at all: it is refused while a song chain runs, an external clock leads, a restore, sample upload or update is under way, the transport plays, a GRIND pattern is waiting or being made, or a preset is auditioned (a read is refused for all of these except the transport playing and a waiting GRIND pattern). The FM-1 also refuses if something changes while the transfer runs (an edit on the panel, **STOP**, **CUT**, another connection). Then nothing is written; read the session again. The check covers only the transfer in progress and, for a package, that the FM-1's patterns and knobs still equal the ones the package was saved with; **a file saved earlier replaces newer KEEP, recipe or morph settings** after your confirmation, and a bare record has no such check at all. Samples and presets the sound refers to are not part of the file and are not verified; an applied session stays marked as applied but unverified.
 
 ## Verification status
 
