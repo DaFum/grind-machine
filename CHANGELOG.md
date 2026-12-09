@@ -5,6 +5,23 @@ released yet are listed under Unreleased.
 
 ## Unreleased
 
+- **MOVE** (`GRIND_NATIVE=1`, BE06 T15/T16): the GRIND LIVE page gets a fourth knob, MOVE 0 to 200 % (100 neutral), shown as
+  `MOVE ALL nnn%`: one value for all tracks that scales only the LFO contribution of approved continuous destinations: the generic
+  FM model's TUNE, DECAY, INDEX, MDEC, SWEEP and FBK (not RATIO, VEL), LEVEL, PAN, the resonator's DECAY, MIX, TONE, POS and R.TUN
+  fine pitch, STRCT only on STRNG, PIPE and MODAL, filter CUT and RESO, SRR, DST/CHO/DLY/REV, the INSERT's MIX and its A, B, C by
+  the type it runs (drives, swept types, SINE; CRUSH only C; none while OFF or while another type fades out), and the TIMBRE contour
+  at the FM hit. Knob values, POS and MORPH on/off, the endpoints and the LFOs' depth, rate, phase and random state are untouched;
+  MOVE 0 does not mute the source and the LFOs keep running. Every other route (VARY, SINK, SWELL, CUT, gate and velocity, clock,
+  micro timing and swing, LFO speed and phase, discrete choices) behaves exactly as before, also at 0 %. MOVE is not saved: a
+  project saved at any MOVE is byte for byte the same, older projects load at 100, and a project load, a cue's pattern switch,
+  INIT ALL and power-on bring it back to 100. Host tests only; device and native resource figures not measured yet.
+
+- **SESSION MOVE** (`GRIND_NATIVE=1`, BE06 T16): the session record `BEV1` carries the live MOVE in header byte 10 (no layout
+  change; 201 and above is invalid). A read in which MOVE changes is stale; an import applies MOVE in the same single step as the
+  rest (a MOVE-only difference is one change, an identical import is a no-op, a changed import drops UNDO). Native builds advertise
+  capability 0x800 next to 0x400 and protocol minor 7. On firmware with 0x400 but no 0x800 the web editor refuses a file whose
+  MOVE is not 100 before it sends anything (asking to update the FM-1) and disables Apply; MOVE is never dropped silently.
+
 - **SESSION TRANSFER** (`GRIND_NATIVE=1`, BE05 T14): the USB editor can read and write the BRUTAL EVOLUTION session that lives only
   in RAM: the eight timbre recipes, the SOUND MORPH endpoints with POS and ON per track, and the KEEP mask, as one 576-byte
   `BEV1` record with a CRC. New editor commands BE_GET (32) and BE_SET (33), protocol minor 6, capability 0x400. A read is one

@@ -686,6 +686,28 @@ Applying a session replaces the recipes, endpoints and `KEEP` on the FM-1. An im
 
 **Save the session before you replace the context.** The recipes, endpoints, `POS`, `MORPH` and `KEEP` are lost when the FM-1 loads a project or a cue switches the pattern or variation, even while it stays powered on; going back to the former slot or variation does not bring them back. The layer locks (`RHY`, `TIME`, `TMBR`) are your setting and stay. A package checks that the FM-1's current patterns and knobs match the ones it was saved with but does not restore them: restore the matching project separately first.
 
+### MOVE: how far the LFOs move all tracks
+
+> **Status:** `MOVE` is BRUTAL EVOLUTION BE06 (T15/T16). It comes after the BE05 features above and is in no release or public simulator either. It is derived from source code and host tests, not heard or measured on a device.
+
+The `LIVE` page (fourth GRIND page, footer `6/12`: `SINK`, `SWELL`, `CUT`) has a fourth knob, **KNOB 4** `MOVE`, 0–200 %. The graph shows `MOVE ALL` and the value, for example `MOVE ALL 100%`: one value for all eight tracks.
+
+`MOVE` scales only how far the LFOs move a destination, not the sound you set. At 100 % everything is exactly as before. At 0 % the scaled LFO routes leave their destination at its set value; at 200 % they move it twice as far, still within the knob's range. The knob values, `MORPH` `POS` and on/off, the captured endpoints and the LFO settings (depth, rate, phase, random) are not changed. At 0 % the LFOs keep running in the background, so turning `MOVE` back up continues where they are; the sound source itself is not muted.
+
+`MOVE` scales the LFO movement of these destinations only:
+
+- on a track with the generic `FM` model: `TUNE`, `DECAY`, `INDEX`, `MDEC`, `SWEEP`, `FBK` (not `RATIO`, not `VEL`), and the `TIMBRE` contour on `INDEX`, `MDEC` or `FBK`;
+- `LEVEL`, `PAN`;
+- the resonator: `DECAY`, `MIX`, `TONE`, `POS`, the fine pitch of the `R.TUN` LFO route, and `STRCT` only with the `STRNG`, `PIPE` or `MODAL` model (not `CHORD`);
+- the filter `CUT` and `RESO`, `SRR`, and `DST`, `CHO`, `DLY` and `REV`;
+- the INSERT's `MIX`, and its A, B and C for the type it is running: the drives (`SOFT`, `HARD`, `FOLD`, `FUZZ`), the swept types (`PHASR`, `FLANG`, `CHOR`) and `SINE`; with `CRUSH` only C (the low-pass), not `BITS` and `RATE`. While the INSERT is `OFF`, or while a previous type is still fading out after a type change, A, B and C are not scaled.
+
+Everything else moves as before, also at 0 %: other models' knobs, selections and step-like values, `VARY`, `SINK`, `SWELL`, `CUT`, gate and velocity, clock, micro timing and swing, and the LFO's own speed and phase.
+
+`MOVE` is a live control: it is **not saved** with a project. A project saved at any `MOVE` is the same file as one saved at 100 %, and projects saved before `MOVE` existed load at 100 %. It returns to 100 % on a project load, a cue's pattern switch, **INIT ALL** and power-on.
+
+**MOVE in the session file.** A session file carries `MOVE` (header byte 10 of the `.bev1` record; the layout is unchanged). Reading the session takes the current `MOVE` with it; if `MOVE` changes during the read, the read is stale and you read again. Applying a file sets its `MOVE` in the same single step as the rest. A file that differs only in `MOVE` is applied once; an identical file changes nothing. Firmware with `MOVE` offers editor protocol minor 7 and capability 0x800 next to 0x400. On older firmware with session transfer but without `MOVE` (0x400 without 0x800), the editor refuses a file whose `MOVE` is not 100 % before it sends anything, says to update the FM-1, and disables **Apply file**; such a file is never applied with `MOVE` silently dropped.
+
 ## Verification status
 
 This edition documents [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) (`grind-v0.1.0-preview.19`, commit `b926606`). Its firmware matches source revision `ac8741f`. Compared with Preview .18 (`26eb6f8`) it adds TIMBRE DNA, DSP integrity evidence and BRUTAL PERC. Between Preview .10 and .18 there were also fixes to the cue handover, project restore and LFO sync, with no new control steps. The firmware shows `1.0.1`; the preview tag identifies the GRIND build. The control procedures were checked against the firmware source code, the web editor and the published GitHub Pages files. The illustrations use LCD captures from the host test's firmware renderer. The captures in `docs/manual-lcd/` still show the state of Preview .10. Page footers, colours and the LOCKS matrix therefore differ from the current display. There are no illustrations yet for TIMBRE, BRUTAL and PIXEL FORGE.
@@ -702,7 +724,8 @@ Automated browser checks in the release workflow do not replace a check on a phy
 | GRIDS | Inherited rhythm generator in the same page family as GRIND. |
 | KEEP | Temporary protection for hits and rests during GRIND generation. |
 | Morph (unreleased) | Hit-wise blend of an FM track between two captured sounds A and B (`POS`). |
-| Session (unreleased) | The RAM-only BRUTAL EVOLUTION state (recipes, morph endpoints, KEEP) that the web editor can read and apply. |
+| MOVE (unreleased) | Live knob on the `LIVE` page, 0–200 %: scales how far the LFOs move approved destinations on all tracks; 100 % is unchanged, not saved in a project. |
+| Session (unreleased) | The RAM-only BRUTAL EVOLUTION state (recipes, morph endpoints, KEEP, and MOVE on firmware that supports it) that the web editor can read and apply. |
 | Parameter lock | Sound or effect value that the sequencer uses for a specific step. |
 | Pattern | Sequence of steps of one or more tracks. |
 | PIXEL FORGE | Graphics page at the end of the ARP family, driven by style, transport and track levels. |
