@@ -385,13 +385,23 @@ export class SessionModel {
       this.file = parseSessionFile(bytes);
       const ses = decodeSession(this.file.record);
       this.file.summary = sessionSummary(ses);
-      this.file.moveOk = canApplyMove(this.session, ses.move);
+      this.file.move = ses.move;
       this.state = "loaded";
-      this.message = (this.file.kind === "package" ? `Session package read (${this.file.summary}): press Apply to send it to the FM-1. ${REFS_NOTE}`
-        : `Bare record read (${this.file.summary}, no basis): its patterns and knobs cannot be checked. Apply needs your confirmation. ${REFS_NOTE}`)
-        + (this.file.moveOk ? "" : ` ${moveUnsupported(ses.move).message.replace(" Nothing was sent.", " Apply is refused.")}`);
+      this.#loadedMessage();
       return true;
     } catch (e) { return this.#fail(e); }
+  }
+  /** the loaded file's status line, from the capabilities the connected firmware has right now (MOVE support is read again, never kept from load time) */
+  #loadedMessage() {
+    const f = this.file;
+    f.moveOk = canApplyMove(this.session, f.move);
+    this.message = (f.kind === "package" ? `Session package read (${f.summary}): press Apply to send it to the FM-1. ${REFS_NOTE}`
+      : `Bare record read (${f.summary}, no basis): its patterns and knobs cannot be checked. Apply needs your confirmation. ${REFS_NOTE}`)
+      + (f.moveOk ? "" : ` ${moveUnsupported(f.move).message.replace(" Nothing was sent.", " Apply is refused.")}`);
+  }
+  /** the panel calls this before it draws: a reconnect may have replaced the INFO the file was checked against */
+  refreshMove() {
+    if (this.file && this.state === "loaded" && canApplyMove(this.session, this.file.move) !== this.file.moveOk) this.#loadedMessage();
   }
   /** forget the loaded file (a new choice is being read, or the user cleared it) */
   clearFile() { this.file = null; if (this.state === "loaded") { this.state = this.held ? "held" : "idle"; this.message = ""; } }

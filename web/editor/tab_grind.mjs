@@ -144,6 +144,7 @@ function mount(panel, ctx) {
     const box = get("[data-session]");
     box.hidden = !sx.available;
     if (!sx.available) return;
+    sx.refreshMove();
     const off = sxBusy || writing || session.busy || !!session.restoring;
     get("[data-sx-read]").disabled = off;
     get("[data-sx-save]").disabled = off || !sx.held;

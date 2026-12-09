@@ -181,6 +181,15 @@ export async function runBeTests(log = console.log) {
     const mo = new SessionModel(s);
     ok(mo.loadFile(m150imp) && mo.state === "loaded" && /MOVE 150%/.test(mo.message) && /cannot apply MOVE/.test(mo.message) && mo.file.moveOk === false,
       "model on a T14 firmware: the loaded file shows MOVE 150% and says it cannot be applied");
+    mo.refreshMove();
+    ok(mo.file.moveOk === false && /cannot apply MOVE/.test(mo.message), "model on a T14 firmware: drawing again without a reconnect keeps the refusal");
+    s.info = { ...s.info, caps: s.info.caps | P.CAP.BE_MOVE };   // a reconnect to a firmware with 0x800: the INFO is replaced
+    mo.refreshMove();
+    ok(mo.file.moveOk === true && !/cannot apply|Apply is refused/.test(mo.message) && /MOVE 150%/.test(mo.message),
+      "model after a reconnect to a firmware with 0x800: the loaded file is applicable and the warning is gone");
+    s.info = { ...s.info, caps: s.info.caps & ~P.CAP.BE_MOVE };   // and back to a T14 firmware
+    mo.refreshMove();
+    ok(mo.file.moveOk === false && /cannot apply MOVE/.test(mo.message), "model after a reconnect to a T14 firmware: refused again");
     const n1 = m.received.length;
     ok(await mo.apply({ metadataOnly: true }) === null && mo.state === "error" && /update the FM-1/.test(mo.message) && calls(m, n1, CMD.BE_SET).length === 0,
       "model on a T14 firmware: Apply refused with words, no BE_SET");
