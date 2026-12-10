@@ -7,7 +7,14 @@
     "commit_full": "ce2b2782f00dab62db746ba869bccfc5d6c7ea92",
     "manual_edition": "1.12",
     "manual_date": "2026-12-10",
-    "firmware_tree": "92ec55461c87a398b344611e953a4a1becfc3a8d"
+    "firmware_tree": "92ec55461c87a398b344611e953a4a1becfc3a8d",
+    "reviewed_firmware_trees": [
+      {
+        "tree": "fb4bffab1e8c1446dd58615fc4a66361b577968c",
+        "change": "EH01.1: runtime.c binds cue.now to the published request (an END request no longer inherits a replaced STEP request's next-step boundary)",
+        "review": "the manuals, playbook and live-pages describe STEP as next step and END as pattern end; the fix makes the firmware do exactly that, so no document text changes. Not a published preview: the baseline above stays the documented release."
+      }
+    ]
   },
   "older_previews": {
     "grind-v0.1.0-preview.19": {
