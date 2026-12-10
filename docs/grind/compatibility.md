@@ -1,5 +1,13 @@
 # Hardware compatibility and recovery - unqualified
 
+## Current status (Preview .21), kept apart from the P01 record below
+
+- **Verified by CI and host tests:** the native firmware builds, the packages are produced, and the Native0 image stays identical to its pinned reference (see the ROADMAP resource table and the CI lanes).
+- **Published, unqualified:** `grind-v0.1.0-preview.N` packages are public previews of the Native1 build. Nothing was installed on, or measured on, a physical FM-1 by this project.
+- **Still blocked:** a hardware-qualified release. It needs measured hardware evidence, the legal asset manifest and an approved recovery path. This gate is unchanged. How to install a preview despite that is in [GRIND_INSTALL.md](../GRIND_INSTALL.md).
+
+## Historical record: P01 compatibility notes (as written at P01)
+
 User reports M-VAVE FM-1 running Felucca. Exact revision, flash ID, backup status and recovery host are unknown. Upstream `project.c` accepts 1 MiB flash JEDEC IDs 0x856014 (Puya P25Q80) and 0xB36014 (UC25HQ80); other IDs use RAM-only saves according to source. This is not evidence that either variant has been tested with GRIND MACHINE.
 
 - P01 requires no device connection or write. Native build/package and hardware stress tests have not run.

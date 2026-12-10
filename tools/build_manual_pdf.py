@@ -83,13 +83,49 @@ def _node_env():
     return env
 
 
+TEXT_SUFFIXES = {'.md', '.css', '.js', '.py', '.json'}
+
+
+def digest(data, name=''):
+    """SHA-256; text files are hashed with LF line endings so a CRLF checkout (core.autocrlf) gives the same value."""
+    if Path(name).suffix in TEXT_SUFFIXES:
+        data = data.replace(b'\r\n', b'\n')
+    return hashlib.sha256(data).hexdigest()
+
+
 def sha256(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return digest(Path(path).read_bytes(), str(path))
+
+
+def input_files(job):
+    """Every file the build reads for this job, by path: the Markdown, the images it shows, the print stylesheet and script,
+    and this builder."""
+    src = ROOT / job['src']
+    names = [job['src'], 'tools/manual_pdf/style.css', 'tools/manual_pdf/print.js', 'tools/build_manual_pdf.py']
+    names += sorted({'docs/manual-lcd/' + m for m in re.findall(r'\(manual-lcd/([^)\s]+)\)', src.read_text(encoding='utf-8'))})
+    return {n: (ROOT / n).read_bytes() for n in names}
+
+
+def preview_meta(contract=None):
+    """What the contract puts on the PDF itself (header, footer, dates)."""
+    pv = (contract or CONTRACT)['preview']
+    return {k: pv.get(k) for k in ('tag', 'commit', 'manual_edition', 'manual_date')}
+
+
+def inputs_fingerprint(files, meta):
+    """One digest over the named input files (line-ending independent for text) and the contract's preview metadata."""
+    h = hashlib.sha256()
+    for name in sorted(files):
+        h.update(f'{name}\0{digest(files[name], name)}\n'.encode())
+    h.update(json.dumps(meta, sort_keys=True).encode())
+    return h.hexdigest()
 
 
 def manifest_entry(job, pdf):
-    """Which Markdown a PDF was built from: tests/grind/test_doc_contract.py fails when either side changes alone."""
-    return {'source': job['src'], 'source_sha256': sha256(ROOT / job['src']), 'pdf': job['out'], 'pdf_sha256': sha256(pdf)}
+    """Which inputs a PDF was built from: tests/grind/test_doc_contract.py fails when the inputs or the PDF change alone."""
+    return {'source': job['src'], 'source_sha256': sha256(ROOT / job['src']),
+            'inputs_sha256': inputs_fingerprint(input_files(job), preview_meta()),
+            'pdf': job['out'], 'pdf_sha256': sha256(pdf)}
 
 
 def main():

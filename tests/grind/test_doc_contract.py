@@ -19,6 +19,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/grind'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+import build_manual_pdf  # noqa: E402
 import preview_guard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,15 +51,33 @@ def firmware_labels():
     return dict(re.findall(r'\[(GU_\w+)\]\s*=\s*\w+\("([^"]+)"', read(ROOT / 'firmware/src/grind/ui.c')))
 
 
-def page_knobs_by_footer(text):
-    """{footer: [labels in knob order]} from the manuals' page tables: | name | `N/12` | 1-4 or position | `A`, `B` | ..."""
+def page_slots_by_footer(text):
+    """{footer: {slot: label}} from the manuals' page tables (| name | `N/12` | position | `A`, `B` | ...): the explicit
+    position or range ('2', '1-4', 'none'/'keine') decides the slot of each label."""
     out = {}
     for ln in text.split('\n'):
-        m = re.match(r'\|[^|]*\|\s*`(\d{1,2}/\d{1,2})`\s*\|\s*([^|]*)\|\s*([^|]*)\|', ln)
-        if m:
-            out.setdefault(m.group(1), []).extend((m.group(2).strip(), re.findall(r'`([^`]+)`', m.group(3))) and
-                                                  re.findall(r'`([^`]+)`', m.group(3)))
+        m = re.match(r'\|[^|]*\|\s*`(\d{1,2}/\d{1,2})`\s*\|\s*([^|]*?)\s*\|\s*([^|]*)\|', ln)
+        if not m:
+            continue
+        footer, pos, labels = m.group(1), m.group(2), re.findall(r'`([^`]+)`', m.group(3))
+        slots = out.setdefault(footer, {})
+        if pos in ('none', 'keine'):
+            slots.update({})
+            continue
+        r = re.fullmatch(r'(\d)(?:-(\d))?', pos)
+        if not r:
+            slots[f'bad position {pos!r}'] = None
+            continue
+        first, last = int(r.group(1)), int(r.group(2) or r.group(1))
+        if last - first + 1 != len(labels):
+            slots[f'{pos} names {len(labels)} labels'] = None
+            continue
+        slots.update({first + i: lab for i, lab in enumerate(labels)})
     return out
+
+
+def contract_slots():
+    return {pg['footer']: {i + 1: k for i, k in enumerate(pg['knobs'])} for pg in C['grind_pages']}
 
 
 def pdf_heading_problems(flat, md):
@@ -85,6 +105,11 @@ def install_guide_problems(text):
         'installer tool from a checkout': r'git clone[\s\S]{0,200}pip install mido python-rtmidi',
         'the verified file is installed': r'fm1_install\.py PACKAGE\.fwsc` with that exact',
         'web installer fetches its own package': r'fetches its own\s+package',
+        'the CLI is the supported route': r'only that route is the supported one',
+        'web installer does not prove the bytes': r'does not prove the bytes',
+        'what Back up all does not cover': r'Not\s+covered by Back up all:\*\*[\s\S]{0,120}settings[\s\S]{0,200}GRIND session',
+        'session state is named': r'MORPH endpoints, TIMBRE recipes, KEEP and a MOVE other than 100 %',
+        'matching project plus session package': r'save the matching project first, then \*\*Save package\*\*',
     }
     return [k for k, rx in need.items() if not re.search(rx, text)]
 
@@ -304,7 +329,9 @@ class DocumentsAgainstContract(unittest.TestCase):
     def test_install_guide_check_names_each_gap(self):
         g = read(ROOT / 'docs/GRIND_INSTALL.md')
         for old in ('shasum -a 256', 'separately', 'no** backup tool', 'pip install mido python-rtmidi', 'with that exact',
-                    'fetches its own'):
+                    'fetches its own', 'only that route is the supported one', 'does not prove the bytes',
+                    'device menu settings and MIDI mapping', 'MORPH endpoints, TIMBRE recipes, KEEP and a MOVE other than 100 %',
+                    'Save package'):
             self.assertTrue(install_guide_problems(g.replace(old, 'x')), old)
 
     def test_upstream_chapter_sections_carry_the_caveat_themselves(self):
@@ -426,23 +453,155 @@ class BuildAndVersionDocs(unittest.TestCase):
         self.assertIn(C['preview']['tag'].rsplit('.', 1)[0] + '.N', v)
 
 
+class InstallRoute(unittest.TestCase):
+    """The verified file is the canonical install route everywhere; the web installer is never presented as equivalent."""
+    PLACES = (ROOT / 'README.md', EN, DE, ROOT / 'docs/GRIND_INSTALL.md')
+
+    @staticmethod
+    def problems(text, de=False):
+        out = []
+        if 'tools/fm1_install.py' not in text:
+            out.append('does not name tools/fm1_install.py')
+        if not re.search(r'(not equivalent|nicht gleichwertig|not an equivalent|separate package|own package|eigenes Paket|own unqualified package)', text):
+            out.append('does not say that the web installer fetches another package')
+        for ln in text.split('\n'):
+            if re.search(r'(follow|Open the|Öffne den)[^\n]{0,80}web installer', ln) and 'tools/fm1_install.py' not in ln:
+                out.append(f'recommends the web installer: {ln.strip()[:100]}')
+        return out
+
+    def test_every_install_route_names_the_verified_file_first(self):
+        for p in self.PLACES:
+            self.assertEqual(self.problems(read(p)), [], p.name)
+
+    def test_the_route_check_catches_a_web_installer_recommendation(self):
+        text = read(ROOT / 'README.md')
+        self.assertEqual(self.problems(text), [])
+        self.assertTrue(self.problems(text.replace('tools/fm1_install.py', 'the tool')))
+        self.assertTrue(self.problems(text + '\nOpen the web installer and press Install.\n'))
+        weakened = text.replace('separate package', 'package').replace('own unqualified package', 'package')
+        self.assertTrue(self.problems(weakened))
+
+
+class BuildingGuide(unittest.TestCase):
+    """The package name and the DRUM_PACKAGE requirement in BUILDING.md come from tools/build.py."""
+
+    @staticmethod
+    def package_name():
+        src = read(ROOT / 'tools/build.py')
+        assert 'name = name.replace(".fwsc", "-UNTESTED.fwsc")' in src and 'DRUM_PACKAGE") != "1"' in src
+        return 'felucca-UNTESTED.fwsc'
+
+    @staticmethod
+    def problems(building):
+        name = BuildingGuide.package_name()
+        out = []
+        if 'build/felucca.fwsc' in building or '| `felucca.fwsc` |' in building:
+            out.append('names the package felucca.fwsc, which the build never writes')
+        for needle in (f'build/{name}', 'DRUM_PACKAGE=1'):
+            if needle not in building:
+                out.append(f'does not mention {needle}')
+        for ln in building.split('\n'):
+            if re.search(r'(fm1_install\.py|make_site\.py) build/', ln) and f'build/{name}' not in ln:
+                out.append(f'example uses another file: {ln.strip()[:80]}')
+        return out
+
+    def test_building_md_uses_the_real_package_name(self):
+        self.assertEqual(self.problems(read(ROOT / 'BUILDING.md')), [])
+
+    def test_building_check_catches_the_old_name(self):
+        b = read(ROOT / 'BUILDING.md')
+        self.assertTrue(self.problems(b.replace('build/felucca-UNTESTED.fwsc dev', 'build/felucca.fwsc dev')))
+        self.assertTrue(self.problems(b.replace('fm1_install.py build/felucca-UNTESTED.fwsc', 'fm1_install.py build/felucca.fwsc')))
+        self.assertTrue(self.problems(b.replace('DRUM_PACKAGE=1', 'X')))
+
+
+class CompatibilityStatus(unittest.TestCase):
+    PATH = ROOT / 'docs/grind/compatibility.md'
+
+    @staticmethod
+    def problems(text):
+        out = []
+        for needle, why in (('## Current status (Preview .21)', 'no current-status section'),
+                            ('Verified by CI', 'no verified-by-CI statement'),
+                            ('Published, unqualified', 'no published-unqualified statement'),
+                            ('hardware-qualified release', 'no hardware gate'),
+                            ('## Historical record: P01', 'P01 record not marked historical'),
+                            ('Release is blocked until measured hardware evidence', 'the original gate sentence is gone')):
+            if needle not in text:
+                out.append(why)
+        if text.find('## Current status') > text.find('## Historical record') >= 0:
+            out.append('the historical record comes before the current status')
+        return out
+
+    def test_status_is_separated_from_the_p01_record_and_the_gate_stays(self):
+        self.assertEqual(self.problems(read(self.PATH)), [])
+
+    def test_check_catches_each_loss(self):
+        t = read(self.PATH)
+        for old in ('## Current status (Preview .21)', 'Verified by CI', 'Published, unqualified', 'hardware-qualified release',
+                    '## Historical record: P01', 'Release is blocked until measured hardware evidence'):
+            self.assertTrue(self.problems(t.replace(old, 'x')), old)
+
+
+class PdfInputs(unittest.TestCase):
+    """The PDF manifest also covers the images, the stylesheet, the print script and the contract's preview fields."""
+
+    def job(self, lang='en'):
+        return next(j for j in build_manual_pdf.JOBS if j['lang'] == lang)
+
+    def test_committed_fingerprint_matches_the_inputs(self):
+        manifest = json.loads(read(ROOT / 'docs/manual-pdf-sources.json'))
+        for job in build_manual_pdf.JOBS:
+            fp = build_manual_pdf.inputs_fingerprint(build_manual_pdf.input_files(job), build_manual_pdf.preview_meta())
+            self.assertEqual(manifest[job['lang']]['inputs_sha256'], fp,
+                             f"{job['src']}: an input of the PDF changed after it was built: run python3 tools/build_manual_pdf.py")
+
+    def test_inputs_include_images_stylesheet_and_script(self):
+        names = build_manual_pdf.input_files(self.job())
+        self.assertIn('tools/manual_pdf/style.css', names)
+        self.assertIn('tools/manual_pdf/print.js', names)
+        self.assertTrue(any(n.startswith('docs/manual-lcd/') for n in names))
+
+    def test_fingerprint_reacts_to_every_kind_of_input_and_not_to_line_endings(self):
+        files, meta = build_manual_pdf.input_files(self.job()), build_manual_pdf.preview_meta()
+        base = build_manual_pdf.inputs_fingerprint(files, meta)
+        image = next(n for n in files if n.startswith('docs/manual-lcd/'))
+        edits = {
+            'edited image': {**files, image: files[image] + b'\0'},
+            'edited stylesheet': {**files, 'tools/manual_pdf/style.css': files['tools/manual_pdf/style.css'] + b'\n/* x */'},
+            'edited print script': {**files, 'tools/manual_pdf/print.js': files['tools/manual_pdf/print.js'] + b'\n//x'},
+            'edited markdown': {**files, self.job()['src']: files[self.job()['src']] + b'\nx'},
+        }
+        for name, f in edits.items():
+            self.assertNotEqual(build_manual_pdf.inputs_fingerprint(f, meta), base, name)
+        self.assertNotEqual(build_manual_pdf.inputs_fingerprint(files, {**meta, 'manual_edition': '9.9'}), base)
+        self.assertNotEqual(build_manual_pdf.inputs_fingerprint(files, {**meta, 'manual_date': '2030-01-01'}), base)
+        crlf = {n: (b.replace(b'\n', b'\r\n') if n.rsplit('.', 1)[-1] in ('md', 'css', 'js', 'py') else b) for n, b in files.items()}
+        self.assertEqual(build_manual_pdf.inputs_fingerprint(crlf, meta), base, 'CRLF checkout must not change the fingerprint')
+
+
 class PageMapping(unittest.TestCase):
     """The page tables and the playbooks name each knob on the right page in the right order (not just somewhere)."""
 
     def test_manual_page_tables_follow_the_contract(self):
-        expected = {f: k for f, k in contract_knobs().items() if k}
         for p in (EN, DE):
-            got = page_knobs_by_footer(read(p))
-            for footer, knobs in expected.items():
-                self.assertEqual(got.get(footer), knobs, f'{p.name}: {footer}')
+            got = page_slots_by_footer(read(p))
+            for footer, slots in contract_slots().items():
+                self.assertEqual(got.get(footer), slots, f'{p.name}: {footer} (every footer, also the page without knobs)')
 
-    def test_manual_table_check_catches_a_swap_and_a_wrong_footer(self):
+    def test_manual_table_check_catches_each_kind_of_mistake(self):
         text = read(EN)
-        self.assertEqual(page_knobs_by_footer(text)['6/12'], ['SINK', 'SWELL', 'CUT', 'MOVE'])
-        swapped = text.replace('`SINK`, `SWELL`, `CUT`, `MOVE`', '`SINK`, `SWELL`, `MOVE`, `CUT`')
-        self.assertNotEqual(page_knobs_by_footer(swapped)['6/12'], contract_knobs()['6/12'])
-        moved = text.replace('| Ninth (MORPH) | `11/12` |', '| Ninth (MORPH) | `10/12` |')
-        self.assertNotEqual(page_knobs_by_footer(moved).get('11/12'), contract_knobs()['11/12'])
+        self.assertEqual(page_slots_by_footer(text)['6/12'], {1: 'SINK', 2: 'SWELL', 3: 'CUT', 4: 'MOVE'})
+        mutants = {
+            'swapped labels': text.replace('`SINK`, `SWELL`, `CUT`, `MOVE`', '`SINK`, `SWELL`, `MOVE`, `CUT`'),
+            'wrong footer': text.replace('| Ninth (MORPH) | `11/12` |', '| Ninth (MORPH) | `10/12` |'),
+            'wrong position': text.replace('| First | `3/12` | 1 | `STYLE` |', '| First | `3/12` | 4 | `STYLE` |'),
+            'knob on PIXEL FORGE': text.replace('| Tenth (PIXEL FORGE) | `12/12` | none | — |', '| Tenth (PIXEL FORGE) | `12/12` | 1 | `X` |'),
+            'range of the wrong size': text.replace('| 1-4 | `SINK`, `SWELL`, `CUT`, `MOVE` |', '| 1-3 | `SINK`, `SWELL`, `CUT`, `MOVE` |'),
+        }
+        for name, m in mutants.items():
+            self.assertNotEqual(m, text, name)
+            self.assertNotEqual(page_slots_by_footer(m), page_slots_by_footer(text) if False else contract_slots(), name)
 
     @staticmethod
     def oled_knobs(text):
@@ -529,7 +688,7 @@ class PdfFreshness(unittest.TestCase):
 
     @staticmethod
     def sha(path):
-        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        return build_manual_pdf.sha256(path)    # text with LF endings, so a CRLF checkout agrees
 
     def test_manifest_matches_the_committed_sources_and_pdfs(self):
         manifest = json.loads(read(ROOT / 'docs/manual-pdf-sources.json'))
@@ -540,6 +699,15 @@ class PdfFreshness(unittest.TestCase):
             self.assertEqual(e['source_sha256'], self.sha(md), f'{md.name} changed after its PDF was built: '
                              'run python3 tools/build_manual_pdf.py')
             self.assertEqual(e['pdf_sha256'], self.sha(ROOT / pdf), f'{pdf} is not the PDF that was recorded')
+
+    def test_source_hash_ignores_line_endings_but_not_content(self):
+        with tempfile.TemporaryDirectory() as d:
+            lf, crlf, edited = Path(d, 'a.md'), Path(d, 'b.md'), Path(d, 'c.md')
+            lf.write_bytes(b'# T\n\ntext\n')
+            crlf.write_bytes(b'# T\r\n\r\ntext\r\n')
+            edited.write_bytes(b'# T\n\ntext!\n')
+            self.assertEqual(self.sha(lf), self.sha(crlf))
+            self.assertNotEqual(self.sha(lf), self.sha(edited))
 
     def test_manifest_check_notices_an_edit_to_the_markdown(self):
         manifest = json.loads(read(ROOT / 'docs/manual-pdf-sources.json'))

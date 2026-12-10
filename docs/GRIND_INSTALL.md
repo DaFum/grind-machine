@@ -57,7 +57,12 @@ A downloaded preview is Native1 only if its release notes say `GRIND_NATIVE=1` a
 - You have a backup of what you want to keep. The [USB editor](https://dafum.github.io/grind-machine/webapp/editor/)
   works with this fork's firmware (Hortator/Felucca/GRIND), not with M-VAVE's stock firmware, so: if the unit runs this
   firmware, use **Back up all** in the editor (the 96 user presets and the four projects that were **saved** to the
-  device; unsaved edits are not in it) and back up samples **separately** from the Samples tab (`.fsmp`). If the unit
+  device; unsaved edits are not in it) and back up samples **separately** from the Samples tab (`.fsmp`). **Not
+  covered by Back up all:** device menu settings and MIDI mapping (note them by hand), and the GRIND session. On
+  Preview .21 the session (MORPH endpoints, TIMBRE recipes, KEEP and a MOVE other than 100 %) lives only in RAM and is lost
+  when the unit restarts or loads a project: save the matching project first, then **Save package** in the GRIND
+  tab's Session panel (see the manual, "SOUND MORPH and the session file"). Anything else that is not saved to the
+  device is gone after the update. If the unit
   still runs M-VAVE's stock firmware, this project provides **no** backup tool for it: decide before you continue
   whether you can lose what is on the unit. A return to stock does not bring your data back by itself.
   Restores and sample uploads work while the FM-1 is stopped only.
@@ -74,11 +79,12 @@ If one of these is not true, stop. Reading, exploring the simulator and running 
    dependencies in a virtual environment (`pip install mido python-rtmidi`). Then run the read-only identity check
    `python3 tools/fm1_install.py --info`. It must find the FM-1 and report the expected product identity.
    **If it does not, or if you cannot run it, stop.**
-2. Install **the file you verified in section 2**: `python3 tools/fm1_install.py PACKAGE.fwsc` with that exact
-   `grind-machine-<commit>.fwsc`. Do not bypass the identity checks; `--force` is not a fix. The
-   [web installer](https://dafum.github.io/grind-machine/webapp/installer/) (Chrome or Edge, USB) fetches its own
-   package from GitHub Pages and does not write the file you downloaded: use it only if the commit it shows
-   (`drum-X.Y.Z+<commit>`) is the one you verified, and know that its package is not the file you checksummed.
+2. Install **the file you verified in section 2**, and only that route is the supported one:
+   `python3 tools/fm1_install.py PACKAGE.fwsc` with that exact `grind-machine-<commit>.fwsc`. Do not bypass the identity
+   checks; `--force` is not a fix. The [web installer](https://dafum.github.io/grind-machine/webapp/installer/) (Chrome or
+   Edge, USB) is **not** an equivalent: it fetches its own package from GitHub Pages and does not write the file you
+   checksummed, and the commit it displays (`drum-X.Y.Z+<commit>`) does not prove the bytes are the same. Use it only if
+   you accept that.
 3. Do not disconnect during the update. After the restart, leave the unit on for 30 s.
 
 ## 5. Check the result, and when to stop

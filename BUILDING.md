@@ -12,13 +12,13 @@ each kind of release is made. Four processes share this tree; do not mix their c
 
 The commands below build and test the tree itself (Native0 unless `GRIND_NATIVE=1` is set). They do not publish anything.
 
-The build makes three files in `build/`:
+A plain `./build.sh` makes the app and the loader and skips the package. The build makes these files in `build/`:
 
 | File | What |
 | --- | --- |
 | `felucca.bin` | the firmware app |
 | `loader/ota.bin` | the update loader |
-| `felucca.fwsc` | the installable package (app + loader) |
+| `felucca-UNTESTED.fwsc` | the installable package (app + loader); **only with `DRUM_PACKAGE=1`**, and the build always appends `-UNTESTED` |
 
 ## Prerequisites (macOS)
 
@@ -54,7 +54,7 @@ On Linux x86-64 the toolchain runs natively and Docker is not needed.
 (`~/.jieli/toolchain`, `~/fw-AC79_AIoT_SDK`).
 
 `./build.sh --release 0.9-beta` makes a release build: the version string becomes `0.9-BETA`; the package is
-`build/felucca-0.9-beta.fwsc`. The package identity is `FM-1_984` in every build: it is this firmware's own, so
+`build/felucca-0.9-beta-UNTESTED.fwsc` (with `DRUM_PACKAGE=1`). The package identity is `FM-1_984` in every build: it is this firmware's own, so
 The Firmware Hub can tell it from Felucca and Hortator (`FM-1_900`). The update loader keeps its pinned `ota-FM-1_900`.
 
 Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`):
@@ -102,7 +102,7 @@ Upstream's web installer, for upstream's released package, in Chrome or Edge:
 From the command line (needs `pip3 install mido python-rtmidi`):
 
 ```
-python3 tools/fm1_install.py build/felucca.fwsc
+python3 tools/fm1_install.py build/felucca-UNTESTED.fwsc          # after DRUM_PACKAGE=1 ./build.sh
 python3 tools/fm1_install.py --info          # identity of the connected FM-1
 ```
 
@@ -110,7 +110,7 @@ Or, to install your own build from the web installer, make a local copy of the s
 (Web MIDI needs a secure context):
 
 ```
-python3 web/make_site.py build/felucca.fwsc dev /tmp/felucca-site
+python3 web/make_site.py build/felucca-UNTESTED.fwsc dev /tmp/felucca-site
 cd /tmp/felucca-site && python3 -m http.server 8000
 # open http://localhost:8000/webapp/installer/
 ```
