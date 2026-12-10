@@ -1,0 +1,14 @@
+{
+  "de": {
+    "pdf": "docs/GRIND-MACHINE-Benutzerhandbuch-DE.pdf",
+    "pdf_sha256": "5b9a5ea30227e3779811403f56a4502a681553b9e1dd5a6fa6b5575f8fa41fe3",
+    "source": "docs/GRIND-MACHINE-Benutzerhandbuch-DE.md",
+    "source_sha256": "237330286b3df822e85caa515b1acc2c5ce81d8026bde421b7eb62d0128fbc49"
+  },
+  "en": {
+    "pdf": "docs/GRIND-MACHINE-User-Manual-EN.pdf",
+    "pdf_sha256": "3ad13d05382ded8cf71dae96ed5be336f7e3d2a2c9d2c53390b2977add513a68",
+    "source": "docs/GRIND-MACHINE-User-Manual-EN.md",
+    "source_sha256": "b061794851480d4009720c516ca1d5ad5600bc117e249b277802fc80f348878b"
+  }
+}

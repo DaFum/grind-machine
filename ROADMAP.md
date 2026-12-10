@@ -18,7 +18,7 @@
 | Device qualification | BLOCKED / NOT MEASURED; no demonstrated physical FM-1 validation for this preview |
 | Build scope | GRIND_NATIVE=1, plain non-BLE preview; GRIND_NATIVE=0 stays the default and is byte-identical to B0 in the pinned comparison |
 
-**What is available now:** 22 portable algorithm IDs plus the selectable 7/4 MATH entry (23 style choices), eight tracks, native pattern generation and boundary publication, ROLE KIT, KEEP/UNDO/FREE/VARY, style browser, SINK/SWELL/CUT, RHY/TIME layer mutation and LOCKS, PADS, music-reactive PIXEL FORGE (ARP 12/12 in Preview .21; 11/11 in Preview .19), MOTION OFF/REDUCED/FULL, one-second interruptible BLAST IGNITION, shared-source WASM simulator, USB web editor, preview installer and bilingual interactive playbook. These are source/preview capabilities, not a claim that every physical device works.
+**What is available now:** 22 portable algorithm IDs plus the selectable 7/4 MATH entry (23 style choices), eight tracks, native pattern generation and boundary publication, ROLE KIT, KEEP/UNDO/FREE/VARY, style browser, SINK/SWELL/CUT/MOVE, SOUND MORPH, RHY/TIME layer mutation and LOCKS, PADS, music-reactive PIXEL FORGE (ARP 12/12 in Preview .21; 11/11 in Preview .19), MOTION OFF/REDUCED/FULL, one-second interruptible BLAST IGNITION, shared-source WASM simulator, USB web editor, preview installer and bilingual interactive playbook. These are source/preview capabilities, not a claim that every physical device works.
 
 ### Status vocabulary
 

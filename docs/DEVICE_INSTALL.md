@@ -24,7 +24,7 @@ code itself. Neither was shown on a physical unit for a GRIND build.
 3. Charge the FM-1. Updates run on its battery; don't install on a low battery.
 4. Use a USB data cable you have used with the FM-1 before.
 
-## 1. Rehearse going back (no risk)
+## 1. Rehearse going back (lowest-risk step, not risk-free)
 Reinstall the **same** stock version with M-VAVE's updater.
 - Expected: the update finishes, the FM-1 restarts and works as before.
 - This proves the updater, your computer and your cable work together.

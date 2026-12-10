@@ -6,12 +6,19 @@ current document is checked against the contract: page count and footers, the pu
 capabilities, no claim that a merged feature is unreleased, the same structure in the English and German manual, and the
 same page list in both playbooks. Historical statements are allowed only where they name an older preview.
 """
+import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/grind'))
+import preview_guard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 C = json.loads((ROOT / 'docs/grind/product-contract.json').read_text(encoding='utf-8'))
@@ -36,6 +43,48 @@ def grind_rows():
     return [(g, [k.strip() for k in ks.split(',')]) for g, ks in rows]
 
 
+def firmware_labels():
+    """GU_* id -> the knob label of firmware/src/grind/ui.c."""
+    return dict(re.findall(r'\[(GU_\w+)\]\s*=\s*\w+\("([^"]+)"', read(ROOT / 'firmware/src/grind/ui.c')))
+
+
+def page_knobs_by_footer(text):
+    """{footer: [labels in knob order]} from the manuals' page tables: | name | `N/12` | 1-4 or position | `A`, `B` | ..."""
+    out = {}
+    for ln in text.split('\n'):
+        m = re.match(r'\|[^|]*\|\s*`(\d{1,2}/\d{1,2})`\s*\|\s*([^|]*)\|\s*([^|]*)\|', ln)
+        if m:
+            out.setdefault(m.group(1), []).extend((m.group(2).strip(), re.findall(r'`([^`]+)`', m.group(3))) and
+                                                  re.findall(r'`([^`]+)`', m.group(3)))
+    return out
+
+
+def contract_knobs():
+    return {pg['footer']: pg['knobs'] for pg in C['grind_pages']}
+
+
+def recovery_claims(text):
+    """Lines that promise a recovery or deny a risk without the qualifying words."""
+    pat = re.compile(r'cannot brick|can.t be bricked|guarantee[sd]? (a )?recovery|always recoverable|safe but needs|'
+                     r'cannot happen there|nothing here needs extra hardware|\(no risk\)|risk.free', re.I)
+    ok = re.compile(r'not guaranteed|no recovery path is guaranteed|is not a guarantee|not risk.free', re.I)
+    return [(n, ln.strip()) for n, ln in enumerate(text.split('\n'), 1) if pat.search(ln) and not ok.search(ln)]
+
+
+def has_recovery_disclaimer(text):
+    """The install guide must say that no recovery path is guaranteed (searched in the document, not in the test)."""
+    return bool(re.search(r'no recovery path is guaranteed', text, re.I)) and \
+        bool(re.search(r'no GRIND package has been (tried|installed|measured)', text, re.I))
+
+
+def tag_is_commit(remote, tag, commit_full):
+    """True when refs/tags/<tag> of the remote (peeled if annotated) is exactly this commit; raises when the tag is absent."""
+    found = preview_guard.tag_commit(remote, tag)
+    if found is None:
+        raise AssertionError(f'{tag} does not exist on {remote}')
+    return found[0] == commit_full
+
+
 class ContractAgainstSource(unittest.TestCase):
     def test_page_list_matches_pages_c(self):
         rows = grind_rows()
@@ -47,6 +96,19 @@ class ContractAgainstSource(unittest.TestCase):
             self.assertEqual(page['footer'], f"{i + 1 + C['arp_family']['grids_pages']}/{C['arp_family']['footer_total']}")
             used = [k for k in knobs if k != '0xFF']
             self.assertEqual(len(used), len(page['knobs']), f"{page['name']}: knob count")
+
+    def test_every_page_has_the_firmware_labels_in_firmware_order(self):
+        labels = firmware_labels()
+        for (graph, knobs), page in zip(grind_rows(), C['grind_pages']):
+            used = [k for k in knobs if k != '0xFF']
+            self.assertEqual([labels[k] for k in used], page['knobs'], f"{page['name']} ({page['footer']})")
+
+    def test_contract_page_order_is_checked_not_just_its_size(self):
+        swapped = [dict(pg) for pg in C['grind_pages']]
+        swapped[3]['knobs'] = ['SINK', 'SWELL', 'MOVE', 'CUT']
+        labels = firmware_labels()
+        fw = [[labels[k] for k in knobs if k != '0xFF'] for _g, knobs in grind_rows()]
+        self.assertNotEqual(fw, [pg['knobs'] for pg in swapped])
 
     def test_live_page_has_move_as_fourth_knob(self):
         self.assertEqual(grind_rows()[3][1][3], 'GU_MOVE')
@@ -61,8 +123,41 @@ class ContractAgainstSource(unittest.TestCase):
             self.assertIsNotNone(m, name)
             self.assertEqual(int(m.group(1), 16), int(value, 16), name)
 
-    def test_published_preview_is_a_release_tag_of_this_history(self):
-        self.assertTrue(C['preview']['commit_full'].startswith(C['preview']['commit']))
+    def test_contract_preview_identity_has_a_consistent_format(self):
+        """A format check only: it cannot know whether the tag exists or where it points (see the next test)."""
+        pv = C['preview']
+        self.assertRegex(pv['commit_full'], r'^[0-9a-f]{40}$')
+        self.assertTrue(pv['commit_full'].startswith(pv['commit']))
+        self.assertRegex(pv['tag'], preview_guard.TAG_RE)
+
+    def test_contract_tag_points_at_the_contract_commit(self):
+        """The actual check: git ls-remote on the real remote (peeling annotated tags)."""
+        remote = os.environ.get('GRIND_TAG_REMOTE', 'origin')
+        try:
+            ok = tag_is_commit(remote, C['preview']['tag'], C['preview']['commit_full'])
+        except preview_guard.GuardError as e:
+            self.skipTest(f"SKIPPED, tag not verified: remote {remote!r} is unreachable ({e})")
+        self.assertTrue(ok, f"{C['preview']['tag']} on {remote} is not {C['preview']['commit_full']}")
+
+    def test_tag_check_detects_a_wrong_commit_and_a_missing_tag(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+        with tempfile.TemporaryDirectory() as d:
+            def git(*a):
+                return subprocess.run(['git', '-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', *a], check=True,
+                                      capture_output=True, text=True, env=env).stdout.strip()
+            git('init', '-q')
+            git('commit', '-q', '--allow-empty', '-m', 'one')
+            one = git('rev-parse', 'HEAD')
+            git('commit', '-q', '--allow-empty', '-m', 'two')
+            two = git('rev-parse', 'HEAD')
+            git('tag', 'light', one)
+            git('tag', '-a', 'annot', one, '-m', 'x')
+            self.assertTrue(tag_is_commit(d, 'light', one))
+            self.assertTrue(tag_is_commit(d, 'annot', one))     # peeled: the tag object is not the commit
+            self.assertFalse(tag_is_commit(d, 'light', two))
+            self.assertFalse(tag_is_commit(d, 'annot', two))
+            with self.assertRaises(AssertionError):
+                tag_is_commit(d, 'absent', one)
 
 
 class DocumentsAgainstContract(unittest.TestCase):
@@ -128,16 +223,43 @@ class DocumentsAgainstContract(unittest.TestCase):
         self.assertIn('GRIND_INSTALL.md', read(ROOT / 'README.md'))
 
     def test_recovery_is_never_promised(self):
-        pat = re.compile(r'cannot brick|can.t be bricked|guarantee[sd]? (a )?recovery|always recoverable|safe but needs|'
-                         r'cannot happen there|nothing here needs extra hardware', re.I)
         for p in (ROOT / 'README.md', ROOT / 'docs/GRIND_INSTALL.md', ROOT / 'docs/DEVICE_INSTALL.md', EN, DE,
                   ROOT / 'docs/RECOVERY.md'):
-            for n, ln in enumerate(self.lines(p), 1):
-                if pat.search(ln) and not re.search(r'not guaranteed|no recovery path is guaranteed|is not a guarantee', ln, re.I):
-                    self.fail(f'{p.name}:{n}: unbacked recovery claim: {ln.strip()[:140]}')
-        self.assertIn('not guaranteed', read(ROOT / 'docs/GRIND_INSTALL.md').lower() + 'not guaranteed')
+            for n, ln in recovery_claims(read(p)):
+                self.fail(f'{p.name}:{n}: unbacked recovery or risk claim: {ln[:140]}')
+        install = read(ROOT / 'docs/GRIND_INSTALL.md')
+        self.assertTrue(has_recovery_disclaimer(install), 'GRIND_INSTALL.md lost its recovery disclaimer')
         for p in (ROOT / 'docs/GRIND_INSTALL.md', ROOT / 'docs/DEVICE_INSTALL.md'):
             self.assertRegex(read(p), r'(?i)no GRIND package has been (tried|installed)')
+
+    def test_recovery_check_fails_without_the_disclaimer(self):
+        install = read(ROOT / 'docs/GRIND_INSTALL.md')
+        self.assertTrue(has_recovery_disclaimer(install))
+        self.assertFalse(has_recovery_disclaimer(re.sub(r'(?i)no recovery path is guaranteed', 'recovery is fine', install)))
+        self.assertFalse(has_recovery_disclaimer(re.sub(r'(?i)no GRIND package has been (tried|installed|measured)',
+                                                        'it was tried', install)))
+
+    def test_recovery_claims_are_found_when_added(self):
+        for bad in ('The FM-1 cannot brick.', '## 1. Rehearse going back (no risk)', 'This is risk-free.',
+                    'We guarantee recovery.'):
+            self.assertTrue(recovery_claims(bad), bad)
+        self.assertFalse(recovery_claims('Recovery is not guaranteed.'))
+
+    def test_active_install_instructions_route_to_the_grind_guide(self):
+        for p in (ROOT / 'README.md', EN, DE):
+            text = read(p)
+            self.assertIn('GRIND_INSTALL.md', text, p.name)
+            self.assertNotIn('DEVICE_INSTALL.md', text.replace('[DEVICE_INSTALL.md]', ''), p.name)
+        for p in (EN, DE, ROOT / 'README.md', ROOT / 'ROADMAP.md', PLAYDATA, PLAYBOOK):
+            for n, ln in enumerate(read(p).split('\n'), 1):
+                if re.search(r'blob/[0-9a-f]{40}/docs/(DEVICE_INSTALL|RECOVERY|grind/compatibility)\.md', ln):
+                    self.fail(f'{p.name}:{n}: pinned installation or recovery link')
+
+    def test_pinned_install_link_detector(self):
+        pin = 'blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md'
+        self.assertTrue(re.search(r'blob/[0-9a-f]{40}/docs/(DEVICE_INSTALL|RECOVERY|grind/compatibility)\.md', pin))
+        self.assertFalse(re.search(r'blob/[0-9a-f]{40}/docs/(DEVICE_INSTALL|RECOVERY|grind/compatibility)\.md',
+                                   'blob/main/docs/GRIND_INSTALL.md'))
 
     def test_historical_documents_are_classified(self):
         text = read(ROOT / 'docs/DOCUMENTATION_MAP.md')
@@ -193,6 +315,118 @@ class ManualParity(unittest.TestCase):
             self.assertLessEqual(len(miss), 4, f'section {i + 1}: only one language names {sorted(miss)}')
 
 
+class BuildAndVersionDocs(unittest.TestCase):
+    """BUILDING.md and docs/VERSIONING.md keep upstream, Native0, Native1 and the GRIND preview process apart."""
+    BUILDING = ROOT / 'BUILDING.md'
+    VERSIONING = ROOT / 'docs/VERSIONING.md'
+    TERMS = ('Upstream', 'Native0', 'Native1', 'GRIND preview')
+
+    @staticmethod
+    def problems(building, versioning):
+        out = []
+        for term in BuildAndVersionDocs.TERMS:
+            if term not in building:
+                out.append(f'BUILDING.md lacks {term}')
+        if 'VERSIONING.md' not in building or 'BUILDING.md' not in versioning:
+            out.append('the two documents do not link to each other')
+        if 'GRIND_INSTALL.md' not in building:
+            out.append('BUILDING.md install section does not route to GRIND_INSTALL.md')
+        m = re.search(r'^## Publishing upstream[^\n]*not used by this fork', versioning, re.M)
+        if not m:
+            out.append('VERSIONING.md: the Hortator publishing section is not marked as upstream-only')
+        if 'grind-preview.yml' not in versioning or 'preview_guard.py' not in versioning:
+            out.append('VERSIONING.md does not describe the GRIND preview release process')
+        if re.search(r'Installing firmware is at your own risk\. If an install fails and the FM-1 no longer\s+starts, recovery needs', building):
+            out.append('BUILDING.md promises that a transporter recovers the device')
+        return out
+
+    def test_documents_separate_the_four_processes(self):
+        self.assertEqual(self.problems(read(self.BUILDING), read(self.VERSIONING)), [])
+
+    def test_each_separation_is_enforced(self):
+        b, v = read(self.BUILDING), read(self.VERSIONING)
+        self.assertTrue(self.problems(b.replace('Native0', 'N0'), v))
+        self.assertTrue(self.problems(b, v.replace('not used by this fork', '')))
+        self.assertTrue(self.problems(b.replace('GRIND_INSTALL.md', 'DEVICE_INSTALL.md'), v))
+        self.assertTrue(self.problems(b, v.replace('preview_guard.py', 'x')))
+        self.assertTrue(self.problems(b, v.replace('BUILDING.md', 'B')))
+        self.assertTrue(self.problems(b.replace('recovery may need', 'recovery needs'), v))
+
+    def test_version_numbers_in_the_docs_are_the_real_ones(self):
+        v = read(self.VERSIONING)
+        self.assertIn(f"`{read(ROOT / 'VERSION.txt').strip()}`", v)
+        self.assertIn(C['preview']['tag'].rsplit('.', 1)[0] + '.N', v)
+
+
+class PageMapping(unittest.TestCase):
+    """The page tables and the playbooks name each knob on the right page in the right order (not just somewhere)."""
+
+    def test_manual_page_tables_follow_the_contract(self):
+        expected = {f: k for f, k in contract_knobs().items() if k}
+        for p in (EN, DE):
+            got = page_knobs_by_footer(read(p))
+            for footer, knobs in expected.items():
+                self.assertEqual(got.get(footer), knobs, f'{p.name}: {footer}')
+
+    def test_manual_table_check_catches_a_swap_and_a_wrong_footer(self):
+        text = read(EN)
+        self.assertEqual(page_knobs_by_footer(text)['6/12'], ['SINK', 'SWELL', 'CUT', 'MOVE'])
+        swapped = text.replace('`SINK`, `SWELL`, `CUT`, `MOVE`', '`SINK`, `SWELL`, `MOVE`, `CUT`')
+        self.assertNotEqual(page_knobs_by_footer(swapped)['6/12'], contract_knobs()['6/12'])
+        moved = text.replace('| Ninth (MORPH) | `11/12` |', '| Ninth (MORPH) | `10/12` |')
+        self.assertNotEqual(page_knobs_by_footer(moved).get('11/12'), contract_knobs()['11/12'])
+
+    @staticmethod
+    def oled_knobs(text):
+        out = {}
+        for m in re.finditer(r"title: 'GRIND (\d+/12)[^']*', knobs: \[([^\]]*)\]", text):
+            body = m.group(2)
+            names = re.findall(r"k: '([^']+)'", body) if 'k:' in body else re.findall(r"'([^']+)'", body)
+            out.setdefault(m.group(1), []).append(names)
+        return out
+
+    def test_playbook_screens_follow_the_contract(self):
+        for p in (PLAYBOOK, PLAYDATA):
+            found = self.oled_knobs(read(p))
+            self.assertTrue(found, p.name)
+            for footer, variants in found.items():
+                for v in variants:
+                    self.assertEqual(v, contract_knobs()[footer], f'{p.name}: {footer}')
+
+    def test_arp_summary_lists_every_page_in_order(self):
+        summary = next(ln for ln in read(PLAYBOOK).split('\n') if ln.strip().startswith("ARP: 'ARP: Öffnet GRIDS"))
+        at = -1
+        for pg in C['grind_pages']:
+            if pg['knobs']:
+                nxt = summary.find('/'.join(pg['knobs']), at + 1)
+                self.assertGreater(nxt, at, f"ARP summary: {pg['name']} missing or out of order")
+                at = nxt
+        self.assertGreater(summary.find('PIXEL FORGE', at), at)
+
+    def test_live_summaries_name_move_everywhere(self):
+        for p in (PLAYBOOK, PLAYDATA):
+            for n, ln in enumerate(read(p).split('\n'), 1):
+                if re.search(r'6/12 LIVE', ln):
+                    self.assertIn('MOVE', ln, f'{p.name}:{n}')
+        for p in (ROOT / 'README.md', ROOT / 'ROADMAP.md'):
+            for n, ln in enumerate(read(p).split('\n'), 1):
+                if re.search(r'SINK.{1,12}SWELL.{1,12}CUT', ln) and not re.search(r'P07 LIVE ASSAULT', ln):
+                    self.assertIn('MOVE', ln, f'{p.name}:{n}')
+
+    def test_playbook_footer_and_manual_link_are_current_and_localized(self):
+        js = read(ROOT / 'web/sim/playbook.js')
+        self.assertRegex(js, r"'foot\.text': L\('[^']*Preview \.21 \(ce2b278\)")
+        self.assertNotRegex(js, r"foot\.text[^\n]*Preview \.19")
+        m = re.search(r"'foot\.manual\.href': L\('([^']+)', '([^']+)'\)", js)
+        self.assertIsNotNone(m)
+        self.assertTrue(m.group(1).endswith('Benutzerhandbuch-DE.md'))
+        self.assertTrue(m.group(2).endswith('User-Manual-EN.md'))
+        self.assertIn("$('pb-manual-link').href = t('foot.manual.href')", js)
+        self.assertIn('id="pb-manual-link"', read(ROOT / 'web/sim/playbook.html'))
+        for target in (m.group(1), m.group(2)):
+            self.assertTrue((ROOT / 'docs' / target.rsplit('/', 1)[1]).exists(), target)
+
+
 class PlaybookParity(unittest.TestCase):
     def test_both_playbooks_use_the_same_page_structure(self):
         for page in C['grind_pages']:
@@ -208,15 +442,50 @@ class PlaybookParity(unittest.TestCase):
 
 
 class PdfFreshness(unittest.TestCase):
-    @unittest.skipUnless(shutil.which('pdftotext'), 'pdftotext is not installed')
-    def test_pdfs_carry_this_edition(self):
-        for md, pdf in ((EN, 'docs/GRIND-MACHINE-User-Manual-EN.pdf'), (DE, 'docs/GRIND-MACHINE-Benutzerhandbuch-DE.pdf')):
+    """The PDFs are generated: each must come from the Markdown that is committed now (docs/manual-pdf-sources.json)."""
+    PAIRS = ((EN, 'docs/GRIND-MACHINE-User-Manual-EN.pdf', 'en'), (DE, 'docs/GRIND-MACHINE-Benutzerhandbuch-DE.pdf', 'de'))
+
+    @staticmethod
+    def sha(path):
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+    def test_manifest_matches_the_committed_sources_and_pdfs(self):
+        manifest = json.loads(read(ROOT / 'docs/manual-pdf-sources.json'))
+        for md, pdf, lang in self.PAIRS:
+            e = manifest[lang]
+            self.assertEqual(e['source'], md.relative_to(ROOT).as_posix())
+            self.assertEqual(e['pdf'], pdf)
+            self.assertEqual(e['source_sha256'], self.sha(md), f'{md.name} changed after its PDF was built: '
+                             'run python3 tools/build_manual_pdf.py')
+            self.assertEqual(e['pdf_sha256'], self.sha(ROOT / pdf), f'{pdf} is not the PDF that was recorded')
+
+    def test_manifest_check_notices_an_edit_to_the_markdown(self):
+        manifest = json.loads(read(ROOT / 'docs/manual-pdf-sources.json'))
+        edited = hashlib.sha256((read(EN) + '\nextra').encode('utf-8')).hexdigest()
+        self.assertNotEqual(manifest['en']['source_sha256'], edited)
+
+    def test_pdf_text_carries_this_edition(self):
+        if not shutil.which('pdftotext'):
+            self.skipTest('SKIPPED, PDF text not checked: pdftotext is not installed (the manifest test above still ran)')
+        for md, pdf, _lang in self.PAIRS:
             out = subprocess.run(['pdftotext', '-layout', str(ROOT / pdf), '-'], capture_output=True, text=True).stdout
             flat = re.sub(r'\s+', ' ', out)
             self.assertIn(C['preview']['manual_edition'], flat, pdf)
             self.assertIn('preview.21', flat, pdf)
             self.assertIn('12/12', flat, pdf)
             self.assertNotRegex(flat, r'nine GRIND pages|neun GRIND-Seiten')
+            # every H2 of the Markdown appears in the PDF, in the same order
+            heads = [re.sub(r'[`*]', '', h) for h in re.findall(r'^## (.+)$', read(md), re.M)]
+            pos = 0
+            for h in heads:
+                i = flat.find(re.sub(r'\s+', ' ', h), pos)
+                self.assertGreaterEqual(i, 0, f'{pdf}: heading {h!r} missing or out of order')
+                pos = i
+
+    def test_heading_order_check_would_fail_on_a_missing_heading(self):
+        flat = 'Intro ## A heading B heading'
+        pos = flat.find('B heading')
+        self.assertEqual(flat.find('A heading', pos), -1)
 
 
 if __name__ == '__main__':

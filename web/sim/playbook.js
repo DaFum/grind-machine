@@ -28,9 +28,10 @@ const store = {
 const UI = {
   'nav.sim': L('Simulator', 'Simulator'), 'nav.editor': L('Editor', 'Editor'), 'nav.install': L('Installieren', 'Install'),
   'foot.sim': L('Simulator', 'Simulator'), 'foot.editor': L('USB-Editor', 'USB editor'),
-  'foot.manual': L('Handbuch', 'Manual'), 'foot.source': L('Quellcode (GPL-3.0)', 'Source (GPL-3.0)'),
-  'foot.text': L('GRIND MACHINE Playbook für den M-VAVE FM-1 · Stand: Preview .19 (Firmware 1.0.1) · Quellen: Benutzerhandbuch, Quick Start, Sequencer, Playing, Projects, Sounds, Web-Editor, Install, RECOVERY.',
-    'GRIND MACHINE playbook for the M-VAVE FM-1 · As of Preview .19 (firmware 1.0.1) · Sources: user manual, quick start, sequencer, playing, projects, sounds, web editor, install, RECOVERY.'),
+  'foot.manual': L('Handbuch', 'Manual'),
+  'foot.manual.href': L('https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-Benutzerhandbuch-DE.md', 'https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-User-Manual-EN.md'), 'foot.source': L('Quellcode (GPL-3.0)', 'Source (GPL-3.0)'),
+  'foot.text': L('GRIND MACHINE Playbook für den M-VAVE FM-1 · Stand: Preview .21 (ce2b278) · Quellen: Benutzerhandbuch, Quick Start, Sequencer, Playing, Projects, Sounds, Web-Editor, GRIND_INSTALL, RECOVERY.',
+    'GRIND MACHINE playbook for the M-VAVE FM-1 · As of Preview .21 (ce2b278) · Sources: user manual, quick start, sequencer, playing, projects, sounds, web editor, GRIND_INSTALL, RECOVERY.'),
   'power.label': L('Einschalten', 'Power'),
   'power.idle': L('Schalter umlegen oder ein Bedienelement drücken, um den FM-1 zu starten.', 'Flip the switch or press a control to start the FM-1.'),
   'power.starting': L('Startet …', 'Starting…'),
@@ -723,6 +724,7 @@ function renderAll() {
   $('pb-practice-body').innerHTML = R(PRACTICE.body);
   $('pb-rules').innerHTML = `<h3>${esc(T(RULES.title))}</h3>${list(RULES.items)}`;
   $('pb-foot-text').textContent = t('foot.text');
+  $('pb-manual-link').href = t('foot.manual.href');
   $('pb-power-label').textContent = t('power.label');
   renderBar();
   note.textContent = t(...noteKey);

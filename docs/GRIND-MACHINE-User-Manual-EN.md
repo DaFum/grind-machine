@@ -602,11 +602,11 @@ With `show` and a title from the list you display a single window. `--bar` sets 
 
 1. Determine the exact device variant and the previous firmware. Back up projects, presets, samples and settings as far as your starting system supports it.
 2. Charge the FM-1. Use a USB data cable known to work.
-3. Have the official updater, the matching original firmware and the recovery guide ready. Before step 4, complete the original firmware reinstallation (section 1) and the round trip with known-good firmware (section 2) from the [device installation guide](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) in full.
+3. Have the official updater, the matching original firmware and the recovery route ready. Before step 4, make sure every condition in section 3 of the [GRIND installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) is true (known firmware version, backup of saved data, charged unit, known-good data cable, recovery route reached beforehand). The older upstream device guide is a historical document and is not the procedure for GRIND previews.
 4. Compare the package with **Preview .21** (`grind-machine-ce2b278.fwsc`), source revision `ce2b278`, and the checksums of the same release (`SHA256SUMS.txt`). Published GRIND packages are the `GRIND_NATIVE=1` variant (**Native1**; it starts with BLAST IGNITION). A `GRIND_NATIVE=0` build (**Native0**) is not published here and shows the HORTATOR title. Do not install from Preview .20: its tag and assets name different commits. GRIND packages carry the identity `FM-1_984`. A USB port name alone does not identify the firmware package. The full procedure with abort conditions is in the [GRIND installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md).
 5. Open the [GRIND web installer](https://dafum.github.io/grind-machine/webapp/installer/) in Chrome or Edge. The installer file identifies the firmware as `drum-X.Y.Z+<Commit>`. Check that the commit matches the chosen preview. Follow the display and keep the device connected while writing. Stop at unexpected messages.
 
-[Preview package](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21) · [GRIND installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) · [Device installation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) · [Compatibility](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/grind/compatibility.md)
+[Preview package](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21) · [GRIND installation guide](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) · [Compatibility](https://github.com/DaFum/grind-machine/blob/main/docs/grind/compatibility.md)
 
 ### SAFE START and return to the original firmware
 
@@ -617,7 +617,7 @@ With `show` and a title from the list you display a single window. `--bar` sets 
 
 A detected USB MIDI device, a loaded firmware container or `Resuming OTA recovery` is an intermediate state. At `Timed out waiting for a MIDI device response` during the transfer, the write is not confirmed as complete. Close other MIDI programs, check the connection and follow the documented recovery path. Save the error log for diagnosis.
 
-[M-VAVE Downloads](https://www.m-vave.com/download) · [macOS recovery](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/RECOVERY.md)
+[M-VAVE Downloads](https://www.m-vave.com/download) · [macOS recovery](https://github.com/DaFum/grind-machine/blob/main/docs/RECOVERY.md)
 
 ## Troubleshooting
 

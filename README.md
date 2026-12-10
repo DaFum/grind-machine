@@ -20,7 +20,7 @@ GRIND MACHINE builds on [Hortator](https://github.com/DeadActive/hortator) by DE
 | Area | Status |
 | --- | --- |
 | Portable GRIND rhythm engine | Implemented: 22 stable core algorithms and deterministic generation |
-| GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, ten GRIND pages, style preview, VARY, LIVE macros, TIMBRE and BRUTAL FM controls, PIXEL FORGE |
+| GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, ten GRIND pages, style preview, VARY, LIVE macros (SINK, SWELL, CUT, MOVE), TIMBRE and BRUTAL FM controls, SOUND MORPH, PIXEL FORGE |
 | USB GRIND editor and song-excerpt tools | Implemented in source; compatible firmware required for device writes |
 | Published package | [Preview .21](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21), commit `ce2b278` (`grind-machine-ce2b278.fwsc`, `GRIND_NATIVE=1`): ten GRIND pages (twelve ARP-family pages with GRIDS), BLAST IGNITION, BE01 to BE06. Not qualified on physical FM-1 units. [Preview .20](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.20) is inconsistent (tag at `39958fb`, assets of `ce2b278` added later): do not install from it. Earlier previews are historical (Preview .19: `b926606`, nine GRIND pages, eleven ARP-family pages) |
 | BRUTAL EVOLUTION BE01 to BE06 | Implemented on main and in Preview .21: BE02 TIMBRE DNA and BE03 BRUTAL PERC (since .19), BE04 SINE FOLDER (a tenth INSERT type), BE05 SOUND MORPH with session transfer, BE06 MOVE (the LIVE page's fourth knob and MOVE in the session file). Host and CI evidence only; the target cost of a non-neutral MOVE and every device behaviour are unmeasured; see the [roadmap](ROADMAP.md) |
@@ -37,7 +37,7 @@ This README describes **main with `GRIND_NATIVE=1`**, including the community ex
 | **GRIND rhythm engine** | Generate extreme-metal patterns across eight roles; control aggression, density, chaos, humanize and mutation. |
 | **Sequencer** | Up to 64 steps per track, independent timing, accents, probability, ratchets, nudge, fills, recording and step tools. |
 | **Sound engine** | 808/909-style drums, physical-model percussion, samples and ACID bass on up to two tracks. |
-| **Live performance** | Native pattern cue, KEEP, undo/redo, mutes/solo, PERFORM effects, SINK, SWELL and CUT. |
+| **Live performance** | Native pattern cue, KEEP, undo/redo, mutes/solo, PERFORM effects, SINK, SWELL, CUT and the global MOVE. |
 | **Studio workflow** | MIDI clock, USB audio, per-track automation, projects, variations and a capability-gated USB editor. |
 | **Browser simulator** | Run the same firmware sources compiled to WebAssembly; use the mouse, touch or keyboard. The GRIND build is [published with each preview](https://dafum.github.io/grind-machine/); build it locally to match unreleased source. |
 
@@ -239,7 +239,7 @@ Per-style preferences, ANCHOR/RETURN, COMPARE, Scene Morph and UNDERGROUND FX (T
 0. **Which variant:** published GRIND packages are `GRIND_NATIVE=1` (**Native1**). A `GRIND_NATIVE=0` build (**Native0**) is not published here and shows the HORTATOR title instead of BLAST IGNITION. [GRIND_INSTALL.md](docs/GRIND_INSTALL.md) is the install guide for GRIND previews: variant check, checksum check, backup prerequisites, abort conditions and what is not established for recovery.
 1. **Before a device write:** identify your exact FM-1, back up settings/presets/projects/samples using a compatible tool, charge the device, and have the official updater, stock firmware and recovery instructions ready. Returning to stock does not automatically restore user data.
 2. Check the chosen [GRIND pre-release](https://github.com/DaFum/grind-machine/releases), package source commit, licence notices and SHA256SUMS.txt. The [preview installer](https://dafum.github.io/grind-machine/webapp/installer/) publishes an unqualified package; check its displayed version.
-3. For an intentional preview installation, follow the [device-install guide](docs/DEVICE_INSTALL.md) and the compatible web installer in Chrome/Edge with a known-good USB data cable. Do not disconnect during an update. Stop at the first unexpected result. Historical documentation contains upstream Hortator links and package names; use the GRIND release identity and source commit for this fork.
+3. For an intentional preview installation, follow [GRIND_INSTALL.md](docs/GRIND_INSTALL.md) and the compatible web installer in Chrome/Edge with a known-good USB data cable. Do not disconnect during an update. Stop at the first unexpected result. Historical documentation contains upstream Hortator links and package names; use the GRIND release identity and source commit for this fork.
 
 A read-only identity check (requires the existing Python MIDI dependencies):
 
@@ -303,7 +303,7 @@ Run with the documented compilers and dependencies; the runner accepts exactly o
 | `docs/grind/`, `docs/manual/` | Current GRIND-specific references and inherited detailed user manual |
 | `assets/` | Fonts, samples, artwork and provenance; not all assets are GPL |
 
-[GRIND integration map](docs/grind/integration-map.md) · [Storage layout](docs/grind/storage-layout.md) · [Device install](docs/DEVICE_INSTALL.md) · [Troubleshooting](docs/manual/17-troubleshooting.md) · [Versioning](docs/VERSIONING.md) · [Agent instructions](AGENTS.md)
+[GRIND integration map](docs/grind/integration-map.md) · [Storage layout](docs/grind/storage-layout.md) · [GRIND install guide](docs/GRIND_INSTALL.md) · [Troubleshooting](docs/manual/17-troubleshooting.md) · [Versioning](docs/VERSIONING.md) · [Agent instructions](AGENTS.md)
 
 The [historical full README](https://github.com/DaFum/grind-machine/blob/5d5975cefe5ee954b3eb5c9b39ea5aa5737e5698/README.md) retains the long-form Hortator-derived control reference. It predates this rewrite and has upstream names and outdated GRIND feature counts. For current GRIND behavior, prefer this README, the linked source and GRIND page notes. The inherited public Hortator site uses [GoatCounter](https://www.goatcounter.com) for visits and completed installs; see the previous README's privacy notes for that deployment. This rewrite adds no analytics.
 

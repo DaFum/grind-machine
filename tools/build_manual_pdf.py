@@ -12,6 +12,7 @@ different Chromium or font build can still change the layout: `--check` is a loc
 look at the pages (`pdftoppm -r 60 -png`), as the manuals are documents for people.
 """
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -23,6 +24,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent / 'manual_pdf'
 CONTRACT = json.loads((ROOT / 'docs/grind/product-contract.json').read_text(encoding='utf-8'))
+MANIFEST = ROOT / 'docs/manual-pdf-sources.json'
 EDITION = CONTRACT['preview']['manual_edition']
 PREVIEW = 'Preview .' + CONTRACT['preview']['tag'].rsplit('.', 1)[1]
 JOBS = [
@@ -81,21 +83,40 @@ def _node_env():
     return env
 
 
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def manifest_entry(job, pdf):
+    """Which Markdown a PDF was built from: tests/grind/test_doc_contract.py fails when either side changes alone."""
+    return {'source': job['src'], 'source_sha256': sha256(ROOT / job['src']), 'pdf': job['out'], 'pdf_sha256': sha256(pdf)}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--check', action='store_true', help='compare with the committed PDFs instead of writing them')
     a = ap.parse_args()
     bad = 0
+    entries = {}
     with tempfile.TemporaryDirectory(prefix='manual-out-') as tmp:
         for job in JOBS:
             target = tmp if a.check else str(ROOT / 'docs')
             out = build(job, target)
+            entries[job['lang']] = manifest_entry(job, out)
             if a.check:
                 same = out.read_bytes() == (ROOT / job['out']).read_bytes()
                 print(('IDENTICAL: ' if same else 'DIFFERS:   ') + job['out'])
                 bad += not same
             else:
                 print('wrote', job['out'], out.stat().st_size, 'bytes')
+    text = json.dumps(entries, indent=2, sort_keys=True) + '\n'
+    if a.check:
+        same = MANIFEST.exists() and MANIFEST.read_text(encoding='utf-8') == text
+        print(('IDENTICAL: ' if same else 'DIFFERS:   ') + 'docs/manual-pdf-sources.json')
+        bad += not same
+    else:
+        MANIFEST.write_text(text, encoding='utf-8')
+        print('wrote docs/manual-pdf-sources.json')
     return 1 if bad else 0
 
 

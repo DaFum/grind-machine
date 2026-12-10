@@ -1,5 +1,17 @@
 # Building Felucca
 
+This file says how to build and test. [docs/VERSIONING.md](docs/VERSIONING.md) says what the numbers and tags mean and how
+each kind of release is made. Four processes share this tree; do not mix their commands:
+
+| Process | Build | Published | Verified by |
+| --- | --- | --- | --- |
+| **Upstream** Felucca / Hortator | `./build.sh` in the upstream repository (`DRUM_PACKAGE=1` for the package) | by upstream, with `tools/publish.sh` (not used by this fork) | upstream's tests; `tools/check_untouched.py` keeps the frozen files equal to upstream |
+| **Native0** (`GRIND_NATIVE=0`, the default) | `./build.sh` | **not published here**; start screen HORTATOR | host tests and the CI lane *Native0 image identity* (the image stays equal to the pinned reference) |
+| **Native1** (`GRIND_NATIVE=1`) | `GRIND_NATIVE=1 ./build.sh` (`DRUM_PACKAGE=1` for the package and `build/site`) | only as a GRIND preview (next row); start screen BLAST IGNITION | `sh tests/run_grind_tests.sh`, the CI lanes *Host Core*, *WASM and web*, *Native firmware and packages* |
+| **GRIND preview** | the workflow `.github/workflows/grind-preview.yml` builds Native1 on a runner | GitHub pre-release `grind-v0.1.0-preview.N` plus the installer on GitHub Pages | `tools/grind/preview_guard.py` (tag = commit, one set of assets), then the guide [docs/GRIND_INSTALL.md](docs/GRIND_INSTALL.md) |
+
+The commands below build and test the tree itself (Native0 unless `GRIND_NATIVE=1` is set). They do not publish anything.
+
 The build makes three files in `build/`:
 
 | File | What |
@@ -80,8 +92,12 @@ does the same for the cost files.
 
 ## Install
 
-Use the web installer in Chrome or Edge:
-<https://hugelton.github.io/Felucca/webapp/installer/>. It installs the released package.
+Installing a **GRIND preview** (Native1): follow [docs/GRIND_INSTALL.md](docs/GRIND_INSTALL.md). The rest of this
+section is the upstream and local-build route; it does not replace that guide and its web installer URL is upstream's,
+not this fork's.
+
+Upstream's web installer, for upstream's released package, in Chrome or Edge:
+<https://hugelton.github.io/Felucca/webapp/installer/>.
 
 From the command line (needs `pip3 install mido python-rtmidi`):
 
@@ -100,4 +116,5 @@ cd /tmp/felucca-site && python3 -m http.server 8000
 ```
 
 Installing firmware is at your own risk. If an install fails and the FM-1 no longer
-starts, recovery needs [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter).
+starts, recovery may need [FM-1-transporter](https://github.com/kurogedelic/FM-1-transporter). No recovery path is
+guaranteed; see section 6 of [docs/GRIND_INSTALL.md](docs/GRIND_INSTALL.md).

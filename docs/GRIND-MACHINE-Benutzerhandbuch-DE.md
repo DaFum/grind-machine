@@ -602,11 +602,11 @@ Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--
 
 1. Ermittle die genaue Gerätevariante und die bisherige Firmware. Sichere Projekte, Presets, Samples und Einstellungen, soweit dein Ausgangssystem das unterstützt.
 2. Lade den FM-1 auf. Verwende ein bekannt funktionierendes USB-Datenkabel.
-3. Halte den offiziellen Updater, die passende Originalfirmware und die Wiederherstellungsanleitung bereit. Führe vor Schritt 4 die Originalfirmware-Neuinstallation (Abschnitt 1) und den Rundlauf mit bekannt funktionierender Firmware (Abschnitt 2) aus der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) vollständig durch.
+3. Halte den offiziellen Updater, die passende Originalfirmware und den Wiederherstellungsweg bereit. Stelle vor Schritt 4 sicher, dass jede Bedingung in Abschnitt 3 der [GRIND-Installationsanleitung](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) erfüllt ist (bekannte Firmwareversion, Sicherung der gespeicherten Daten, geladenes Gerät, bewährtes Datenkabel, vorher erreichter Wiederherstellungsweg). Die ältere Upstream-Geräteanleitung ist ein historisches Dokument und nicht das Verfahren für GRIND-Previews.
 4. Vergleiche das Paket mit **Preview .21** (`grind-machine-ce2b278.fwsc`), Quellstand `ce2b278`, und den Prüfsummen desselben Releases (`SHA256SUMS.txt`). Veröffentlichte GRIND-Pakete sind die Variante `GRIND_NATIVE=1` (**Native1**; sie startet mit BLAST IGNITION). Ein Build mit `GRIND_NATIVE=0` (**Native0**) wird hier nicht veröffentlicht und zeigt den HORTATOR-Titel. Installiere nicht aus Preview .20: Tag und Assets nennen verschiedene Commits. GRIND-Pakete tragen die Identität `FM-1_984`. Ein USB-Portname allein identifiziert das Firmwarepaket nicht. Das vollständige Verfahren mit Abbruchbedingungen steht in der [GRIND-Installationsanleitung](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) (englisch).
 5. Öffne den [GRIND-Webinstaller](https://dafum.github.io/grind-machine/webapp/installer/) in Chrome oder Edge. Die Installer-Datei weist die Firmware als `drum-X.Y.Z+<Commit>` aus. Prüfe, ob der Commit zum gewählten Preview passt. Folge der Anzeige und lass das Gerät während des Schreibens verbunden. Halte bei unerwarteten Meldungen an.
 
-[Preview-Paket](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21) · [GRIND-Installationsanleitung](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) · [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) · [Kompatibilität](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/grind/compatibility.md)
+[Preview-Paket](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21) · [GRIND-Installationsanleitung](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) · [Kompatibilität](https://github.com/DaFum/grind-machine/blob/main/docs/grind/compatibility.md)
 
 ### SAFE START und Rückkehr zur Originalfirmware
 
@@ -617,7 +617,7 @@ Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--
 
 Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming OTA recovery` ist ein Zwischenstand. Bei `Timed out waiting for a MIDI device response` während der Übertragung ist der Schreibvorgang nicht als abgeschlossen bestätigt. Schließe andere MIDI-Programme, prüfe die Verbindung und folge dem dokumentierten Wiederherstellungsweg. Sichere das Fehlerprotokoll zur Diagnose.
 
-[M-VAVE Downloads](https://www.m-vave.com/download) · [macOS-Wiederherstellung](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/RECOVERY.md)
+[M-VAVE Downloads](https://www.m-vave.com/download) · [macOS-Wiederherstellung](https://github.com/DaFum/grind-machine/blob/main/docs/RECOVERY.md)
 
 ## Fehler beheben
 
