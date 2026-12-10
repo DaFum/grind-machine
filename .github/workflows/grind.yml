@@ -277,7 +277,11 @@ jobs:
           # and the device backup, outside GRIND_NATIVE) approved the next one: felucca.bin differs
           # from 26eb6f8 by that change alone. 3918d344 is its firmware commit
           # (the firmware tree of the PR head); the pin may move to the squash commit after the merge.
-          NATIVE0_REFERENCE: 3918d3442d71e1064c82b2a5e648d18d1bb4b30c
+          # PR #71 (S20-F02, one linked-bank matching rule, proj_lock_matches / proj_var_matches, shared
+          # code outside GRIND_NATIVE) approved the next one: felucca.bin differs from 3918d344 by that
+          # change alone (GRIND_NATIVE=0 image 412,492 B -> 412,396 B; RAM .data+.bss 88,312 B and pool
+          # 323,376 B unchanged; loader/ota.bin identical). a1b9628f is its firmware commit.
+          NATIVE0_REFERENCE: a1b9628f0d0d589f15ae1103e51b544446634e36
         run: |
           # The approved commit need not be an ancestor after a squash merge.
           git cat-file -e "$NATIVE0_REFERENCE^{commit}" 2>/dev/null ||
