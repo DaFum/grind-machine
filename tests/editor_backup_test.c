@@ -982,6 +982,66 @@ static void t_fdrf_record(void)
           "it is, listed OLD, converted at load (NUDGE 0, KEYF / SRR / INSERT kept, locks and variations linked)", (int)ok);
 }
 
+/* S20-F01: edb_slot (the backup's per-slot reader) on a record of each of the 16 formats FDR1..FDRG, straight from the
+ * flash object: a whole record is found (its bytes, its size), flagged OLD exactly when it is older than FDRG, with no
+ * linked object wanted (its link counts are 0: nothing LOST); a damaged one (a flipped byte, a wrong size field with the sum
+ * re-made, one byte short) is not a record at all. The sizes and magics are written out here (the oracle), not read from
+ * project.c's table. BACKUP_LIST then reports the same verdict. */
+static uint32_t rf_fnv(const uint8_t *b, uint32_t n)
+{
+    uint32_t h = 2166136261u;
+    while (n--)
+        h = (h ^ *b++) * 16777619u;
+    return h;
+}
+static uint32_t rf_make(uint8_t *buf, uint32_t v)
+{
+    static const uint32_t sz[17] = {0, sizeof proj_old.v1, sizeof proj_old.v2, sizeof proj_old.v3, sizeof proj_old.v4,
+                                    sizeof proj_old.v5, sizeof proj_old.v6, sizeof proj_old.v7, sizeof proj_old.v8,
+                                    sizeof proj_old.v9, sizeof proj_old.va, sizeof proj_old.vb, sizeof proj_old.vc,
+                                    sizeof proj_old.vd, sizeof proj_old.ve, sizeof proj_old.vf, sizeof(project_t)};
+    uint32_t n = sz[v], m = 0x524446u | ((uint32_t)(v < 10u ? '0' + v : 'A' + v - 10u) << 24), sum;
+    memset(buf, 0, 4096);
+    memcpy(buf, &m, 4);
+    memcpy(buf + 4, &n, 4);
+    sum = rf_fnv(buf, n - 4u);
+    memcpy(buf + n - 4u, &sum, 4);
+    return n;
+}
+static int rf_slot(const uint8_t *rec, uint32_t n, edb_obj_t o[3])
+{
+    fresh();
+    if (st_save(OBJ_PROJECT0 + 3u, rec, n))
+        return 0;
+    edb_slot(3, o, 7u);
+    return 1;
+}
+static void t_all_formats(void)
+{
+    static uint8_t rec[4096];
+    edb_obj_t o[3];
+    uint32_t v, ok = 1, n, sz, sum;
+    for (v = 1; v <= 16u; v++) {
+        uint32_t want_flags = v < 16u ? ED_BF_OLD : 0u;
+        n = rf_make(rec, v);
+        ok &= rf_slot(rec, n, o) && o[0].p && o[0].len == n && !memcmp(o[0].p, rec, n) && o[0].flags == want_flags &&
+              !o[1].p && !o[2].p;
+        ok &= list() == 0 && L[4].present && L[4].size == n && L[4].flags == want_flags && !L[8].present && !L[12].present;
+        rec[12] ^= 1u;                                /* a byte under the sum */
+        ok &= rf_slot(rec, n, o) && !o[0].p && !o[0].flags && list() == 0 && !L[4].present && !L[4].flags;
+        rec[12] ^= 1u;
+        sz = n + 4u;                                  /* a size field that is not the record's, the sum re-made */
+        memcpy(rec + 4, &sz, 4);
+        sum = rf_fnv(rec, n - 4u);
+        memcpy(rec + n - 4u, &sum, 4);
+        ok &= rf_slot(rec, n, o) && !o[0].p && !o[0].flags;
+        n = rf_make(rec, v);
+        ok &= rf_slot(rec, n - 1u, o) && !o[0].p && !o[0].flags;      /* one byte short */
+    }
+    check("edb_slot / BACKUP_LIST on all 16 formats (FDR1..FDRG): a whole record found, OLD exactly below FDRG, nothing "
+          "linked wanted; a flipped byte, a wrong size field and a short record are no record", (int)ok);
+}
+
 /* the main-loop cost of a full backup, worst case (4 projects, every variation used, full lock banks): host
  * instructions (drum_host.h instr_now) of BACKUP_LIST and of each BACKUP_GET piece, the page's order. A piece after
  * an object's first reuses what the first worked out (edb_get's cache, checked by the storage heads): it must cost a
@@ -1106,6 +1166,7 @@ int main(int argc, char **argv)
     t_presets();
     t_old_record();
     t_fdrf_record();
+    t_all_formats();
     check("flash: no erase or program outside the map", host_fl_stray == 0);
     printf(fails ? "editor_backup_test: %d FAILED\n" : "editor_backup_test: all passed\n", fails);
     return fails ? 1 : 0;

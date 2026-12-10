@@ -379,6 +379,37 @@ _Static_assert(_Alignof(uint64_t) > 4 || __alignof__(st_buf) >= __alignof__(proj
 } proj_old;
 #endif
 
+/* The 16 project record formats, ONE authority (read by proj_fetch below and by editor_backup.c): format 1..15 is "FDR1".."FDR9",
+ * "FDRA".."FDRF" (converted at load), 16 is "FDRG" (PROJ_MAGIC). PROJ_REC_SIZE is the size each stores; each fits its RAM
+ * home, proj_slot[s] (a project_t). A pure check: it reads the bytes, converts nothing, writes nothing. */
+#define PROJ_FMT_FDRF 15u                           /* FDRF: the oldest with a lock bank and variations (FDRG's layout) */
+#define PROJ_FMT_FDRG 16u                           /* FDRG: PROJ_MAGIC */
+static const uint16_t PROJ_REC_SIZE[17] = {0, sizeof proj_old.v1, sizeof proj_old.v2, sizeof proj_old.v3, sizeof proj_old.v4,
+                                           sizeof proj_old.v5, sizeof proj_old.v6, sizeof proj_old.v7, sizeof proj_old.v8,
+                                           sizeof proj_old.v9, sizeof proj_old.va, sizeof proj_old.vb, sizeof proj_old.vc,
+                                           sizeof proj_old.vd, sizeof proj_old.ve, sizeof proj_old.vf, sizeof(project_t)};
+_Static_assert(sizeof proj_old <= sizeof(project_t) && sizeof proj_old.vf == sizeof(project_t),
+               "every record format fits proj_slot[s]");
+_Static_assert(PROJ_MAGIC == 0x47524446u, "FDRG is the current record (PROJ_FMT_FDRG)");
+static uint32_t proj_rec_fmt(uint32_t m)            /* a record magic's format: 1..16, 0 not "FDR1".."FDRG" */
+{
+    uint32_t v = m >> 24;
+    if ((m & 0xFFFFFFu) != 0x524446u)
+        return 0;
+    return v >= '1' && v <= '9' ? v - '0' : v >= 'A' && v <= 'G' ? v - 'A' + 10u : 0u;
+}
+/* a whole record's format: its magic, its size field = n = the format's size, its FNV-1a sum; 0 not one */
+static uint32_t proj_rec_ver(const uint8_t *p, uint32_t n)
+{
+    uint32_t h[2], sum, v;
+    if (n < 12u)
+        return 0;
+    memcpy(h, p, 8);
+    memcpy(&sum, p + n - 4u, 4);
+    v = proj_rec_fmt(h[0]);
+    return v && PROJ_REC_SIZE[v] == n && h[1] == n && sum == proj_hash(p, n - 4u) ? v : 0u;
+}
+
 /* a converted record's bank (b: its slot's): the old motion (none: m 0, or a broken one: dropped) as motion events,
  * the record linking it */
 static void proj_old_bank(project_t *q, lk_bank_t *b, const motion_store_t *m)
@@ -553,26 +584,16 @@ static int proj_fetch(uint32_t slot)
     int n = st_load(OBJ_PROJECT0 + (slot & 3u), q, sizeof *q);
     lk_dirty &= (uint8_t)~(1u << (slot & 3u));
     if (n > 8 && n <= (int)sizeof proj_old && !proj_ok(q)) {   /* an old record: its marker names it */
-        static const uint32_t MAGIC[16] = {0, PROJ_MAGIC_V1, PROJ_MAGIC_V2, PROJ_MAGIC_V3, PROJ_MAGIC_V4, PROJ_MAGIC_V5,
-                                           PROJ_MAGIC_V6, PROJ_MAGIC_V7, PROJ_MAGIC_V8, PROJ_MAGIC_V9, PROJ_MAGIC_VA, PROJ_MAGIC_VB,
-                                           PROJ_MAGIC_VC, PROJ_MAGIC_VD, PROJ_MAGIC_VE, PROJ_MAGIC_VF};
-        static const uint32_t SIZE[16] = {0, sizeof proj_old.v1, sizeof proj_old.v2, sizeof proj_old.v3,
-                                          sizeof proj_old.v4, sizeof proj_old.v5, sizeof proj_old.v6, sizeof proj_old.v7,
-                                          sizeof proj_old.v8, sizeof proj_old.v9, sizeof proj_old.va, sizeof proj_old.vb,
-                                          sizeof proj_old.vc, sizeof proj_old.vd, sizeof proj_old.ve, sizeof proj_old.vf};
-        uint32_t ver, hdr[2], sum;
+        uint32_t ver;
         memcpy(&proj_old, q, (uint32_t)n);
-        memcpy(hdr, &proj_old, sizeof hdr);
-        memcpy(&sum, (const uint8_t *)&proj_old + n - 4, 4);
-        for (ver = 1; ver < 16u; ver++)
-            if (hdr[0] == MAGIC[ver] && hdr[1] == (uint32_t)n && SIZE[ver] == (uint32_t)n &&
-                sum == proj_hash(&proj_old, (uint32_t)n - 4u)) {
-                proj_from_old(q, &lk_slot[slot & 3u], ver);
-                proj_fsum[slot & 3u] = q->sum;          /* (converted: as flash's, until edited) */
-                if (ver == 15u)
-                    return proj_bank_fetch(slot);       /* (FDRF: its bank in flash, linked) */
-                return lk_slot[slot & 3u].count ? 1 : 0;
-            }
+        ver = proj_rec_ver((const uint8_t *)&proj_old, (uint32_t)n);
+        if (ver && ver < PROJ_FMT_FDRG) {
+            proj_from_old(q, &lk_slot[slot & 3u], ver);
+            proj_fsum[slot & 3u] = q->sum;              /* (converted: as flash's, until edited) */
+            if (ver == PROJ_FMT_FDRF)
+                return proj_bank_fetch(slot);           /* (FDRF: its bank in flash, linked) */
+            return lk_slot[slot & 3u].count ? 1 : 0;
+        }
     }
     if (n != (int)sizeof *q || !proj_ok(q)) {
         q->magic = 0;

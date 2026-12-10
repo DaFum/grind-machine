@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "4c9ff3e86a56ab60b55c5fc3289397bf88aac74c",
+  "firmware_tree": "3fa1b10d221357b7695855b8b6ba4f81ab1950cd",
   "integration_points": [
     {
       "area": "sequencer",
@@ -64,7 +64,7 @@
       "owner": "audio ISR or stopped main loop with IRQ masked",
       "callers": [
         "firmware/src/cue.c:178",
-        "firmware/src/project.c:1785"
+        "firmware/src/project.c:1806"
       ]
     },
     {
@@ -83,8 +83,8 @@
       "symbol": "cue_queue",
       "owner": "main loop; stage before arming under IRQ mask",
       "callers": [
-        "firmware/src/project.c:1887",
-        "firmware/src/project.c:1923"
+        "firmware/src/project.c:1908",
+        "firmware/src/project.c:1944"
       ]
     },
     {
@@ -93,9 +93,9 @@
       "symbol": "cue_poll",
       "owner": "main loop; files outgoing state and rejects invalid pending cues",
       "callers": [
-        "firmware/src/project.c:1555",
-        "firmware/src/project.c:1790",
-        "firmware/src/project.c:1801",
+        "firmware/src/project.c:1576",
+        "firmware/src/project.c:1811",
+        "firmware/src/project.c:1822",
         "firmware/src/ui_input.c:1320"
       ]
     },
@@ -266,7 +266,7 @@
       "symbol": "edb_write",
       "owner": "main loop; restore after CRC and linked object validation",
       "callers": [
-        "firmware/src/editor_backup.c:408"
+        "firmware/src/editor_backup.c:377"
       ]
     },
     {
@@ -276,7 +276,7 @@
       "owner": "stopped main loop; variation and lock before project record",
       "callers": [
         "firmware/src/editor_pattern.c:459",
-        "firmware/src/project.c:1028",
+        "firmware/src/project.c:1049",
         "firmware/src/ui_input.c:1447"
       ]
     },
@@ -304,10 +304,10 @@
       "symbol": "proj_fetch",
       "owner": "main loop or boot; loads and checks a project record",
       "callers": [
-        "firmware/src/editor_backup.c:215",
-        "firmware/src/project.c:835",
-        "firmware/src/project.c:1118",
-        "firmware/src/project.c:2387"
+        "firmware/src/editor_backup.c:184",
+        "firmware/src/project.c:856",
+        "firmware/src/project.c:1139",
+        "firmware/src/project.c:2408"
       ]
     },
     {
@@ -316,17 +316,17 @@
       "symbol": "st_save",
       "owner": "stopped main loop or boot migration; sector CRC then commit header",
       "callers": [
-        "firmware/src/editor_backup.c:246",
-        "firmware/src/editor_backup.c:248",
-        "firmware/src/editor_backup.c:263",
-        "firmware/src/project.c:896",
-        "firmware/src/project.c:924",
-        "firmware/src/project.c:939",
-        "firmware/src/project.c:992",
-        "firmware/src/project.c:2040",
-        "firmware/src/project.c:2062",
-        "firmware/src/project.c:2450",
-        "firmware/src/project.c:2532"
+        "firmware/src/editor_backup.c:215",
+        "firmware/src/editor_backup.c:217",
+        "firmware/src/editor_backup.c:232",
+        "firmware/src/project.c:917",
+        "firmware/src/project.c:945",
+        "firmware/src/project.c:960",
+        "firmware/src/project.c:1013",
+        "firmware/src/project.c:2061",
+        "firmware/src/project.c:2083",
+        "firmware/src/project.c:2471",
+        "firmware/src/project.c:2553"
       ]
     },
     {
@@ -335,8 +335,8 @@
       "symbol": "var_write",
       "owner": "stopped main loop; writes native variation bank",
       "callers": [
-        "firmware/src/editor_backup.c:262",
-        "firmware/src/project.c:990"
+        "firmware/src/editor_backup.c:231",
+        "firmware/src/project.c:1011"
       ]
     },
     {
@@ -345,12 +345,12 @@
       "symbol": "var_link_of",
       "owner": "main loop; binds project to a CRC-verified variation bank",
       "callers": [
-        "firmware/src/editor_backup.c:143",
-        "firmware/src/editor_backup.c:259",
-        "firmware/src/editor_backup.c:291",
-        "firmware/src/project.c:604",
-        "firmware/src/project.c:697",
-        "firmware/src/project.c:877"
+        "firmware/src/editor_backup.c:112",
+        "firmware/src/editor_backup.c:228",
+        "firmware/src/editor_backup.c:260",
+        "firmware/src/project.c:625",
+        "firmware/src/project.c:718",
+        "firmware/src/project.c:898"
       ]
     },
     {
@@ -359,9 +359,9 @@
       "symbol": "var_put",
       "owner": "main loop; capacity-checked packing or cue file-out",
       "callers": [
-        "firmware/src/project.c:731",
-        "firmware/src/project.c:1509",
-        "firmware/src/project.c:1541"
+        "firmware/src/project.c:752",
+        "firmware/src/project.c:1530",
+        "firmware/src/project.c:1562"
       ]
     },
     {
@@ -370,8 +370,8 @@
       "symbol": "var_get",
       "owner": "main loop; unpacks the incoming variation into staged steps",
       "callers": [
-        "firmware/src/project.c:1329",
-        "firmware/src/project.c:1372"
+        "firmware/src/project.c:1350",
+        "firmware/src/project.c:1393"
       ]
     },
     {
@@ -535,8 +535,8 @@
       "symbol": "gm_context_isr",
       "owner": "audio ISR (via proj_cue_apply at the cue boundary) or main loop with the IRQ off (proj_tracks_in, proj_cue_apply while stopped); pattern replaced, KEEPs and undo dropped",
       "callers": [
-        "firmware/src/project.c:1065",
-        "firmware/src/project.c:1422"
+        "firmware/src/project.c:1086",
+        "firmware/src/project.c:1443"
       ]
     },
     {

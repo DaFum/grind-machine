@@ -134,6 +134,7 @@ suite be_perc run_native be_perc
 suite be_sine run_boot_native be_sine
 suite master_fx run_native master_fx
 suite persist run_native persist
+suite record_class run_native record_class
 suite menu run_native menu
 suite boot_draw run_boot_native boot_draw
 suite boot_ui run_boot_native boot_ui
