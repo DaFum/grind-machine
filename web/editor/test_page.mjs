@@ -516,6 +516,56 @@ export async function runPageTests(log = console.log, mods = {}) {
       "Reconnect: INFO at once, answered: connected again");
     s.close();
   }
+
+  /* S50-F01: one connection phase; a transition is published after the state changed, so a synchronous listener sees it */
+  {
+    const T = { ...FAST, silence: 60, backoff: 30, backoffMax: 60, giveUp: 200 };
+    const m = dev(), r = await connect(access(m), { timing: T });
+    const s = r.session, seen = [];
+    await until(() => s.link.idle);
+    m.updateFrame();
+    await s.request(CMD.SELECT, { track: 1 }).catch(() => {});
+    await until(() => s.asleep, 3000);
+    s.on("asleep", (x) => seen.push({ x, asleep: s.asleep, busy: s.busy, status: headerModel(s).status }));
+    s.reconnect(); // the FM-1 is still silent
+    ok(seen.length === 1 && seen[0].x === false && seen[0].asleep === false && seen[0].busy === true && seen[0].status === BUSY_MSG,
+      "reconnect: a synchronous asleep listener already sees asleep false, still busy, and the header's busy words");
+    await until(() => s.asleep, 3000);
+    ok(seen.length === 2 && seen[1].x === true && seen[1].asleep === true && seen[1].busy === true && seen[1].status === sessionMod.ASLEEP_MSG,
+      "... the next probe fails: asleep again, a listener sees asleep true");
+    s.close();
+    ok(!s.connected && !s.busy && !s.asleep, "closed while asleep: not connected, and no recoverable busy phase");
+  }
+  {
+    const T = { ...FAST, silence: 300, backoff: 40, backoffMax: 80, giveUp: 900 };
+    const m = dev(), r = await connect(access(m), { timing: T });
+    const s = r.session;
+    await until(() => s.link.idle);
+    m.updateFrame();
+    await s.request(CMD.SELECT, { track: 1 }).catch(() => {});
+    ok(s.busy && !s.asleep && s.connected, "waiting for the silence: busy");
+    s.close();
+    ok(!s.connected && !s.busy && !s.asleep && headerModel(s).status !== BUSY_MSG,
+      "closed while waiting (backoff): not connected, not busy, not asleep");
+    await sleep(80);
+    ok(!s.busy && !s.connected, "... and nothing revives it (the pending probe is gone)");
+  }
+  { // the FM-1 answers the probe, the session closes while WATCH is out: no resync, no ready, no busy false for a closed session
+    const T = { ...FAST, silence: 60, backoff: 30, backoffMax: 60, giveUp: 600 };
+    let armed = false, sref = null;
+    const m = dev(), r = await connect(access(m), { timing: T, onSend: (f) => { if (armed && f[4] === CMD.WATCH) { armed = false; sref.close(); } } });
+    const s = sref = r.session, ev = [];
+    await until(() => s.link.idle);
+    m.updateFrame();
+    await s.request(CMD.SELECT, { track: 1 }).catch(() => {});
+    s.on("resync", () => ev.push("resync"));
+    s.on("busy", (x) => ev.push("busy " + x));
+    armed = true;
+    m.advance(P.TIMING.silence); // the update ended: the next probe is answered
+    await until(() => !armed, 3000);
+    await sleep(60);
+    ok(!s.connected && !s.busy && !ev.includes("resync"), `closed while WATCH is out after the probe: no resync (${ev.join(",")})`);
+  }
   return { passed, failed };
 }
 
