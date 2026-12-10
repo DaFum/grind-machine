@@ -550,6 +550,20 @@ export async function runPageTests(log = console.log, mods = {}) {
     await sleep(80);
     ok(!s.busy && !s.connected, "... and nothing revives it (the pending probe is gone)");
   }
+  { // a busy listener closes the session when the silence is announced: it stays closed, no probe follows
+    const T = { ...FAST, silence: 40, backoff: 30, backoffMax: 60, giveUp: 600 };
+    const sends = [], m = dev(), r = await connect(access(m), { timing: T, onSend: (f) => sends.push(f) });
+    const s = r.session;
+    await until(() => s.link.idle);
+    s.on("busy", (x) => { if (x) s.close(); });
+    m.updateFrame();
+    await s.request(CMD.SELECT, { track: 1 }).catch(() => {});
+    await until(() => !s.connected, 3000);
+    const n = sends.length;
+    await sleep(150);
+    ok(!s.connected && !s.busy && !s.asleep && sends.length === n,
+      "a busy listener closes the session: it stays closed (not restored to backoff), and no probe goes out");
+  }
   { // the FM-1 answers the probe, the session closes while WATCH is out: no resync, no ready, no busy false for a closed session
     const T = { ...FAST, silence: 60, backoff: 30, backoffMax: 60, giveUp: 600 };
     let armed = false, sref = null;

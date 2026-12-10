@@ -243,8 +243,8 @@ export class Session {
     if (this.#phase !== PH.READY) return;
     this.#enter(PH.BACKOFF);
     this.link.clear(BUSY_MSG);
+    this.backoffFrom(this.timing.silence); // scheduled before the event: a listener's close() clears it, nothing restores the phase
     this.emit("busy", true);
-    this.backoffFrom(this.timing.silence);
   }
   backoffFrom(first) {
     this.#enter(PH.BACKOFF);
