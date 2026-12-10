@@ -99,7 +99,13 @@ export async function connect(access, opts = {}) {
   return last;
 }
 
+/** The one connection phase (private to Session; connected / busy / asleep / probing read it): identifying (INFO only, not yet
+ * answered), ready, backoff (busy: waiting for the next probe), probing (busy: an INFO is out), asleep (busy, and the page
+ * stopped asking: only reconnect() asks again), closed. The state changes first, then the event is published. */
+const PH = { IDENTIFYING: 0, READY: 1, BACKOFF: 2, PROBING: 3, ASLEEP: 4, CLOSED: 5 };
+
 export class Session {
+  #phase = PH.IDENTIFYING;
   constructor(access, port, opts = {}) {
     this.access = access;
     this.port = port;
@@ -108,9 +114,6 @@ export class Session {
     this.handlers = new Map();
     this.info = null;
     this.state = null;
-    this.busy = false;
-    this.asleep = false; // busy, and the page stopped asking (TIMING.giveUp): only reconnect() asks again
-    this.connected = false;
     this.restoring = null; // the restore lock: { owner, what } while a tab runs RESTORE BEGIN .. COMMIT / ABORT
     this.link = new Link((f) => port.output.send(f), { timer: this.timer, timeout: this.timing.timeout,
       longTimeout: this.timing.longTimeout, tries: this.timing.tries, allow: INFO_ONLY, onPush: (p) => this.push(p),
@@ -120,6 +123,18 @@ export class Session {
       if ((changed === port.output || changed === port.input) && !live(changed)) this.close("unplugged");
     };
     port.input.onmidimessage = this.onMidiMessage;
+  }
+  /** answered INFO and not closed (busy or not) */
+  get connected() { return this.#phase >= PH.READY && this.#phase <= PH.ASLEEP; }
+  /** the update silence: waiting, probing or asleep */
+  get busy() { return this.#phase >= PH.BACKOFF && this.#phase <= PH.ASLEEP; }
+  /** busy, and the page stopped asking (TIMING.giveUp): only reconnect() asks again */
+  get asleep() { return this.#phase === PH.ASLEEP; }
+  get probing() { return this.#phase === PH.PROBING; }
+  /** the transition: the phase and what may go out (INFO only unless ready) change together, before any event */
+  #enter(phase) {
+    this.#phase = phase;
+    this.link.allow = phase === PH.READY ? null : INFO_ONLY;
   }
   on(ev, fn) {
     if (!this.handlers.has(ev)) this.handlers.set(ev, new Set());
@@ -136,8 +151,7 @@ export class Session {
     if (!c.ok) return c;
     this.info = info;
     this.state = info.state;
-    this.link.allow = null;
-    this.connected = true;
+    this.#enter(PH.READY);
     return c;
   }
   async start() {
@@ -226,15 +240,14 @@ export class Session {
    * device's silence, then one INFO (one try) at a time, the waits doubling from TIMING.backoff to backoffMax, the
    * last at TIMING.giveUp after the silence began; then nothing ("asleep") until reconnect() */
   silent() {
-    if (!this.connected || this.busy) return;
-    this.busy = true;
-    this.link.allow = INFO_ONLY;
+    if (this.#phase !== PH.READY) return;
+    this.#enter(PH.BACKOFF);
     this.link.clear(BUSY_MSG);
+    this.backoffFrom(this.timing.silence); // scheduled before the event: a listener's close() clears it, nothing restores the phase
     this.emit("busy", true);
-    this.backoffFrom(this.timing.silence);
   }
   backoffFrom(first) {
-    this.asleep = false;
+    this.#enter(PH.BACKOFF);
     this.busyFor = 0; // ms of waits scheduled since the silence (or a Reconnect) began
     this.backoffMs = this.timing.backoff;
     this.probeAt(first);
@@ -246,20 +259,21 @@ export class Session {
   }
   /** "Reconnect": the page stopped asking (asleep) or the user does not want to wait: INFO now, then backing off again */
   reconnect() {
-    if (!this.connected || !this.busy || this.probing) return;
-    if (this.asleep) this.emit("asleep", false);
+    if (this.#phase !== PH.BACKOFF && this.#phase !== PH.ASLEEP) return;
+    const wasAsleep = this.asleep;
     this.backoffFrom(0);
+    if (wasAsleep) this.emit("asleep", false); // published after the phase changed: a listener sees asleep false, still busy
   }
   async probe() {
-    if (!this.connected || this.probing) return;
+    if (this.#phase !== PH.BACKOFF) return;
     let info = null;
-    this.probing = true;
+    this.#enter(PH.PROBING);
     try { info = await this.link.request(CMD.INFO, {}, { raw: true, quiet: true, tries: 1 }); } catch { /* still silent */ }
-    this.probing = false;
-    if (!this.connected) return;
+    if (this.#phase !== PH.PROBING) return; // closed meanwhile
+    this.#enter(PH.BACKOFF);
     if (!info) {
       const next = Math.min(this.backoffMs, this.timing.backoffMax, this.timing.giveUp - this.busyFor);
-      if (next <= 0) { this.asleep = true; this.emit("asleep", true); return; } // no more: Reconnect asks again
+      if (next <= 0) { this.#enter(PH.ASLEEP); this.emit("asleep", true); return; } // no more: Reconnect asks again
       this.backoffMs = Math.min(this.backoffMs * 2, this.timing.backoffMax);
       this.probeAt(next);
       return;
@@ -267,17 +281,15 @@ export class Session {
     const c = checkInfo(info);
     if (!c.ok) { this.emit("refused", refusal(c.why, c.message)); this.close("refused"); return; } // updated to another major
     this.info = info;
-    this.busy = false;
-    this.asleep = false;
-    this.link.allow = null;
+    this.#enter(PH.READY);
     this.emit("busy", false);
     this.setState(info.state);
     await this.request(CMD.WATCH, { on: 1 }).catch(() => {});
-    this.emit("resync");
+    if (this.#phase === PH.READY) this.emit("resync"); // (closed, or silent again, during WATCH: nothing to resync)
   }
   close(why = "closed") {
     const was = this.connected;
-    this.connected = false;
+    this.#enter(PH.CLOSED);
     this.access.removeEventListener("statechange", this.onStateChange);
     this.timer.clearInterval?.(this.ka);
     this.timer.clearTimeout(this.probeT);
