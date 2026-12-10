@@ -68,7 +68,7 @@ class SuiteRegistryTests(unittest.TestCase):
                           '  [ "$prev" = -o ] && out=$a\n  prev=$a\ndone\n'
                           'printf "#!/bin/sh\\nexit 0\\n" > "$out"; chmod +x "$out"\n')
             cc.chmod(0o755)
-            env = {**os.environ, 'CC': str(cc), 'FAKE_LOG': str(log)}
+            env = {**os.environ, 'CC': str(cc), 'FAKE_LOG': str(log), 'GRIND_WASM': '0'}
             for name in ('controller', 'boot_anim'):
                 log.unlink(missing_ok=True)
                 r = subprocess.run(['sh', str(root / 'tests' / 'run_grind_tests.sh'), name], cwd=root, capture_output=True,
