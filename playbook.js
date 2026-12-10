@@ -5,17 +5,17 @@
 // controls), print a key legend on the 27 keys, and say what the screen should show. The content is playbook_data.js.
 // The panel code follows app.js (pointer, keyboard, encoders, frames); nothing is saved in this browser but the
 // checklist, the language and the page's own switches: the firmware here boots from the demos each visit.
-import { BTN, ENC, KEYS, B, HeldSet, keyEvent, contextMenuLatches } from './controls.js?v=01d254b31b';
-import { LAYOUTS, DECO_CLASS } from './layout.js?v=01d254b31b';
-import { needsResume, playbackSession } from './audio.js?v=01d254b31b';
-import { esc, rich } from './playbook_text.js?v=01d254b31b';
-import { parseReel } from './reel.js?v=01d254b31b';
-import { Fm1Sim } from './engine.js?v=01d254b31b';
-import { createBootPreview } from './boot-preview.js?v=01d254b31b';
+import { BTN, ENC, KEYS, B, HeldSet, keyEvent, contextMenuLatches } from './controls.js?v=cf9263d7eb';
+import { LAYOUTS, DECO_CLASS } from './layout.js?v=cf9263d7eb';
+import { needsResume, playbackSession } from './audio.js?v=cf9263d7eb';
+import { esc, rich } from './playbook_text.js?v=cf9263d7eb';
+import { parseReel } from './reel.js?v=cf9263d7eb';
+import { Fm1Sim } from './engine.js?v=cf9263d7eb';
+import { createBootPreview } from './boot-preview.js?v=cf9263d7eb';
 import {
   CHAPTERS, WORKFLOW_STEPS, LEGENDS, CONTROL_INFO, GRIND_STYLES, TRACK_ROLES, SOUND_MODELS, SYMPTOMS, GRIND_PARAMS,
   STEP_TOOLS, LOCK_COMPARE, LIVE_CARDS, SLOT_VS_VAR, MEMORY, HW_NOTE, PRACTICE, INTRO, RULES, tr,
-} from './playbook_data.js?v=01d254b31b';
+} from './playbook_data.js?v=cf9263d7eb';
 
 const $ = id => document.getElementById(id);
 const L = (de, en) => ({ de, en });
@@ -28,9 +28,10 @@ const store = {
 const UI = {
   'nav.sim': L('Simulator', 'Simulator'), 'nav.editor': L('Editor', 'Editor'), 'nav.install': L('Installieren', 'Install'),
   'foot.sim': L('Simulator', 'Simulator'), 'foot.editor': L('USB-Editor', 'USB editor'),
-  'foot.manual': L('Handbuch', 'Manual'), 'foot.source': L('Quellcode (GPL-3.0)', 'Source (GPL-3.0)'),
-  'foot.text': L('GRIND MACHINE Playbook für den M-VAVE FM-1 · Stand: Preview .19 (Firmware 1.0.1) · Quellen: Benutzerhandbuch, Quick Start, Sequencer, Playing, Projects, Sounds, Web-Editor, Install, RECOVERY.',
-    'GRIND MACHINE playbook for the M-VAVE FM-1 · As of Preview .19 (firmware 1.0.1) · Sources: user manual, quick start, sequencer, playing, projects, sounds, web editor, install, RECOVERY.'),
+  'foot.manual': L('Handbuch', 'Manual'),
+  'foot.manual.href': L('https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-Benutzerhandbuch-DE.md', 'https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-User-Manual-EN.md'), 'foot.source': L('Quellcode (GPL-3.0)', 'Source (GPL-3.0)'),
+  'foot.text': L('GRIND MACHINE Playbook für den M-VAVE FM-1 · Firmware-Basis: Preview .21 (ce2b278, Firmware-Tree 92ec554); Build-Commit: Release-Notes · Quellen: Benutzerhandbuch, Quick Start, Sequencer, Playing, Projects, Sounds, Web-Editor, GRIND_INSTALL, RECOVERY.',
+    'GRIND MACHINE playbook for the M-VAVE FM-1 · Firmware baseline: Preview .21 (ce2b278, firmware tree 92ec554); build commit: release notes · Sources: user manual, quick start, sequencer, playing, projects, sounds, web editor, GRIND_INSTALL, RECOVERY.'),
   'power.label': L('Einschalten', 'Power'),
   'power.idle': L('Schalter umlegen oder ein Bedienelement drücken, um den FM-1 zu starten.', 'Flip the switch or press a control to start the FM-1.'),
   'power.starting': L('Startet …', 'Starting…'),
@@ -520,7 +521,7 @@ function endIntro() {
 let reel = null, reelPos = -1, reelT0 = 0;
 const reelFb = new Uint16Array(240 * 240);
 if (window.DecompressionStream)
-  fetch('reel.bin.gz?v=01d254b31b')
+  fetch('reel.bin.gz?v=cf9263d7eb')
     .then(r => r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : Promise.reject())
     .then(b => { reel = parseReel(b); reelT0 = performance.now(); })
     .catch(() => { /* no reel: the screen stays dark until the power is on */ });
@@ -539,7 +540,7 @@ function reelTick(now) {
 }
 
 // ---- power
-const wasmBytes = fetch('fm1sim.wasm?v=01d254b31b').then(r => {
+const wasmBytes = fetch('fm1sim.wasm?v=cf9263d7eb').then(r => {
   if (!r.ok) throw new Error(`fm1sim.wasm: HTTP ${r.status}`);
   return r.arrayBuffer();
 });
@@ -579,7 +580,7 @@ async function powerOn() {
     playbackSession(navigator);
     ctx = new AudioContext({ sampleRate: 44100, latencyHint: 'interactive' });
     const resumed = ctx.resume();
-    await ctx.audioWorklet.addModule('worklet.js?v=01d254b31b');
+    await ctx.audioWorklet.addModule('worklet.js?v=cf9263d7eb');
     const wasm = await wasmBytes;
     node = new AudioWorkletNode(ctx, 'fm1', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, sectors: [] } });
     node.port.onmessage = e => {
@@ -723,6 +724,7 @@ function renderAll() {
   $('pb-practice-body').innerHTML = R(PRACTICE.body);
   $('pb-rules').innerHTML = `<h3>${esc(T(RULES.title))}</h3>${list(RULES.items)}`;
   $('pb-foot-text').textContent = t('foot.text');
+  $('pb-manual-link').href = t('foot.manual.href');
   $('pb-power-label').textContent = t('power.label');
   renderBar();
   note.textContent = t(...noteKey);
