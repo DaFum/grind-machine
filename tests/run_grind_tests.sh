@@ -13,7 +13,6 @@ else
 fi
 CFLAGS="-std=c99 -O1 -g -Wall -Wextra -Werror -UNDEBUG ${GRIND_SAN_FLAGS:-}"
 CORE=firmware/src/grind
-mkdir -p "$OUT"
 
 run_test() {
     suite=$1
@@ -86,89 +85,65 @@ run_grind_editor() {
     "$OUT/test_editor"
 }
 
-case "${1:-all}" in
-    editor) run_grind_editor ;;
-    adapter) run_native adapter ;;
-    cue) run_native cue ;;
-    ui) run_native ui ;;
-    vary) run_native vary ;;
-    be_runtime) run_native be_runtime ;;
-    be_ui) run_native be_ui ;;
-    be_sound) run_native be_sound ;;
-    be_move) run_native be_move ;;
-    be_revision) run_native be_revision ;;
-    be_perc) run_native be_perc ;;
-    be_sine) run_boot_native be_sine ;;
-    master_fx) run_native master_fx ;;
-    persist) run_native persist ;;
-    menu) run_native menu ;;
-    controller) run_test controller "$CORE/controller.c" "$CORE/grid.c" "$CORE/rules.c" "$CORE/core.c" "$CORE/locks.c" \
-        "$CORE/rng.c" "$CORE/serialize.c" ;;
-    be_layers) run_test be_layers "$CORE/be_layers.c" "$CORE/be_math.c" "$CORE/grid.c" "$CORE/rules.c" "$CORE/core.c" \
-        "$CORE/locks.c" "$CORE/rng.c" "$CORE/serialize.c" ;;
-    be_timbre) run_test be_timbre "$CORE/be_math.c" "$CORE/rng.c" ;;
-    be_morph) run_test be_morph "$CORE/be_math.c" "$CORE/rng.c" ;;
-    be_session) run_test be_session "$CORE/be_math.c" "$CORE/be_session.c" "$CORE/rng.c" ;;
-    grid) run_test grid "$CORE/grid.c" ;;
-    boot_anim) run_test boot_anim "$CORE/boot_anim.c" ;;
-    boot_draw) run_boot_native boot_draw ;;
-    boot_ui) run_boot_native boot_ui ;;
-    boot_recovery) run_boot_existing boot_recovery tests/boot_test.c ;;
-    boot_restore) run_boot_existing boot_restore tests/editor_backup_test.c ;;
-    hit_variation) run_test hit_variation ;;
-    pixel_core) run_test pixel_core "$CORE/pixel_core.c" "$CORE/pixel_palette.c" ;;
-    pixel_ui) run_boot_native pixel_ui ;;
-    pixel_feedback) run_boot_native pixel_feedback ;;
-    pixel_budget) run_test pixel_budget "$CORE/pixel_budget.c" ;;
-    pixel_motion) run_test pixel_motion "$CORE/pixel_motion.c" "$CORE/pixel_core.c" "$CORE/pixel_palette.c" ;;
-    rng) run_rng ;;
-    codec) run_test codec "$CORE/serialize.c" "$CORE/grid.c" ;;
-    rules) run_test rules "$CORE/rules.c" "$CORE/grid.c" ;;
-    locks) run_test locks "$CORE/locks.c" ;;
-    morph|properties) run_pattern_test "$1" ;;
-    golden) run_golden ;;
-    all)
-        run_test grid "$CORE/grid.c"
-        run_test be_layers "$CORE/be_layers.c" "$CORE/be_math.c" "$CORE/grid.c" "$CORE/rules.c" "$CORE/core.c" \
-            "$CORE/locks.c" "$CORE/rng.c" "$CORE/serialize.c"
-        run_test be_timbre "$CORE/be_math.c" "$CORE/rng.c"
-        run_test be_morph "$CORE/be_math.c" "$CORE/rng.c"
-        run_test be_session "$CORE/be_math.c" "$CORE/be_session.c" "$CORE/rng.c"
-        run_test boot_anim "$CORE/boot_anim.c"
-        run_test hit_variation
-        run_test pixel_core "$CORE/pixel_core.c" "$CORE/pixel_palette.c"
-        run_test pixel_motion "$CORE/pixel_motion.c" "$CORE/pixel_core.c" "$CORE/pixel_palette.c"
-        run_test pixel_budget "$CORE/pixel_budget.c"
-        run_rng
-        run_test codec "$CORE/serialize.c" "$CORE/grid.c"
-        run_test rules "$CORE/rules.c" "$CORE/grid.c"
-        run_test locks "$CORE/locks.c"
-        run_pattern_test morph
-        run_pattern_test properties
-        run_golden
-        run_test controller "$CORE/controller.c" "$CORE/grid.c" "$CORE/rules.c" "$CORE/core.c" "$CORE/locks.c" \
-            "$CORE/rng.c" "$CORE/serialize.c"
-        run_native adapter
-        run_native cue
-        run_native ui
-        run_native vary
-        run_native be_runtime
-        run_native be_ui
-        run_native be_sound
-        run_native be_move
-        run_native be_revision
-        run_native be_perc
-        run_boot_native be_sine
-        run_native master_fx
-        run_native persist
-        run_native menu
-        run_boot_native boot_draw
-        run_boot_native boot_ui
-        run_boot_native pixel_ui
-        run_boot_native pixel_feedback
-        run_boot_existing boot_recovery tests/boot_test.c
-        run_boot_existing boot_restore tests/editor_backup_test.c
-        run_grind_editor
-        ;;
-    *) echo "unknown suite: $1" >&2; exit 2 ;;
-esac
+# One registration per suite. `all` runs every registration in this order; a name runs just that one; `--list` prints
+# the names in order without running anything (tests/grind/test_suite_registry.py). A new suite is one line here.
+want=${1:-all}
+ran=0
+suite() {
+    name=$1
+    shift
+    if [ "$want" = --list ]; then
+        echo "$name"
+    elif [ "$want" = all ] || [ "$want" = "$name" ]; then
+        ran=1
+        mkdir -p "$OUT"                                   # (only a run that executes something makes the output directory)
+        "$@"
+    fi
+}
+
+suite grid run_test grid "$CORE/grid.c"
+suite be_layers run_test be_layers "$CORE/be_layers.c" "$CORE/be_math.c" "$CORE/grid.c" "$CORE/rules.c" "$CORE/core.c" \
+    "$CORE/locks.c" "$CORE/rng.c" "$CORE/serialize.c"
+suite be_timbre run_test be_timbre "$CORE/be_math.c" "$CORE/rng.c"
+suite be_morph run_test be_morph "$CORE/be_math.c" "$CORE/rng.c"
+suite be_session run_test be_session "$CORE/be_math.c" "$CORE/be_session.c" "$CORE/rng.c"
+suite boot_anim run_test boot_anim "$CORE/boot_anim.c"
+suite hit_variation run_test hit_variation
+suite pixel_core run_test pixel_core "$CORE/pixel_core.c" "$CORE/pixel_palette.c"
+suite pixel_motion run_test pixel_motion "$CORE/pixel_motion.c" "$CORE/pixel_core.c" "$CORE/pixel_palette.c"
+suite pixel_budget run_test pixel_budget "$CORE/pixel_budget.c"
+suite rng run_rng
+suite codec run_test codec "$CORE/serialize.c" "$CORE/grid.c"
+suite rules run_test rules "$CORE/rules.c" "$CORE/grid.c"
+suite locks run_test locks "$CORE/locks.c"
+suite morph run_pattern_test morph
+suite properties run_pattern_test properties
+suite golden run_golden
+suite controller run_test controller "$CORE/controller.c" "$CORE/grid.c" "$CORE/rules.c" "$CORE/core.c" "$CORE/locks.c" \
+    "$CORE/rng.c" "$CORE/serialize.c"
+suite adapter run_native adapter
+suite cue run_native cue
+suite ui run_native ui
+suite vary run_native vary
+suite be_runtime run_native be_runtime
+suite be_ui run_native be_ui
+suite be_sound run_native be_sound
+suite be_move run_native be_move
+suite be_revision run_native be_revision
+suite be_perc run_native be_perc
+suite be_sine run_boot_native be_sine
+suite master_fx run_native master_fx
+suite persist run_native persist
+suite menu run_native menu
+suite boot_draw run_boot_native boot_draw
+suite boot_ui run_boot_native boot_ui
+suite pixel_ui run_boot_native pixel_ui
+suite pixel_feedback run_boot_native pixel_feedback
+suite boot_recovery run_boot_existing boot_recovery tests/boot_test.c
+suite boot_restore run_boot_existing boot_restore tests/editor_backup_test.c
+suite editor run_grind_editor
+
+if [ "$want" != --list ] && [ "$want" != all ] && [ "$ran" = 0 ]; then
+    echo "unknown suite: $want" >&2
+    exit 2
+fi
