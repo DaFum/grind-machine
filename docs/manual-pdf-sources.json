@@ -1,14 +1,14 @@
 {
   "de": {
     "pdf": "docs/GRIND-MACHINE-Benutzerhandbuch-DE.pdf",
-    "pdf_sha256": "5b9a5ea30227e3779811403f56a4502a681553b9e1dd5a6fa6b5575f8fa41fe3",
+    "pdf_sha256": "8788a5bc1cfd0c3712c06cfb94614b22be619ffb6d5019df4611f86ff2c00c50",
     "source": "docs/GRIND-MACHINE-Benutzerhandbuch-DE.md",
-    "source_sha256": "237330286b3df822e85caa515b1acc2c5ce81d8026bde421b7eb62d0128fbc49"
+    "source_sha256": "123d8016bb2e9e9c06a87f97b76d493aa2ec775ed2449e0ea5977d665102c2c2"
   },
   "en": {
     "pdf": "docs/GRIND-MACHINE-User-Manual-EN.pdf",
-    "pdf_sha256": "3ad13d05382ded8cf71dae96ed5be336f7e3d2a2c9d2c53390b2977add513a68",
+    "pdf_sha256": "4c52f2ec03eca8afc3a1b36dd3bcd86d4fdef313ad79847ede89982f32958449",
     "source": "docs/GRIND-MACHINE-User-Manual-EN.md",
-    "source_sha256": "b061794851480d4009720c516ca1d5ad5600bc117e249b277802fc80f348878b"
+    "source_sha256": "615ae5c4d6165a4e182e4d93522e9aadcfa414ca8071e622cc7c18bb17430755"
   }
 }

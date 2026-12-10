@@ -26,14 +26,20 @@ TAG_RE = re.compile(r'^grind-v[0-9]+(\.[0-9]+)*(-[A-Za-z0-9]+(\.[A-Za-z0-9]+)*)?
 NOTE_RE = re.compile(r'from commit `([0-9a-f]+)`')
 
 
+REMOTE_TIMEOUT = 60     # seconds: a remote that does not answer is a refusal, not a hang
+
+
 class GuardError(Exception):
     pass
 
 
 def tag_commit(remote, tag):
     """(commit, 'lightweight'|'annotated') of refs/tags/<tag> on the remote, or None. Peels annotated tags."""
-    out = subprocess.run(['git', 'ls-remote', '--tags', remote, f'refs/tags/{tag}', f'refs/tags/{tag}^{{}}'],
-                         capture_output=True, text=True)
+    try:
+        out = subprocess.run(['git', 'ls-remote', '--tags', remote, f'refs/tags/{tag}', f'refs/tags/{tag}^{{}}'],
+                             capture_output=True, text=True, timeout=REMOTE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise GuardError(f'cannot read the tags of the remote: no answer within {REMOTE_TIMEOUT} s') from None
     if out.returncode != 0:
         raise GuardError(f'cannot read the tags of the remote: {out.stderr.strip()}')
     refs = {}

@@ -53,13 +53,17 @@ Run the installer again with the newer version; it uses the same update path as 
 
 Power off, **hold SEQ**, power on and keep holding until the screen shows `SAFE START` (`NO AUDIO - USB UPDATE READY`). SEQ is read once, right after the start screen appears. No drum code runs, but USB answers, so you can update or go back to stock. A safe start loads no project, is always USB 2 CH, keeps every LED dark and skips Bluetooth autostart. Power off to leave.
 
-Use it after a `FELUCCA CRASH` screen, repeated restarts or a blank screen.
+Use it after a `FELUCCA CRASH` screen, repeated restarts or a blank screen. *Upstream chapter: SAFE START has not been tried with a GRIND package on a physical FM-1; see [GRIND_INSTALL.md](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md).*
 
 ## Back to the official firmware
+
+> *Upstream chapter: for GRIND previews follow [GRIND_INSTALL.md](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md).*
 
 Use M-VAVE's updater **M-UPGRADE** from <https://www.m-vave.com/download> (Downloads, PC Software, M-UPGRADE) with the official firmware (PC Firmware, FM-1 V15), or the installer's *Return to official V15*.
 
 ## Recovery from a Mac
+
+> *Upstream chapter: this route was recorded once on one unit and is not established for GRIND packages on hardware; no recovery is guaranteed. See [GRIND_INSTALL.md](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md), section 6.*
 
 If the FM-1 stops answering both the installer and M-UPGRADE, a Mac can put the official firmware back through the chip's boot mode with no extra hardware: see `docs/RECOVERY.md` in the repository. The summary:
 

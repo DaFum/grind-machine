@@ -39,17 +39,28 @@ A downloaded preview is Native1 only if its release notes say `GRIND_NATIVE=1` a
    sed 's#publish/files/##' SHA256SUMS.txt | sha256sum --check --ignore-missing
    ```
 
-   (The sums carry the build's `publish/files/` prefix; the `sed` removes it.) The check must print `OK` for the package
-   and for every other file you downloaded. Any other result: stop.
+   macOS has no `sha256sum` by default and its `shasum` has no `--ignore-missing`. There, check the package by its line:
+
+   ```bash
+   sed 's#publish/files/##' SHA256SUMS.txt | grep -F "grind-machine-<commit>.fwsc" | shasum -a 256 -c
+   ```
+
+   (The sums carry the build's `publish/files/` prefix; the `sed` removes it. Replace `<commit>` with the one in the
+   package name, and check each other file you downloaded the same way.) The check must print `OK` for the package and
+   for every other file you downloaded. Any other result: stop.
 4. Read [LICENSING.md](../LICENSING.md). Some inherited assets have restricted rights.
 
 ## 3. Before you write anything to the FM-1 (all must be true)
 
 - You know your unit's firmware version as M-VAVE's updater reports it, and you have the **official M-UPGRADE and the
   matching official stock firmware** (M-VAVE downloads) on your computer.
-- You have a backup of your data from the USB editor (BACKUP): settings, presets, projects and samples that were
-  **saved** to the device. Unsaved edits are not in it. Restores and sample uploads work while stopped only.
-  A return to stock does not bring your data back by itself.
+- You have a backup of what you want to keep. The [USB editor](https://dafum.github.io/grind-machine/webapp/editor/)
+  works with this fork's firmware (Hortator/Felucca/GRIND), not with M-VAVE's stock firmware, so: if the unit runs this
+  firmware, use **Back up all** in the editor (the 96 user presets and the four projects that were **saved** to the
+  device; unsaved edits are not in it) and back up samples **separately** from the Samples tab (`.fsmp`). If the unit
+  still runs M-VAVE's stock firmware, this project provides **no** backup tool for it: decide before you continue
+  whether you can lose what is on the unit. A return to stock does not bring your data back by itself.
+  Restores and sample uploads work while the FM-1 is stopped only.
 - The unit is charged, and you use a USB data cable that has worked with this FM-1 before, plugged straight into the
   computer (no hub).
 - You can reach the recovery route you would use (section 6) *before* you start, not after.
@@ -58,10 +69,16 @@ If one of these is not true, stop. Reading, exploring the simulator and running 
 
 ## 4. Install
 
-1. Read-only identity check first: `python3 tools/fm1_install.py --info`. It must find the FM-1 and report the
-   expected product identity. **If it does not, stop.**
-2. Install through the [web installer](https://dafum.github.io/grind-machine/webapp/installer/) (Chrome or Edge, USB) or
-   `tools/fm1_install.py PACKAGE.fwsc`. Do not bypass the identity checks; `--force` is not a fix.
+1. Get the installer tool. A downloaded release does not contain it: clone this repository at the release's commit
+   (`git clone https://github.com/DaFum/grind-machine && git -C grind-machine checkout <commit>`) and install its
+   dependencies in a virtual environment (`pip install mido python-rtmidi`). Then run the read-only identity check
+   `python3 tools/fm1_install.py --info`. It must find the FM-1 and report the expected product identity.
+   **If it does not, or if you cannot run it, stop.**
+2. Install **the file you verified in section 2**: `python3 tools/fm1_install.py PACKAGE.fwsc` with that exact
+   `grind-machine-<commit>.fwsc`. Do not bypass the identity checks; `--force` is not a fix. The
+   [web installer](https://dafum.github.io/grind-machine/webapp/installer/) (Chrome or Edge, USB) fetches its own
+   package from GitHub Pages and does not write the file you downloaded: use it only if the commit it shows
+   (`drum-X.Y.Z+<commit>`) is the one you verified, and know that its package is not the file you checksummed.
 3. Do not disconnect during the update. After the restart, leave the unit on for 30 s.
 
 ## 5. Check the result, and when to stop

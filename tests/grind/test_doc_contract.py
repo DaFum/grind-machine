@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/grind'))
 import preview_guard  # noqa: E402
@@ -57,6 +58,35 @@ def page_knobs_by_footer(text):
             out.setdefault(m.group(1), []).extend((m.group(2).strip(), re.findall(r'`([^`]+)`', m.group(3))) and
                                                   re.findall(r'`([^`]+)`', m.group(3)))
     return out
+
+
+def pdf_heading_problems(flat, md):
+    """H2 headings of the Markdown missing from, or out of order in, the PDF *body* (the table of contents is skipped)."""
+    intro = next((ln for ln in md.split('\n') if len(ln) > 40 and ln[0].isalpha()), '')
+    start = flat.find(re.sub(r'\s+', ' ', intro)[:40])
+    if start < 0:
+        return ['the first body paragraph is not in the PDF text']
+    out, pos = [], start
+    for h in (re.sub(r'[`*]', '', x) for x in re.findall(r'^## (.+)$', md, re.M)):
+        i = flat.find(re.sub(r'\s+', ' ', h), pos)
+        if i < 0:
+            out.append(h)
+        else:
+            pos = i
+    return out
+
+
+def install_guide_problems(text):
+    """What a reader needs from the install guide to follow it on any computer, with the exact file, and without a stock backup tool."""
+    need = {
+        'macOS checksum': r'shasum -a 256',
+        'samples backed up separately': r'samples \*\*separately\*\*',
+        'no stock backup': r'M-VAVE\'s stock firmware[\s\S]{0,300}no\*\* backup tool',
+        'installer tool from a checkout': r'git clone[\s\S]{0,200}pip install mido python-rtmidi',
+        'the verified file is installed': r'fm1_install\.py PACKAGE\.fwsc` with that exact',
+        'web installer fetches its own package': r'fetches its own\s+package',
+    }
+    return [k for k, rx in need.items() if not re.search(rx, text)]
 
 
 def contract_knobs():
@@ -138,6 +168,13 @@ class ContractAgainstSource(unittest.TestCase):
         except preview_guard.GuardError as e:
             self.skipTest(f"SKIPPED, tag not verified: remote {remote!r} is unreachable ({e})")
         self.assertTrue(ok, f"{C['preview']['tag']} on {remote} is not {C['preview']['commit_full']}")
+
+    def test_a_remote_that_does_not_answer_is_a_guard_error_not_a_hang(self):
+        err = subprocess.TimeoutExpired(cmd='git', timeout=1)
+        with mock.patch.object(subprocess, 'run', side_effect=err):
+            with self.assertRaises(preview_guard.GuardError):
+                preview_guard.tag_commit('origin', 'grind-v0.1.0-preview.21')
+        self.assertGreater(preview_guard.REMOTE_TIMEOUT, 0)
 
     def test_tag_check_detects_a_wrong_commit_and_a_missing_tag(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
@@ -260,6 +297,37 @@ class DocumentsAgainstContract(unittest.TestCase):
         self.assertTrue(re.search(r'blob/[0-9a-f]{40}/docs/(DEVICE_INSTALL|RECOVERY|grind/compatibility)\.md', pin))
         self.assertFalse(re.search(r'blob/[0-9a-f]{40}/docs/(DEVICE_INSTALL|RECOVERY|grind/compatibility)\.md',
                                    'blob/main/docs/GRIND_INSTALL.md'))
+
+    def test_install_guide_is_followable(self):
+        self.assertEqual(install_guide_problems(read(ROOT / 'docs/GRIND_INSTALL.md')), [])
+
+    def test_install_guide_check_names_each_gap(self):
+        g = read(ROOT / 'docs/GRIND_INSTALL.md')
+        for old in ('shasum -a 256', 'separately', 'no** backup tool', 'pip install mido python-rtmidi', 'with that exact',
+                    'fetches its own'):
+            self.assertTrue(install_guide_problems(g.replace(old, 'x')), old)
+
+    def test_upstream_chapter_sections_carry_the_caveat_themselves(self):
+        text = read(ROOT / 'docs/manual/16-install.md')
+        for h in ('Safe start', 'Back to the official firmware', 'Recovery from a Mac'):
+            body = re.split(r'^## ', text.split(f'## {h}', 1)[1], flags=re.M)[0] if f'## {h}' in text else ''
+            self.assertIn('GRIND_INSTALL.md', body, f'16-install.md: "{h}" lacks the GRIND caveat')
+
+    def test_older_preview_note_keeps_preview_17_out_of_the_eleven_page_range(self):
+        for p in (EN, DE):
+            note = next(ln for ln in self.lines(p) if ln.startswith('> **') and '3/11' in ln)
+            before = note.split('`3/11`')[0]
+            self.assertNotRegex(before.split('`12/12`')[-1], r'\.17', p.name)
+            self.assertRegex(note, r'\.17 (and|und) \.18')
+
+    def test_pixel_forge_geometry_in_live_pages_comes_from_the_source(self):
+        ui = read(ROOT / 'firmware/src/ui.c')
+        w, h = (int(re.search(rf'#define PF_CELL_{a} (\d+)', ui).group(1)) for a in 'WH')
+        tiles = 16 * 16 // 2
+        doc = read(ROOT / 'docs/grind/live-pages.md')
+        self.assertIn(f'a {16 * w} x {16 * h} px picture', doc)
+        self.assertIn(f'16 x 16 cells of {w} x {h} px', doc)
+        self.assertIn(f'{tiles} two-cell tiles', doc)
 
     def test_historical_documents_are_classified(self):
         text = read(ROOT / 'docs/DOCUMENTATION_MAP.md')
@@ -428,6 +496,20 @@ class PageMapping(unittest.TestCase):
 
 
 class PlaybookParity(unittest.TestCase):
+    def test_live_walkthrough_highlights_all_four_knobs_and_has_no_stale_closing_line(self):
+        for p in (PLAYBOOK, PLAYDATA):
+            text = read(p)
+            m = re.search(r"controls: \[([^\]]*)\][^\n]*\n?[^\n]*title: 'GRIND 6/12", text)
+            self.assertIsNotNone(m, p.name)
+            self.assertEqual(re.findall(r"'(KNOB\d)'", m.group(1)), ['KNOB1', 'KNOB2', 'KNOB3', 'KNOB4'], p.name)
+        self.assertNotRegex(read(PLAYDATA), r'(still shows|zeigt weiter) (the )?(den Stand von )?Preview \.19')
+
+    def test_pdf_builder_keeps_the_callers_path(self):
+        src = read(ROOT / 'tools/build_manual_pdf.py')
+        self.assertNotIn("'PATH': '/usr", src)
+        self.assertIn('**os.environ', src)
+
+
     def test_both_playbooks_use_the_same_page_structure(self):
         for page in C['grind_pages']:
             for p in (PLAYBOOK, PLAYDATA):
@@ -473,19 +555,25 @@ class PdfFreshness(unittest.TestCase):
             self.assertIn(C['preview']['manual_edition'], flat, pdf)
             self.assertIn('preview.21', flat, pdf)
             self.assertIn('12/12', flat, pdf)
-            self.assertNotRegex(flat, r'nine GRIND pages|neun GRIND-Seiten')
-            # every H2 of the Markdown appears in the PDF, in the same order
-            heads = [re.sub(r'[`*]', '', h) for h in re.findall(r'^## (.+)$', read(md), re.M)]
-            pos = 0
-            for h in heads:
-                i = flat.find(re.sub(r'\s+', ' ', h), pos)
-                self.assertGreaterEqual(i, 0, f'{pdf}: heading {h!r} missing or out of order')
-                pos = i
+            for m in re.finditer(r'nine GRIND pages|neun GRIND-Seiten', flat):    # only as the older preview's count
+                self.assertRegex(flat[max(0, m.start() - 90):m.end() + 40], DocumentsAgainstContract.HISTORICAL, pdf)
+            # every H2 of the Markdown appears in the PDF body, in the same order
+            self.assertEqual(pdf_heading_problems(flat, read(md)), [], pdf)
 
-    def test_heading_order_check_would_fail_on_a_missing_heading(self):
-        flat = 'Intro ## A heading B heading'
-        pos = flat.find('B heading')
-        self.assertEqual(flat.find('A heading', pos), -1)
+    def test_heading_check_ignores_the_table_of_contents(self):
+        md = '# T\n\n| a | b |\n\nIntro paragraph that is long enough to be a marker.\n\n## First\n\n## Second\n'
+        ok = 'T Contents First Second Intro paragraph that is long enough to be a marker. First body Second body'
+        self.assertEqual(pdf_heading_problems(ok, md), [])
+        # "Second" is still in the table of contents, but its body heading is gone: must fail
+        self.assertEqual(pdf_heading_problems('T Contents First Second Intro paragraph that is long enough to be a marker. First body', md), ['Second'])
+        # reordered in the body
+        self.assertTrue(pdf_heading_problems('Contents First Second Intro paragraph that is long enough to be a marker. Second First', md))
+
+    def test_the_committed_pdf_text_check_is_not_silently_skipped_without_a_reason(self):
+        with mock.patch.object(shutil, 'which', return_value=None):
+            with self.assertRaises(unittest.SkipTest) as cm:
+                PdfFreshness('test_pdf_text_carries_this_edition').test_pdf_text_carries_this_edition()
+        self.assertIn('PDF text not checked', str(cm.exception))
 
 
 if __name__ == '__main__':

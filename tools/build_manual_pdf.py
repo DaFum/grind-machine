@@ -14,6 +14,7 @@ look at the pages (`pdftoppm -r 60 -png`), as the manuals are documents for peop
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -51,7 +52,7 @@ def build(job, outdir):
         subprocess.run(['pandoc', str(src), '-f', 'gfm', '-t', 'html5', '-s', '--toc', '--toc-depth=2', '-c', 'style.css',
                         '-M', 'pagetitle=' + job['title'], '--metadata', 'lang=' + job['lang'],
                         '--resource-path', str(src.parent), '-o', str(html)], check=True,
-                       env={'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8'})
+                       env={**os.environ, 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8'})
         text = html.read_text(encoding='utf-8')
         nav = re.search(r'<nav id="TOC"[\s\S]*?</nav>', text)
         if nav:     # the table of contents goes below the title table, not above it
@@ -75,7 +76,6 @@ def build(job, outdir):
 
 
 def _node_env():
-    import os
     env = dict(os.environ)
     root = subprocess.run(['npm', 'root', '-g'], capture_output=True, text=True).stdout.strip()
     if root:
