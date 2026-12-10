@@ -276,6 +276,12 @@ class WorkflowOrderTests(unittest.TestCase):
         self.assertEqual(names[1], 'Check the release tag against this commit')
         self.assertEqual(steps[1]['id'], 'guard')
 
+    def test_manifest_cannot_list_itself(self):
+        step = self.steps[self.index('id: collect')]
+        self.assertNotRegex(step, r'sha256sum[^\n]*\|\s*tee')       # a pipeline races the glob against tee
+        sums = step.index('sums=$(sha256sum')
+        self.assertLess(sums, step.index('> "$out/files/SHA256SUMS.txt"'))
+
     def test_notes_and_files_use_one_sha(self):
         self.assertEqual(len(re.findall(r'sha=\$\(git rev-parse --short HEAD\)', self.text)), 1)
 

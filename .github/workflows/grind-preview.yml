@@ -161,7 +161,11 @@ jobs:
           cp "$pkg" "$out/files/grind-machine-$sha.fwsc"
           cp LICENSE LICENSING.md "$out/files/"
           (cd build/site/firmware && zip -qr "../../../$out/files/LICENSES.zip" LICENSES)
-          sha256sum "$out"/files/* | tee "$out/files/SHA256SUMS.txt"
+          # The sums are computed before SHA256SUMS.txt exists: in a pipeline into tee the file could be created
+          # first and the glob would then list the manifest itself.
+          sums=$(sha256sum "$out"/files/*)
+          printf '%s\n' "$sums" > "$out/files/SHA256SUMS.txt"
+          echo "$sums"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "pkg=grind-machine-$sha.fwsc" >> "$GITHUB_OUTPUT"
       - name: Drive the assembled site in a browser
