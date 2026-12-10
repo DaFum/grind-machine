@@ -1,11 +1,13 @@
 {
   "_about": "What the documents must agree with. tests/grind/test_doc_contract.py checks the page list and the editor protocol against the firmware sources (firmware/src/pages.c, firmware/src/editor_proto.h) and the documents against this file. Change it only together with the firmware.",
+  "_preview_is": "The documented firmware baseline (tag, commit, firmware tree), not the build that contains these documents. A document cannot name the commit that contains it; the identity of a published build is generated into its release notes (tools/grind/release_notes.py). firmware_tree is git rev-parse <commit>:firmware and must equal that of HEAD, or the documents are not reviewed against the current firmware.",
   "preview": {
     "tag": "grind-v0.1.0-preview.21",
     "commit": "ce2b278",
     "commit_full": "ce2b2782f00dab62db746ba869bccfc5d6c7ea92",
-    "manual_edition": "1.11",
-    "manual_date": "2026-12-10"
+    "manual_edition": "1.12",
+    "manual_date": "2026-12-10",
+    "firmware_tree": "92ec55461c87a398b344611e953a4a1becfc3a8d"
   },
   "older_previews": {
     "grind-v0.1.0-preview.19": {

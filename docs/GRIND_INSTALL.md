@@ -27,8 +27,10 @@ A downloaded preview is Native1 only if its release notes say `GRIND_NATIVE=1` a
 ## 2. Pick the release and check it
 
 1. Use the newest `grind-v0.1.0-preview.N` on the [releases page](https://github.com/DaFum/grind-machine/releases) that
-   is described there as consistent. **Preview .21** is built from `ce2b278` (the commit named in its notes), with tag,
-   package, notes and `SHA256SUMS.txt` naming that one commit.
+   is described there as consistent. Its notes name its commit, package digest and **firmware tree**; the manuals document
+   the firmware baseline **Preview .21** (`ce2b278`, firmware tree `92ec554`), built with tag, package, notes and
+   `SHA256SUMS.txt` naming that one commit. A newer preview with the same firmware tree has the same firmware sources;
+   a different tree means the manuals may not describe it yet. Matching trees say nothing about the package bytes.
 2. **Preview .20 is not a clean release.** Its tag points at `39958fb`, but its assets carry two packages
    (`grind-machine-39958fb.fwsc` and `grind-machine-ce2b278.fwsc`) and a `SHA256SUMS.txt` written for `ce2b278`.
    Do not install from it; use .21. It is left as it is on purpose; the history is documented in

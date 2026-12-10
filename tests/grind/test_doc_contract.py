@@ -132,6 +132,13 @@ def has_recovery_disclaimer(text):
         bool(re.search(r'no GRIND package has been (tried|installed|measured)', text, re.I))
 
 
+def git_tree(rev, path, cwd=None):
+    """The git tree hash of <path> at <rev>, or None where git cannot resolve it."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    r = subprocess.run(['git', 'rev-parse', f'{rev}:{path}'], cwd=cwd or ROOT, capture_output=True, text=True, env=env)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
 def tag_is_commit(remote, tag, commit_full):
     """True when refs/tags/<tag> of the remote (peeled if annotated) is exactly this commit; raises when the tag is absent."""
     found = preview_guard.tag_commit(remote, tag)
@@ -194,6 +201,42 @@ class ContractAgainstSource(unittest.TestCase):
             self.skipTest(f"SKIPPED, tag not verified: remote {remote!r} is unreachable ({e})")
         self.assertTrue(ok, f"{C['preview']['tag']} on {remote} is not {C['preview']['commit_full']}")
 
+    def test_firmware_tree_is_recorded_in_a_valid_format(self):
+        self.assertRegex(C['preview']['firmware_tree'], r'^[0-9a-f]{40}$')
+
+    def test_documented_firmware_tree_is_the_firmware_of_this_checkout(self):
+        """The documents describe firmware sources, not a commit: if firmware/ changes, they must be reviewed again."""
+        have = git_tree('HEAD', 'firmware')
+        if have is None:
+            self.skipTest('SKIPPED, firmware tree not verified: git cannot resolve HEAD:firmware here')
+        self.assertEqual(have, C['preview']['firmware_tree'],
+                         'firmware/ differs from the documented baseline: re-review the manuals, playbooks and contract')
+
+    def test_baseline_commit_has_the_documented_firmware_tree(self):
+        have = git_tree(C['preview']['commit_full'], 'firmware')
+        if have is None:
+            self.skipTest('SKIPPED, baseline commit is not in this clone (shallow checkout): its firmware tree is not verified')
+        self.assertEqual(have, C['preview']['firmware_tree'])
+
+    def test_tree_check_detects_a_firmware_change_in_a_temporary_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*a):
+                env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+                return subprocess.run(['git', '-C', tmp, '-c', 'user.name=t', '-c', 'user.email=t@t', *a], check=True,
+                                      capture_output=True, text=True, env=env).stdout.strip()
+            git('init', '-q')
+            os.makedirs(os.path.join(tmp, 'firmware'))
+            (Path(tmp) / 'firmware' / 'a.c').write_text('int a;\n')
+            (Path(tmp) / 'README.md').write_text('docs\n')
+            git('add', '-A'); git('commit', '-qm', 'one')
+            first = git_tree('HEAD', 'firmware', cwd=tmp)
+            (Path(tmp) / 'README.md').write_text('docs changed\n')
+            git('commit', '-qam', 'docs only')
+            self.assertEqual(git_tree('HEAD', 'firmware', cwd=tmp), first)          # a documentation change keeps it
+            (Path(tmp) / 'firmware' / 'a.c').write_text('int b;\n')
+            git('commit', '-qam', 'firmware')
+            self.assertNotEqual(git_tree('HEAD', 'firmware', cwd=tmp), first)       # a firmware change moves it
+
     def test_a_remote_that_does_not_answer_is_a_guard_error_not_a_hang(self):
         err = subprocess.TimeoutExpired(cmd='git', timeout=1)
         with mock.patch.object(subprocess, 'run', side_effect=err):
@@ -255,6 +298,28 @@ class DocumentsAgainstContract(unittest.TestCase):
         for p in (EN, DE):
             self.assertIn(f"| {'Edition' if p == EN else 'Ausgabe'} | {C['preview']['manual_edition']} ", read(p))
         self.assertEqual(tag, 'preview.21')
+
+    def test_documents_name_the_firmware_baseline_and_say_the_build_identity_is_elsewhere(self):
+        tree = C['preview']['firmware_tree'][:7]
+        for p in (ROOT / 'README.md', ROOT / 'ROADMAP.md', ROOT / 'docs/GRIND_INSTALL.md', EN, DE, PLAYBOOK,
+                  ROOT / 'web/sim/playbook.js'):
+            self.assertIn(tree, read(p), f'{p.name} does not name the documented firmware tree {tree}')
+        for p, phrase in ((EN, 'does not name the commit that contains it'), (DE, 'nennt nicht den Commit, der sie selbst enthält')):
+            self.assertIn(phrase, read(p), p.name)
+        for p, phrase in ((EN, 'not in this manual'), (DE, 'nicht dieses Handbuch')):
+            self.assertIn(phrase, read(p), p.name)
+
+    def test_no_document_claims_to_be_valid_for_only_the_baseline_preview(self):
+        """'Applies to preview .21' would be wrong for a later documentation-only preview: it must say baseline."""
+        for p in (EN, DE):
+            row = next(ln for ln in self.lines(p) if ln.startswith(('| Applies to', '| Gültig für')))
+            self.assertRegex(row, r'(?i)baseline|Firmware-Basis', p.name)
+
+    def test_qualification_status_covers_the_previews_not_only_the_baseline(self):
+        for p in (PLAYDATA, PLAYBOOK):
+            text = read(p)
+            self.assertNotRegex(text, r'Preview \.21 (is|ist) (not qualified|für physische)', p.name)
+            self.assertRegex(text, r'previews \(\.21 and later\) are not qualified|GRIND-Previews \(ab \.21', p.name)
 
     def test_every_page_label_is_in_manuals_and_playbooks(self):
         labels = {k for page in C['grind_pages'] for k in page['knobs']}
@@ -642,7 +707,13 @@ class PageMapping(unittest.TestCase):
 
     def test_playbook_footer_and_manual_link_are_current_and_localized(self):
         js = read(ROOT / 'web/sim/playbook.js')
-        self.assertRegex(js, r"'foot\.text': L\('[^']*Preview \.21 \(ce2b278\)")
+        foot = re.search(r"'foot\.text': L\('([^']*)',\s*'([^']*)'\)", js)
+        self.assertIsNotNone(foot)
+        for lang, text, label in ((0, foot.group(1), 'Firmware-Basis'), (1, foot.group(2), 'Firmware baseline')):
+            for needle in (f"{label}: Preview .21 ({C['preview']['commit']}, ", C['preview']['firmware_tree'][:7]):
+                self.assertIn(needle, text, f'footer language {lang}')
+            self.assertRegex(text, r'(Build-Commit: Release-Notes|build commit: release notes)', f'footer language {lang}')
+        self.assertNotRegex(js, r"Stand: Preview \.21|As of Preview \.21")     # a state that would be stale in a later preview
         self.assertNotRegex(js, r"foot\.text[^\n]*Preview \.19")
         m = re.search(r"'foot\.manual\.href': L\('([^']+)', '([^']+)'\)", js)
         self.assertIsNotNone(m)

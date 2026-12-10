@@ -2,8 +2,8 @@
 
 | Item | Status |
 | --- | --- |
-| Edition | 1.11 of the manual, 10 December 2026 |
-| Applies to | M-VAVE FM-1, GRIND MACHINE with `GRIND_NATIVE=1`, preview `grind-v0.1.0-preview.21` (commit `ce2b278`). BRUTAL EVOLUTION BE01 to BE06 are included: layer locks, TIMBRE, BRUTAL, SINE FOLDER, SOUND MORPH with the session file, and MOVE. |
+| Edition | 1.12 of the manual, 10 December 2026 |
+| Applies to | M-VAVE FM-1, GRIND MACHINE with `GRIND_NATIVE=1`. Documented firmware baseline: preview `grind-v0.1.0-preview.21` (commit `ce2b278`, firmware tree `92ec554`). A later preview whose release notes list the same firmware tree carries the same firmware sources and is covered by this edition; the build commit of a download is in its own release notes, package name and `SHA256SUMS.txt`, not in this manual. BRUTAL EVOLUTION BE01 to BE06 are included: layer locks, TIMBRE, BRUTAL, SINE FOLDER, SOUND MORPH with the session file, and MOVE. |
 | Audience | Musicians who want to generate, edit and switch drum patterns live |
 | Time needed | Getting started depends on whether a suitable simulator or build is already available |
 
@@ -713,7 +713,7 @@ Everything else moves as before, also at 0 %: other models' knobs, selections an
 
 ## Verification status
 
-This edition documents [Preview .21](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21) (`grind-v0.1.0-preview.21`, commit `ce2b278`). Compared with Preview .19 (`b926606`) it adds BE04 SINE FOLDER, BE05 SOUND MORPH with the session file, BE06 MOVE, the MORPH page (so PIXEL FORGE moves from `11/11` to `12/12`) and internal simplifications that change no control. The firmware shows `1.0.1`; the preview tag identifies the GRIND build. The control procedures were checked against the firmware source code, the web editor and the simulator's page list. The illustrations use LCD captures from the host test's firmware renderer. The captures in `docs/manual-lcd/` still show the state of Preview .10. Page footers, colours and the LOCKS matrix therefore differ from the current display. There are no illustrations yet for TIMBRE, BRUTAL, MORPH, MOVE and PIXEL FORGE.
+This edition documents the firmware baseline [Preview .21](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21) (`grind-v0.1.0-preview.21`, commit `ce2b278`, firmware tree `92ec554`). It does not name the commit that contains it; the identity of a published build comes from its release notes. Compared with Preview .19 (`b926606`) it adds BE04 SINE FOLDER, BE05 SOUND MORPH with the session file, BE06 MOVE, the MORPH page (so PIXEL FORGE moves from `11/11` to `12/12`) and internal simplifications that change no control. The firmware shows `1.0.1`; the preview tag identifies the GRIND build. The control procedures were checked against the firmware source code, the web editor and the simulator's page list. The illustrations use LCD captures from the host test's firmware renderer. The captures in `docs/manual-lcd/` still show the state of Preview .10. Page footers, colours and the LOCKS matrix therefore differ from the current display. There are no illustrations yet for TIMBRE, BRUTAL, MORPH, MOVE and PIXEL FORGE.
 
 Automated browser checks in the release workflow do not replace a check on a physical FM-1. No firmware package was installed on hardware for this edition. The behaviour of TIMBRE, BRUTAL, SINE FOLDER, MORPH, MOVE and PIXEL FORGE is derived from source code, host tests and CI, not measured or heard on the device. [Release workflow](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/.github/workflows/grind-preview.yml)
 

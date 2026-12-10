@@ -201,12 +201,20 @@ jobs:
 
           Install: https://${owner,,}.github.io/$name/webapp/installer/ (Chrome or Edge, over USB). The package holds JieLi SDK files under Apache-2.0 and the Hügelton Sample Pack (all rights reserved): see LICENSING.md and LICENSES.zip. SHA-256 sums are in SHA256SUMS.txt.
           EOF
+          # Build identity (commit, package digest, firmware tree) and, if the repository has docs/releases/$PREVIEW_TAG.md,
+          # that release's title and text (tools/grind/release_notes.py). The file never names its own commit.
+          python3 tools/grind/release_notes.py --tag "$PREVIEW_TAG" --sha "$GITHUB_SHA" --short "$SHA" \
+            --package "${{ steps.collect.outputs.pkg }}" \
+            --package-sha256 "$(sha256sum "publish/files/${{ steps.collect.outputs.pkg }}" | cut -d' ' -f1)" \
+            --firmware-tree "$(git rev-parse HEAD:firmware)" --title-out publish/title.txt --notes-append publish/notes-append.md
+          cat publish/notes-append.md >> publish/notes.md
+          title=$(cat publish/title.txt)
           if gh release view "$PREVIEW_TAG" >/dev/null 2>&1; then
             gh release upload "$PREVIEW_TAG" publish/files/* --clobber
-            gh release edit "$PREVIEW_TAG" --prerelease --title "GRIND MACHINE preview $PREVIEW_TAG" --notes-file publish/notes.md
+            gh release edit "$PREVIEW_TAG" --prerelease --title "$title" --notes-file publish/notes.md
           else
             gh release create "$PREVIEW_TAG" publish/files/* --prerelease --target "$GITHUB_SHA" \
-              --title "GRIND MACHINE preview $PREVIEW_TAG" --notes-file publish/notes.md
+              --title "$title" --notes-file publish/notes.md
           fi
       - name: Verify the release is one commit (tag, package, notes, SHA256SUMS.txt)
         if: env.PREVIEW_TAG != ''
