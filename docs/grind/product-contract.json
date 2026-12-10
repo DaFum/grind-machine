@@ -1,0 +1,167 @@
+{
+  "_about": "What the documents must agree with. tests/grind/test_doc_contract.py checks the page list and the editor protocol against the firmware sources (firmware/src/pages.c, firmware/src/editor_proto.h) and the documents against this file. Change it only together with the firmware.",
+  "preview": {
+    "tag": "grind-v0.1.0-preview.21",
+    "commit": "ce2b278",
+    "commit_full": "ce2b2782f00dab62db746ba869bccfc5d6c7ea92",
+    "manual_edition": "1.11",
+    "manual_date": "2026-12-10"
+  },
+  "older_previews": {
+    "grind-v0.1.0-preview.19": {
+      "commit": "b926606",
+      "grind_pages": 9,
+      "footers": "3/11-11/11"
+    },
+    "grind-v0.1.0-preview.20": {
+      "note": "inconsistent: tag at 39958fb, assets of ce2b278 added later; do not use"
+    }
+  },
+  "arp_family": {
+    "grids_pages": 2,
+    "grind_pages": 10,
+    "footer_total": 12,
+    "grind_footers": "3/12-12/12"
+  },
+  "grind_pages": [
+    {
+      "n": 1,
+      "name": "generate",
+      "footer": "3/12",
+      "graph": "GR_GLV",
+      "knobs": [
+        "STYLE",
+        "AGGR",
+        "DENS",
+        "CHAOS"
+      ]
+    },
+    {
+      "n": 2,
+      "name": "feel",
+      "footer": "4/12",
+      "graph": "GR_GLV",
+      "knobs": [
+        "HUMAN",
+        "MUT",
+        "WHEN",
+        "KIT"
+      ]
+    },
+    {
+      "n": 3,
+      "name": "protect",
+      "footer": "5/12",
+      "graph": "GR_GKP",
+      "knobs": [
+        "KEEP",
+        "UNDO",
+        "FREE",
+        "VARY"
+      ]
+    },
+    {
+      "n": 4,
+      "name": "live",
+      "footer": "6/12",
+      "graph": "GR_GMC",
+      "knobs": [
+        "SINK",
+        "SWELL",
+        "CUT",
+        "MOVE"
+      ]
+    },
+    {
+      "n": 5,
+      "name": "browse",
+      "footer": "7/12",
+      "graph": "GR_GRINDPV",
+      "knobs": [
+        "STYLE",
+        "BANK",
+        "APPLY"
+      ]
+    },
+    {
+      "n": 6,
+      "name": "locks",
+      "footer": "8/12",
+      "graph": "GR_GLK",
+      "knobs": [
+        "RHY",
+        "TIME",
+        "TMBR",
+        "MUT"
+      ]
+    },
+    {
+      "n": 7,
+      "name": "timbre",
+      "footer": "9/12",
+      "graph": "GR_GTM",
+      "knobs": [
+        "CURV",
+        "AMT",
+        "SPAN",
+        "TARG"
+      ]
+    },
+    {
+      "n": 8,
+      "name": "brutal",
+      "footer": "10/12",
+      "graph": "GR_GBRUTAL",
+      "knobs": [
+        "MODE",
+        "BRUT",
+        "TUNE",
+        "DEC"
+      ]
+    },
+    {
+      "n": 9,
+      "name": "morph",
+      "footer": "11/12",
+      "graph": "GR_GMORPH",
+      "knobs": [
+        "POS",
+        "CAP A",
+        "CAP B",
+        "MORPH"
+      ]
+    },
+    {
+      "n": 10,
+      "name": "pixel-forge",
+      "footer": "12/12",
+      "graph": "GR_PIXEL",
+      "knobs": []
+    }
+  ],
+  "editor": {
+    "protocol_minor": 7,
+    "capabilities": {
+      "ED_CAP_GRIND": "0x100",
+      "ED_CAP_BE": "0x400",
+      "ED_CAP_BE_MOVE": "0x800"
+    }
+  },
+  "variants": {
+    "Native0": {
+      "grind_native": 0,
+      "published": false,
+      "start_screen": "HORTATOR"
+    },
+    "Native1": {
+      "grind_native": 1,
+      "published": true,
+      "start_screen": "BLAST IGNITION"
+    }
+  },
+  "insert_types": {
+    "native0": 9,
+    "native1": 10,
+    "added": "SINE"
+  }
+}

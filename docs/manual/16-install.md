@@ -1,6 +1,8 @@
 # Install, update and recovery
 <!--blurb: Installing Hortator, the two versions, safe start, going back to stock, and Mac recovery.-->
 
+> **Upstream Hortator chapter.** This chapter describes the Hortator releases of the upstream project. For the GRIND MACHINE previews of this fork (variant check Native0/Native1, checksums, backup prerequisites, abort conditions) read [GRIND_INSTALL.md](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md). The safe-start and recovery statements below were not established for GRIND packages on a physical FM-1.
+
 ## Install
 
 1. Open the [web installer](https://deadactive.github.io/hortator/webapp/installer/) in **Chrome or Edge** on a computer.

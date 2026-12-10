@@ -3,6 +3,11 @@
 What changed in each version of Hortator, the drum firmware for the M-VAVE FM-1, newest first. Changes that are not
 released yet are listed under Unreleased.
 
+The GRIND previews (`grind-v0.1.0-preview.N`) are not numbered firmware versions: what is under Unreleased up to main `ce2b278`
+(BE04 to BE06 included) is in [Preview .21](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21);
+see the [ROADMAP](ROADMAP.md) for the published previews and [docs/DOCUMENTATION_MAP.md](docs/DOCUMENTATION_MAP.md) for which
+documents are current.
+
 ## Unreleased
 
 - **MOVE** (`GRIND_NATIVE=1`, BE06 T15/T16): the GRIND LIVE page gets a fourth knob, MOVE 0 to 200 % (100 neutral), shown as

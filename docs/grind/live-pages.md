@@ -1,6 +1,6 @@
 # GRIND pages (ARP, then ARP again)
 
-Ten GRIND pages (numbered 1-10 here; on the screen the footer counts the whole ARP family, so they read 3/12 to 12/12 on current main (3/11 to 11/11 in Preview .19, before the MORPH page) after the two GRIDS pages): nine with knobs and PIXEL FORGE, without knobs (below), in the GRIDS family, `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
+Ten GRIND pages (numbered 1-10 here; on the screen the footer counts the whole ARP family, so they read 3/12 to 12/12 in Preview .21 and on main (3/11 to 11/11 in Preview .19, before the MORPH page) after the two GRIDS pages): nine with knobs and PIXEL FORGE, without knobs (below), in the GRIDS family, `SC_GRIND` scope (firmware/src/grind/ui.c, pages.c). Values live in `gm_v[]` and are not
 all stored: only STYLE and WHEN are (the settings word).
 
 | # | Knobs 1..4 | Notes |
@@ -8,7 +8,7 @@ all stored: only STYLE and WHEN are (the settings word).
 | 1 | STYLE, AGGR, DENS, CHAOS | a style turn loads that style's factory controls |
 | 2 | HUMAN, MUT, WHEN, KIT | |
 | 3 | KEEP, UNDO, FREE, VARY | VARY 0..100: velocity swing per generated hit, up to +-8 at 100 (seq.c `hv_vel`, grind/hit_variation.h). Deterministic per PLAY (track, step count, roll ordinal). 0 = the exact old sound. It is a playback feel: it varies every ordinary drum step and its ratchets, hand-programmed and KEEP steps included (the firmware does not record which steps GRIND wrote). ACID/gated tracks (and their rolls), manual hits and MIDI are not varied. Not stored. |
-| 4 | SINK, SWELL, CUT, MOVE | LIVE macros, see below: each macro's name and value large over a full-width bar, with a hint line; MOVE (BE06, not in a release) is shown as `MOVE ALL nnn%` |
+| 4 | SINK, SWELL, CUT, MOVE | LIVE macros, see below: each macro's name and value large over a full-width bar, with a hint line; MOVE (BE06, in Preview .21) is shown as `MOVE ALL nnn%` |
 | 5 | STYLE (browser), BANK, APPLY | looks at a style with a live preview; nothing changes until APPLY; leaving the page cancels |
 | 6 | RHY, TIME, TMBR, MUT | LOCKS: the graph is a matrix of the eight tracks by the three layers (a filled cell: that layer is locked from MUT; the selected track's letter underlined) |
 
@@ -60,7 +60,7 @@ Technical on a 3+2+2 seven-quarter bar; see CHANGELOG. Style ids, saved bytes an
   or waiting GRIND change. The delay and reverb tails ring out. A later PLAY is an ordinary PLAY. It is not a recovery.
   Limits: on an FM-Link follower the leader's transport keeps driving the pattern, so CUT only silences the current voices; a REPEAT STEP button held (MIDI) keeps repeating after CUT, as after an ordinary STOP.
   With SINK and SWELL at 0 the output is bit-identical to a firmware without them. The levels are not stored; they reset on power-up and on TOOLS INIT.
-- **MOVE** 0..200 % (BE06 T15/T16, `GRIND_NATIVE` only, not in a release; host tests only, device unmeasured): one value for ALL tracks
+- **MOVE** 0..200 % (BE06 T15/T16, `GRIND_NATIVE` only, in Preview .21; host tests only, device unmeasured): one value for ALL tracks
   (`be_move`, be_runtime.c; the knob `GU_MOVE` only proxies it through `be_move_set`). It scales the summed LFO contribution of a
   positive allowlist (`lfo_move_ok`, lfo.c) before the clamp around the set value: the generic FM model's TUNE, DECAY, INDEX,
   MDEC, SWEEP, FBK (not RATIO, VEL), LEVEL, PAN, the resonator's DECAY, MIX, TONE, POS, R.TUN fine pitch and STRCT on

@@ -1,5 +1,7 @@
 # Upstream Felucca 1.0 – 1.0.2: what the drum firmware takes (roadmap)
 
+> **Historical record.** Kept as written at its date; not updated and not current GRIND figures. See [DOCUMENTATION_MAP.md](DOCUMENTATION_MAP.md).
+
 Date: 2026-10-06. Upstream `hugelton/Felucca` moved from our base 1e838e1 to 1.0.2 (727f272 "Felucca 1.0 source",
 20c275e 1.0.1, db70550 1.0.2; 154 files, ~40k lines). Upstream labels 1.0.2 "field testing" (1.0.1 was rolled back
 once, no reason given). The update path is unchanged (same package format, `ota.c` / loader comments only); the
