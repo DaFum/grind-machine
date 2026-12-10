@@ -272,8 +272,12 @@ jobs:
         env:
           # PR #53 approved Native0 changes for the shared TALON fixes, including the loader;
           # PR #55 (GM-016 SKIN exciter range, MIDI events per block) approved the next shared
-          # change. 4da9893 was the reference before #55; 26eb6f8 is the merged #55.
-          NATIVE0_REFERENCE: 26eb6f8aa9010b1353f54379eb15ea7bdff6c40f
+          # change. 4da9893 was the reference before #55; 26eb6f8 was the merged #55.
+          # PR #70 (S20-F01, one classifier for the 16 project record formats, shared by the boot
+          # and the device backup, outside GRIND_NATIVE) approved the next one: felucca.bin differs
+          # from 26eb6f8 by that change alone. 3918d344 is its firmware commit
+          # (the firmware tree of the PR head); the pin may move to the squash commit after the merge.
+          NATIVE0_REFERENCE: 3918d3442d71e1064c82b2a5e648d18d1bb4b30c
         run: |
           # The approved commit need not be an ancestor after a squash merge.
           git cat-file -e "$NATIVE0_REFERENCE^{commit}" 2>/dev/null ||
