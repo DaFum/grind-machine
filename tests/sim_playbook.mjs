@@ -163,8 +163,9 @@ test('a release during start-up is queued with its press; Escape ends the power-
 test('the fault remedy for a missing GRIND tab keeps the hardware warning and the install guide', () => {
   const fix = data.SYMPTOMS.find(s => /GRIND/.test(tr(s.msg, 'en')) && /editor/i.test(tr(s.msg, 'en'))).fix;
   for (const lang of ['de', 'en']) {
-    assert.match(fix[lang], /Preview \.19/);
-    assert.match(fix[lang], /DEVICE_INSTALL\.md\)/);
+    assert.match(fix[lang], /not qualified|nicht qualifiziert/);
+    assert.match(fix[lang], /\.21/);
+    assert.match(fix[lang], /GRIND_INSTALL\.md\)/);
   }
 });
 

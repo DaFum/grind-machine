@@ -20,10 +20,10 @@ GRIND MACHINE builds on [Hortator](https://github.com/DeadActive/hortator) by DE
 | Area | Status |
 | --- | --- |
 | Portable GRIND rhythm engine | Implemented: 22 stable core algorithms and deterministic generation |
-| GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, nine GRIND pages, style preview, VARY, LIVE macros, TIMBRE and BRUTAL FM controls, PIXEL FORGE |
+| GRIND-native build of main | Implemented: 23 selectable styles including Mathcore 7/4, ten GRIND pages, style preview, VARY, LIVE macros (SINK, SWELL, CUT, MOVE), TIMBRE and BRUTAL FM controls, SOUND MORPH, PIXEL FORGE |
 | USB GRIND editor and song-excerpt tools | Implemented in source; compatible firmware required for device writes |
-| Published package | [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19), commit `b926606` (`grind-machine-b926606.fwsc`): GRIND pages up to PIXEL FORGE (eleven ARP-family pages), BLAST IGNITION. TIMBRE DNA and BRUTAL PERC are included. Not qualified on physical FM-1 units |
-| BRUTAL EVOLUTION BE01 to BE05 | Implemented on main (BE02 and BE03 are in Preview .19; BE04 SINE FOLDER and BE05 SOUND MORPH with session transfer are merged after it, not yet in a release). BE06 MOVEMENT: T15/T16 (the LIVE page's MOVE knob and MOVE in the session file) implemented on the BE06 branch, not on main or in a release, T17 evidence pending. Host and CI evidence only, device unmeasured; see the [roadmap](ROADMAP.md) |
+| Published package | The newest consistent preview on the [releases page](https://github.com/DaFum/grind-machine/releases) (its notes name its own commit and package digest). Documented firmware baseline: [Preview .21](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21), commit `ce2b278`, firmware tree `92ec554` (`grind-machine-ce2b278.fwsc`, `GRIND_NATIVE=1`); a later preview with the same firmware tree in its notes only changes documentation or release tooling: ten GRIND pages (twelve ARP-family pages with GRIDS), BLAST IGNITION, BE01 to BE06. Not qualified on physical FM-1 units. [Preview .20](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.20) is inconsistent (tag at `39958fb`, assets of `ce2b278` added later): do not install from it. Earlier previews are historical (Preview .19: `b926606`, nine GRIND pages, eleven ARP-family pages) |
+| BRUTAL EVOLUTION BE01 to BE06 | Implemented on main and in Preview .21: BE02 TIMBRE DNA and BE03 BRUTAL PERC (since .19), BE04 SINE FOLDER (a tenth INSERT type), BE05 SOUND MORPH with session transfer, BE06 MOVE (the LIVE page's fourth knob and MOVE in the session file). Host and CI evidence only; the target cost of a non-neutral MOVE and every device behaviour are unmeasured; see the [roadmap](ROADMAP.md) |
 | BLAST IGNITION and PIXEL FORGE | Implemented (`GRIND_NATIVE=1`), included since Preview .18 and in Preview .19 |
 | GRIND DNA ENGINE | Approved design, not implemented firmware |
 | Physical FM-1 qualification | Not established; see [compatibility and recovery](docs/grind/compatibility.md) |
@@ -37,7 +37,7 @@ This README describes **main with `GRIND_NATIVE=1`**, including the community ex
 | **GRIND rhythm engine** | Generate extreme-metal patterns across eight roles; control aggression, density, chaos, humanize and mutation. |
 | **Sequencer** | Up to 64 steps per track, independent timing, accents, probability, ratchets, nudge, fills, recording and step tools. |
 | **Sound engine** | 808/909-style drums, physical-model percussion, samples and ACID bass on up to two tracks. |
-| **Live performance** | Native pattern cue, KEEP, undo/redo, mutes/solo, PERFORM effects, SINK, SWELL and CUT. |
+| **Live performance** | Native pattern cue, KEEP, undo/redo, mutes/solo, PERFORM effects, SINK, SWELL, CUT and the global MOVE. |
 | **Studio workflow** | MIDI clock, USB audio, per-track automation, projects, variations and a capability-gated USB editor. |
 | **Browser simulator** | Run the same firmware sources compiled to WebAssembly; use the mouse, touch or keyboard. The GRIND build is [published with each preview](https://dafum.github.io/grind-machine/); build it locally to match unreleased source. |
 
@@ -68,7 +68,7 @@ The generator writes tracks 1–8 as **Kick · Snare · Hi-hat · Ride · Crash 
 
 The portable core also supports 3/4, 4/4, 5/4, 6/8, 7/8 and 9/8, within its 64-step limit and each style's constraints. See the [core contract](docs/grind/portable-core.md) and [7/4 implementation](firmware/src/grind/rules.c).
 
-### Nine native GRIND pages
+### Ten native GRIND pages
 
 Press **ARP**, then **ARP again after GRIDS** to enter GRIND on a supported build. Use the existing page navigation and the four parameter knobs.
 
@@ -77,12 +77,15 @@ Press **ARP**, then **ARP again after GRIDS** to enter GRIND on a supported buil
 | 1 · Generate | STYLE | AGGR | DENS | CHAOS |
 | 2 · Feel | HUMAN | MUT | WHEN | KIT |
 | 3 · Protect | KEEP | UNDO | FREE | VARY |
-| 4 · LIVE | SINK | SWELL | CUT | — |
+| 4 · LIVE | SINK | SWELL | CUT | MOVE |
 | 5 · Browse | STYLE | BANK | APPLY | — |
 | 6 · Locks | RHY | TIME | TMBR | MUT |
 | 7 · Timbre | CURV | AMT | SPAN | TARG |
 | 8 · Brutal | MODE | BRUT | TUNE | DEC |
-| 9 · Pixel Forge | — | — | — | — |
+| 9 · Morph | POS | CAP A | CAP B | MORPH |
+| 10 · Pixel Forge | — | — | — | — |
+
+On the screen the footer counts the whole ARP family: the two GRIDS pages read `1/12` and `2/12`, the ten GRIND pages `3/12` to `12/12` (Preview .19 and older: `3/11` to `11/11`, nine pages; .17 and .18: `3/9` to `9/9`).
 
 - **AGGR / DENS / CHAOS / HUMAN:** shape accents, optional hits, controlled rhythmic variation and microtiming. A style change restores that style's factory controls.
 - **MUT:** generate another deterministic variation. **WHEN:** apply now when stopped, or at the next STEP / END of the longest pattern during playback; all tracks restart together at the native boundary.
@@ -90,8 +93,9 @@ Press **ARP**, then **ARP again after GRIDS** to enter GRIND on a supported buil
 - **KEEP / FREE:** protect complete ON or OFF cells (hold a step key in STEPS/ENV on a GRIND page), or protect/release the selected track; FREE releases all tracks. A protected cell that cannot fit the new grid causes refusal. KEEP is distinct from parameter locks.
 - **UNDO:** toggle the last generated pattern change back and forward (one snapshot of steps/timing). Later manual edits can be replaced by it; this is not a general edit history. Save before experimenting.
 - **TIMBRE / BRUTAL (generic FM tracks only):** TIMBRE gives the selected track a contour recipe that moves INDEX, MDEC or FBK step by step. BRUTAL adds four percussion modes (METAL, GROWL, CHAOS, NOISE) scaled by BRUT; MODE OFF or BRUT 0 is the unchanged FM voice, and TUNE and DEC are the track's own FM knobs. The mode is latched at the hit. MODE and BRUT are session state, not saved; a project, slot or variation switch, a model change and a committed preset load reset them. Other models show `FM ONLY`.
-- **SOUND MORPH and session transfer (current main, not yet in a release):** a MORPH page after BRUTAL (POS, CAP A, CAP B, MORPH) morphs the selected FM track hit by hit between two captured sounds. Like BRUTAL it is session RAM state, not saved in a project; the USB editor can read and write it with BE_GET/BE_SET (protocol minor 6, capability 0x400) as one coherent, CRC-checked 576-byte record. See [CHANGELOG](CHANGELOG.md) and the [editor protocol](web/EDITOR_PROTOCOL.md).
-- **MOVE (BE06 branch, not on main or in a release):** a fourth knob on the GRIND LIVE page (`MOVE ALL nnn%`, 0 to 200 %, 100 neutral) scales how far the LFOs move an approved set of continuous destinations on all tracks (and the TIMBRE contour); base values, morph state and LFO settings are untouched. Not saved in a project; back to 100 on a project load, a cue's pattern switch, INIT ALL and power-on. The session record carries it (protocol minor 7, capability 0x800); the editor refuses a non-neutral MOVE on firmware without 0x800.
+- **SOUND MORPH and session transfer (BE05; in Preview .21):** page 9, MORPH, after BRUTAL (POS, CAP A, CAP B, MORPH) morphs the selected FM track hit by hit between two captured sounds. Like BRUTAL it is session RAM state, not saved in a project; the USB editor can read and write it with BE_GET/BE_SET (protocol minor 6, capability 0x400) as one coherent, CRC-checked 576-byte record. See [CHANGELOG](CHANGELOG.md) and the [editor protocol](web/EDITOR_PROTOCOL.md).
+- **MOVE (BE06; in Preview .21):** a fourth knob on the GRIND LIVE page (`MOVE ALL nnn%`, 0 to 200 %, 100 neutral) scales how far the LFOs move an approved set of continuous destinations on all tracks (and the TIMBRE contour); base values, morph state and LFO settings are untouched. Not saved in a project; back to 100 on a project load, a cue's pattern switch, INIT ALL and power-on. The session record carries it (protocol minor 7, capability 0x800); the editor refuses a non-neutral MOVE on firmware without 0x800.
+- **SINE FOLDER (BE04; in Preview .21):** a tenth INSERT type, `SINE`, appended after CHOR (`GRIND_NATIVE=1` only; the `GRIND_NATIVE=0` build keeps nine types and sounds as before). FOLD, SYMM and BIAS (A, B, C) fold the track through the existing sine table with the static value at zero removed; stored through the existing TYPE field, no format change. Its target cost is a CI estimate (`ins_sine` 80), not a device measurement.
 - **PIXEL FORGE:** a read-only visualizer page with no knobs; it never changes the music.
 - **STYLE browser:** inspect all 23 styles using eight-role, 16-step banks with accents, ratchets and KEEP marks. BANK scrolls long patterns; APPLY commits through the normal STYLE request. Leaving without applying cancels the browse. PREVIEW WAITS / KEEP DOES NOT FIT / NO PREVIEW report an unavailable candidate.
 
@@ -149,7 +153,7 @@ PLAY controls transport; REC alone does not start it. OCT-/OCT+ navigate banks o
 | Steps | Independent LEN/DIV/swing, PROB, RATCH, ACCENT, NUDGE ±50, fill conditions, copy/paste and step recording |
 | Automation | Per-step parameter locks, up to 1024 MOTION events per project, two tempo-syncable LFOs per track |
 | Grids | Mutable Instruments pattern map, chaos and Euclidean rhythms |
-| Voice and track FX | FILTER, SRR, DIST, INSERT (drives, crusher, phaser, flanger, chorus), SLICER, RESON and KEYFOLLOW |
+| Voice and track FX | FILTER, SRR, DIST, INSERT (drives, crusher, phaser, flanger, chorus, and with `GRIND_NATIVE=1` SINE FOLDER), SLICER, RESON and KEYFOLLOW |
 | Shared FX | Delay with ping-pong, room/spring/stereo hall reverb, chorus sends, sidechain compressor with GHOST and master limiter |
 | Playing live | PERFORM buffer/filter effects, REPEAT STEP, persistent performance knobs, immediate or next-bar mute, toggle/momentary solo |
 
@@ -182,7 +186,7 @@ The USB web editor exposes the device's capabilities via SysEx. Use a Web-MIDI-c
 | Projects | Backup/restore saved projects and copy slots |
 | Patterns | 64-step editing, accents, probability, ratchets, nudge, locks, variation copy/cue and stopped SAVE |
 | Samples | Load, preview, trim, normalize, resample, chop and back up sample sets |
-| **GRIND** | Style (including MATH on current main), AGGR/DENS/CHAOS/HUMAN/MUT/WHEN, role kit, KEEP and undo/redo; pending-commit status; on current main (not in Preview .19) a Session panel that reads, saves and applies the BRUTAL EVOLUTION session (timbre recipes, SOUND MORPH endpoints, KEEP) as a JSON package or a bare `.bev1` record |
+| **GRIND** | Style (including MATH on current main), AGGR/DENS/CHAOS/HUMAN/MUT/WHEN, role kit, KEEP and undo/redo; pending-commit status; in Preview .21 a Session panel that reads, saves and applies the BRUTAL EVOLUTION session (timbre recipes, SOUND MORPH endpoints, KEEP) as a JSON package or a bare `.bev1` record |
 
 The new panel-only VARY and LIVE controls and dedicated native style-preview page are not advertised as new editor controls. Older firmware without the GRIND capability keeps the existing tabs. Restores and sample uploads are stopped-only. A canceled sample upload can leave the slot empty; keep the source file. Backups cover saved data, so save edits first. Big transfers while clocking a DAW may introduce clock jitter. The editor yields to updates and does not use Bluetooth as an editor link.
 
@@ -232,9 +236,10 @@ Per-style preferences, ANCHOR/RETURN, COMPARE, Scene Morph and UNDERGROUND FX (T
 
 ## Install
 
+0. **Which variant:** published GRIND packages are `GRIND_NATIVE=1` (**Native1**). A `GRIND_NATIVE=0` build (**Native0**) is not published here and shows the HORTATOR title instead of BLAST IGNITION. [GRIND_INSTALL.md](docs/GRIND_INSTALL.md) is the install guide for GRIND previews: variant check, checksum check, backup prerequisites, abort conditions and what is not established for recovery.
 1. **Before a device write:** identify your exact FM-1, back up settings/presets/projects/samples using a compatible tool, charge the device, and have the official updater, stock firmware and recovery instructions ready. Returning to stock does not automatically restore user data.
-2. Check the chosen [GRIND pre-release](https://github.com/DaFum/grind-machine/releases), package source commit, licence notices and SHA256SUMS.txt. The [preview installer](https://dafum.github.io/grind-machine/webapp/installer/) publishes an unqualified package; check its displayed version.
-3. For an intentional preview installation, follow the [device-install guide](docs/DEVICE_INSTALL.md) and the compatible web installer in Chrome/Edge with a known-good USB data cable. Do not disconnect during an update. Stop at the first unexpected result. Historical documentation contains upstream Hortator links and package names; use the GRIND release identity and source commit for this fork.
+2. Check the chosen [GRIND pre-release](https://github.com/DaFum/grind-machine/releases), package source commit, licence notices and SHA256SUMS.txt. The [preview installer](https://dafum.github.io/grind-machine/webapp/installer/) publishes its own unqualified package; it is not the file you checksummed.
+3. For an intentional preview installation, follow [GRIND_INSTALL.md](docs/GRIND_INSTALL.md): install the file you verified with `tools/fm1_install.py` (the supported route), with a known-good USB data cable. The web installer fetches a separate package whose bytes you have not checked. Do not disconnect during an update. Stop at the first unexpected result. Historical documentation contains upstream Hortator links and package names; use the GRIND release identity and source commit for this fork.
 
 A read-only identity check (requires the existing Python MIDI dependencies):
 
@@ -246,7 +251,7 @@ The CLI can also install a selected package, but no install command is needed to
 
 ### Back to the official firmware
 
-The inherited **SAFE START** path is entered by powering off, holding SEQ during power-on until SAFE START / NO AUDIO – USB UPDATE READY appears, then releasing. It skips the drum engine and leaves USB update available; power off to exit. Use M-VAVE's official M-UPGRADE and the matching official FM-1 firmware from [M-VAVE downloads](https://www.m-vave.com/download). Follow the [recovery guide](docs/RECOVERY.md) if normal update fails. The documented Mac boot-mode recovery has prerequisites; hardware recovery using an [FM-1 Transporter](https://github.com/kurogedelic/FM-1-transporter) may be needed if the device cannot enter boot mode. Recovery is not guaranteed for every fault.
+The inherited **SAFE START** path is entered by powering off, holding SEQ during power-on until SAFE START / NO AUDIO – USB UPDATE READY appears, then releasing. It skips the drum engine and leaves USB update available; power off to exit. It is inherited from upstream and has not been tried with a GRIND package on a physical FM-1. Use M-VAVE's official M-UPGRADE and the matching official FM-1 firmware from [M-VAVE downloads](https://www.m-vave.com/download). Follow the [recovery guide](docs/RECOVERY.md) if normal update fails. The documented Mac boot-mode recovery has prerequisites; hardware recovery using an [FM-1 Transporter](https://github.com/kurogedelic/FM-1-transporter) may be needed if the device cannot enter boot mode. Recovery is not guaranteed for every fault.
 
 ## Build and try locally
 
@@ -298,7 +303,7 @@ Run with the documented compilers and dependencies; the runner accepts exactly o
 | `docs/grind/`, `docs/manual/` | Current GRIND-specific references and inherited detailed user manual |
 | `assets/` | Fonts, samples, artwork and provenance; not all assets are GPL |
 
-[GRIND integration map](docs/grind/integration-map.md) · [Storage layout](docs/grind/storage-layout.md) · [Device install](docs/DEVICE_INSTALL.md) · [Troubleshooting](docs/manual/17-troubleshooting.md) · [Versioning](docs/VERSIONING.md) · [Agent instructions](AGENTS.md)
+[GRIND integration map](docs/grind/integration-map.md) · [Storage layout](docs/grind/storage-layout.md) · [GRIND install guide](docs/GRIND_INSTALL.md) · [Troubleshooting](docs/manual/17-troubleshooting.md) · [Versioning](docs/VERSIONING.md) · [Agent instructions](AGENTS.md)
 
 The [historical full README](https://github.com/DaFum/grind-machine/blob/5d5975cefe5ee954b3eb5c9b39ea5aa5737e5698/README.md) retains the long-form Hortator-derived control reference. It predates this rewrite and has upstream names and outdated GRIND feature counts. For current GRIND behavior, prefer this README, the linked source and GRIND page notes. The inherited public Hortator site uses [GoatCounter](https://www.goatcounter.com) for visits and completed installs; see the previous README's privacy notes for that deployment. This rewrite adds no analytics.
 

@@ -112,7 +112,7 @@
         <div>
           <div class="flex items-center gap-2">
             <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white">GRIND MACHINE <span class="text-oled-cyan font-mono text-xs sm:text-sm font-semibold">FM-1 PLAYBOOK</span></h1>
-            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-chassis-800 text-slate-300 border border-chassis-600">Preview .19 · b926606</span>
+            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono bg-chassis-800 text-slate-300 border border-chassis-600">Preview .21 · ce2b278</span>
           </div>
           <p class="text-xs text-slate-400">Interaktive Schritt-für-Schritt-Workflows für den M-VAVE FM-1</p>
         </div>
@@ -224,7 +224,7 @@
                     <span id="oled-fx-badge" class="hidden px-1 rounded bg-oled-amber/20 text-oled-amber text-[10px] font-bold">FX</span>
                     <span id="oled-lock-badge" class="hidden text-oled-cyan" title="STEPS Modus aktiv">🔒</span>
                   </div>
-                  <span id="oled-title" class="text-oled-cyan font-bold tracking-wider">GRIND 3/11</span>
+                  <span id="oled-title" class="text-oled-cyan font-bold tracking-wider">GRIND 3/12</span>
                   <span id="oled-track" class="text-slate-300">T1 KICK</span>
                 </div>
 
@@ -365,7 +365,7 @@
   <!-- Footer -->
   <footer class="mt-10 border-t border-chassis-800 bg-chassis-900/60 py-5 text-center text-xs text-slate-500">
     <div class="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-      <span>GRIND MACHINE Playbook für M-VAVE FM-1 · Stand: grind-v0.1.0-preview.19 (b926606, Firmware wie ac8741f; mit TIMBRE DNA und BRUTAL PERC) · Firmware 1.0.1 / Hortator-Fork · <a class="underline" href="https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-Benutzerhandbuch-DE.md">Handbuch 1.10</a></span>
+      <span>GRIND MACHINE Playbook für M-VAVE FM-1 · Firmware-Basis: grind-v0.1.0-preview.21 (ce2b278, Firmware-Tree 92ec554; BRUTAL EVOLUTION BE01–BE06); Build-Commit: Release-Notes · Firmware 1.0.1 / Hortator-Fork · <a class="underline" href="https://github.com/DaFum/grind-machine/blob/main/docs/GRIND-MACHINE-Benutzerhandbuch-DE.md">Handbuch 1.11</a></span>
       <span class="font-mono text-slate-400">Quellen: Benutzerhandbuch DE, grind/live-pages.md, 02-quick-start, 04-sequencer, 05-playing, 06-projects, 07-sounds, 14-web-editor, 16-install, RECOVERY, CHANGELOG</span>
     </div>
   </footer>
@@ -535,7 +535,7 @@
         severity: 'warn',
         cause: 'GRIND wurde beim Build nicht aktiviert (GRIND_NATIVE=1 fehlt) oder die Seitenfolge wurde nicht komplett durchlaufen.',
         check: 'Tippe ARP mehrfach hintereinander durch. Prüfe beim Simulator den Build-Schalter.',
-        fix: 'Baue den Simulator mit git fetch --tags &amp;&amp; git switch main &amp;&amp; git pull --ff-only origin main &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview neu (Preview .19, Firmware wie ac8741f) und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
+        fix: 'Baue den Simulator mit git fetch --tags &amp;&amp; git switch main &amp;&amp; git pull --ff-only origin main &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.21 --preview neu (Preview .21, ce2b278) und lade die Seite neu (Browser-Cache leeren). Am Gerät zuerst den installierten Build prüfen. Für einen Firmwarewechsel die Geräteinstallation aus dem Handbuch befolgen.'
       },
       {
         msg: 'KEEP DOES NOT FIT',
@@ -590,7 +590,7 @@
         msg: 'Reiter GRIND fehlt im Web-Editor',
         severity: 'warn',
         cause: 'Die installierte Firmware auf dem FM-1 stellt die GRIND-SysEx-Befehle nicht bereit (z. B. Upstream-Hortator oder ältere Version).',
-        check: 'Vergleiche den Firmware-Build auf dem FM-1 mit dem GRIND-Stand (grind-v0.1.0-preview.19, Commit b926606).',
+        check: 'Vergleiche den Firmware-Build auf dem FM-1 mit dem GRIND-Stand (grind-v0.1.0-preview.21, Commit ce2b278).',
         fix: 'Nutze für Tests ohne Gerät die GRIND Editor-Demo oder installiere den passenden GRIND-Webinstaller-Build.'
       },
       {
@@ -631,7 +631,7 @@
       {
         msg: 'FM ONLY',
         severity: 'info',
-        cause: 'TIMBRE (9/11) und BRUTAL (10/11) wirken nur auf Spuren mit dem generischen FM-Modell. Die gewählte Spur nutzt ein anderes Modell.',
+        cause: 'TIMBRE (9/12) und BRUTAL (10/12) wirken nur auf Spuren mit dem generischen FM-Modell. Die gewählte Spur nutzt ein anderes Modell.',
         check: 'Prüfe mit ALGORITHM die Spur und unter EDIT → SOUND 1/3 das MODEL.',
         fix: 'Wähle eine Spur mit dem Modell FM oder stelle MODEL auf FM. Ein Modellwechsel setzt MODE und BRUT der BRUTAL-Seite zurück.'
       },
@@ -669,10 +669,10 @@
         highlightBtns: ['SEQ']
       },
       grind: {
-        title: 'GRIND 3/11',
+        title: 'GRIND 3/12',
         track: 'T1 KICK',
         msg: 'DBET · D-BEAT',
-        sub: 'ARP: zuerst GRIDS 1/11–2/11, dann GRIND 3/11–11/11',
+        sub: 'ARP: zuerst GRIDS 1/12–2/12, dann GRIND 3/12–12/12',
         footer: '22+1 STILE',
         kbdDesc: 'ARP öffnet GRIDS & GRIND-Seiten · KNOB 1–4 steuern Parameter · KIT erfordert 2× Rechtsdreh (gestoppt)',
         knobs: [
@@ -812,7 +812,7 @@
       GLO: 'GLO: Antippen öffnet GLOBAL/SYSTEM/MUTE/DLY/REVERB/CHORUS (1/7–7/7). Halten (0,4s) öffnet MUTE/SOLO-Screen!',
       HOME: 'HOME: Wechselt zwischen HOME-Makros und TRACKS-Übersicht. Halten öffnet das Hauptmenü (z. B. PERFORM PAGE).',
       SAVE: 'SAVE: Antippen wechselt PROJECT → TOOLS → COPY. Halten (0,4s) öffnet die Live-CUE-MATRIX (Slots A–D & Var 1–8)!',
-      ARP: 'ARP: Öffnet GRIDS (1/11–2/11), dann neun GRIND-Seiten (3/11–11/11): STYLE/AGGR/DENS/CHAOS · HUMAN/MUT/WHEN/KIT · KEEP/UNDO/FREE/VARY · SINK/SWELL/CUT · Stilbrowser STYLE/BANK/APPLY · LOCKS RHY/TIME/TMBR/MUT · TIMBRE CURV/AMT/SPAN/TARG · BRUTAL MODE/BRUT/TUNE/DEC · PIXEL FORGE (ohne Regler).',
+      ARP: 'ARP: Öffnet GRIDS (1/12–2/12), dann zehn GRIND-Seiten (3/12–12/12): STYLE/AGGR/DENS/CHAOS · HUMAN/MUT/WHEN/KIT · KEEP/UNDO/FREE/VARY · SINK/SWELL/CUT/MOVE · Stilbrowser STYLE/BANK/APPLY · LOCKS RHY/TIME/TMBR/MUT · TIMBRE CURV/AMT/SPAN/TARG · BRUTAL MODE/BRUT/TUNE/DEC · MORPH POS/CAP A/CAP B/MORPH · PIXEL FORGE (ohne Regler).',
       SEQ: 'SEQ: Antippen wechselt STEP → PATTERN → MOTION → SONG. Halten (0,4s) öffnet STEP TOOLS. Beim Einschalten halten = SAFE START!',
       PLAY: 'PLAY: Startet/Stoppt den Transport. Stoppen verwirft wartende Live-GRIND-Änderungen oder gequeuete Cues.',
       REC: 'REC: Auf TRACKS: Spur scharfschalten; sonst REC ALL. Halten (0,4s) außerhalb SEQ = FILL! Auf SEQ halten = CLEAR TRACK / DELETE ROW.'
@@ -844,13 +844,13 @@
           id: 'ch1-s2',
           title: 'GRIND-Generator öffnen & Stil „DBET“ wählen',
           detail: 'Tippe wiederholt ARP, bis die GRIND-Seite mit STYLE, AGGR, DENS und CHAOS erscheint. Drehe KNOB 1 (STYLE) auf DBET (D-Beat). Ist DBET bereits gewählt, wechsle kurz zu einem anderen Stil und zurück oder übernimm DBET im Stilbrowser mit APPLY.',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB1'], oled: { title: 'GRIND 3/11', msg: 'STYLE: DBET', sub: 'D-Beat geladen · AGGR/DENS/CHAOS aktiv' } }
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB1'], oled: { title: 'GRIND 3/12', msg: 'STYLE: DBET', sub: 'D-Beat geladen · AGGR/DENS/CHAOS aktiv' } }
         },
         {
           id: 'ch1-s3',
           title: 'Rollen-Kit zuweisen (Doppel-Dreh auf KIT)',
-          detail: 'Tippe noch einmal ARP (Anzeige 4/11 mit HUMAN, MUT, WHEN, KIT). Drehe KNOB 4 (KIT) 1× nach rechts → Display zeigt „AGAIN: ROLE KIT“. Drehe innerhalb von 1,5 Sekunden erneut nach rechts → „ROLE KIT SET“ bestätigt die Zuordnung der acht Rollen. Sie ersetzt Modelle, Klangparameter und MIDI-Notenzuordnungen der acht Spuren.',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB4'], oled: { title: 'GRIND 4/11', knobs: [{ k: 'HUMAN', v: '0%' }, { k: 'MUT', v: '0' }, { k: 'WHEN', v: 'END' }, { k: 'KIT', v: 'ROLE' }], msg: 'ROLE KIT SET', sub: 'T1–T8 Klänge zugewiesen (Level/FX bleiben)' } }
+          detail: 'Tippe noch einmal ARP (Anzeige 4/12 mit HUMAN, MUT, WHEN, KIT). Drehe KNOB 4 (KIT) 1× nach rechts → Display zeigt „AGAIN: ROLE KIT“. Drehe innerhalb von 1,5 Sekunden erneut nach rechts → „ROLE KIT SET“ bestätigt die Zuordnung der acht Rollen. Sie ersetzt Modelle, Klangparameter und MIDI-Notenzuordnungen der acht Spuren.',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB4'], oled: { title: 'GRIND 4/12', knobs: [{ k: 'HUMAN', v: '0%' }, { k: 'MUT', v: '0' }, { k: 'WHEN', v: 'END' }, { k: 'KIT', v: 'ROLE' }], msg: 'ROLE KIT SET', sub: 'T1–T8 Klänge zugewiesen (Level/FX bleiben)' } }
         },
         {
           id: 'ch1-s4',
@@ -892,15 +892,15 @@
         },
         {
           id: 'ch2-s5',
-          title: 'TIMBRE DNA: FM-Klang Step für Step formen (ARP 9/11)',
-          detail: 'Wähle mit ALGORITHM eine Spur mit dem generischen FM-Modell (EDIT → SOUND 1/3 → MODEL: FM). Tippe ARP bis zur Anzeige 9/11 TIMBRE. KNOB 1 (CURV) wählt eine von sechs Kurven: UP, DOWN, ALT, CHAOS, MOTIF, PULSE. KNOB 2 (AMT, 0–100 %) bestimmt die Stärke, 0 = keine Kontur. KNOB 3 (SPAN, 1–64) legt fest, wie viele Steps ein Durchlauf dauert (Start 16). KNOB 4 (TARG) wählt den bewegten FM-Regler: INDEX, MDEC oder FBK. Der Versatz entsteht erst am echten FM-Treffer: ein Ratchet spielt die Kontur des Steps, der ihn startet, MOTION- und P-Lock-Werte haben Vorrang, der LFO moduliert um das Ergebnis, und kein Regler, Lock oder Motion-Wert wird überschrieben. Andere Modelle melden FM ONLY. Klang am Gerät nicht gemessen.',
-          panel: { layer: 'grind', controls: ['ALGORITHM', 'ARP', 'KNOB1', 'KNOB2', 'KNOB3', 'KNOB4'], oled: { title: 'GRIND 9/11', knobs: [{ k: 'CURV', v: 'UP' }, { k: 'AMT', v: '50%' }, { k: 'SPAN', v: '16' }, { k: 'TARG', v: 'INDEX' }], msg: 'TIMBRE · CURV UP', sub: 'Nur generisches FM · sonst FM ONLY' } }
+          title: 'TIMBRE DNA: FM-Klang Step für Step formen (ARP 9/12)',
+          detail: 'Wähle mit ALGORITHM eine Spur mit dem generischen FM-Modell (EDIT → SOUND 1/3 → MODEL: FM). Tippe ARP bis zur Anzeige 9/12 TIMBRE. KNOB 1 (CURV) wählt eine von sechs Kurven: UP, DOWN, ALT, CHAOS, MOTIF, PULSE. KNOB 2 (AMT, 0–100 %) bestimmt die Stärke, 0 = keine Kontur. KNOB 3 (SPAN, 1–64) legt fest, wie viele Steps ein Durchlauf dauert (Start 16). KNOB 4 (TARG) wählt den bewegten FM-Regler: INDEX, MDEC oder FBK. Der Versatz entsteht erst am echten FM-Treffer: ein Ratchet spielt die Kontur des Steps, der ihn startet, MOTION- und P-Lock-Werte haben Vorrang, der LFO moduliert um das Ergebnis, und kein Regler, Lock oder Motion-Wert wird überschrieben. Andere Modelle melden FM ONLY. Klang am Gerät nicht gemessen.',
+          panel: { layer: 'grind', controls: ['ALGORITHM', 'ARP', 'KNOB1', 'KNOB2', 'KNOB3', 'KNOB4'], oled: { title: 'GRIND 9/12', knobs: [{ k: 'CURV', v: 'UP' }, { k: 'AMT', v: '50%' }, { k: 'SPAN', v: '16' }, { k: 'TARG', v: 'INDEX' }], msg: 'TIMBRE · CURV UP', sub: 'Nur generisches FM · sonst FM ONLY' } }
         },
         {
           id: 'ch2-s6',
-          title: 'BRUTAL PERC: FM-Stimme härter machen (ARP 10/11)',
-          detail: 'Tippe auf derselben FM-Spur noch einmal ARP (Anzeige 10/11 BRUTAL). KNOB 1 (MODE) wählt OFF, METAL (verstimmter Modulator), GROWL (Sub auf halber Trägerfrequenz), CHAOS (begrenzter Shaper im Feedback) oder NOISE (Phasenrauschen pro Stimme). KNOB 2 (BRUT, 0–127) skaliert die Wirkung. KNOB 3 (TUNE) und KNOB 4 (DEC) sind TUNE und DECAY der Spur selbst; mit gehaltenem Step in STEPS werden sie gelockt. Der Modus wird beim Treffer in die Stimme übernommen: eine klingende Stimme behält ihren Klang, erst der nächste Treffer nimmt den neuen. MODE OFF oder BRUT 0 klingt exakt wie vorher. MODE und BRUT sind Sitzungszustand und werden nicht gespeichert; ein Projekt-, Slot- oder Variationswechsel, ein Modellwechsel und ein geladenes Preset setzen sie zurück. Andere Modelle melden FM ONLY. Klang am Gerät nicht gemessen.',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB1', 'KNOB2', 'KNOB3', 'KNOB4'], oled: { title: 'GRIND 10/11', knobs: [{ k: 'MODE', v: 'METAL' }, { k: 'BRUT', v: '64' }, { k: 'TUNE', v: '—' }, { k: 'DEC', v: '—' }], msg: 'BRUTAL · METAL', sub: 'Latch am Treffer · nicht gespeichert' } }
+          title: 'BRUTAL PERC: FM-Stimme härter machen (ARP 10/12)',
+          detail: 'Tippe auf derselben FM-Spur noch einmal ARP (Anzeige 10/12 BRUTAL). KNOB 1 (MODE) wählt OFF, METAL (verstimmter Modulator), GROWL (Sub auf halber Trägerfrequenz), CHAOS (begrenzter Shaper im Feedback) oder NOISE (Phasenrauschen pro Stimme). KNOB 2 (BRUT, 0–127) skaliert die Wirkung. KNOB 3 (TUNE) und KNOB 4 (DEC) sind TUNE und DECAY der Spur selbst; mit gehaltenem Step in STEPS werden sie gelockt. Der Modus wird beim Treffer in die Stimme übernommen: eine klingende Stimme behält ihren Klang, erst der nächste Treffer nimmt den neuen. MODE OFF oder BRUT 0 klingt exakt wie vorher. MODE und BRUT sind Sitzungszustand und werden nicht gespeichert; ein Projekt-, Slot- oder Variationswechsel, ein Modellwechsel und ein geladenes Preset setzen sie zurück. Andere Modelle melden FM ONLY. Klang am Gerät nicht gemessen.',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB1', 'KNOB2', 'KNOB3', 'KNOB4'], oled: { title: 'GRIND 10/12', knobs: [{ k: 'MODE', v: 'METAL' }, { k: 'BRUT', v: '64' }, { k: 'TUNE', v: '—' }, { k: 'DEC', v: '—' }], msg: 'BRUTAL · METAL', sub: 'Latch am Treffer · nicht gespeichert' } }
         }
       ],
       ch3: [
@@ -919,8 +919,8 @@
         {
           id: 'ch3-s3',
           title: 'Schritte oder Pausen vor GRIND schützen (KEEP)',
-          detail: 'Wähle Spur (ALGORITHM), öffne ARP → Anzeige 5/11 (KEEP), aktiviere ENV (STEPS). Halte die Step-Taste bis „STEP … KEPT“ erscheint (schützt Treffer UND Pausen!). KNOB 1 rechts schützt ganze Spur (TRACK KEPT), KNOB 3 rechts gibt alles frei (ALL FREE).',
-          panel: { layer: 'steps', controls: ['ARP', 'ENV', 'KNOB1', 'KNOB3'], oled: { title: 'GRIND 5/11 🔒', knobs: [{ k: 'KEEP', v: '1' }, { k: 'UNDO', v: '—' }, { k: 'FREE', v: '—' }, { k: 'VARY', v: '0' }], msg: 'STEP 5 KEPT', sub: 'Bleibt bei MUT-Variationen unverändert' } }
+          detail: 'Wähle Spur (ALGORITHM), öffne ARP → Anzeige 5/12 (KEEP), aktiviere ENV (STEPS). Halte die Step-Taste bis „STEP … KEPT“ erscheint (schützt Treffer UND Pausen!). KNOB 1 rechts schützt ganze Spur (TRACK KEPT), KNOB 3 rechts gibt alles frei (ALL FREE).',
+          panel: { layer: 'steps', controls: ['ARP', 'ENV', 'KNOB1', 'KNOB3'], oled: { title: 'GRIND 5/12 🔒', knobs: [{ k: 'KEEP', v: '1' }, { k: 'UNDO', v: '—' }, { k: 'FREE', v: '—' }, { k: 'VARY', v: '0' }], msg: 'STEP 5 KEPT', sub: 'Bleibt bei MUT-Variationen unverändert' } }
         },
         {
           id: 'ch3-s4',
@@ -931,8 +931,8 @@
         {
           id: 'ch3-s5',
           title: 'GRIND-Änderungen rückgängig machen (UNDO / REDO)',
-          detail: 'Öffne ARP → Anzeige 5/11 (KEEP). Drehe KNOB 2 (UNDO) nach rechts → „UNDONE“ stellt das Pattern vor der letzten GRIND-Erzeugung inkl. Spurlängen wieder her. Nochmal rechts → „REDONE“.',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB2'], oled: { title: 'GRIND 5/11', knobs: [{ k: 'KEEP', v: '0' }, { k: 'UNDO', v: '—' }, { k: 'FREE', v: '—' }, { k: 'VARY', v: '0' }], msg: 'UNDONE / REDONE', sub: 'Achtung: spätere Handarbeit vorher sichern!' } }
+          detail: 'Öffne ARP → Anzeige 5/12 (KEEP). Drehe KNOB 2 (UNDO) nach rechts → „UNDONE“ stellt das Pattern vor der letzten GRIND-Erzeugung inkl. Spurlängen wieder her. Nochmal rechts → „REDONE“.',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB2'], oled: { title: 'GRIND 5/12', knobs: [{ k: 'KEEP', v: '0' }, { k: 'UNDO', v: '—' }, { k: 'FREE', v: '—' }, { k: 'VARY', v: '0' }], msg: 'UNDONE / REDONE', sub: 'Achtung: spätere Handarbeit vorher sichern!' } }
         }
       ],
       ch4: [
@@ -944,9 +944,9 @@
         },
         {
           id: 'ch4-s2',
-          title: 'GRIND LIVE-Makros (Anzeige 6/11): SINK, SWELL & CUT',
-          detail: 'Tippe ARP bis Anzeige 6/11 (LIVE). SINK (0–100) senkt den Master-LPF weich ab, SWELL (0–100) flutet Delay/Reverb (THROW), CUT stoppt Transport und schneidet sofort alle Stimmen ab, während Hall- und Delay-Fahnen ausklingen! Auf der Seite stehen Name und Wert jedes Makros groß über einem Balken in voller Breite mit Hinweiszeile.',
-          panel: { layer: 'grind', controls: ['ARP', 'KNOB1', 'KNOB2', 'KNOB3'], oled: { title: 'GRIND 6/11 LIVE', knobs: [{ k: 'SINK', v: '0' }, { k: 'SWELL', v: '0' }, { k: 'CUT', v: '—' }, { k: '—', v: '—' }], msg: 'SINK · SWELL · CUT', sub: 'Perfekt für harte Drops & Übergänge' } }
+          title: 'GRIND LIVE-Makros (Anzeige 6/12): SINK, SWELL, CUT & MOVE',
+          detail: 'Tippe ARP bis Anzeige 6/12 (LIVE). SINK (0–100) senkt den Master-LPF weich ab, SWELL (0–100) flutet Delay/Reverb (THROW), CUT stoppt Transport und schneidet sofort alle Stimmen ab, während Hall- und Delay-Fahnen ausklingen! Auf der Seite stehen Name und Wert jedes Makros groß über einem Balken in voller Breite mit Hinweiszeile. KNOB 4 (MOVE, 0–200 %, neutral 100, Anzeige MOVE ALL nnn%) skaliert, wie weit die LFOs alle Spuren bewegen; er wird nicht gespeichert.',
+          panel: { layer: 'grind', controls: ['ARP', 'KNOB1', 'KNOB2', 'KNOB3', 'KNOB4'], oled: { title: 'GRIND 6/12 LIVE', knobs: [{ k: 'SINK', v: '0' }, { k: 'SWELL', v: '0' }, { k: 'CUT', v: '—' }, { k: 'MOVE', v: '100%' }], msg: 'SINK · SWELL · CUT · MOVE', sub: 'Perfekt für harte Drops & Übergänge' } }
         },
         {
           id: 'ch4-s3',
@@ -968,9 +968,9 @@
         },
         {
           id: 'ch4-s6',
-          title: 'PIXEL FORGE: Visualizer live zeigen (ARP 11/11)',
-          detail: 'Tippe ARP (oder drehe SELECT), bis die Fußzeile 11/11 PIXEL FORGE zeigt, und starte PLAY: Bild und acht Spuranzeigen folgen dem Pattern. Die Seite hat keine Regler; KNOB 1–4, PRESETS, REC und ENV tun hier nichts. Die Pads spielen die Spuren, nehmen auf dieser Seite aber nie auf, auch nicht mit scharfgeschalteter Spur. Die Bildqualität stellst du über HOME halten → MENU > MOTION ein (OFF, REDUCED, FULL; FULL nach jedem Einschalten, nicht gespeichert). Hohe Audiolast senkt sie selbsttätig. HOME verlässt die Seite. Host-getestet, am Gerät noch nicht ausprobiert.',
-          panel: { layer: 'grind', controls: ['ARP', 'PLAY', 'HOME'], oled: { title: 'GRIND 11/11', knobs: [], msg: 'PIXEL FORGE', sub: 'Keine Regler · Pads spielen ohne Aufnahme' } }
+          title: 'PIXEL FORGE: Visualizer live zeigen (ARP 12/12)',
+          detail: 'Tippe ARP (oder drehe SELECT), bis die Fußzeile 12/12 PIXEL FORGE zeigt, und starte PLAY: Bild und acht Spuranzeigen folgen dem Pattern. Die Seite hat keine Regler; KNOB 1–4, PRESETS, REC und ENV tun hier nichts. Die Pads spielen die Spuren, nehmen auf dieser Seite aber nie auf, auch nicht mit scharfgeschalteter Spur. Die Bildqualität stellst du über HOME halten → MENU > MOTION ein (OFF, REDUCED, FULL; FULL nach jedem Einschalten, nicht gespeichert). Hohe Audiolast senkt sie selbsttätig. HOME verlässt die Seite. Host-getestet, am Gerät noch nicht ausprobiert.',
+          panel: { layer: 'grind', controls: ['ARP', 'PLAY', 'HOME'], oled: { title: 'GRIND 12/12', knobs: [], msg: 'PIXEL FORGE', sub: 'Keine Regler · Pads spielen ohne Aufnahme' } }
         }
       ],
       ch5: [
@@ -1041,7 +1041,7 @@
         {
           id: 'ch7-s3',
           title: 'Firmware über GRIND-Webinstaller oder M-UPGRADE wiederherstellen',
-          detail: 'Preview .19 (b926606, Firmware wie ac8741f; mit TIMBRE und BRUTAL) ist auf physischen FM-1-Geräten nicht gemessen und nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach DEVICE_INSTALL.md. Vergleiche erst danach Paket, Commit und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
+          detail: 'Die GRIND-Previews (ab .21; Basis ce2b278, BE01–BE06) sind auf physischen FM-1-Geräten nicht gemessen und nicht qualifiziert. Sichere deine Daten und prüfe den Rückweg mit der Originalfirmware und einer bekannt funktionierenden Firmware nach der GRIND-Installationsanleitung (docs/GRIND_INSTALL.md). Vergleiche erst danach Paket, Commit und SHA256SUMS.txt. Verwende für die reguläre Rückkehr M-UPGRADE mit dem passenden offiziellen FM-1-Paket.',
           panel: { layer: 'normal', controls: ['SEQ', 'SAVE'], oled: { title: 'USB UPDATE', knobs: [], msg: 'WEB-INSTALLER / M-UPGRADE', sub: 'Immer vorher Projekte, Presets & .fsmp sichern!' } }
         },
         {
@@ -1577,28 +1577,29 @@
             </div>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
               <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
-                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 3/11</div>
+                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 3/12</div>
                 <p class="text-slate-300"><strong class="text-oled-cyan">STYLE</strong> (22+1 Stile), <strong class="text-oled-cyan">AGGR</strong> (0–100%), <strong class="text-oled-cyan">DENS</strong> (0–100%), <strong class="text-oled-cyan">CHAOS</strong> (0–100%).</p>
               </div>
               <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
-                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 4/11</div>
+                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 4/12</div>
                 <p class="text-slate-300"><strong class="text-oled-cyan">HUMAN</strong> (Timing 0–100%), <strong class="text-oled-cyan">MUT</strong> (Variation 0–99), <strong class="text-oled-cyan">WHEN</strong> (STEP/END), <strong class="text-oled-cyan">KIT</strong> (ROLE 2× rechts).</p>
               </div>
               <div class="p-3 rounded-xl bg-chassis-800/60 border border-chassis-700">
-                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 5/11 und 6/11</div>
-                <p class="text-slate-300">5/11: <strong class="text-oled-cyan">KEEP</strong>, <strong class="text-oled-cyan">UNDO</strong>, <strong class="text-oled-cyan">FREE</strong> (ALL), <strong class="text-oled-cyan">VARY</strong>.<br/>6/11 LIVE: <strong class="text-oled-amber">SINK</strong>, <strong class="text-oled-amber">SWELL</strong>, <strong class="text-oled-red">CUT</strong>.</p>
+                <div class="font-mono font-bold text-white mb-1">ARP · GRIND 5/12 und 6/12</div>
+                <p class="text-slate-300">5/12: <strong class="text-oled-cyan">KEEP</strong>, <strong class="text-oled-cyan">UNDO</strong>, <strong class="text-oled-cyan">FREE</strong> (ALL), <strong class="text-oled-cyan">VARY</strong>.<br/>6/12 LIVE: <strong class="text-oled-amber">SINK</strong>, <strong class="text-oled-amber">SWELL</strong>, <strong class="text-oled-red">CUT</strong>, <strong class="text-oled-amber">MOVE</strong>.</p>
               </div>
             </div>
             <div class="space-y-2 text-xs text-slate-300 mt-3">
               <p>Die Fußzeile zählt die beiden GRIDS-Seiten mit. Auf den ersten zwei GRIND-Seiten lösen STYLE, AGGR, DENS, CHAOS, HUMAN und MUT eine Erzeugung aus. Gültige Änderungen greifen im Stillstand sofort, beim Spielen am gewählten WHEN-Umschaltpunkt. Bis dahin kann das Raster das vorige Bild zeigen.</p>
-              <p><strong>7/11 · Stilbrowser:</strong> Wähle STYLE mit KNOB 1 und blättere mit BANK in 16-Schritt-Bänken. NOT SET kennzeichnet die Vorschau. Drehe KNOB 3 bei APPLY nach rechts, um das Pattern zu übernehmen.</p>
-              <p><strong>8/11 · LOCKS (Spurmutation):</strong> Wähle die Spur mit ALGORITHM. RHY, TIME und TMBR legen fest, welche Ebenen vor MUT geschützt sind (FREE/LOCK). KNOB 4 bei MUT variiert nur die freien Ebenen der Spur. Die Grafik ist eine Matrix der acht Spuren mal RHY/TIME/TMBR: eine gefüllte Zelle ist gesperrt, der Buchstabe der gewählten Spur ist unterstrichen. Sind RHY und TIME gesperrt und TMBR frei, ändert MUT nur das TIMBRE-Rezept (kein Step- oder Timing-Byte; UNDO tauscht es zurück).</p>
-              <p><strong>9/11 · TIMBRE (TIMBRE DNA):</strong> <strong class="text-oled-cyan">CURV</strong> (UP, DOWN, ALT, CHAOS, MOTIF, PULSE), <strong class="text-oled-cyan">AMT</strong> (0–100 %, 0 = keine Kontur), <strong class="text-oled-cyan">SPAN</strong> (1–64 Steps pro Durchlauf, Start 16), <strong class="text-oled-cyan">TARG</strong> (INDEX, MDEC oder FBK). Nur für das generische FM-Modell; andere Modelle melden <code>FM ONLY</code>. Die Grafik zeigt einen Balken pro Step eines SPAN-Durchlaufs.</p>
-              <p><strong>10/11 · BRUTAL (BRUTAL PERC):</strong> <strong class="text-oled-red">MODE</strong> (OFF, METAL, GROWL, CHAOS, NOISE), <strong class="text-oled-red">BRUT</strong> (0–127), <strong class="text-oled-cyan">TUNE</strong> und <strong class="text-oled-cyan">DEC</strong> (TUNE und DECAY der Spur selbst). Nur generisches FM, sonst <code>FM ONLY</code>. MODE OFF oder BRUT 0 klingt wie bisher.</p>
-              <p><strong>11/11 · PIXEL FORGE:</strong> Visualizer ohne Regler. Das Bild folgt dem übernommenen Stil, der Transportphase und den Spurpegeln; die Musik beeinflusst es nicht. Die Pads spielen die Spuren, nehmen hier aber nie auf (auch nicht mit scharfgeschalteter Spur). Bildqualität unter MENU &gt; MOTION (OFF, REDUCED, FULL; FULL nach jedem Einschalten, nicht gespeichert). Mit GRIND hat das Systemmenü 13 Zeilen (ab 12 scrollt die Liste), der Standard-Build behält 12.</p>
-              <p><strong>Live-Anzeigen:</strong> Auf 5/11 zeigt KEEP die ersten 16 Schritte aller acht Spuren und zählt auch geschützte Schritte in späteren Bänken. FX 3/8 zeigt die Send-Pegel für CHO, DLY und REV. LAYER zeigt LEVEL, DECAY und TUNE. Set und Slot erscheinen bei LEVEL über 0, bei 0 erscheint LAYER OFF. GLOBAL 1/7 zeigt BPM, Taktquelle und Swing auf einem 16-Schritt-Lineal mit Positionsmarker bei Wiedergabe.</p>
+              <p><strong>7/12 · Stilbrowser:</strong> Wähle STYLE mit KNOB 1 und blättere mit BANK in 16-Schritt-Bänken. NOT SET kennzeichnet die Vorschau. Drehe KNOB 3 bei APPLY nach rechts, um das Pattern zu übernehmen.</p>
+              <p><strong>8/12 · LOCKS (Spurmutation):</strong> Wähle die Spur mit ALGORITHM. RHY, TIME und TMBR legen fest, welche Ebenen vor MUT geschützt sind (FREE/LOCK). KNOB 4 bei MUT variiert nur die freien Ebenen der Spur. Die Grafik ist eine Matrix der acht Spuren mal RHY/TIME/TMBR: eine gefüllte Zelle ist gesperrt, der Buchstabe der gewählten Spur ist unterstrichen. Sind RHY und TIME gesperrt und TMBR frei, ändert MUT nur das TIMBRE-Rezept (kein Step- oder Timing-Byte; UNDO tauscht es zurück).</p>
+              <p><strong>9/12 · TIMBRE (TIMBRE DNA):</strong> <strong class="text-oled-cyan">CURV</strong> (UP, DOWN, ALT, CHAOS, MOTIF, PULSE), <strong class="text-oled-cyan">AMT</strong> (0–100 %, 0 = keine Kontur), <strong class="text-oled-cyan">SPAN</strong> (1–64 Steps pro Durchlauf, Start 16), <strong class="text-oled-cyan">TARG</strong> (INDEX, MDEC oder FBK). Nur für das generische FM-Modell; andere Modelle melden <code>FM ONLY</code>. Die Grafik zeigt einen Balken pro Step eines SPAN-Durchlaufs.</p>
+              <p><strong>10/12 · BRUTAL (BRUTAL PERC):</strong> <strong class="text-oled-red">MODE</strong> (OFF, METAL, GROWL, CHAOS, NOISE), <strong class="text-oled-red">BRUT</strong> (0–127), <strong class="text-oled-cyan">TUNE</strong> und <strong class="text-oled-cyan">DEC</strong> (TUNE und DECAY der Spur selbst). Nur generisches FM, sonst <code>FM ONLY</code>. MODE OFF oder BRUT 0 klingt wie bisher.</p>
+              <p><strong>11/12 · MORPH (SOUND MORPH):</strong> Nur für eine Spur auf dem Modell FM, sonst FM ONLY. <strong class="text-oled-cyan">POS</strong> (0–100) legt fest, wo der nächste Anschlag zwischen A und B liegt, <strong class="text-oled-cyan">CAP A</strong> und <strong class="text-oled-cyan">CAP B</strong> (rechter Anschlag) nehmen den FM-Klang der Spur auf, <strong class="text-oled-cyan">MORPH</strong> schaltet ein (MODEL MISMATCH, FM ONLY oder CAP A AND B sagen, was fehlt). Sitzungszustand im RAM, nicht im Projekt; der Webeditor liest und schreibt ihn als Session-Datei (BE_GET/BE_SET) – vor einem Projektladen oder Cue-Wechsel sichern. <strong>6/12 · MOVE</strong> (KNOB 4 der LIVE-Seite, 0–200 %, 100 neutral) skaliert für alle Spuren, wie weit die LFOs freigegebene Ziele bewegen; nicht gespeichert, nach Projektladen, Cue-Wechsel, INIT ALL und Einschalten wieder 100.</p>
+              <p><strong>12/12 · PIXEL FORGE:</strong> Visualizer ohne Regler. Das Bild folgt dem übernommenen Stil, der Transportphase und den Spurpegeln; die Musik beeinflusst es nicht. Die Pads spielen die Spuren, nehmen hier aber nie auf (auch nicht mit scharfgeschalteter Spur). Bildqualität unter MENU &gt; MOTION (OFF, REDUCED, FULL; FULL nach jedem Einschalten, nicht gespeichert). Mit GRIND hat das Systemmenü 13 Zeilen (ab 12 scrollt die Liste), der Standard-Build behält 12.</p>
+              <p><strong>Live-Anzeigen:</strong> Auf 5/12 zeigt KEEP die ersten 16 Schritte aller acht Spuren und zählt auch geschützte Schritte in späteren Bänken. FX 3/8 zeigt die Send-Pegel für CHO, DLY und REV. LAYER zeigt LEVEL, DECAY und TUNE. Set und Slot erscheinen bei LEVEL über 0, bei 0 erscheint LAYER OFF. GLOBAL 1/7 zeigt BPM, Taktquelle und Swing auf einem 16-Schritt-Lineal mit Positionsmarker bei Wiedergabe.</p>
               <p><strong>PADS und Rollenfarben:</strong> Halte auf TRACKS SEL etwa 0,7 s, um zwischen Mixerzeilen und dem 4×2-Pad-Raster zu wechseln. Kurz drücken schaltet KEYS. Die Rollen K (Kick), S (Snare), H (Hi-Hat), R (Ride), C (Crash), X (China), TH (hohes Tom) und TL (tiefes Tom) verwenden in Schrittbalken, PADS und GRIND-Vorschau Farben des gewählten Display-Themas.</p>
-              <p><strong>Polierte GRIND-Seiten:</strong> KEEP-Matrix, LOCKS-Matrix und die Makrobalken nutzen die Rollenfarben; die KEEP-Fußzeile (5/11) ist größer. Während der Song läuft, zeigen die Seiten 3/11 bis 5/11 pro Spur einen Playhead mit Spur (der gerade gespielte Step gerastert). Eine GRIND-Seite erscheint in einer 4×4-Bayer-Überblendung (Dissolve), in FULL etwa eine Sekunde.</p>
+              <p><strong>Polierte GRIND-Seiten:</strong> KEEP-Matrix, LOCKS-Matrix und die Makrobalken nutzen die Rollenfarben; die KEEP-Fußzeile (5/12) ist größer. Während der Song läuft, zeigen die Seiten 3/12 bis 5/12 pro Spur einen Playhead mit Spur (der gerade gespielte Step gerastert). Eine GRIND-Seite erscheint in einer 4×4-Bayer-Überblendung (Dissolve), in FULL etwa eine Sekunde.</p>
               <p><strong>BLAST IGNITION</strong> läuft nach SYSTEM WAKE jetzt etwa eine Sekunde (ein Kern erwacht, wächst und zerbricht in Splitter, dann die READY-Karte). Jede Taste, jeder Reglerschritt, ein Dialog oder ein Recovery-Weg beendet sie sofort. Am Gerät nicht gemessen.</p>
               <p><strong>Simulator-Playbook:</strong> Neben Simulator und Editor gibt es die Seite <code>playbook.html</code> (Deutsch und Englisch) mit dem echten Firmware-Panel und -Display neben denselben Workflows.</p>
             </div>
@@ -1623,12 +1624,12 @@
           <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5">
             <div class="flex items-center justify-between gap-2 mb-2">
               <h3 class="text-sm font-mono font-bold text-slate-200 uppercase tracking-wider">Ohne Hardware üben: Lokaler Browser-Simulator</h3>
-              <span class="text-[11px] font-mono text-slate-400">Preview .19 (b926606) · IndexedDB</span>
+              <span class="text-[11px] font-mono text-slate-400">Preview .21 (ce2b278) · IndexedDB</span>
             </div>
             <p class="text-xs text-slate-400 mb-3">Führe den Befehl in einem GRIND-MACHINE-Checkout ohne lokale Änderungen (der Befehl wechselt auf main und aktualisiert es, ohne etwas zu verwerfen) mit Git, Python 3 samt Pillow, C-Compiler, Docker und Node.js ab Version 18 aus. Öffne danach http://127.0.0.1:8001/. Im Simulator drehst du Regler per Ziehen oder Mausrad. Zum Halten einer Taste (z. B. SEQ oder FX) Rechtsklick oder Long-Press (600 ms).</p>
             <div class="bg-chassis-950 rounded-xl border border-chassis-800 p-3 font-mono text-xs text-oled-emerald flex items-center justify-between gap-3 overflow-x-auto">
-              <code class="whitespace-nowrap">git fetch --tags &amp;&amp; git switch main &amp;&amp; git pull --ff-only origin main &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
-              <button onclick="copyCommand('git fetch --tags && git switch main && git pull --ff-only origin main && GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
+              <code class="whitespace-nowrap">git fetch --tags &amp;&amp; git switch main &amp;&amp; git pull --ff-only origin main &amp;&amp; GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.21 --preview &amp;&amp; python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview</code>
+              <button onclick="copyCommand('git fetch --tags && git switch main && git pull --ff-only origin main && GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.21 --preview && python3 -m http.server 8001 --bind 127.0.0.1 --directory build/sim/preview')" class="px-2.5 py-1 rounded-lg bg-chassis-800 hover:bg-chassis-700 text-slate-200 border border-chassis-600 shrink-0 transition">Kopieren</button>
             </div>
           </div>
         `;
@@ -1720,7 +1721,7 @@
                 <p class="text-slate-300 leading-relaxed">Live aufgenommene Reglerfahrten pro Step bei scharfgeschalteter Spur. Schaltbar über PLAY (ON/OFF) und löschbar über CLEAR (lässt P-Locks unberührt!). Nicht lock-/recordbar: MODEL, Filter-/Insert-/Reson-Typ, LFO WAVE/DEST/SRC.</p>
               </div>
               <div class="p-3.5 rounded-xl bg-chassis-950/80 border border-chassis-800">
-                <div class="font-mono font-bold text-oled-emerald mb-1">GRIND KEEP (ARP 5/11)</div>
+                <div class="font-mono font-bold text-oled-emerald mb-1">GRIND KEEP (ARP 5/12)</div>
                 <p class="text-slate-300 leading-relaxed">Temporärer Schutz für Treffer UND Pausen vor neuen GRIND-Generierungen. Wird <strong>nicht</strong> im Projekt gespeichert und verfällt beim Laden/Cue eines anderen Patterns.</p>
               </div>
             </div>
@@ -1883,9 +1884,9 @@
           </div>
 
           <div class="bg-chassis-900 rounded-2xl border border-chassis-700/80 p-5 text-xs">
-            <h3 class="text-sm font-mono font-bold text-oled-amber uppercase tracking-wider mb-2">Hardware-Hinweis (Preview .19 / b926606)</h3>
+            <h3 class="text-sm font-mono font-bold text-oled-amber uppercase tracking-wider mb-2">Hardware-Hinweis (Preview .21 / ce2b278)</h3>
             <p class="text-slate-300 leading-relaxed">
-              Dieser Stand ist für physische FM-1-Geräte nicht qualifiziert; TIMBRE, BRUTAL, PIXEL FORGE und BLAST IGNITION sind nur im Host-Test und Simulator geprüft. Nutze bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung zuerst den <a class="text-oled-cyan underline" href="https://dafum.github.io/grind-machine/#play">Browser-Simulator</a>. Für ein Update und den vorherigen Wiederherstellungstest folge der <a class="text-oled-cyan underline" href="https://github.com/DaFum/grind-machine/blob/ac8741f/docs/DEVICE_INSTALL.md">Geräteinstallation</a>.
+              Dieser Stand ist für physische FM-1-Geräte nicht qualifiziert; TIMBRE, BRUTAL, SINE FOLDER, MORPH, MOVE, PIXEL FORGE und BLAST IGNITION sind nur im Host-Test, in CI und im Simulator geprüft. Nutze bei unbekannter Gerätevariante oder ungeklärter Wiederherstellung zuerst den <a class="text-oled-cyan underline" href="https://dafum.github.io/grind-machine/#play">Browser-Simulator</a>. Für ein Update und den vorherigen Wiederherstellungstest folge der <a class="text-oled-cyan underline" href="https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md">GRIND-Installationsanleitung</a>.
             </p>
           </div>
         `;
@@ -1934,7 +1935,7 @@
     function previewStyleOnPanel(code, name) {
       if (!state.panelVisible) toggleHardwarePanel();
       setPanelLayer('grind', {
-        title: 'GRIND 3/11',
+        title: 'GRIND 3/12',
         knobs: PANEL_LAYERS.grind.knobs.map((knob, i) => i === 0 ? { ...knob, v: code } : knob),
         msg: `${code} · ${name.toUpperCase()}`,
         sub: 'KNOB 1: STYLE · KNOB 2–4: AGGR / DENS / CHAOS'

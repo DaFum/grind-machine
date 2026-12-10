@@ -1,5 +1,31 @@
 # Versions of the drum firmware
 
+Three number lines exist side by side. Keep them apart:
+
+| Line | Form | Lives in | Changed by |
+| --- | --- | --- | --- |
+| Drum firmware (shown on the FM-1 and in the installer) | `MAJOR.MINOR.PATCH`, now `1.0.1` | `VERSION.txt`, `CHANGELOG.md` | `tools/version.py bump` (below) |
+| Upstream Felucca | its own `v1.0.2` tags and `--release X.Y` builds | upstream repository | upstream; unchanged here |
+| **GRIND preview** (Native1 package) | `grind-v0.1.0-preview.N`, the package `grind-machine-<commit>.fwsc` | Git tag and GitHub pre-release, built by `.github/workflows/grind-preview.yml` | pushing a tag `grind-v*` or running the workflow with a `tag`; never by hand |
+
+How each is built is in [BUILDING.md](../BUILDING.md) (Upstream, Native0, Native1, GRIND preview). Native0 is not
+published; a preview is always Native1. The product facts of the current preview (tag, commit, pages, editor
+capabilities) are in `docs/grind/product-contract.json`, which `tests/grind/test_doc_contract.py` checks against the
+sources.
+
+### GRIND preview releases
+
+1. Merge to `main`; check CI on the commit that becomes the preview (the workflow does not wait for it).
+2. Run the workflow with `tag` set to a **new** `grind-v0.1.0-preview.N` (empty `tag` is a dry run that publishes nothing).
+3. The guard `tools/grind/preview_guard.py` checks, before anything is published, that the tag (lightweight or annotated)
+   points at the commit being built, and after publishing that the package, the release notes and `SHA256SUMS.txt` name
+   that one commit. Re-running an existing tag for the same commit is allowed; for another commit it stops.
+4. The manuals and the playbook name the preview (`docs/grind/product-contract.json`); a changed contract is a documentation change.
+
+Nothing in these steps flashes a device.
+
+## Drum firmware numbers
+
 The drum firmware is numbered `MAJOR.MINOR.PATCH`, starting at **0.5.0** (2026-10-06). The number lives in one
 place, the file `VERSION.txt` at the top of the repository; `CHANGELOG.md` says what each version changed.
 
@@ -22,7 +48,7 @@ X.Y` builds) are separate and unchanged.
   uncommitted changes. Between versions, builds keep the last version and differ by the commit.
 - Git: the local tag `drum-v<version>` on the commit that set it (upstream's `v*` tags are a different line).
 
-## Releasing a version (when work is merged to `main`)
+## Releasing a drum firmware version (when work is merged to `main`)
 
 1. Add a line per user-visible change under `## Unreleased` in `CHANGELOG.md`.
 2. `python3 tools/version.py bump patch` (or `minor` / `major`): writes `VERSION.txt`, dates the notes.
@@ -30,7 +56,9 @@ X.Y` builds) are separate and unchanged.
 4. `DRUM_PACKAGE=1 ./build.sh`: the package and `build/site` carry the new number; the host suite checks it
    (`tools/version.py check build`).
 
-## Publishing (github.com/DeadActive/hortator)
+## Publishing upstream (github.com/DeadActive/hortator) — not used by this fork
+
+This is upstream's process, kept for reference. This fork's previews are made by the workflow described above.
 
 `tools/publish.sh [drum-vX.Y.Z]` (default: the tag of `VERSION.txt`), run here after the tag is made; nothing is
 built in the cloud:

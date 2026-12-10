@@ -1,5 +1,7 @@
 # P01 baseline evidence
 
+> **Historical record.** Kept as written at its date; not updated and not current GRIND figures. See [DOCUMENTATION_MAP.md](../DOCUMENTATION_MAP.md).
+
 The Linux x86-64 baseline produced a native test package and static resource measurements. The [pre-migration CI run](https://github.com/DaFum/grind-machine/actions/runs/45935159017) recorded blockers under the original policy. T03a applies the [community policy in plan v1.1](../superpowers/plans/2026-11-27-grind-machine-implementation.md) to new runs.
 
 | Input | Verified identity |

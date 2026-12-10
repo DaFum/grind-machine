@@ -1,5 +1,7 @@
 # M1 baseline — unmodified Felucca (upstream 1e838e1) on this Mac
 
+> **Historical record.** Kept as written at its date; not updated and not current GRIND figures. See [DOCUMENTATION_MAP.md](DOCUMENTATION_MAP.md).
+
 Date: 2026-10-05. Branch `drum-m1` at 781d5cc (docs only on top of upstream).
 
 ## Environment

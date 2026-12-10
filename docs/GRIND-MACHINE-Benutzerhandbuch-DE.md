@@ -2,8 +2,8 @@
 
 | Merkmal | Stand |
 | --- | --- |
-| Ausgabe | 1.10 des Handbuchs, 7. Dezember 2026 |
-| Gültig für | M-VAVE FM-1, GRIND MACHINE mit `GRIND_NATIVE=1`, Vorschau `grind-v0.1.0-preview.19` (Commit `b926606`, Firmware wie `ac8741f`). TIMBRE und BRUTAL sind darin enthalten. |
+| Ausgabe | 1.12 des Handbuchs, 10. Dezember 2026 |
+| Gültig für | M-VAVE FM-1, GRIND MACHINE mit `GRIND_NATIVE=1`. Dokumentierte Firmware-Basis: Vorschau `grind-v0.1.0-preview.21` (Commit `ce2b278`, Firmware-Tree `92ec554`). Eine spätere Vorschau, deren Release-Notes denselben Firmware-Tree nennen, enthält dieselben Firmware-Quellen und wird von dieser Ausgabe abgedeckt; den Build-Commit eines Downloads nennen dessen Release-Notes, Paketname und `SHA256SUMS.txt`, nicht dieses Handbuch. BRUTAL EVOLUTION BE01 bis BE06 sind enthalten: Ebenen-Sperren, TIMBRE, BRUTAL, SINE FOLDER, SOUND MORPH mit der Session-Datei und MOVE. |
 | Zielgruppe | Musikerinnen und Musiker, die Drum-Patterns erzeugen, bearbeiten und live wechseln möchten |
 | Zeitbedarf | Der Einstieg hängt davon ab, ob bereits ein passender Simulator oder Build vorliegt |
 
@@ -15,10 +15,10 @@ GRIND MACHINE ist ein Fork von Hortator für den M-VAVE FM-1. Der GRIND-Generato
 
 1. Öffne den [GRIND MACHINE Simulator](https://dafum.github.io/grind-machine/#play).
 2. Schalte **Power** ein.
-3. Drücke **ARP** nach den beiden GRIDS-Seiten weiter, bis die GRIND-Regler erscheinen. Die Fußzeile zeigt dann `3/11` (zu älteren Previews siehe Hinweis).
+3. Drücke **ARP** nach den beiden GRIDS-Seiten weiter, bis die GRIND-Regler erscheinen. Die Fußzeile zeigt dann `3/12` (zu älteren Previews siehe Hinweis).
 4. Starte mit **PLAY** oder der Leertaste die Wiedergabe.
 
-> **Ältere Previews:** Preview .19 und der öffentliche Simulator zeigen die GRIND-Seiten als `3/11` bis `11/11`. Die Previews .17 und .18 haben nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL); frühere Previews können abweichen.
+> **Ältere Previews:** Preview .21 zeigt die zehn GRIND-Seiten als `3/12` bis `12/12`. Preview .19 und Simulator-Stände aus derselben Zeit zeigen neun GRIND-Seiten als `3/11` bis `11/11` (ohne MORPH-Seite). Die Previews .17 und .18 haben nur neun Seiten der ARP-Familie (GRIND `3/9` bis `9/9`, ohne TIMBRE und BRUTAL); frühere Previews können abweichen.
 
 Ein frisches Browserprofil enthält Mathcore 7/4 in Demo-Slot `D`. **Controls** öffnet die Maus-, Touch- und Tastaturhilfe. Regler kannst du ziehen oder mit dem Mausrad drehen. Für Tastenkombinationen arretiert ein Rechtsklick oder langes Drücken eine Schaltfläche. Erneutes Antippen löst sie.
 
@@ -35,7 +35,7 @@ Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brau
    ```
 
 2. Wechsle in das Verzeichnis `grind-machine`.
-3. Stelle sicher, dass der Tag von Preview .19 vorhanden ist und der Checkout die aktuellen Simulatorquellen enthält. `build_sim.sh --ref` exportiert die Firmware des Tags, nimmt Simulatorseiten und Playbook aber aus deinem Arbeitsverzeichnis; ein alter Checkout zeigt sonst alte Seitennummern. Ein frischer Klon ist bereits aktuell. Ein älterer Klon braucht beide Befehle (sie verwerfen keine lokalen Änderungen; verweigert `git switch` wegen lokaler Änderungen, sichere oder committe sie zuerst):
+3. Stelle sicher, dass der Tag von Preview .21 vorhanden ist und der Checkout die aktuellen Simulatorquellen enthält. `build_sim.sh --ref` exportiert die Firmware des Tags, nimmt Simulatorseiten und Playbook aber aus deinem Arbeitsverzeichnis; ein alter Checkout zeigt sonst alte Seitennummern. Ein frischer Klon ist bereits aktuell. Ein älterer Klon braucht beide Befehle (sie verwerfen keine lokalen Änderungen; verweigert `git switch` wegen lokaler Änderungen, sichere oder committe sie zuerst):
 
    ```sh
    git fetch --tags
@@ -45,7 +45,7 @@ Verwende diesen Ablauf, wenn du eine Kopie für einen bestimmten Quellstand brau
 4. Baue den Websimulator mit aktiviertem GRIND-Generator.
 
    ```sh
-   GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.19 --preview
+   GRIND_NATIVE=1 bash tools/build_sim.sh --ref grind-v0.1.0-preview.21 --preview
    ```
 
 5. Starte den lokalen Webserver.
@@ -82,7 +82,7 @@ Seit Preview .10 optimiert BLAST IGNITION 2.0 die Display-Übertragung beim Star
 Verwende ein Testprojekt oder speichere dein aktuelles Projekt vorab. Eine neue GRIND-Erzeugung kann die Schritte und das Raster aller acht Spuren ersetzen.
 
 1. Stoppe den Transport mit **PLAY**, falls er läuft.
-2. Tippe **ARP**, bis die GRIND-Seite mit `STYLE` erscheint (Fußzeile `3/11`).
+2. Tippe **ARP**, bis die GRIND-Seite mit `STYLE` erscheint (Fußzeile `3/12`).
 3. Drehe **KNOB 1** bei `STYLE` auf `DBET`. Zeigt `STYLE` schon `DBET`, erzeugt dieser Schritt kein neues Pattern: Wende `DBET` über die Stilvorschau an oder wähle zuerst einen anderen Stil und kehre dann zu `DBET` zurück.
 4. Tippe **ARP**, um die Seite mit `KIT` zu öffnen.
 5. Drehe **KNOB 4** bei `KIT` einen Rastschritt nach rechts.
@@ -102,7 +102,7 @@ Der D-Beat läuft mit den Klängen des Rollen-Kits. Auf **SEQ** siehst du die ak
 Bearbeite zunächst das Pattern, das du variieren möchtest. Du kannst mit **SEQ** einen Schritt durch Antippen seiner weißen Taste ein- oder ausschalten.
 
 1. Wähle die Spur mit **ALGORITHM**.
-2. Öffne mit **ARP** die GRIND-Seite mit `KEEP` (Fußzeile `5/11`).
+2. Öffne mit **ARP** die GRIND-Seite mit `KEEP` (Fußzeile `5/12`).
 3. Tippe **ENV**, falls `STEPS` noch aus ist. Das Schloss im Display zeigt den Modus an.
 4. Halte die weiße Taste des gewünschten Schritts, bis `STEP … KEPT` erscheint.
 5. Öffne mit **ARP** die GRIND-Seite mit `MUT`.
@@ -133,7 +133,7 @@ Seit Preview .9 zeigt die dritte GRIND-Seite den Schutzstatus für die ersten 16
 
 Bei `STEP` beginnt das neue Pattern am nächsten Schritt. Bei `END` wartet es bis zum Ende der längsten laufenden Spur. Beim Wechsel beginnen alle acht Spuren gemeinsam bei Schritt 1. Im Stillstand wird ein gültiges Pattern sofort übernommen. Eine neuere Erzeugung ersetzt eine noch wartende. Stoppen verwirft eine ausstehende Änderung. Änderst du Schritte, `LEN`, `DIV`, `SWG` oder `SRC`, kann die wartende Erzeugung verworfen werden. Änderst du `KEEP` nach dem Vorbereiten eines Patterns, verwirft die Firmware dieses Pattern. Erzeuge es erneut, damit der neue Schutz berücksichtigt wird. [Tests für Pattern-Wechsel](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/tests/grind/test_cue.c)
 
-Seit Preview .9 zeigen die ersten zwei GRIND-Seiten (`3/11` und `4/11`) beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`. Solange eine Änderung auf die Übernahme wartet, kann das Raster weiterhin das vorige Bild zeigen. Während der Wiedergabe umrahmt ein Playhead den aktuellen Schritt jeder Spur. Der zuletzt gespielte Schritt erscheint gerastert, der davor nur mit seinen Ecken.
+Seit Preview .9 zeigen die ersten zwei GRIND-Seiten (`3/12` und `4/12`) beim Drehen von `STYLE`, `AGGR`, `DENS`, `CHAOS`, `HUMAN` oder `MUT` das resultierende Pattern. Eine gültige Änderung wird im Stillstand sofort und beim Abspielen am gewählten `WHEN`-Umschaltpunkt wirksam. Die Anzeige meldet `LIVE AT STEP` oder `LIVE AT END`. Solange eine Änderung auf die Übernahme wartet, kann das Raster weiterhin das vorige Bild zeigen. Während der Wiedergabe umrahmt ein Playhead den aktuellen Schritt jeder Spur. Der zuletzt gespielte Schritt erscheint gerastert, der davor nur mit seinen Ecken.
 
 ![Generator-Raster mit Rollen und LIVE-AT-END-Anzeige](manual-lcd/generator.png)
 
@@ -155,28 +155,29 @@ Das Projekt speichert das erzeugte musikalische Ergebnis. `STYLE` und `WHEN` geh
 
 ## Bedienreferenz
 
-Die ARP-Familie hat elf Seiten: zwei GRIDS-Seiten und neun GRIND-Seiten. Die Fußzeile zählt die ganze Familie, deshalb tragen die GRIND-Seiten `3/11` bis `11/11`. Das gilt ab Preview .19. Die Previews .17 und .18 haben nur neun Seiten (`3/9` bis `9/9`, ohne TIMBRE und BRUTAL); frühere Previews können abweichen. Mit **ARP** oder **SELECT** blätterst du weiter.
+Die ARP-Familie hat zwölf Seiten: zwei GRIDS-Seiten und zehn GRIND-Seiten. Die Fußzeile zählt die ganze Familie, deshalb tragen die GRIND-Seiten `3/12` bis `12/12`. Das gilt ab Preview .21 (Preview .19 hat elf Seiten, `3/11` bis `11/11`, ohne MORPH). Die Previews .17 und .18 haben nur neun Seiten der ARP-Familie (GRIND `3/9` bis `9/9`, ohne TIMBRE und BRUTAL); frühere Previews können abweichen. Mit **ARP** oder **SELECT** blätterst du weiter.
 
 | GRIND-Seite | Fußzeile | Regler | Anzeige | Funktion |
 | --- | --- | --- | --- | --- |
-| Erste | `3/11` | 1 | `STYLE` | Einer von 23 Stilen. Setzt dessen Werkswerte und `MUT` auf 0. |
-| Erste | `3/11` | 2 | `AGGR` | Aggressivität, 0–100 %. |
-| Erste | `3/11` | 3 | `DENS` | Trefferdichte, 0–100 %. |
-| Erste | `3/11` | 4 | `CHAOS` | Rhythmische Unregelmäßigkeit, 0–100 %. |
-| Zweite | `4/11` | 1 | `HUMAN` | Menschlich wirkende Timing-Abweichungen, 0–100 %. |
-| Zweite | `4/11` | 2 | `MUT` | Variationsnummer, 0–99. Erzeugt eine andere Fassung des Stils. |
-| Zweite | `4/11` | 3 | `WHEN` | Übernahme bei `STEP` oder `END`. |
-| Zweite | `4/11` | 4 | `KIT` | `ROLE` weist die passenden Klänge zu. Bestätigung und Stillstand erforderlich. |
-| Dritte | `5/11` | 1 | `KEEP` | Zahl geschützter Schritte der gewählten Spur. |
-| Dritte | `5/11` | 2 | `UNDO` | Wechselt zwischen dem Zustand vor und nach der letzten GRIND-Änderung. |
-| Dritte | `5/11` | 3 | `FREE` | Hebt mit `ALL` alle Schrittmarkierungen auf. |
-| Dritte | `5/11` | 4 | `VARY` | Anschlagvariation während der Wiedergabe, 0-100. |
-| Vierte (LIVE) | `6/11` | 1-3 | `SINK`, `SWELL`, `CUT` | Live-Effekte und Performance-Stopp. Name und Wert stehen groß über einem Balken. |
-| Fünfte (Stilbrowser) | `7/11` | 1-3 | `STYLE`, `BANK`, `APPLY` | Stil und Bank vor der Übernahme ansehen. |
-| Sechste (LOCKS) | `8/11` | 1-4 | `RHY`, `TIME`, `TMBR`, `MUT` | Ebenen der gewählten Spur schützen und variieren. Die Grafik ist eine Matrix aller acht Spuren. |
-| Siebte (TIMBRE) | `9/11` | 1-4 | `CURV`, `AMT`, `SPAN`, `TARG` | Klangverlauf der gewählten FM-Spur über ihre Schritte. |
-| Achte (BRUTAL) | `10/11` | 1-4 | `MODE`, `BRUT`, `TUNE`, `DEC` | Modus und Intensität der gewählten FM-Spur, dazu ihre eigenen Regler `TUNE` und `DECAY`. |
-| Neunte (PIXEL FORGE) | `11/11` | keine | — | Musikgesteuerte Grafik, ohne Wirkung auf die Musik. |
+| Erste | `3/12` | 1 | `STYLE` | Einer von 23 Stilen. Setzt dessen Werkswerte und `MUT` auf 0. |
+| Erste | `3/12` | 2 | `AGGR` | Aggressivität, 0–100 %. |
+| Erste | `3/12` | 3 | `DENS` | Trefferdichte, 0–100 %. |
+| Erste | `3/12` | 4 | `CHAOS` | Rhythmische Unregelmäßigkeit, 0–100 %. |
+| Zweite | `4/12` | 1 | `HUMAN` | Menschlich wirkende Timing-Abweichungen, 0–100 %. |
+| Zweite | `4/12` | 2 | `MUT` | Variationsnummer, 0–99. Erzeugt eine andere Fassung des Stils. |
+| Zweite | `4/12` | 3 | `WHEN` | Übernahme bei `STEP` oder `END`. |
+| Zweite | `4/12` | 4 | `KIT` | `ROLE` weist die passenden Klänge zu. Bestätigung und Stillstand erforderlich. |
+| Dritte | `5/12` | 1 | `KEEP` | Zahl geschützter Schritte der gewählten Spur. |
+| Dritte | `5/12` | 2 | `UNDO` | Wechselt zwischen dem Zustand vor und nach der letzten GRIND-Änderung. |
+| Dritte | `5/12` | 3 | `FREE` | Hebt mit `ALL` alle Schrittmarkierungen auf. |
+| Dritte | `5/12` | 4 | `VARY` | Anschlagvariation während der Wiedergabe, 0-100. |
+| Vierte (LIVE) | `6/12` | 1-4 | `SINK`, `SWELL`, `CUT`, `MOVE` | Live-Effekte, Performance-Stopp und mit `MOVE` die Weite der LFO-Bewegung aller Spuren (0–200 %, 100 neutral). Name und Wert stehen groß über einem Balken. |
+| Fünfte (Stilbrowser) | `7/12` | 1-3 | `STYLE`, `BANK`, `APPLY` | Stil und Bank vor der Übernahme ansehen. |
+| Sechste (LOCKS) | `8/12` | 1-4 | `RHY`, `TIME`, `TMBR`, `MUT` | Ebenen der gewählten Spur schützen und variieren. Die Grafik ist eine Matrix aller acht Spuren. |
+| Siebte (TIMBRE) | `9/12` | 1-4 | `CURV`, `AMT`, `SPAN`, `TARG` | Klangverlauf der gewählten FM-Spur über ihre Schritte. |
+| Achte (BRUTAL) | `10/12` | 1-4 | `MODE`, `BRUT`, `TUNE`, `DEC` | Modus und Intensität der gewählten FM-Spur, dazu ihre eigenen Regler `TUNE` und `DECAY`. |
+| Neunte (MORPH) | `11/12` | 1-4 | `POS`, `CAP A`, `CAP B`, `MORPH` | Anschlagsweiser Morph der gewählten FM-Spur zwischen zwei aufgenommenen Klängen (Session-RAM, nicht im Projekt gespeichert). |
+| Zehnte (PIXEL FORGE) | `12/12` | keine | — | Musikgesteuerte Grafik, ohne Wirkung auf die Musik. |
 
 Eine GRIND-Seite baut sich beim Öffnen in einer Überblendung auf: Ein 4×4-Bayer-Muster füllt das Bild über sieben Stufen. Bei voller Bewegungsqualität dauert das rund eine Sekunde, bei `REDUCED` gibt es zwei Stufen. Unter hoher Last erscheint das fertige Bild sofort.
 
@@ -212,7 +213,7 @@ Bei `FSLO` zeigt die Werksreferenz ein Pattern mit 32 Schritten statt 16. Bei `P
 
 ## Einen Stil ansehen und als Pattern übernehmen
 
-Die fünfte GRIND-Seite (Fußzeile `7/11`) zeigt das Raster als visuelle Vorschau. `STYLE` auf dieser Seite allein ändert das laufende Pattern nicht.
+Die fünfte GRIND-Seite (Fußzeile `7/12`) zeigt das Raster als visuelle Vorschau. `STYLE` auf dieser Seite allein ändert das laufende Pattern nicht.
 
 1. Drücke **ARP**, bis `STYLE`, `BANK` und `APPLY` erscheinen.
 2. Wähle mit **KNOB 1** den Stil. `MATH` öffnet Mathcore 7/4.
@@ -232,7 +233,7 @@ Ein 7/4-Takt umfasst bei `1/8` 14 Schritte, bei `1/16` 28 und bei `1/32` 56. Bei
 
 ## Eine einzelne Spur variieren
 
-Die erste GRIND-Seite folgt auf zwei GRIDS-Seiten. Deshalb zeigt die Fußzeile für die sechste GRIND-Seite, `LOCKS`, `8/11`. Diese Seite arbeitet nur auf der mit **ALGORITHM** gewählten Spur. Sie unterscheidet Rhythmus, Mikrotiming und Klangverlauf (`TMBR`). `KEEP` und Schritte mit Parameter-Lock- oder MOTION-Ereignissen bleiben bei dieser Mutation geschützt.
+Die erste GRIND-Seite folgt auf zwei GRIDS-Seiten. Deshalb zeigt die Fußzeile für die sechste GRIND-Seite, `LOCKS`, `8/12`. Diese Seite arbeitet nur auf der mit **ALGORITHM** gewählten Spur. Sie unterscheidet Rhythmus, Mikrotiming und Klangverlauf (`TMBR`). `KEEP` und Schritte mit Parameter-Lock- oder MOTION-Ereignissen bleiben bei dieser Mutation geschützt.
 
 1. Wähle mit **ALGORITHM** die Zielspur.
 2. Öffne mit **ARP** die Seite mit `RHY`, `TIME`, `TMBR` und `MUT`.
@@ -254,7 +255,7 @@ Die Abbildung stammt noch aus Preview .10 und zeigt die LOCKS-Seite ohne Matrix 
 
 ## Den Klang einer FM-Spur mit TIMBRE führen
 
-Die siebte GRIND-Seite, `TIMBRE` (Fußzeile `9/11`), gibt der gewählten Spur einen Klangverlauf über ihre Schritte. Das Rezept bewegt pro Schritt einen Regler des Modells `FM`: `INDEX`, `MDEC` oder `FBK`. Es überschreibt keinen Reglerwert, keine Parameter-Locks und keine MOTION-Daten.
+Die siebte GRIND-Seite, `TIMBRE` (Fußzeile `9/12`), gibt der gewählten Spur einen Klangverlauf über ihre Schritte. Das Rezept bewegt pro Schritt einen Regler des Modells `FM`: `INDEX`, `MDEC` oder `FBK`. Es überschreibt keinen Reglerwert, keine Parameter-Locks und keine MOTION-Daten.
 
 1. Wähle mit **ALGORITHM** die Spur. Öffne mit **EDIT** die erste **SOUND**-Seite und wähle mit **KNOB 1** das Modell `FM`.
 2. Öffne mit **ARP** die Seite mit `CURV`, `AMT`, `SPAN` und `TARG`.
@@ -278,7 +279,7 @@ Das TIMBRE-Rezept liegt nur im Arbeitsspeicher und wird nicht im Projekt gespeic
 
 ## Eine FM-Spur mit BRUTAL verzerren
 
-Die achte GRIND-Seite, `BRUTAL` (Fußzeile `10/11`), schaltet für die gewählte Spur auf dem Modell `FM` einen von vier Perkussionsmodi zu.
+Die achte GRIND-Seite, `BRUTAL` (Fußzeile `10/12`), schaltet für die gewählte Spur auf dem Modell `FM` einen von vier Perkussionsmodi zu.
 
 1. Wähle mit **ALGORITHM** eine Spur mit dem Modell `FM`.
 2. Öffne mit **ARP** die Seite mit `MODE`, `BRUT`, `TUNE` und `DEC`.
@@ -300,9 +301,9 @@ Die achte GRIND-Seite, `BRUTAL` (Fußzeile `10/11`), schaltet für die gewählte
 
 ## PIXEL FORGE ansehen
 
-Die letzte Seite der ARP-Familie, `PIXEL FORGE` (Fußzeile `11/11`), zeigt eine musikgesteuerte Grafik. Form und Farben folgen dem übernommenen Stil, Bewegung und Spuranzeigen folgen Transport und Spurpegeln. Die Seite hat keine Regler und hat keinen Einfluss auf die Musik.
+Die letzte Seite der ARP-Familie, `PIXEL FORGE` (Fußzeile `12/12`), zeigt eine musikgesteuerte Grafik. Form und Farben folgen dem übernommenen Stil, Bewegung und Spuranzeigen folgen Transport und Spurpegeln. Die Seite hat keine Regler und hat keinen Einfluss auf die Musik.
 
-1. Drücke **ARP** oder drehe **SELECT**, bis die Fußzeile `11/11` zeigt.
+1. Drücke **ARP** oder drehe **SELECT**, bis die Fußzeile `12/12` zeigt.
 2. Starte mit **PLAY**. Bild und die acht Spuranzeigen bewegen sich mit dem Pattern.
 3. Wähle auf der ersten GRIND-Seite oder im Stilbrowser einen anderen Stil und übernimm ihn. PIXEL FORGE folgt dem übernommenen Stil, nicht der Vorschau.
 4. Stoppe den Transport und spiele ein Pad. Die Spur erklingt, ihre Anzeige reagiert.
@@ -315,10 +316,11 @@ Auf dieser Seite haben **KNOB 1–4**, **PRESETS**, **REC** und **ENV** keine Fu
 
 | Regler | Wirkung |
 | --- | --- |
-| `VARY` · `5/11` | Variiert die Anschlagstärke regulärer Drum-Steps und Ratchets, auch bei Handprogrammierung und `KEEP`. 100 erlaubt bis zu ±8, 0 deaktiviert die Variation. Die Steps bleiben unverändert. |
-| `SINK` · `6/11` | Schiebt den Masterfilter in Richtung Tiefpass. |
-| `SWELL` · `6/11` | Erhöht die Delay- und Hall-Sends. |
-| `CUT` · `6/11` | Stoppt die normale Wiedergabe, kappt die Stimmen und verwirft wartende Änderungen. Delay und Hall klingen aus. Mit **PLAY** startest du wieder. |
+| `VARY` · `5/12` | Variiert die Anschlagstärke regulärer Drum-Steps und Ratchets, auch bei Handprogrammierung und `KEEP`. 100 erlaubt bis zu ±8, 0 deaktiviert die Variation. Die Steps bleiben unverändert. |
+| `SINK` · `6/12` | Schiebt den Masterfilter in Richtung Tiefpass. |
+| `SWELL` · `6/12` | Erhöht die Delay- und Hall-Sends. |
+| `MOVE` · `6/12` | Skaliert, wie weit die LFOs alle Spuren bewegen, 0–200 % (100 neutral); siehe *MOVE: wie weit die LFOs alle Spuren bewegen*. Wird nicht gespeichert. |
+| `CUT` · `6/12` | Stoppt die normale Wiedergabe, kappt die Stimmen und verwirft wartende Änderungen. Delay und Hall klingen aus. Mit **PLAY** startest du wieder. |
 
 Die Wiedergabeeffekte `VARY`, `SINK` und `SWELL` werden nicht im Projekt gespeichert. [Live-Regler](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/grind/live-pages.md)
 
@@ -388,9 +390,9 @@ Auf beiden **LAYER**-Seiten zeigen Balken den Pegel `LEVEL` und die Ausklingzeit
 
 ### Eine Spur mit GRIDS spielen
 
-1. Öffne mit **ARP** die Seite **GRIDS 1/11**. Wähle bei **MODE** mit **KNOB 1** `MAP` für eine Rhythmuskarte oder `EUCL` für gleichmäßig verteilte Treffer.
+1. Öffne mit **ARP** die Seite **GRIDS 1/12**. Wähle bei **MODE** mit **KNOB 1** `MAP` für eine Rhythmuskarte oder `EUCL` für gleichmäßig verteilte Treffer.
 2. Wähle die Spur mit **ALGORITHM**. Öffne über **SEQ** die Seite **PATTERN 2/4** und stelle **SRC** auf `G-KCK` (Kick), `G-SNR` (Snare) oder `G-HAT` (Hi-Hat).
-3. Starte die Wiedergabe. Ändere auf **GRIDS 2/11** die Dichte des gewählten Kanals. Du hörst mehr oder weniger Treffer. Stelle **SRC** wieder auf `STEP`, um die programmierten Schritte der Spur zu hören.
+3. Starte die Wiedergabe. Ändere auf **GRIDS 2/12** die Dichte des gewählten Kanals. Du hörst mehr oder weniger Treffer. Stelle **SRC** wieder auf `STEP`, um die programmierten Schritte der Spur zu hören.
 
 ### Spureffekte ausprobieren
 
@@ -403,6 +405,7 @@ Auf **FX 3/8** zeigen beschriftete Balken die Send-Pegel für Delay, Reverb und 
 | Effekt | Einstellen und abhören |
 | --- | --- |
 | **INSERT 4/8 und 5/8** | Wähle unter **TYPE** `CRUSH`. Ändere **BITS** und vergleiche den Klang auf Seite 5/8 mit **MIX** bei 0 und über 0. |
+| **INSERT-Typ `SINE` (SINE FOLDER)** | Nur in Builds mit `GRIND_NATIVE=1` (Preview .21); ein Build mit `GRIND_NATIVE=0` hat neun INSERT-Typen und kein `SINE`. Wähle `SINE` bei **TYPE**; es ist der zehnte Typ, nach `CHOR`. `A` ist `FOLD` (1× bis 4×), `B` ist `SYMM` (Verstärkung der positiven und negativen Hälfte; 64 ist gleich), `C` ist `BIAS` (Phasenversatz von bis zu einer Viertelperiode; 64 ist keiner). Erhöhe **MIX** und `FOLD` und vergleiche die zusätzlichen Obertöne mit `MIX` auf 0. Stille bleibt bei jeder Einstellung still. Der Typ wird wie jeder andere `TYPE` im Projekt gespeichert; kein Projektformat hat sich geändert. Nicht am Gerät gehört oder gemessen. |
 | **SRR auf 5/8** | Drehe **KNOB 2** bei **SRR** aus `OFF`. Vergleiche die niedrigere Abtastrate mit `OFF`. |
 | **SLICER 6/8** | Stelle **SLCR** auf `GATE`. Wähle mit **PAT** das Raster und ändere **RATE**. Bei einer Spur mit langem Ausklang hörst du, wie der Effekt den Klang im Takt unterbricht. |
 | **RESON 7/8** | Wähle unter **MODEL** `STRNG` und ändere **TUNE**. Vergleiche das hörbare Nachschwingen mit **MIX** bei 0. |
@@ -599,11 +602,11 @@ Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--
 
 1. Ermittle die genaue Gerätevariante und die bisherige Firmware. Sichere Projekte, Presets, Samples und Einstellungen, soweit dein Ausgangssystem das unterstützt.
 2. Lade den FM-1 auf. Verwende ein bekannt funktionierendes USB-Datenkabel.
-3. Halte den offiziellen Updater, die passende Originalfirmware und die Wiederherstellungsanleitung bereit. Führe vor Schritt 4 die Originalfirmware-Neuinstallation (Abschnitt 1) und den Rundlauf mit bekannt funktionierender Firmware (Abschnitt 2) aus der [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) vollständig durch.
-4. Vergleiche das Paket mit **Preview .19** (`grind-machine-b926606.fwsc`), Quellstand `b926606`, und den veröffentlichten Prüfsummen. TIMBRE und BRUTAL sind in diesem Paket enthalten. GRIND-Pakete tragen die Identität `FM-1_984`. Ein USB-Portname allein identifiziert das Firmwarepaket nicht.
-5. Öffne den [GRIND-Webinstaller](https://dafum.github.io/grind-machine/webapp/installer/) in Chrome oder Edge. Die Installer-Datei weist die Firmware als `drum-X.Y.Z+<Commit>` aus. Prüfe, ob der Commit zum gewählten Preview passt. Folge der Anzeige und lass das Gerät während des Schreibens verbunden. Halte bei unerwarteten Meldungen an.
+3. Halte den offiziellen Updater, die passende Originalfirmware und den Wiederherstellungsweg bereit. Stelle vor Schritt 4 sicher, dass jede Bedingung in Abschnitt 3 der [GRIND-Installationsanleitung](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) erfüllt ist (bekannte Firmwareversion, Sicherung der gespeicherten Daten, geladenes Gerät, bewährtes Datenkabel, vorher erreichter Wiederherstellungsweg). Die ältere Upstream-Geräteanleitung ist ein historisches Dokument und nicht das Verfahren für GRIND-Previews.
+4. Vergleiche das Paket mit **Preview .21** (`grind-machine-ce2b278.fwsc`), Quellstand `ce2b278`, und den Prüfsummen desselben Releases (`SHA256SUMS.txt`). Veröffentlichte GRIND-Pakete sind die Variante `GRIND_NATIVE=1` (**Native1**; sie startet mit BLAST IGNITION). Ein Build mit `GRIND_NATIVE=0` (**Native0**) wird hier nicht veröffentlicht und zeigt den HORTATOR-Titel. Installiere nicht aus Preview .20: Tag und Assets nennen verschiedene Commits. GRIND-Pakete tragen die Identität `FM-1_984`. Ein USB-Portname allein identifiziert das Firmwarepaket nicht. Das vollständige Verfahren mit Abbruchbedingungen steht in der [GRIND-Installationsanleitung](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) (englisch).
+5. Installiere die geprüfte Datei mit `python3 tools/fm1_install.py grind-machine-<commit>.fwsc` (vorher nur lesend `--info`; das Werkzeug braucht einen Checkout des Repositorys sowie `mido` mit `python-rtmidi`, siehe Installationsanleitung). Lass das Gerät während des Schreibens verbunden und halte bei unerwarteten Meldungen an. Der [GRIND-Webinstaller](https://dafum.github.io/grind-machine/webapp/installer/) ist nicht gleichwertig: Er holt sein eigenes Paket (angezeigt als `drum-X.Y.Z+<Commit>`) und schreibt nicht die Datei, deren Prüfsumme du geprüft hast; ein gleicher Commit beweist keine gleichen Bytes.
 
-[Preview-Paket](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) · [Geräteinstallation](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/DEVICE_INSTALL.md) · [Kompatibilität](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/grind/compatibility.md)
+[Preview-Paket](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21) · [GRIND-Installationsanleitung](https://github.com/DaFum/grind-machine/blob/main/docs/GRIND_INSTALL.md) · [Kompatibilität](https://github.com/DaFum/grind-machine/blob/main/docs/grind/compatibility.md)
 
 ### SAFE START und Rückkehr zur Originalfirmware
 
@@ -614,7 +617,7 @@ Mit `show` und einem Titel aus der Liste zeigst du ein einzelnes Fenster an. `--
 
 Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming OTA recovery` ist ein Zwischenstand. Bei `Timed out waiting for a MIDI device response` während der Übertragung ist der Schreibvorgang nicht als abgeschlossen bestätigt. Schließe andere MIDI-Programme, prüfe die Verbindung und folge dem dokumentierten Wiederherstellungsweg. Sichere das Fehlerprotokoll zur Diagnose.
 
-[M-VAVE Downloads](https://www.m-vave.com/download) · [macOS-Wiederherstellung](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/docs/RECOVERY.md)
+[M-VAVE Downloads](https://www.m-vave.com/download) · [macOS-Wiederherstellung](https://github.com/DaFum/grind-machine/blob/main/docs/RECOVERY.md)
 
 ## Fehler beheben
 
@@ -653,13 +656,13 @@ Ein erkanntes USB-MIDI-Gerät, ein geladener Firmware-Container oder `Resuming O
 | **ARP** zeigt nur `GRIDS` | GRIND wurde beim Build nicht aktiviert. | Prüfe den Build-Schalter und ob du die Seitenfolge vollständig durchlaufen hast. | Baue den Simulator mit `GRIND_NATIVE=1` und lade die neu gebaute Seite. |
 | Der Simulator meldet `This browser blocks storage here` oder `Saving to this browser failed`. | Der Browser konnte den IndexedDB-Speicher nicht öffnen oder beschreiben. | Prüfe, ob die Website im aktuellen Browserprofil Daten speichern darf. | Lass die Seite offen. Sobald der Speicher wieder verfügbar ist, speichere erneut, bevor du die Seite schließt. |
 
-## Noch nicht in einem Release: SOUND MORPH und die Session-Datei
+## SOUND MORPH und die Session-Datei
 
-> **Stand:** Dieser Abschnitt beschreibt den Quellstand auf `main` nach Preview .19 (BE05, gemergt in #62, #64 und #65). Er steckt noch in keinem veröffentlichten Paket und nicht im öffentlichen Simulator. Er ist aus Quellcode und Host-Tests abgeleitet, nicht auf einem Gerät gemessen. Die Seitenzahlen zählen die ARP-Familie auf dem aktuellen `main` (`3/12` bis `12/12`); Preview .19 zeigt `3/11` bis `11/11`.
+> **Stand:** SOUND MORPH und die Session-Übertragung (BE05, gemergt in #62, #64 und #65) sind in Preview .21 enthalten. Sie sind aus Quellcode, Host-Tests und CI abgeleitet, nicht auf einem Gerät gemessen. Die Seitenzahlen zählen die ARP-Familie in Preview .21 (`3/12` bis `12/12`); Preview .19 zeigt `3/11` bis `11/11` und hat keine MORPH-Seite.
 
 ### Eine FM-Spur zwischen zwei Klängen morphen
 
-Die neunte GRIND-Seite, `MORPH` (Fußzeile `11/12`, nach `BRUTAL`; `PIXEL FORGE` rückt auf `12/12`), spielt die gewählte Spur auf dem Modell `FM` zwischen zwei Klängen, die du aufnimmst.
+Die neunte GRIND-Seite, `MORPH` (Fußzeile `11/12`, nach `BRUTAL`; `PIXEL FORGE` ist die zehnte, `12/12`), spielt die gewählte Spur auf dem Modell `FM` zwischen zwei Klängen, die du aufnimmst.
 
 1. Wähle mit **ALGORITHM** eine Spur auf dem Modell `FM` und stelle ihren Klang ein.
 2. Öffne mit **ARP** die Seite mit `POS`, `CAP A`, `CAP B` und `MORPH`. Drehe **KNOB 2** (`CAP A`) in die rechte Raste: Der aktuelle FM-Klang der Spur wird Ende A. Der Regler ruht bei `--`.
@@ -688,7 +691,7 @@ Das Anwenden ersetzt Rezepte, Endpunkte und `KEEP` auf der FM-1. Ein Import, der
 
 ### MOVE: wie weit die LFOs alle Spuren bewegen
 
-> **Stand:** `MOVE` ist BRUTAL EVOLUTION BE06 (T15/T16). Es kommt nach den BE05-Funktionen oben und steckt ebenfalls in keinem Release und nicht im öffentlichen Simulator. Es ist aus Quellcode und Host-Tests abgeleitet, nicht auf einem Gerät gehört oder gemessen.
+> **Stand:** `MOVE` ist BRUTAL EVOLUTION BE06 (T15 bis T17, gemergt in #67) und in Preview .21 enthalten. Es ist aus Quellcode, Host-Tests und CI abgeleitet, nicht auf einem Gerät gehört oder gemessen; die Zielkosten eines nicht neutralen `MOVE` sind nicht gemessen.
 
 Die Seite `LIVE` (vierte GRIND-Seite, Fußzeile `6/12`: `SINK`, `SWELL`, `CUT`) hat einen vierten Regler, **KNOB 4** `MOVE`, 0–200 %. Die Grafik zeigt `MOVE ALL` und den Wert, zum Beispiel `MOVE ALL 100%`: ein Wert für alle acht Spuren.
 
@@ -710,9 +713,9 @@ Alles andere bewegt sich wie bisher, auch bei 0 %: Regler anderer Modelle, Auswa
 
 ## Prüfstand
 
-Diese Ausgabe dokumentiert [Preview .19](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.19) (`grind-v0.1.0-preview.19`, Commit `b926606`). Seine Firmware entspricht dem Quellstand `ac8741f`. Gegenüber Preview .18 (`26eb6f8`) ergänzt es TIMBRE DNA, Nachweise zur DSP-Integrität und BRUTAL PERC. Zwischen Preview .10 und .18 kamen außerdem Korrekturen an der Cue-Übergabe, der Projektwiederherstellung und dem LFO-Sync hinzu, ohne neue Bedienschritte. Die Firmware zeigt `1.0.1`, der Preview-Tag identifiziert den GRIND-Build. Die Bedienabläufe wurden mit Firmware-Quellcode, Webeditor und den veröffentlichten GitHub-Pages-Dateien abgeglichen. Die Abbildungen verwenden LCD-Aufnahmen aus dem Firmware-Renderer des Host-Tests. Die Aufnahmen in `docs/manual-lcd/` zeigen noch den Stand von Preview .10. Seitenfußzeilen, Farben und die LOCKS-Matrix weichen deshalb vom aktuellen Display ab. Für TIMBRE, BRUTAL und PIXEL FORGE gibt es noch keine Abbildungen.
+Diese Ausgabe dokumentiert die Firmware-Basis [Preview .21](https://github.com/DaFum/grind-machine/releases/tag/grind-v0.1.0-preview.21) (`grind-v0.1.0-preview.21`, Commit `ce2b278`, Firmware-Tree `92ec554`). Sie nennt nicht den Commit, der sie selbst enthält; die Identität eines veröffentlichten Builds steht in dessen Release-Notes. Gegenüber Preview .19 (`b926606`) ergänzt es BE04 SINE FOLDER, BE05 SOUND MORPH mit der Session-Datei, BE06 MOVE, die MORPH-Seite (PIXEL FORGE rückt dadurch von `11/11` auf `12/12`) und interne Vereinfachungen, die keinen Regler ändern. Die Firmware zeigt `1.0.1`, der Preview-Tag identifiziert den GRIND-Build. Die Bedienabläufe wurden mit Firmware-Quellcode, Webeditor und der Seitenliste des Simulators abgeglichen. Die Abbildungen verwenden LCD-Aufnahmen aus dem Firmware-Renderer des Host-Tests. Die Aufnahmen in `docs/manual-lcd/` zeigen noch den Stand von Preview .10. Seitenfußzeilen, Farben und die LOCKS-Matrix weichen deshalb vom aktuellen Display ab. Für TIMBRE, BRUTAL, MORPH, MOVE und PIXEL FORGE gibt es noch keine Abbildungen.
 
-Automatisierte Browser-Prüfungen in der Veröffentlichungsroutine ersetzen keine Prüfung auf einem physischen FM-1. Für diese Ausgabe wurde kein Firmwarepaket auf Hardware installiert. Das Verhalten von TIMBRE, BRUTAL und PIXEL FORGE ist aus Quellcode und Host-Tests abgeleitet, nicht am Gerät gemessen oder gehört. [Veröffentlichungsroutine](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/.github/workflows/grind-preview.yml)
+Automatisierte Browser-Prüfungen in der Veröffentlichungsroutine ersetzen keine Prüfung auf einem physischen FM-1. Für diese Ausgabe wurde kein Firmwarepaket auf Hardware installiert. Das Verhalten von TIMBRE, BRUTAL, SINE FOLDER, MORPH, MOVE und PIXEL FORGE ist aus Quellcode, Host-Tests und CI abgeleitet, nicht am Gerät gemessen oder gehört. [Veröffentlichungsroutine](https://github.com/DaFum/grind-machine/blob/ac8741f1213029554ed4d4eb77b40f4f9dc307e2/.github/workflows/grind-preview.yml)
 
 ## Glossar
 
@@ -723,9 +726,9 @@ Automatisierte Browser-Prüfungen in der Veröffentlichungsroutine ersetzen kein
 | Cue | Vorgemerkter Wechsel zu einem anderen Projekt oder einer Variante. |
 | GRIDS | Geerbter Rhythmusgenerator in derselben Seitenfamilie wie GRIND. |
 | KEEP | Temporärer Schutz für Treffer und Pausen bei der GRIND-Erzeugung. |
-| Morph (unveröffentlicht) | Anschlagsweise Mischung einer FM-Spur zwischen zwei aufgenommenen Klängen A und B (`POS`). |
-| MOVE (unveröffentlicht) | Live-Regler auf der Seite `LIVE`, 0–200 %: skaliert, wie weit die LFOs freigegebene Ziele auf allen Spuren bewegen; 100 % ist unverändert, nicht im Projekt gespeichert. |
-| Session (unveröffentlicht) | Der nur im RAM liegende BRUTAL-EVOLUTION-Zustand (Rezepte, Morph-Endpunkte, KEEP und auf Firmware, die es unterstützt, MOVE), den der Webeditor lesen und anwenden kann. |
+| Morph | Anschlagsweise Mischung einer FM-Spur zwischen zwei aufgenommenen Klängen A und B (`POS`). |
+| MOVE | Live-Regler auf der Seite `LIVE`, 0–200 %: skaliert, wie weit die LFOs freigegebene Ziele auf allen Spuren bewegen; 100 % ist unverändert, nicht im Projekt gespeichert. |
+| Session | Der nur im RAM liegende BRUTAL-EVOLUTION-Zustand (Rezepte, Morph-Endpunkte, KEEP und auf Firmware, die es unterstützt, MOVE), den der Webeditor lesen und anwenden kann. |
 | Parameter-Lock | Klang- oder Effektwert, den der Sequenzer für einen bestimmten Schritt verwendet. |
 | Pattern | Abfolge der Schritte einer oder mehrerer Spuren. |
 | PIXEL FORGE | Grafikseite am Ende der ARP-Familie, gesteuert von Stil, Transport und Spurpegeln. |

@@ -1,15 +1,20 @@
 # Installing the drum firmware on an FM-1 (step by step)
 
-Do the steps in order. **Stop at the first step that does not go as written**, go back to stock (step 6) if the
-drum firmware is installed, and report what you saw. Nothing here needs extra hardware.
+> **Historical upstream guide (Hortator/Felucca drum firmware).** It was written for the upstream drum firmware and its
+> hardware checks. It is **not** the install guide for GRIND MACHINE previews and its safety statements were not
+> established for GRIND packages: use [GRIND_INSTALL.md](GRIND_INSTALL.md) (variant check, checksums, backup
+> prerequisites, abort conditions). No GRIND package has been tried on a physical FM-1.
 
-What protects you: the source of the update path (USB-MIDI), the start-up code and the update loader is
+Do the steps in order. **Stop at the first step that does not go as written**, go back to stock (step 6) if the
+drum firmware is installed, and report what you saw. Steps 0 to 6 need no extra hardware as long as USB still answers; step 7 lists what a failed recovery can require.
+
+What the upstream project checked (source and host tests, not a guarantee, and not repeated for GRIND): the source of the update path (USB-MIDI), the start-up code and the update loader is
 byte-for-byte upstream Felucca's (`check_untouched`); in the binary, every one of those functions the compiler keeps
 on its own does what upstream's does (H2: the same instructions, or the same effects where only data placement
 differs); the ones inlined into other code are checked as source only. The FM-1's built-in bootloader cannot be
 erased. The one case that needs extra hardware is a crash on every boot before USB answers — the host tests
-(H1–H4) are there to rule it out, and the safe start (step 4.4, step 7) is the way around a crash in the drum
-code itself.
+(H1–H4) aim to rule it out, and the safe start (step 4.4, step 7) is meant as the way around a crash in the drum
+code itself. Neither was shown on a physical unit for a GRIND build.
 
 ## 0. Prepare the way back (before anything else)
 1. Download M-VAVE's official FM-1 firmware updater and the stock firmware from M-VAVE's website into a folder
@@ -19,7 +24,7 @@ code itself.
 3. Charge the FM-1. Updates run on its battery; don't install on a low battery.
 4. Use a USB data cable you have used with the FM-1 before.
 
-## 1. Rehearse going back (no risk)
+## 1. Rehearse going back (lowest-risk step, not risk-free)
 Reinstall the **same** stock version with M-VAVE's updater.
 - Expected: the update finishes, the FM-1 restarts and works as before.
 - This proves the updater, your computer and your cable work together.
@@ -105,11 +110,11 @@ try again.
 ## 7. If the drum firmware crashes, or the screen stays blank
 1. A screen titled **FELUCCA CRASH**, the FM-1 restarting by itself, or a blank screen: power off. Hold **SEQ**
    and power on (step 4.4). When it shows **SAFE START**, go back to stock from there (step 6). The safe start
-   runs no drum sound code, so a crash in the drum engines, the mix or the sequencer cannot happen there.
+   runs no drum sound code, so a crash in the drum engines, the mix or the sequencer should not happen there (host-tested upstream behaviour, not tried with GRIND).
 2. If SAFE START does not appear: after two crashes within 30 s of power-on the firmware enters the FM-1's
    built-in bootloader on purpose (a blank screen, USB not answering). Power off, wait a few seconds, and try 1
    once more.
-3. If that fails too, the FM-1 is safe but needs one of:
+3. If that fails too, the FM-1 may still be recoverable, but it needs one of (recovery is not guaranteed):
 - an RP2040 board (Seeed XIAO RP2040) with FM-1-transporter: https://github.com/kurogedelic/FM-1-transporter
   (3 wires to the FM-1's USB D+ / D− / GND, no opening); it writes the stock firmware back;
 - a Linux PC with jl-uboot-tool over the FM-1's own USB cable.
