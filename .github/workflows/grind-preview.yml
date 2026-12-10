@@ -40,6 +40,20 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # One release is one commit: the tag, the package, the notes and SHA256SUMS.txt name GITHUB_SHA. A tag that points
+      # elsewhere (lightweight or annotated), or an existing release that is not a consistent release of this commit,
+      # stops the run here, before anything is built, released or written to GitHub Pages (tools/grind/preview_guard.py,
+      # tests/grind/test_preview_guard.py). A dry run (no tag) reads and writes nothing.
+      - id: guard
+        name: Check the release tag against this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          sha=$(git rev-parse --short HEAD)
+          python3 tools/grind/preview_guard.py preflight --tag "$PREVIEW_TAG" --sha "$GITHUB_SHA" --short "$sha" \
+            --repo "$GITHUB_REPOSITORY" --remote "https://github.com/$GITHUB_REPOSITORY.git"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - name: Prepare Python (Pillow, as the native lane)
         uses: ./.github/actions/pillow-venv
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -135,7 +149,7 @@ jobs:
           set -eu
           pkg=$(ls build/site/firmware/*.fwsc | head -1)
           [ -n "$pkg" ] || { echo 'no package'; exit 1; }
-          sha=$(git rev-parse --short HEAD)
+          sha=${{ steps.guard.outputs.sha }}
           out=publish
           rm -rf "$out"
           mkdir -p "$out/site/webapp" "$out/files"
@@ -175,6 +189,9 @@ jobs:
           set -eu
           repo="$GITHUB_REPOSITORY"
           owner=${repo%%/*}; name=${repo##*/}
+          # Checked again right before the release is written: the tag may have moved since the start of the run.
+          python3 tools/grind/preview_guard.py preflight --tag "$PREVIEW_TAG" --sha "$GITHUB_SHA" --short "$SHA" \
+            --repo "$repo" --remote "https://github.com/$repo.git"
           cat > publish/notes.md <<EOF
           **Preview build, not tested on a real FM-1.** It was built by a GitHub Actions run from commit \`$SHA\` with the Grind engine linked (\`GRIND_NATIVE=1\`); it is not a hardware-qualified release. The GRIND pages (ARP, then ARP again after GRIDS) generate 22 rhythm styles; see CHANGELOG.md.
 
@@ -187,6 +204,14 @@ jobs:
             gh release create "$PREVIEW_TAG" publish/files/* --prerelease --target "$GITHUB_SHA" \
               --title "GRIND MACHINE preview $PREVIEW_TAG" --notes-file publish/notes.md
           fi
+      - name: Verify the release is one commit (tag, package, notes, SHA256SUMS.txt)
+        if: env.PREVIEW_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.collect.outputs.sha }}
+        run: |
+          python3 tools/grind/preview_guard.py verify --tag "$PREVIEW_TAG" --sha "$GITHUB_SHA" --short "$SHA" \
+            --repo "$GITHUB_REPOSITORY" --remote "https://github.com/$GITHUB_REPOSITORY.git" --files publish/files
       - name: Installer on GitHub Pages (gh-pages branch)
         if: env.PREVIEW_TAG != ''
         env:
