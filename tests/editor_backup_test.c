@@ -1042,6 +1042,96 @@ static void t_all_formats(void)
           "linked wanted; a flipped byte, a wrong size field and a short record are no record", (int)ok);
 }
 
+/* S20-F02: ONE rule for "this bank is the one the record names" (project.c: proj_lock_matches, proj_var_matches), read by the
+ * boot (proj_bank_fetch, proj_var_flash), the backup (edb_slot), the restore (edb_valid) and the write protection
+ * (proj_flash_linked_copy). Part A: the two predicates against expected verdicts written out here (slot, count / length, link,
+ * same-size wrong content). Part B: the same flash cases through every consumer, which must agree: a newer orphan beside an
+ * older matching copy (the matching one is found / protected / backed up), two orphans (none: LOST / lk_lost / -1), and a
+ * restore of a same-size wrong bank (refused, flash untouched; the right bank restores). */
+static uint8_t lm_keep[0x100000];
+static void t_link_match(void)
+{
+    static lk_bank_t lb, lo, lo2;
+    static var_bank_t vb, vo, vo2;
+    static uint8_t F[3][4096];
+    edb_obj_t e[3];
+    project_t q;
+    uint32_t ok = 1, lsz, vsz, seq = 0;
+    const var_bank_t *vf;
+    robj_t o;
+    fresh();
+    make_project(0, 5);
+    o = backup_project(0, F);
+    q = proj_slot[0];
+    lsz = o.n[1];
+    vsz = o.n[2];
+    ok &= q.lk_n == 2u && q.lk_link && q.var_len == vsz && q.var_link && lsz == sizeof lb && vsz >= 8u && vsz <= sizeof vb;
+    memcpy(&lb, F[1], sizeof lb);
+    memcpy(&vb, F[2], vsz);
+    memcpy(&lo, &lb, sizeof lo);
+    lo.val[0] = (int8_t)(lo.val[0] + 1);                     /* same size, same count, still a valid bank: other content */
+    memcpy(&lo2, &lb, sizeof lo2);
+    lo2.val[0] = (int8_t)(lo2.val[0] + 2);
+    memcpy(&vo, &vb, vsz);
+    vo.d[4] ^= 1u;                                            /* a timing byte of the variation present (3), its first track */
+    memcpy(&vo2, &vb, vsz);
+    vo2.d[4] ^= 2u;
+    /* A: the predicates */
+    ok &= proj_lock_matches(&lb, 0, 2u, q.lk_link) == 1;
+    ok &= proj_lock_matches(&lb, 1, 2u, q.lk_link) == 0;      /* another slot */
+    ok &= proj_lock_matches(&lb, 0, 3u, q.lk_link) == 0;      /* another count */
+    ok &= proj_lock_matches(&lb, 0, 2u, q.lk_link ^ 2u) == 0; /* another link */
+    ok &= lk_valid(&lo, 0) && proj_lock_matches(&lo, 0, 2u, q.lk_link) == 0;   /* valid, same size and count, other content */
+    ok &= proj_var_matches(&vb, 0, vsz, q.var_link) == 1;
+    ok &= proj_var_matches(&vb, 1, vsz, q.var_link) == 0;
+    ok &= proj_var_matches(&vb, 0, vsz + 1u, q.var_link) == 0;
+    ok &= proj_var_matches(&vb, 0, vsz, q.var_link ^ 2u) == 0;
+    ok &= var_valid(&vo, 0, vsz) && proj_var_matches(&vo, 0, vsz, q.var_link) == 0;
+    /* B1: a newer orphan beside the older matching copy */
+    ok &= st_save(OBJ_LOCKS0 + 0u, &lo, sizeof lo) == 0 && st_save(OBJ_VAR0 + 0u, &vo, vsz) == 0;
+    edb_slot(0, e, 7u);
+    ok &= e[1].p && !memcmp(e[1].p, &lb, sizeof lb) && e[2].p && !memcmp(e[2].p, &vb, vsz) && !(e[0].flags & ED_BF_LOST);
+    vf = proj_var_flash(0);
+    ok &= vf && !memcmp(vf, &vb, vsz);
+#if GRIND_NATIVE
+    ok &= proj_flash_linked_copy(0, OBJ_LOCKS0 + 0u, &seq) >= 0 && seq == e[1].seq;
+    ok &= proj_flash_linked_copy(0, OBJ_VAR0 + 0u, &seq) >= 0 && seq == e[2].seq;
+#endif
+    power_cycle();
+    project_load(0);
+    ok &= str_eq(ui.msg, "LOADED") && !(lk_lost & 1u) && mo.b.count == 2u && !memcmp(&mo.b, &lb, sizeof lb);
+    /* B2: two orphans: no bank is the record's */
+    fresh();
+    make_project(0, 5);
+    ok &= st_save(OBJ_LOCKS0 + 0u, &lo, sizeof lo) == 0 && st_save(OBJ_LOCKS0 + 0u, &lo2, sizeof lo2) == 0 &&
+          st_save(OBJ_VAR0 + 0u, &vo, vsz) == 0 && st_save(OBJ_VAR0 + 0u, &vo2, vsz) == 0;
+    edb_slot(0, e, 7u);
+    ok &= !e[1].p && !e[2].p && (e[0].flags & ED_BF_LOST);
+    ok &= proj_var_flash(0) == 0;
+#if GRIND_NATIVE
+    ok &= proj_flash_linked_copy(0, OBJ_LOCKS0 + 0u, &seq) == -1 && proj_flash_linked_copy(0, OBJ_VAR0 + 0u, &seq) == -1;
+#endif
+    power_cycle();
+    ok &= (lk_lost & 1u) != 0;
+    /* B3: a restore of a same-size wrong lock bank is refused and leaves the flash; the right one restores */
+    fresh();
+    make_project(0, 5);
+    o = backup_project(0, F);
+    memcpy(F[1], &lo, sizeof lo);
+    o.crc[1] = st_crc32(F[1], sizeof lo);
+    memcpy(lm_keep, hflash, sizeof hflash);
+    ok &= restore(ED_RK_PROJECT, 3, &o, 999, 1) != ED_OK && same_flash(lm_keep);
+    o = backup_project(0, F);                                 /* the same for a same-size wrong variation bank */
+    memcpy(F[2], &vo, vsz);
+    o.crc[2] = st_crc32(F[2], vsz);
+    memcpy(lm_keep, hflash, sizeof hflash);
+    ok &= restore(ED_RK_PROJECT, 3, &o, 999, 1) != ED_OK && same_flash(lm_keep);
+    o = backup_project(0, F);
+    ok &= restore(ED_RK_PROJECT, 3, &o, 999, 1) == ED_OK;
+    check("link matching, one rule for boot, backup, restore and write protection: slot, count, length, link and same-size "
+          "wrong content; a newer orphan beside the matching copy; two orphans; a wrong bank refused on restore", (int)ok);
+}
+
 /* the main-loop cost of a full backup, worst case (4 projects, every variation used, full lock banks): host
  * instructions (drum_host.h instr_now) of BACKUP_LIST and of each BACKUP_GET piece, the page's order. A piece after
  * an object's first reuses what the first worked out (edb_get's cache, checked by the storage heads): it must cost a
@@ -1167,6 +1257,7 @@ int main(int argc, char **argv)
     t_old_record();
     t_fdrf_record();
     t_all_formats();
+    t_link_match();
     check("flash: no erase or program outside the map", host_fl_stray == 0);
     printf(fails ? "editor_backup_test: %d FAILED\n" : "editor_backup_test: all passed\n", fails);
     return fails ? 1 : 0;

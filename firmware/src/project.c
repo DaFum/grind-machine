@@ -549,6 +549,17 @@ static void proj_from_old(project_t *q, lk_bank_t *b, uint32_t ver)
     proj_old_done(q);
 }
 
+/* "This bank is the one the record names": the ONE rule (boot: proj_bank_fetch / proj_var_flash, backup: edb_slot, restore:
+ * edb_valid, write protection: proj_flash_linked_copy). Pure content checks of a bank the caller already holds whole (its
+ * length and CRC acquisition stay with the caller): the bank valid for `slot`, the record's count / length, its link hash. */
+static int proj_lock_matches(const lk_bank_t *b, uint32_t slot, uint32_t count, uint32_t link)
+{
+    return lk_valid(b, slot) && b->count == count && proj_link(b) == link;
+}
+static int proj_var_matches(const var_bank_t *b, uint32_t slot, uint32_t len, uint32_t link)
+{
+    return var_valid(b, slot, len) && var_link_of(b) == link;
+}
 /* slot's bank from flash, the one its record (proj_slot, valid) links: 1 found; 0 none needed (lk_n 0): empty; -1
  * lost (neither copy a valid bank of this slot with the record's link: an upload over it, a damaged sector, a torn
  * save's leftover): empty, its lk_lost bit set. Either copy may hold it (a save torn after its bank was written leaves
@@ -568,7 +579,7 @@ static int proj_bank_fetch(uint32_t slot)
         if (st_head(OBJ_LOCKS0 + (slot & 3u), c, &h) == 0 && h.len == sizeof *b &&
             st_body(OBJ_LOCKS0 + (slot & 3u), c, &h) == 0) {
             memcpy(b, st_buf, sizeof *b);
-            if (lk_valid(b, slot & 3u) && b->count == q->lk_n && proj_link(b) == q->lk_link)
+            if (proj_lock_matches(b, slot & 3u, q->lk_n, q->lk_link))
                 return 1;
         }
     }
@@ -622,7 +633,7 @@ static const var_bank_t *proj_var_flash(uint32_t slot)
         if (st_head(OBJ_VAR0 + (slot & 3u), c, &h) || h.len != q->var_len || h.len > VAR_BYTES || h.len < 8u)
             continue;
         b = (const var_bank_t *)VAR_XIP(st_sector(OBJ_VAR0 + (slot & 3u), c) + ST_PAYLOAD_OFF);
-        if (st_crc32(b, h.len) == h.crc && var_valid(b, slot & 3u, h.len) && var_link_of(b) == q->var_link)
+        if (st_crc32(b, h.len) == h.crc && proj_var_matches(b, slot & 3u, h.len, q->var_link))
             return b;
     }
 #else
@@ -889,13 +900,12 @@ static int proj_flash_linked_copy(uint32_t slot, uint32_t obj, uint32_t *seq)
             continue;
         if (locks) {
             const lk_bank_t *b = &proj_old.locks;
-            if (h.len != sizeof *b || st_body(obj, c, &h) ||
-                !lk_valid(b, slot) || b->count != size || proj_link(b) != link)
+            if (h.len != sizeof *b || st_body(obj, c, &h) || !proj_lock_matches(b, slot, size, link))
                 continue;
         } else {
             const var_bank_t *b = &proj_old.variations;
             if (h.len != size || h.len < 8u || h.len > VAR_BYTES || st_body(obj, c, &h) ||
-                !var_valid(b, slot, h.len) || var_link_of(b) != link)
+                !proj_var_matches(b, slot, h.len, link))
                 continue;
         }
         *seq = h.seq;

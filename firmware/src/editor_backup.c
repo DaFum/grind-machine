@@ -104,12 +104,10 @@ static void edb_slot(uint32_t s, edb_obj_t o[3], uint32_t want)
             continue;
         for (c = 0; c < 2u && !o[i].p; c++) {
             b = edb_copy(i == 1u ? OBJ_LOCKS0 + s : OBJ_VAR0 + s, c, &h);
-            if (b && (i == 1u ? h.len == sizeof(lk_bank_t) && lk_valid((const lk_bank_t *)b, s) &&
-                                    ((const lk_bank_t *)b)->count == q->lk_n &&
-                                    proj_link((const lk_bank_t *)b) == q->lk_link
+            if (b && (i == 1u ? h.len == sizeof(lk_bank_t) &&
+                                    proj_lock_matches((const lk_bank_t *)b, s, q->lk_n, q->lk_link)
                               : h.len == q->var_len && h.len >= 8u && h.len <= VAR_BYTES &&
-                                    var_valid((const var_bank_t *)b, s, h.len) &&
-                                    var_link_of((const var_bank_t *)b) == q->var_link))
+                                    proj_var_matches((const var_bank_t *)b, s, h.len, q->var_link)))
                 edb_found(&o[i], b, &h, c);
         }
         if (want == 7u && !o[i].p)
@@ -255,9 +253,9 @@ static int edb_valid(void)
     if (edb.ver < PROJ_FMT_FDRF)
         return 1;
     return !q->lk_n == !edb.size[ED_PART_LOCKS] && !q->var_len == !edb.size[ED_PART_VARS] &&
-           (!q->lk_n || (b->slot < 4u && lk_valid(b, b->slot) && b->count == q->lk_n && proj_link(b) == q->lk_link)) &&
-           (!q->var_len || (v->slot < 4u && q->var_len == edb.size[ED_PART_VARS] && var_valid(v, v->slot, q->var_len) &&
-                            var_link_of(v) == q->var_link));
+           (!q->lk_n || (b->slot < 4u && proj_lock_matches(b, b->slot, q->lk_n, q->lk_link))) &&
+           (!q->var_len || (v->slot < 4u && q->var_len == edb.size[ED_PART_VARS] &&
+                            proj_var_matches(v, v->slot, q->var_len, q->var_link)));
 }
 
 /* flash may be written now (BEGIN, COMMIT): 1, else refused (replied) */
