@@ -13,13 +13,14 @@ import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { readFile as readF } from "node:fs/promises";
 import { decodeSession, encodeSession } from "./be_session.mjs";
+import { crc32 } from "./proto.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const STRICT = process.argv.includes("--require-browser");
 const FAKE = process.env.SESSION_PANEL_FAKE_MISSING;
 const skip = (what) => { console.log(`session panel test ${STRICT ? "FAILED" : "SKIPPED"} (no ${what}): the browser mount was NOT executed`); process.exit(STRICT ? 2 : 0); };
 let chromium;
-try { if (FAKE === "playwright") throw 0; ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { skip("playwright"); }
+try { if (FAKE === "playwright") throw 0; ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { if (FAKE !== "chromium") skip("playwright"); }   // (FAKE=chromium reaches the Chromium branch below even where Playwright is absent)
 const types = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".json": "application/json", ".ttf": "font/ttf" };
 const srv = createServer(async (req, res) => {
   try {
@@ -110,10 +111,11 @@ try {
     const [d] = await Promise.all([page.waitForEvent("download"), page.click("[data-sx-save-record]")]);
     return new Uint8Array(await readF(await d.path()));
   };
-  const load = async (bytes, name = "s.bev1") => {
+  const load = async (bytes, name = "s.bev1", want = /Bare record read|Session package read/) => {   // `want`: the message THIS file must produce (an earlier file's message cannot satisfy it)
     await page.setInputFiles("[data-sx-file]", { name, mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
-    await page.waitForFunction(() => /Bare record read|Session package read|Not a session file|576|Invalid|invalid|not a valid|checksum|MOVE/i.test(document.querySelector("[data-sx-status]").textContent), null, { timeout: 5000 });
+    await page.waitForFunction((src) => new RegExp(src).test(document.querySelector("[data-sx-status]").textContent), want.source, { timeout: 5000 });
   };
+  const reseal = (b) => { const z = Uint8Array.from(b); z.fill(0, 12, 16); const c = crc32(z); z.set([c & 255, (c >>> 8) & 255, (c >>> 16) & 255, c >>> 24], 12); return z; };
   const withMove = (rec, move) => { const x = decodeSession(rec); x.move = move; return encodeSession(x); };
   const waitState = async (re) => {   // a state that never comes is a reported failure (with the state it was stuck in), not an uncaught timeout
     try { await page.waitForFunction((src) => new RegExp(src).test(document.querySelector("[data-session]").dataset.state), re.source, { timeout: 8000 }); return true; }
@@ -183,30 +185,36 @@ try {
   await page.evaluate(() => { globalThis.__sx.any = null; });
   ok(/reads back another session/.test(await status()) && !/Applied and verified/.test(await status()), `SX-06b: a read-back that differs from what was sent is reported as another session, not verified (status: ${await status()})`);
 
-  // SX-EH01-07: corrupted input: no frame is sent and Apply stays off
+  // SX-EH01-07: corrupted input: no frame is sent and Apply stays off. Each file must produce ITS OWN message (the previous file's error stays on screen until the next one is read)
   const n07 = await sets();
   const crc = Uint8Array.from(same); crc[crc.length - 1] ^= 0xff;
-  const moveBad = Uint8Array.from(same); moveBad[10] = 201;
-  for (const [name, bytes, label] of [["len.bev1", same.subarray(0, 100), "a wrong length"], ["crc.bev1", crc, "a flipped checksum byte"], ["move.bev1", moveBad, "MOVE 201"]]) {
-    await load(bytes, name);
-    ok(await applyOff() && (await state()) === "error", `SX-07: ${label}: Apply disabled, state error`);
+  const moveBad = reseal(Uint8Array.from(same).fill(201, 10, 11));   // sealed: the CRC is valid, so only the MOVE range can refuse it
+  ok(decodeSession(withMove(same, 200)).move === 200, "SX-07 fixture: MOVE 200 is still accepted by the decoder (the boundary the 201 file crosses)");
+  for (const [name, bytes, label, want] of [["len.bev1", same.subarray(0, 100), "a wrong length", /Not a session file: a bare 576-byte record/], ["crc.bev1", crc, "a flipped checksum byte", /CRC/], ["move.bev1", moveBad, "MOVE 201 (sealed)", /MOVE 201 out of range \(0\.\.200\)/]]) {
+    await load(bytes, name, want);
+    ok(await applyOff() && (await state()) === "error" && want.test(await status()), `SX-07: ${label}: Apply disabled, state error, the specific reason shown (${await status()})`);
   }
   ok((await sets()) === n07, "SX-07: no BE_SET frame was sent for any corrupted file");
 
-  // SX-EH01-08: a reconnect in the middle of an import does not leave the panel busy, and the next import works
+  // SX-EH01-08: a reconnect in the middle of an import: the mock's connection transition (epoch + import ownership) runs during the first DATA
   await load(withMove(same, 71));
-  await page.evaluate(() => { globalThis.__sx.hook = (op, P) => { if (op === P.BE.SET.DATA) { globalThis.__sx.hook = null; globalThis.hortatorMock.session.emit("resync"); } }; });
+  const d08 = await dev();
+  const n08 = await sets();
+  await page.evaluate(() => { globalThis.__sx.epoch = null; globalThis.__sx.hook = (op, P, m) => { if (op === P.BE.SET.DATA) { globalThis.__sx.hook = null; globalThis.__sx.epoch = [m.be.epoch]; m.beConn(); globalThis.__sx.epoch.push(m.be.epoch); } }; });
   await apply("accept");
   await page.waitForFunction(() => !["applying"].includes(document.querySelector("[data-session]").dataset.state), null, { timeout: 8000 });
-  await page.waitForTimeout(500);
-  const s08 = await state();
-  ok(["done", "stale", "error", "unverified", "loaded", "held", "idle"].includes(s08), `SX-08: the panel left the applying state after a reconnect (state ${s08})`);
+  const ep = await page.evaluate(() => ({ epoch: globalThis.__sx.epoch, imp: globalThis.hortatorMock.device.be.imp }));
+  const s08 = await state(), a08 = await dev();
+  ok(ep.epoch && ep.epoch[1] === ep.epoch[0] + 1, `SX-08: the connection epoch really changed during the transfer (${ep.epoch})`);
+  ok(["stale", "error"].includes(s08) && !/Applied and verified|nothing changed/.test(await status()), `SX-08: the old transfer is refused, never reported as done (state ${s08}: ${await status()})`);
+  ok(a08.move === d08.move && a08.rev === d08.rev && JSON.stringify(a08.rec) === JSON.stringify(d08.rec), "SX-08: the live record, its MOVE and its revision are unchanged by the refused transfer");
+  ok(ep.imp === null && (await sets()) > n08 && !(await page.evaluate(() => document.querySelector("[data-sx-read]").disabled)), "SX-08: the import ownership is released and Read is not left disabled");
   await page.evaluate(() => { globalThis.__sx.hook = null; });
   const again = await readRecord();
   await load(withMove(again, 64));
   await apply("accept");
   await waitState(/^done$/);
-  ok((await dev()).move === 64 && !(await page.evaluate(() => document.querySelector("[data-sx-read]").disabled)), "SX-08: afterwards a fresh read and Apply succeed (MOVE 64); Read is not left disabled");
+  ok((await dev()).move === 64 && /Applied and verified/.test(await status()), "SX-08: afterwards a fresh read and a new import succeed (MOVE 64, verified)");
   ok(!errors.length, `no page errors (${errors.join("; ")})`);
 } finally { await browser?.close(); srv.close(); }
 console.log(failed ? `SESSION PANEL TESTS FAILED (${failed})` : `session panel tests passed (${passed})`);

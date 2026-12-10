@@ -13,7 +13,9 @@ $CC -std=gnu11 -O1 -g --coverage -Wno-unused-function -Wno-int-to-pointer-cast -
     -Ibuild/gen -Ifirmware/src -Itests -Ifirmware/src/grind tests/grind/move_cost.c -o "$OUT/mc" -lm
 "$OUT/mc"                                           # the oracle first: nothing is counted when it fails
 python3 - "$OUT" "$N" <<'PY'
-import glob, json, os, re, subprocess, sys
+import glob, os, subprocess, sys
+sys.path.insert(0, "tests/grind")
+import move_cost_gcov as G
 out, n = sys.argv[1], int(sys.argv[2])
 names = ["no active LFO", "one eligible slot (LEVEL)", "four slots, four eligible destinations",
          "two slots on one destination (LEVEL)", "R.TUN", "hit-time resolve (lfo_delta_unclamped)"]
@@ -27,18 +29,7 @@ def run(case, move, blocks):
     subprocess.run([f"{out}/mc", str(case), str(move), str(blocks)], check=True, stdout=subprocess.DEVNULL)
     raw = subprocess.run(["gcov", "--json-format", "--stdout", "-o", out, glob.glob(f"{out}/*.gcda")[0]],
                          capture_output=True, text=True, check=True).stdout
-    calls = wide = 0
-    for line in raw.splitlines():
-        for f in json.loads(line)["files"]:
-            if not f["file"].endswith("be_math.c"):
-                continue
-            for fn in f["functions"]:
-                if fn["name"] == "be_scale_delta":
-                    calls += fn["execution_count"]
-            for ln in f["lines"]:
-                if ln["line_number"] == WIDE:
-                    wide += ln["count"]
-    return calls, wide
+    return G.counts(raw, WIDE)                     # a missing or ambiguous record is an error, never a zero
 
 MV = (0, 50, 100, 150, 200)
 print(f"blocks per run: {n}; each cell: be_scale_delta calls per block / of those on the 64-bit path (MOVE not 0, not 100)")
@@ -46,8 +37,7 @@ print("workload".ljust(46) + "".join(f"MOVE {m}".rjust(12) for m in MV))
 for c, name in enumerate(names):
     row = []
     for m in MV:
-        c0, w0 = run(c, m, 0)                       # the oracle's own executions: subtracted
-        c1, w1 = run(c, m, n)
-        row.append(f"{(c1 - c0) / n:g}/{(w1 - w0) / n:g}")
+        dc, dw = G.delta(run(c, m, 0), run(c, m, n))   # the oracle's own executions are subtracted; the run may not execute less
+        row.append(f"{dc / n:g}/{dw / n:g}")
     print(name.ljust(46) + "".join(x.rjust(12) for x in row))
 PY

@@ -116,3 +116,25 @@ AC01–AC05 met (HOST-TESTED). AC06 met (Native0 identity lane). AC07–AC09 met
 existing policy (CI). **AC11 OPEN** (Performance not executed; blocker documented). **AC12 partial** (host counts; static
 target analysis OPEN). AC13 met locally (31 checks, strict run), skipped in CI by design. AC14 met (CI T03 passes). AC15: `git diff origin/main` is empty for every frozen path (SOURCE-VERIFIED); `tools/check_untouched.py` itself is SKIPPED locally (rc 3: the frozen base commit is not in this shallow clone), so the guard result comes from CI's Host Core lane, which passed (its log was not read line by line). AC16 met (gate and policy unchanged). **AC17 OUTSTANDING: no independent
 reviewer context was run.** AC18 unchanged: hardware qualification remains BLOCKED; no device was used.
+
+## Review round 1 (PR 75, head `980b2114`)
+
+An independent source review (EH01-R01..R04, test-only) and three automated findings were addressed in tests only; no
+firmware file changed, so the T03 record and the reviewed firmware tree stay as they are.
+
+- **R01 / SX-08:** the reconnect scenario now runs the mock's connection transition (`beConn()`) during the first DATA frame
+  and proves the epoch changed, the old transfer is refused (never "done"), the live record, MOVE and revision are
+  unchanged, import ownership is released, and a fresh read plus a new import succeeds. Mutant "no connection
+  transition" fails three checks.
+- **R04 / SX-07:** the MOVE 201 file is resealed (valid CRC), so only the range check can refuse it; each corrupted file
+  must produce its own message (`load` waits for it), which also closes the stale-message gap CodeRabbit named.
+- **Gate:** `SESSION_PANEL_FAKE_MISSING=chromium` no longer depends on Playwright being installed, and the gate asserts
+  that each diagnostic names the missing dependency.
+- **R02:** the gcov reader moved to `tests/grind/move_cost_gcov.py`; a missing or ambiguous source, function or line
+  record, a negative or non-integer count, or a run that executed less than its baseline is an error, never a zero.
+  Fixtures in `tests/grind/test_move_cost_gcov.py` cover absent, ambiguous, invalid and genuinely zero counts.
+- **R03:** the R.TUN MOVE-zero value is measured (`be_move = 0`, `rfine` read after `lfo_track`), and each of the four
+  routed destinations (LEVEL, DIST, IMIX, FCUT) is checked at MOVE 0/100/200. Mutants "R.TUN ignores MOVE 0" and "IMIX,
+  FCUT or DIST route not MOVE-scaled" each fail the oracle.
+
+Not done: the supplementary browser coverage of the full saved session package and its base mismatch stays OPEN.

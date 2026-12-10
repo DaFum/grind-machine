@@ -149,12 +149,25 @@ static void oracle(void)
             check(s, d100 != 0 && d200 == 2 * d100);
             continue;
         }
-        if (i == C_RTUN) {
+        if (i == C_RTUN) {                                                      /* MOVE 0 is MEASURED: rfine is read from the real path, not assigned */
             be_move = 100; trk[TR].lnum = 0; lfo_track(&trk[TR], 0); v100 = trk[TR].rfine;
             be_move = 200; trk[TR].lnum = 0; lfo_track(&trk[TR], 0); v200 = trk[TR].rfine;
-            v0 = 0;
-            snprintf(s, sizeof s, "workload '%s': rfine at 100/200 = %d/%d", NAME[i], (int)v100, (int)v200);
+            be_move = 0; trk[TR].lnum = 0; trk[TR].rfine = 99; lfo_track(&trk[TR], 0); v0 = trk[TR].rfine;   /* 99: a stale value must not pass as zero */
+            snprintf(s, sizeof s, "workload '%s': rfine at 0/100/200 = %d/%d/%d", NAME[i], (int)v0, (int)v100, (int)v200);
             check(s, v100 != 0 && v200 == 2 * v100 && v0 == 0);
+            continue;
+        }
+        if (i == C_FOUR) {                                                      /* all four routed destinations, one by one: slot 0/2 ride LFO 1 (+30), slot 1/3 LFO 2 (-10) */
+            static const struct { uint32_t pid; int32_t d100; const char *n; } R[4] = {
+                { P_LEVEL, +30, "LEVEL" }, { P_DIST, -10, "DIST" }, { P_IMIX, +30, "IMIX" }, { P_FCUT, -10, "FCUT" } };
+            uint32_t r;
+            for (r = 0; r < 4u; r++) {
+                workload(C_FOUR);
+                v0 = block(R[r].pid, 0); v100 = block(R[r].pid, 100); v200 = block(R[r].pid, 200);
+                snprintf(s, sizeof s, "workload '%s': %s at MOVE 0/100/200 = %d/%d/%d (want 60/%d/%d)", NAME[i], R[r].n,
+                         (int)v0, (int)v100, (int)v200, (int)(60 + R[r].d100), (int)(60 + 2 * R[r].d100));
+                check(s, v0 == 60 && v100 == 60 + R[r].d100 && v200 == 60 + 2 * R[r].d100);
+            }
             continue;
         }
         v0 = block(pid, 0); v100 = block(pid, 100); v200 = block(pid, 200);
