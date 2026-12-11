@@ -18,6 +18,11 @@
         "tree": "2fa5762629fb4676215e5ccd7ab62f4bdf142e57",
         "change": "EH01 review round 2: be_submit_cfg calls the same cue release helper instead of a hand-written copy (no behaviour change)",
         "review": "same behaviour as the tree above (the inline copy was identical to the helper); no document text changes. Not a published preview."
+      },
+      {
+        "tree": "efd72571ecb56e03ebd5bb7a22e58c64b12668ab",
+        "change": "IER-002: one owner of the cue queue. A native slot or variation cue asked after a staged GRIND request now wins visibly; native keys that queue nothing no longer clear the GRIND request's boundary",
+        "review": "the manuals describe a cue as a change at the next step or the pattern end and do not describe a GRIND request being silently kept over a native cue; the fix removes that case, so no document text changes. Not a published preview."
       }
     ]
   },

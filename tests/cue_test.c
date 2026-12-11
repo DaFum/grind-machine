@@ -2122,6 +2122,35 @@ static void cue_native_noop_keeps_grind_boundary(void)
     stop();
     check("cue IER-002: a native key that queues nothing leaves a staged GRIND request and its STEP boundary alone", (int)ok);
 }
+
+static void cue_full_native_keeps_grind(void)     /* a native cue refused INSIDE cue_queue (VARIATIONS FULL, as cue_empty_copies) */
+{
+    uint32_t ok = 1, k;
+    pattern_slot(16, 2);
+    trk[5].step[9].on = 1;
+    trk[5].p[P_SLEN] = 9;
+    OK(cue_var(4) == 0 && var_cur == 4u);
+    OK(cue_var(1) == 0 && var_cur == 1u);
+    OK(cue_var(4) == 0 && var_cur == 4u);
+    for (k = 2; k <= 3u; k++) {                       /* the bank is full of dense variations 3, 4 */
+        var_make(70 + k, 1000);
+        var_put(live_bank(), k, VSP, VTM);
+    }
+    var_make(80, 1000);                               /* the live variation made dense: its copy does not fit */
+    for (k = 0; k < NTRK; k++)
+        memcpy(trk[k].step, VS[k], sizeof VS[k]);
+    play();
+    host_irq_off_hook = 0;
+    grind_submit(2, GM_BOUNDARY_STEP);
+    run_blk();
+    gm_runtime_poll();
+    OK(cue.q_gm == 1 && cue.now == 1);
+    OK(cue_var(6) == CUE_E_FULL);                     /* refused after the queue was reset, before anything was queued */
+    OK(!cue.q_slot && !cue.q_var);
+    OK(cue.q_gm == 1 && cue.now == 1 && gm_runtime_status() != GM_STALE);   /* the GRIND request and its STEP boundary stand */
+    stop();
+    check("cue IER-002: a native cue refused inside cue_queue (VARIATIONS FULL) leaves the staged GRIND request and its boundary alone", (int)ok);
+}
 static void cue_refused_native_keeps_grind(void)
 {
     int ok = 1;
@@ -2151,6 +2180,7 @@ int main(void)
     cue_grind_vs_native();
     cue_native_noop_keeps_grind_boundary();
     cue_refused_native_keeps_grind();
+    cue_full_native_keeps_grind();
 #endif
     var_old_record_empty();
     var_upload_over_vars();
