@@ -111,7 +111,7 @@ try {
     const [d] = await Promise.all([page.waitForEvent("download"), page.click("[data-sx-save-record]")]);
     return new Uint8Array(await readF(await d.path()));
   };
-  const load = async (bytes, name = "s.bev1", want = /Bare record read|Session package read/) => {   // `want`: the message THIS file must produce (an earlier file's message cannot satisfy it)
+  const load = async (bytes, name = "s.bev1", want = new RegExp(`Bare record read \\(MOVE ${decodeSession(bytes).move}%`)) => {   // `want`: the message THIS file must produce: by default its own MOVE in the summary, which the status before it never shows (an earlier file's message cannot satisfy it)
     await page.setInputFiles("[data-sx-file]", { name, mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
     await page.waitForFunction((src) => new RegExp(src).test(document.querySelector("[data-sx-status]").textContent), want.source, { timeout: 5000 });
   };

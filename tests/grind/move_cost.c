@@ -152,7 +152,7 @@ static void oracle(void)
         if (i == C_RTUN) {                                                      /* MOVE 0 is MEASURED: rfine is read from the real path, not assigned */
             be_move = 100; trk[TR].lnum = 0; lfo_track(&trk[TR], 0); v100 = trk[TR].rfine;
             be_move = 200; trk[TR].lnum = 0; lfo_track(&trk[TR], 0); v200 = trk[TR].rfine;
-            be_move = 0; trk[TR].lnum = 0; trk[TR].rfine = 99; lfo_track(&trk[TR], 0); v0 = trk[TR].rfine;   /* 99: a stale value must not pass as zero */
+            be_move = 0; trk[TR].lnum = 0; lfo_track(&trk[TR], 0); v0 = trk[TR].rfine;   /* (lfo_track zeroes rfine itself, then the slots sum it: this reads what MOVE 0 leaves) */
             snprintf(s, sizeof s, "workload '%s': rfine at 0/100/200 = %d/%d/%d", NAME[i], (int)v0, (int)v100, (int)v200);
             check(s, v100 != 0 && v200 == 2 * v100 && v0 == 0);
             continue;

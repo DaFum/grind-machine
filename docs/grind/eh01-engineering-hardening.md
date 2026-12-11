@@ -11,9 +11,9 @@ Baseline refreshed before work: `main` `a9e07d87298503214f898277091f7e1ba43ac563
 | Task | Implementation commits | Status |
 |---|---|---|
 | EH01.1 cue boundary (IER-001) | `41cfb62f` fix + tests, `d659a046` T03 record and documentation tripwire | fixed, HOST-TESTED, CI green |
-| EH01.2 Foundation / Performance | no code change | Performance NOT executed on the head: see below |
+| EH01.2 Foundation / Performance | no code change | Performance ran and succeeded on `7fcaf982` (macos-15; figures not read); NOT yet seen on the final head: see below |
 | EH01.3 MOVE evidence | `docs/grind/eh01-move-performance.md`, `tests/grind/move_cost.{c,sh}` | host counts HOST-TESTED; target analysis and device OPEN |
-| EH01.4 session panel browser test | `a6597122` | 31 checks executed in a real browser, strict mode added |
+| EH01.4 session panel browser test | `a6597122` | 35 checks executed in a real browser (after review round 1), strict mode added |
 
 ## EH01.1 – cue boundary (IER-001 confirmed valid at the baseline)
 
@@ -89,7 +89,7 @@ static-target and device items, and one unimplemented candidate (skip the zero-d
 
 `web/editor/test_session_panel.mjs --require-browser`: a missing Playwright or Chromium exits 2 (the default stays an
 explicit SKIPPED, exit 0); `web/editor/test_session_panel_gate.mjs` proves both modes by simulating the missing
-dependency (`SESSION_PANEL_FAKE_MISSING`), without touching the installation. 31 checks run in a real Chromium against the
+dependency (`SESSION_PANEL_FAKE_MISSING`), without touching the installation. 35 checks (31 at `a6597122`, 35 after review round 1) run in a real Chromium against the
 mock device: verified round trip read back independently, identical import (no revision), cancelled Apply (zero BE_SET
 frames), MOVE capability transition (MOVE 100 stays applicable on a minor 6 firmware, a non-neutral MOVE sends nothing),
 stale session between DATA and COMMIT, applied-but-unverified for a failed and for a differing read-back, corrupted
@@ -113,8 +113,8 @@ no `BUDGET_UPDATE` was used.
 ## Status of the acceptance matrix
 
 AC01–AC05 met (HOST-TESTED). AC06 met (Native0 identity lane). AC07–AC09 met (CI figures above). AC10 met under the
-existing policy (CI). **AC11 OPEN** (Performance not executed; blocker documented). **AC12 partial** (host counts; static
-target analysis OPEN). AC13 met locally (31 checks, strict run), skipped in CI by design. AC14 met (CI T03 passes). AC15: `git diff origin/main` is empty for every frozen path (SOURCE-VERIFIED); `tools/check_untouched.py` itself is SKIPPED locally (rc 3: the frozen base commit is not in this shallow clone), so the guard result comes from CI's Host Core lane, which passed (its log was not read line by line). AC16 met (gate and policy unchanged). **AC17 OUTSTANDING: no independent
+existing policy (CI). **AC11 partial** (the Performance job succeeded on `7fcaf982` on a macos-15 runner: every step incl. `run_ci.sh performance` and the evidence upload; its figures were not read for this report; earlier runs never got a runner; the head moved afterwards, so the final head still needs its own run). **AC12 partial** (host counts; static
+target analysis OPEN). AC13 met locally (35 checks, strict run), skipped in CI by design. AC14 met (CI T03 passes). AC15: `git diff origin/main` is empty for every frozen path (SOURCE-VERIFIED); `tools/check_untouched.py` itself is SKIPPED locally (rc 3: the frozen base commit is not in this shallow clone), so the guard result comes from CI's Host Core lane, which passed (its log was not read line by line). AC16 met (gate and policy unchanged). **AC17 OUTSTANDING: no independent
 reviewer context was run.** AC18 unchanged: hardware qualification remains BLOCKED; no device was used.
 
 ## Review round 1 (PR 75, head `980b2114`)
@@ -138,3 +138,13 @@ firmware file changed, so the T03 record and the reviewed firmware tree stay as 
   FCUT or DIST route not MOVE-scaled" each fail the oracle.
 
 Not done: the supplementary browser coverage of the full saved session package and its base mismatch stays OPEN.
+
+## Review round 2 (code review of PR 75, head `7fcaf982`)
+
+- The BE layer submit path (`be_submit_cfg`) now calls `gm_cue_release_isr()` instead of a hand-written copy; no behaviour
+  change. This is a firmware change: the T03 record (`firmware_tree` `2fa57626…`, new fourth caller `be_runtime.c:477`,
+  `be_runtime.c:749` re-anchored to `:747`) and `reviewed_firmware_trees` are refreshed.
+- New test `cue EH01-06` leaves a stale `cue.now = 1` behind and admits an END request: it commits at the pattern end.
+  Reverting the explicit `cue.now` assignment in `gm_runtime_poll()` makes it fail, so that line is now pinned by a test.
+- The session panel `load()` waits for the message of its own file (its MOVE in the summary) instead of a generic one.
+- `move_cost.c` drops the ineffective `rfine` preset; `move_cost.sh` exits with a message when the 64-bit source line is gone.

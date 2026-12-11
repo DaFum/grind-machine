@@ -20,7 +20,10 @@ out, n = sys.argv[1], int(sys.argv[2])
 names = ["no active LFO", "one eligible slot (LEVEL)", "four slots, four eligible destinations",
          "two slots on one destination (LEVEL)", "R.TUN", "hit-time resolve (lfo_delta_unclamped)"]
 src = open("firmware/src/grind/be_math.c", encoding="utf-8").read().splitlines()
-WIDE = next(i for i, l in enumerate(src, 1) if "int64_t p = (int64_t)delta * (int64_t)move;" in l)
+WANT = "int64_t p = (int64_t)delta * (int64_t)move;"
+WIDE = next((i for i, l in enumerate(src, 1) if WANT in l), None)
+if WIDE is None:
+    sys.exit(f"move_cost: the 64-bit line `{WANT}` is not in firmware/src/grind/be_math.c any more: update the diagnostic")
 
 def run(case, move, blocks):
     """(be_scale_delta calls, its 64-bit path executions) of ONE process run, the oracle's own calls included."""

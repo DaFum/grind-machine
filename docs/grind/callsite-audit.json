@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "fb4bffab1e8c1446dd58615fc4a66361b577968c",
+  "firmware_tree": "2fa5762629fb4676215e5ccd7ab62f4bdf142e57",
   "integration_points": [
     {
       "area": "sequencer",
@@ -552,6 +552,7 @@
       "symbol": "gm_cue_release_isr",
       "owner": "ISR or main loop with the IRQ off; GRIND gives up the cue queue (q_gm) and, unless a native slot or variation cue owns it, the boundary it asked for (cue.now)",
       "callers": [
+        "firmware/src/grind/be_runtime.c:477",
         "firmware/src/grind/runtime.c:123",
         "firmware/src/grind/runtime.c:290",
         "firmware/src/grind/runtime.c:91"
@@ -564,7 +565,7 @@
       "owner": "ISR or main loop with the IRQ off; drops pending requests and the session scratch import",
       "callers": [
         "firmware/src/cue.c:190",
-        "firmware/src/grind/be_runtime.c:749",
+        "firmware/src/grind/be_runtime.c:747",
         "firmware/src/grind/runtime.c:128",
         "firmware/src/grind/runtime.c:190",
         "firmware/src/grind/ui.c:338"
