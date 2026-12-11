@@ -454,6 +454,23 @@ static void native_owner_keeps_now(void)
     check("cue EH01-04: a native cue keeps its own boundary; the request waits and then uses its own", ok);
 }
 
+/* CUE-EH01-06: poll alone sets the boundary of the request it admits. A stale cue.now (nothing released it: no native owner, no
+ * request staged) must not turn an END request into a next-step one; this is the line no release path covers */
+static void poll_owns_boundary(void)
+{
+    uint32_t old, first, changes, ok = 1;
+    start_far_from_end(&old);
+    ok &= submit(3, GM_BOUNDARY_PATTERN) == GM_OK;
+    cue.now = 1;                                                              /* left behind by something that did not release it */
+    play_blocks(2);
+    ok &= cue.q_gm == 1 && cue.now == 0;                                      /* admitted with ITS boundary: the pattern end */
+    watch(FAR + 2u, LOOP_BLOCKS + 40u, &first, &changes);
+    ok &= changes == 1u && first >= BOUNDARY / CTL - 1u && first <= BOUNDARY / CTL + 1u && gm_runtime_commits() == 1u;
+    check("cue EH01-06: an END request admitted over a stale cue.now commits at the pattern end", ok);
+    if (!ok)
+        printf("     now=%u q_gm=%u commits=%u first %u (boundary block %u) changes %u\n", cue.now, cue.q_gm, gm_runtime_commits(), first, BOUNDARY / CTL, changes);
+}
+
 /* CUE-EH01-05: STOP, CUT (the pattern changes under the request), a KEEP change and a stale stage: nothing stale commits and
  * a later END request does not inherit the next-step boundary of a STEP request that was cancelled */
 static void cancellation_leaves_no_step_mode(void)
@@ -558,6 +575,7 @@ int main(void)
     end_replaced_by_step();
     native_owner_keeps_now();
     cancellation_leaves_no_step_mode();
+    poll_owns_boundary();
     early_micro_blocked();
     printf("test_cue: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
