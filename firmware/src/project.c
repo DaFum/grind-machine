@@ -856,6 +856,9 @@ static void var_leave(uint32_t out, uint32_t in)   /* (var_room said 0) the bank
  * cleared. The live state is not changed (the caller loads) */
 static uint8_t paste_undo;                          /* the last PASTE's target + 1, until its SAVE or a paste elsewhere */
 static void cue_cancel(void);
+#if GRIND_NATIVE
+static void cue_cancel_context(void);
+#endif
 static void project_discard(uint32_t s)
 {
     s &= 3u;
@@ -1210,7 +1213,11 @@ static void proj_load_from(uint32_t slot)
         ui_message("STOP TO LOAD");
         return;
     }
+#if GRIND_NATIVE
+    cue_cancel_context();                               /* (a staged GRIND request too, as a queued cue: it must not publish between the writeback and the LOAD) */
+#else
     cue_cancel();                                       /* a queued cue dropped first (no switch under the LOAD) */
+#endif
     ld = proj_loaded();
     if (ld >= 0 && (uint32_t)ld != slot && proj_ok(&proj_slot[slot])) {
         int r = proj_writeback_g(1);                    /* (its globals too: the LOAD replaces the live ones) */
@@ -1588,6 +1595,26 @@ static void cue_cancel(void)
     cue_poll();
     cue.stg = STG_NONE;
 }
+#if GRIND_NATIVE
+/* main loop, a context change (a LOAD): every queued switch dropped in one IRQ-off section, a staged GRIND request included
+ * (cue_cancel keeps it: it is not a native cue). The old project's state is about to be filed and replaced; a request that
+ * published after that filing would be overwritten by the LOAD, in no project at all. */
+static void cue_cancel_context(void)
+{
+    uint8_t had;
+    fm1_irq_off();
+    had = (uint8_t)(cue.q_gm || gmrt.ctl.has_pending || gmrt.ctl.stage_state == GM_STAGE_READY || gmrt.ctl.stage_state == GM_STAGE_WRITING);
+    CUE_NATIVE_NOW_CLEAR();
+    cue.q_var = 0;
+    cue.q_slot = 0;
+    gm_runtime_stop();                                /* (the request cancelled, the boundary and q_gm released, the import over) */
+    if (had)
+        gmrt.ctl.status = GM_STALE;                   /* (a dropped request is NOT APPLIED, visibly) */
+    fm1_irq_on();
+    cue_poll();
+    cue.stg = STG_NONE;
+}
+#endif
 static void cue_say(int e)                          /* a refusal's message */
 {
     char m[] = "SAVE A FIRST";
@@ -1846,13 +1873,38 @@ static int cue_queue(uint32_t qs, uint32_t qv)
     int32_t ld = proj_loaded();
     uint32_t s = qs ? qs - 1u : (uint32_t)ld, v = qv ? qv - 1u : qs ? cue.last[(qs - 1u) & 3u] : var_cur;
     int r;
-#if !GRIND_NATIVE
+#if GRIND_NATIVE
+    uint32_t pub;
+#else
     fm1_irq_off();
 #endif
     CUE_NATIVE_NOW_CLEAR();   /* (the stores in the order of the chain it replaces: now, variation, slot) */
     cue.q_var = 0;
     cue.q_slot = 0;
+#if GRIND_NATIVE
+    pub = gm_runtime_commits();
+#endif
     fm1_irq_on();
+#if GRIND_NATIVE
+    for (;;) {
+        r = cue_stage(s, v);
+        if (r == CUE_E_SAME)
+            return 0;
+        if (r && gm_runtime_commits() != pub) {
+            pub = gm_runtime_commits();               /* a refusal judged the pre-publication pattern: judge again */
+            continue;
+        }
+        if (r) {
+            cue_say(r);
+            return r;
+        }
+        fm1_irq_off();
+        if (gm_runtime_commits() == pub)
+            break;                                    /* (no GRIND publication since the check: the stage still describes the live state) */
+        pub = gm_runtime_commits();                   /* a request published while it was staged: its pattern is the live one now, stage again */
+        fm1_irq_on();
+    }
+#else
     r = cue_stage(s, v);
     if (r == CUE_E_SAME)
         return 0;
@@ -1861,6 +1913,7 @@ static int cue_queue(uint32_t qs, uint32_t qv)
         return r;
     }
     fm1_irq_off();
+#endif
 #if GRIND_NATIVE
     gm_cue_native_wins_isr();                         /* (valid and newer: a staged GRIND request gives way, visibly) */
 #endif

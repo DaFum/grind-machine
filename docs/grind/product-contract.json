@@ -23,6 +23,21 @@
         "tree": "efd72571ecb56e03ebd5bb7a22e58c64b12668ab",
         "change": "IER-002: one owner of the cue queue. A native slot or variation cue asked after a staged GRIND request now wins visibly; native keys that queue nothing no longer clear the GRIND request's boundary",
         "review": "the manuals describe a cue as a change at the next step or the pattern end and do not describe a GRIND request being silently kept over a native cue; the fix removes that case, so no document text changes. Not a published preview."
+      },
+      {
+        "tree": "0903866f9ea15623eff051ccd4385ca91a4c6484",
+        "change": "EH02: a LOAD ends a staged GRIND request in the same IRQ-off section as the native cue it drops (GRIND_NATIVE builds only)",
+        "review": "the manuals describe a LOAD as replacing the live project; they do not describe a staged GRIND request surviving it, so no document text changes. Not a published preview."
+      },
+      {
+        "tree": "f7cb56212a2fe7802e0655f5c768850a8debf62e",
+        "change": "EH02 final: a native slot or variation cue re-checks its capacity when a GRIND request published while it was staged (GRIND_NATIVE builds only); the LOAD cancellation as above",
+        "review": "the manuals describe a cue as refused when the variations do not fit; the change refuses at the key press where the cue used to be refused at the boundary, so no document text changes. Not a published preview."
+      },
+      {
+        "tree": "243d41b7020416754caf73980e3aa2d205a6feda",
+        "change": "EH02 review round: a GRIND request dropped by a LOAD shows NOT APPLIED; a refused native cue is judged again when a GRIND request published while it was staged (GRIND_NATIVE builds only)",
+        "review": "the manuals describe a request that did not apply as NOT APPLIED and a cue as refused when the variations do not fit; no document text changes. Not a published preview."
       }
     ]
   },
