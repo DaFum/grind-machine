@@ -163,6 +163,8 @@ n=$(grep -c "^ok .*cue EH02-0" "$OUT/cue_test_native.txt" || true)
 [ "$n" -ge 4 ] || { echo "FAIL  cue_test_native ran $n EH02 checks, 4 are required"; exit 1; }
 n=$(grep -c "^ok .*cue EH03-" "$OUT/cue_test_native.txt" || true)
 [ "$n" -ge 20 ] || { echo "FAIL  cue_test_native ran $n EH03 checks, 20 are required"; exit 1; }
+n=$(grep -c "^ok .*cue EH03-R05:" "$OUT/cue_test_native.txt" || true)
+[ "$n" -ge 39 ] || { echo "FAIL  cue_test_native ran $n EH03-R05 checks, 39 are required"; exit 1; }
 tail -1 "$OUT/cue_test_native.txt"
 cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function \
     -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/editor_test" tests/editor_test.c -lm   # (the web editor's core: ASan + UBSan)

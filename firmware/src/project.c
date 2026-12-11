@@ -869,6 +869,16 @@ static uint8_t paste_undo;                          /* the last PASTE's target +
 static void cue_cancel(void);
 #if GRIND_NATIVE
 static void cue_cancel_context(void);
+static void cue_poll(void);
+/* EH03-R05: a switch's outgoing state (a copy's too) waits in the staging area, which on the target is storage.c's st_buf,
+ * from the boundary until cue_poll files it; every storage call overwrites st_buf. STOP does not file it. So the main loop's
+ * storage callers that run with the transport stopped and no cancel of their own (the deferred settings, MIDI LEARN and user
+ * preset saves, a rename) retire it first: CUE_OWN() is the ownership hand-over, a no-op when nothing is pending (and inside
+ * cue_poll's own filing, which has taken it). Stopped, no switch can publish after the check (the ISR switches only while
+ * the transport plays), so the check holds for the call that follows. */
+#define CUE_OWN() do { if (cue.done || cue.out) cue_poll(); } while (0)
+#else
+#define CUE_OWN() ((void)0)
 #endif
 static void project_discard(uint32_t s)
 {
@@ -2242,6 +2252,7 @@ static void learn_save(void)
         return;
     }
     ui.ml.save = 0;
+    CUE_OWN();
 #if FELUCCA_FLASH
     {
         static ml_rec_t r;                          /* (static: 136 B off the main path's deepest stack) */
@@ -2271,6 +2282,7 @@ static int upr_write(void)                          /* the bank to flash: now wh
             upr_pending = UPR_WAIT_STOP;
             return UPR_DEFERRED;
         }
+        CUE_OWN();
         upr.magic = UPR_MAGIC;
         if (st_save(OBJ_UPRESET0 + 1u, &upr, sizeof upr)) {
             upr_pending = UPR_UNSAVED;
@@ -2628,6 +2640,7 @@ static void project_rename(uint32_t slot, const char *name)   /* only the name; 
         ui_message("STOP TO SAVE");
         return;
     }
+    CUE_OWN();
     if (!proj_ok(p)) {
         ui_message("EMPTY SLOT");
         return;
@@ -2716,6 +2729,7 @@ static void settings_save(void)                    /* asked for while playing: w
         return;
     }
     ui.persist_pending = 0;
+    CUE_OWN();                                     /* (a switch's outgoing state is in st_buf until filed) */
 #if FELUCCA_FLASH
     persist_t p;
     if (!flash_ok)

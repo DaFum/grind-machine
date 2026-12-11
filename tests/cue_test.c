@@ -3199,6 +3199,121 @@ static void cue_eh03_followup(void)
     check("cue EH03-R02: a slot switch to an unused variation of the destination stores the copy of its record before the live edits", slot_copy_cell(0));
 }
 
+/* ---- EH03-R05: the outgoing snapshot is owned until cue_file_out. A switch publishes its outgoing state in the staging area
+ * (storage.c's st_buf on the target), STOP leaves it there for cue_poll, and every storage caller overwrites st_buf: the main
+ * loop's deferred saves (settings, MIDI LEARN, user presets) run once stopped. They must file the snapshot first. */
+enum { R5_SET, R5_LEARN, R5_UPR, R5_REN, R5_N, R5_NONE = R5_N };
+enum { R5_PLAIN, R5_FAIL, R5_IRQ };                   /* the storage fails / the ISR publishes between cue_poll and the save */
+static void r05_arm(uint32_t consumer)                /* a save left for the STOP, its content different from what is stored */
+{
+    flash_ok = 1;
+    if (consumer == R5_NONE) {
+        return;                                       /* (the control: nothing deferred) */
+    } else if (consumer == R5_SET) {
+        settings.palette ^= 1u;
+        memset(&persist_saved, 0, sizeof persist_saved);
+        ui.persist_pending = 1;
+    } else if (consumer == R5_LEARN) {
+        memset(&ml_saved, 0, sizeof ml_saved);
+        ui.ml.save = 1;
+    } else if (consumer == R5_UPR) {
+        upr_pending = UPR_WAIT_STOP;
+    }                                                 /* (R5_REN: the rename is the call itself) */
+}
+static int r05_saved(uint32_t consumer)               /* the deferred save was written to flash */
+{
+    static const ml_rec_t none;
+    if (consumer == R5_SET)
+        return persist_saved.magic == PERSIST_MAGIC;
+    if (consumer == R5_LEARN)
+        return memcmp(&ml_saved, &none, sizeof none) != 0;
+    if (consumer == R5_REN)
+        return !memcmp(proj_slot[0].name, "RENAMED", 7);
+    return upr_pending == 0;
+}
+static void r05_isr_publish(void)                     /* the ISR's block that publishes the cue, and the STOP behind it */
+{
+    uint32_t i;
+    host_irq_hook = 0;
+    for (i = 0; i < 4000u && (cue.q_var || cue.q_slot); i++)
+        run_blk();
+    stop();
+}
+static int r05_cell(uint32_t kind, uint32_t consumer, uint32_t mode)
+{
+    int rename_failed = 0;
+    uint32_t ok = 1, i, target = kind == STG_VAR ? 1u : 6u;
+    static step_t keep_st[NTRK][NSTEP];
+    static int16_t keep_tm[NTRK][4];
+    pattern_slot(16, 2);
+    play();
+    for (i = 0; i < 60u; i++) {
+        run_blk();
+        cue_poll();
+    }
+    if (kind == STG_SLOT)
+        OK(cue_slot(1) == 0 && cue.q_slot);
+    else
+        OK(cue_var(target) == 0 && cue.q_var == target + 1u);
+    sn_take(keep_st, keep_tm);                        /* the outgoing pattern, as the boundary finds it */
+    r05_arm(consumer);
+    if (mode == R5_IRQ) {
+        cue_poll();                                   /* (nothing to file yet) */
+        host_irq_hook = r05_isr_publish;
+        fm1_irq_off();
+        fm1_irq_on();                                 /* the IRQ comes: the switch, then STOP, before the save */
+        host_irq_hook = 0;
+        OK(!song.playing);
+    } else {
+        for (i = 0; i < 4000u && (cue.q_var || cue.q_slot); i++)
+            run_blk();
+    }
+    OK(!cue.q_var && !cue.q_slot && cue.done);        /* published, not filed */
+    if (kind == STG_COPY)
+        sn_edit(SN_REC);                              /* the copy's first edit: the live steps move on */
+    if (mode != R5_IRQ)
+        stop();
+    if (mode == R5_FAIL)
+        host_fail_at = 0;                             /* the storage fails on its first erase / program */
+    if (consumer == R5_REN)
+    {
+        ui.msg[0] = 0;
+        project_rename(0, "RENAMED");               /* (a user's rename: stopped, no cancel of its own) */
+        rename_failed = str_eq(ui.msg, "SAVE ERROR") || str_eq(ui.msg, "RENAMED (SAVE TO KEEP)");   /* (not "RENAMED") */
+    }
+    else
+        settings_poll();                              /* the deferred save: stopped, before the next cue_poll */
+    host_fail_at = -1;
+    cue_poll();
+    OK(sn_record_is(0, keep_st, keep_tm));            /* the outgoing pattern is filed whole */
+    if (consumer != R5_NONE) {
+        if (mode == R5_FAIL)
+            OK(consumer == R5_REN ? rename_failed : !r05_saved(consumer));   /* a failed save is not reported as written */
+        else
+            OK(r05_saved(consumer));                  /* the save itself happened: it is deferred, not dropped */
+    }
+    return (int)ok;
+}
+static void cue_eh03_r05(void)
+{
+    static const char *const KN[] = {"", "a stored variation", "a copy", "a slot"};
+    static const char *const CN[] = {"the settings save", "MIDI LEARN's map", "the user presets", "a slot rename"};
+    static const char *const MN[] = {"STOP after the publication", "STOP after the publication, the storage failing", "an IRQ between cue_poll and the save publishing it, STOP"};
+    uint32_t kind, c, m;
+    for (m = R5_PLAIN; m <= R5_IRQ; m++)
+        for (kind = STG_VAR; kind <= STG_SLOT; kind++)
+            for (c = 0; c < R5_N; c++) {
+                char what[260];
+                snprintf(what, sizeof what, "cue EH03-R05: %s switch, %s, then %s: the outgoing pattern is filed whole, %s", KN[kind], MN[m], CN[c], m == R5_FAIL ? "the failed save is not reported as written" : "the save itself is written");
+                check(what, r05_cell(kind, c, m));
+            }
+    for (kind = STG_VAR; kind <= STG_SLOT; kind++) {
+        char what[200];
+        snprintf(what, sizeof what, "cue EH03-R05: control, %s switch and STOP with no save waiting: the outgoing pattern is filed whole", KN[kind]);
+        check(what, r05_cell(kind, R5_NONE, R5_PLAIN));
+    }
+}
+
 /* ---- EH03-R03: the boundary's added work, measured as the existing cue cost checks measure the switch (host instructions over a normal
  * block, the same 10 % ceiling of a variation switch). Three worst cases: a copy switch (the capacity scan always runs; the
  * outgoing steps and timing are copied into the staging area), a variation switch near a full bank, and the boundary refusal (the
@@ -3310,6 +3425,7 @@ int main(void)
     cue_eh03_snap();
     cue_eh03_tx();
     cue_eh03_followup();
+    cue_eh03_r05();
 #endif
     var_old_record_empty();
     var_upload_over_vars();
