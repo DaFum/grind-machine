@@ -1601,11 +1601,15 @@ static void cue_cancel(void)
  * published after that filing would be overwritten by the LOAD, in no project at all. */
 static void cue_cancel_context(void)
 {
+    uint8_t had;
     fm1_irq_off();
+    had = (uint8_t)(cue.q_gm || gmrt.ctl.has_pending || gmrt.ctl.stage_state == GM_STAGE_READY || gmrt.ctl.stage_state == GM_STAGE_WRITING);
     CUE_NATIVE_NOW_CLEAR();
     cue.q_var = 0;
     cue.q_slot = 0;
     gm_runtime_stop();                                /* (the request cancelled, the boundary and q_gm released, the import over) */
+    if (had)
+        gmrt.ctl.status = GM_STALE;                   /* (a dropped request is NOT APPLIED, visibly) */
     fm1_irq_on();
     cue_poll();
     cue.stg = STG_NONE;
@@ -1886,6 +1890,10 @@ static int cue_queue(uint32_t qs, uint32_t qv)
         r = cue_stage(s, v);
         if (r == CUE_E_SAME)
             return 0;
+        if (r && gm_runtime_commits() != pub) {
+            pub = gm_runtime_commits();               /* a refusal judged the pre-publication pattern: judge again */
+            continue;
+        }
         if (r) {
             cue_say(r);
             return r;

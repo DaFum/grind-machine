@@ -2203,7 +2203,7 @@ static void cue_load_vs_grind(void)
             for (t = 0; t < NTRK; t++)
                 OK(!memcmp(proj_slot[0].t[t].step, irq_snap[t], sizeof irq_snap[t]));
         } else {                                      /* or it never was: visibly not applied, nothing left staged */
-            OK(!cue.q_gm && gm_runtime_commits() == irq_c0);
+            OK(!cue.q_gm && gm_runtime_commits() == irq_c0 && gm_runtime_status() == GM_STALE);   /* (NOT APPLIED, visibly) */
         }
         stop();
     }
@@ -2542,19 +2542,21 @@ static void cue_eh02_load_refused(void)
     cue_var(1);
     trk[4].step[6].on = 1;
     grind_stage_now(GM_BOUNDARY_STEP);
+    OK(cue.q_gm == 1 && cue.now == 1);
     c0 = gm_runtime_commits();
     proj_load_from(1);
     OK(str_eq(ui.msg, "SAVE C FIRST") && proj_loaded() == 0);
-    OK(!cue.q_gm && cue.now == 0 && gm_runtime_commits() == c0 && trk[4].step[6].on);   /* refused, the request dropped, the live edits stand */
+    OK(!cue.q_gm && cue.now == 0 && gm_runtime_commits() == c0 && trk[4].step[6].on && gm_runtime_status() == GM_STALE);   /* refused, the request dropped, the live edits stand */
     stop();
     fresh();                                          /* EMPTY SLOT: only slot A was ever saved */
     project_save(0);
     project_load(0);
     grind_stage_now(GM_BOUNDARY_STEP);
+    OK(cue.q_gm == 1 && cue.now == 1);
     c0 = gm_runtime_commits();
     proj_load_from(3);
     OK(str_eq(ui.msg, "EMPTY SLOT") && proj_loaded() == 0);
-    OK(!cue.q_gm && cue.now == 0 && gm_runtime_commits() == c0);
+    OK(!cue.q_gm && cue.now == 0 && gm_runtime_commits() == c0 && gm_runtime_status() == GM_STALE);
     stop();
     check("cue EH02-04: a refused LOAD keeps a staged GRIND request when it is refused before the cancellation (STOP TO LOAD) and drops it when it is refused after it (SAVE C FIRST, EMPTY SLOT)", (int)ok);
 }
