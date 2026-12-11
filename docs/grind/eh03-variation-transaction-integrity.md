@@ -1,0 +1,118 @@
+# EH03 – Variation transaction integrity (IER-003, IER-004)
+
+Status: HOST-TESTED on `claude/eh03-variation-transaction-integrity`, base `main` at `70a4293f8dd717378c9b7e33d30431c613ac0863`.
+Not merged, not released, no device used. Target build, target cost and CI are NOT VERIFIED at the time of writing (see Evidence).
+Both findings were re-checked against the source and reproduced with failing tests before any firmware change.
+
+## Disposition
+
+| Finding | Verdict | Reproduction on the unchanged base |
+|---|---|---|
+| IER-003 (P1): the capacity of the outgoing variation is not guaranteed at the commit boundary | confirmed | `EH03-CAP`: 6 of 6 cells with an edit that no longer fits red; `EH03-CAP-07` (the editor's real `ED_STEPS_SET`) red |
+| IER-004 (P2): `STG_COPY` captures no outgoing snapshot | confirmed | `EH03-SNAP`: 8 of 8 red, `SNAP-06` 2 of 2 red, `TX-01` red |
+
+IER-003 mechanism. `cue_out_fits` judges the live pattern with a 192 B margin when a cue is admitted and once per frame in `cue_poll`.
+Anything written after the last frame's check and before the boundary is judged by nobody. One `ED_STEPS_SET` with NUDGE (64 steps,
+4 B each) is 256 B in one command. The ISR then switched, `cue_file_out` could not `var_put` the outgoing pattern into its entry
+(VARIATIONS FULL), and the outgoing pattern's edit was gone, for an existing variation, for an unused one (the copy counts twice) and for a
+slot switch. Recording cannot do this by itself: a frame's recording adds far less than the margin (see CAP-06).
+
+IER-004 mechanism. A switch to a never-used variation changes nothing at the boundary: the live steps are the new variation's
+copy, so `proj_cue_apply` swapped nothing and `cue_file_out` read the outgoing variation from `trk[k].step` and `trk[k].p[...]` later, in the main loop. A hit
+recorded into the new variation in between was filed into the previous one.
+
+## Architecture
+
+Transaction phases and who owns what:
+
+| Phase | Where | Owner of the outgoing state |
+|---|---|---|
+| STAGING | `cue_stage` (main loop, IRQ on) | the incoming state in the staging area (`cue_stage_t`, `st_buf`); a copy stages nothing |
+| QUEUED | `cue.q_slot` / `q_var`, boundary `cue_tick` | live tracks (edits allowed) |
+| COMMIT PREFLIGHT | `proj_cue_apply`: `cue_commit_fits()` (ISR, or the stopped main loop with the IRQ off) | live tracks, untouched |
+| COMMIT | `proj_cue_apply`: swap (variation, slot) or snapshot copy (copy) | the staging area (`g->st`, `g->tm`; a slot also `g->p`) |
+| FILE-OUT | `cue_poll` -> `cue_file_out` | the staging area only; the live tracks are not read for steps or timing of a copy any more |
+| RETIRE | `cue_request_lock` / `cue_poll` file out before the next stage or queue touches the area | none |
+
+A refusal at COMMIT PREFLIGHT returns `CUE_E_FULL` before `gm_context_isr()`, before `var_cur`, `var_play`, the live arrays or the lock bank
+change. `cue_switch` already ends such a refusal visibly (`cue.err`, queue emptied, `cue_fade_up`, `cue_poll` says VARIATIONS FULL), so KEEP,
+UNDO, the session revision, the lock banks and every slot are as they were, and a slot cue's fade recovers.
+
+### EH03.1 capacity guarantee (`firmware/src/project.c`, `GRIND_NATIVE` only)
+
+`cue_commit_fits()` asks the question `cue_out_fits` asks, with margin 0 and on the live pattern at the boundary: the bank must hold
+`used - entry(var_cur) + need`, and for a copy additionally `- entry(copy) + need` (the outgoing entry and the new variation's first state are
+both stored). It reads only; it uses a local pointer array (32 B of ISR stack) and never `var_sp`, which the main loop owns. Variation 1 lives in the record and uses no
+bank space. `cue_out_fits` stays as the early refusal.
+
+Bound. `var_need` is one pass over 512 cells. The pass is skipped when no pattern could outgrow the bank:
+`used - entry(var_cur) + CUE_NEED_MAX <= VAR_CAP` with `CUE_NEED_MAX = 2 + 8*12 + 8*64*4 = 2146`. A copy always scans. There is no loop that
+retries, no flash, no allocation. Worst case: one scan of 512 cells in the boundary block, plus the copy snapshot below.
+
+### EH03.2 snapshot (`GRIND_NATIVE` only)
+
+At the boundary of a copy, `proj_cue_apply` copies the 8 x 64 steps and the 32 timing values into `cue_stage_t` (unused for a copy; no new buffer).
+`cue_file_out` reads them there (`CUE_OUT_G`), files the outgoing variation (or record), then stores the copy's own first state from the
+same snapshot before `cue_poll` runs the write-back. `cue_poll` sets `live_sum0` only when the write-back succeeded; a failure says VARIATIONS FULL and
+leaves the slot unsaved, so a later switch that would lose the live edits is refused by `cue_out_fits`.
+
+Native0 (`GRIND_NATIVE=0`) is untouched: every change is inside `#if GRIND_NATIVE`. The Native0 assembler of `tests/cue_test.c`
+(which includes `project.c`) is identical to `main`'s (0 differing lines, `-O1 -S`). **The same two defects exist in the shared historical
+implementation and are NOT fixed there.** They need a separate owner decision because a shared fix changes the Native0 image.
+
+## Tests
+
+| Group | Where | What it pins | Base | Fixed |
+|---|---|---|---|---|
+| EH03-CAP (6 checks, 18 cells) | `tests/cue_test.c` | slot / existing variation / unused variation (copy) x END / STEP x room -1 / 0 / +1 B after a 64-cell NUDGE-sized edit that follows the last `cue_poll`; the admission passes (room >= 192 before the edit). Refusal: variation, live edits, bank, KEEP, UNDO, session revision, other slots, lock banks and the fade all intact. Fit (0, +1): the outgoing pattern filed whole, a copy stored too | 6 red | green |
+| EH03-CAP-06 | `tests/cue_test.c` | eight tracks recording through `input_hit` while a cue waits, three room sizes: dropped on a frame with every hit live, or switched with the outgoing pattern as the last block left it | green | green (no defect: the margin covers a frame's recording) |
+| EH03-CAP-07 | `tests/editor_pattern_test.c` | the real `ED_STEPS_SET` (NUDGE, 64 steps) between the last frame and the boundary, three rooms | red | green |
+| EH03-SNAP (8 checks) | `tests/cue_test.c` | outgoing variation 2 and the record x a recorded hit (`input_hit`) and note, accent, tie, condition, microtiming, SWG and LEN edits x with and without another cue before the file-out: the outgoing variation is exactly its boundary state, the new one keeps its edits, back to A is exact | 8 red | green |
+| EH03-SNAP-06 (2) | `tests/cue_test.c` | the copy grows after the boundary past the bank: outgoing and first state stored, live edits kept, `slot_dirty`, VARIATIONS FULL, leaving B refused | 2 red | green |
+| EH03-TX-01 | `tests/cue_test.c` | STOP before the boundary: no queue, no snapshot owned, bank untouched; the next request files its own boundary state | red | green |
+| EH03-TX-02 | `tests/cue_test.c` | a LOAD while a copy cue waits files the live edit into the old project only | green | green (EH02 pins it; kept as a neighbour) |
+| EH03-TX-08 | `tests/cue_test.c` | A, B(copy), A, B, A with an edit each: each variation holds only its own edits | green | green |
+
+Other requested cases: TX-04 / TX-05 / TX-07 / TX-09 are asserted inside EH03-CAP (KEEP, UNDO, session revision, fade, other slots and lock banks on a
+refusal; KEEP and UNDO cleared on a success). TX-03 is the "another cue first" variant of EH03-SNAP. TX-06 (exclusive ownership) and TX-10 are the existing
+EH01 / IER-002 / EH02 checks, all still green. External clock was not added to this matrix: the new checks use the internal clock; the existing `cue_follow` tests are unchanged and green.
+
+Mutants (each applied alone to the final `project.c`, both test binaries rebuilt, all caught):
+
+| Mutant | cue_test fails | editor_pattern_test fails |
+|---|---|---|
+| no commit preflight | 6 | 1 |
+| copy filed from live tracks (snapshot unused) | 10 | 0 |
+| write-back result ignored (false clean baseline) | 7 | 1 |
+| copy's first state not stored | 2 | 0 |
+| fast path skips the bank check | 4 | 1 |
+| copy counted once in the preflight | 2 | 0 |
+
+Runner. `tests/run_drum_tests.sh` now requires at least 20 `cue EH03-` checks from the Native1 `cue_test` and builds `editor_pattern_test` with
+`GRIND_NATIVE=1`, requiring `EH03-CAP-07`.
+
+## Evidence (classified)
+
+| Item | Class | Result |
+|---|---|---|
+| IER-003 / IER-004 reproduced on the base | HOST-TESTED | 17 + 1 red on `main`'s `project.c` with the new tests |
+| `cue_test` Native0 and Native1, ASan + UBSan | HOST-TESTED | all passed |
+| `editor_pattern_test`, `boot_test`, `ui_test` x Native0 / 1 | HOST-TESTED | six runs, exit 0 |
+| `sh tests/run_grind_tests.sh all` | HOST-TESTED | exit 0 |
+| `tests/grind/test_edit_sites.py`, `python -m unittest discover -s tests/grind` | HOST-TESTED | OK, 185 tests |
+| Native0 assembler of the cue test unit vs `main` | SOURCE-VERIFIED | 0 differing lines |
+| T03 record (`docs/grind/callsite-audit.json`) | SOURCE-VERIFIED | `firmware_tree` is the committed tree `08d0c762...`; all 31 `project.c` caller lines re-mapped from the diff hunks (the text at each mapped line equals the old text); CI's T03 result: NOT VERIFIED yet |
+| `tests/run_drum_tests.sh` | NOT VERIFIED locally | the sandbox lacks the frozen base commit (`guard_test.sh`); the new runner lines were exercised by hand with the same flags |
+| `tools/check_untouched.py`, WASM / browser suites, CI lanes | NOT VERIFIED | no frozen base, no Docker; CI is the reference |
+| RAM, flash, pool | NOT VERIFIED | no new static state in the firmware (only code), so `.data + .bss` should not move, but the CI native lane's `RAM .data+.bss` line is the measurement |
+| Stack | NOT VERIFIED | +32 B local array in `proj_cue_apply`'s inlined preflight; no target build to measure the frame |
+| ISR cost | NOT MEASURED | analytic: one scan of 512 cells (about 5 thousand instructions at roughly 10 per cell) near a full bank, one 2.1 KB copy for a copy switch (the existing swap moves the same amount twice); the host instruction counter is unavailable here, so the `CUE_COST` check was skipped, not passed |
+| Independent review | NOT DONE | the author's own review is not independent; a separate `grind-firmware-reviewer` context is owed |
+| Hardware | NOT VERIFIED | no device, no hardware qualification claimed |
+
+## Limitations
+
+- Native0 keeps both defects (owner decision needed for a shared fix).
+- The boundary's own capacity proof covers growth of the outgoing pattern. It does not reserve bank space against a flash-side change of the *incoming* bank; those are staged data and cannot change after `cue_stage`.
+- `cue_file_out` and the main loop's `var_put` are not IRQ-off sections; a boundary that fires during them was already possible and is not changed here.
+- No target or device timing exists for the extra boundary work. It must be measured before any claim about the audio deadline.

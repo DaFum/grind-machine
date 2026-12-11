@@ -38,6 +38,11 @@
         "tree": "243d41b7020416754caf73980e3aa2d205a6feda",
         "change": "EH02 review round: a GRIND request dropped by a LOAD shows NOT APPLIED; a refused native cue is judged again when a GRIND request published while it was staged (GRIND_NATIVE builds only)",
         "review": "the manuals describe a request that did not apply as NOT APPLIED and a cue as refused when the variations do not fit; no document text changes. Not a published preview."
+      },
+      {
+        "tree": "08d0c76211552167fe1655388eb6744c540203c5",
+        "change": "EH03: a queued native cue proves the outgoing pattern fits its bank at the boundary itself and refuses there (VARIATIONS FULL) when it does not; a copy switch files the outgoing variation from a snapshot taken at the boundary and stores the copy's first state; a failed write-back no longer marks the slot clean (GRIND_NATIVE builds only)",
+        "review": "the manuals describe a cue as refused when the variations do not fit and the previous variation as kept; the change makes the boundary honour that for edits made after the last check, so no document text changes. Not a published preview."
       }
     ]
   },
