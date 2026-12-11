@@ -555,7 +555,8 @@
         "firmware/src/grind/be_runtime.c:477",
         "firmware/src/grind/runtime.c:135",
         "firmware/src/grind/runtime.c:302",
-        "firmware/src/grind/runtime.c:103"
+        "firmware/src/grind/runtime.c:103",
+        "firmware/src/grind/runtime.c:78"
       ]
     },
     {

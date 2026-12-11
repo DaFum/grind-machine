@@ -2098,6 +2098,7 @@ static void cue_grind_vs_native(void)
         OK(cue.q_gm == 0);                            /* one owner: the native cue */
         OK(gm_runtime_status() == GM_STALE);          /* the GRIND request is visibly not applied */
         OK(gm_runtime_commits() == 0u);
+        OK(cue.now == 0);                             /* GRIND's STEP boundary is gone: the native cue waits for the pattern end */
         OK(cue_switch(0, 0) == 0);                    /* the boundary: the native cue is what switches */
         OK(gm_runtime_commits() == 0u && !cue.q_slot && !cue.q_var && !cue.q_gm);
         if (mode == 0u)
