@@ -23,6 +23,11 @@
         "tree": "efd72571ecb56e03ebd5bb7a22e58c64b12668ab",
         "change": "IER-002: one owner of the cue queue. A native slot or variation cue asked after a staged GRIND request now wins visibly; native keys that queue nothing no longer clear the GRIND request's boundary",
         "review": "the manuals describe a cue as a change at the next step or the pattern end and do not describe a GRIND request being silently kept over a native cue; the fix removes that case, so no document text changes. Not a published preview."
+      },
+      {
+        "tree": "0903866f9ea15623eff051ccd4385ca91a4c6484",
+        "change": "EH02: a LOAD ends a staged GRIND request in the same IRQ-off section as the native cue it drops (GRIND_NATIVE builds only)",
+        "review": "the manuals describe a LOAD as replacing the live project; they do not describe a staged GRIND request surviving it, so no document text changes. Not a published preview."
       }
     ]
   },

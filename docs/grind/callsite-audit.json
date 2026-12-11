@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "efd72571ecb56e03ebd5bb7a22e58c64b12668ab",
+  "firmware_tree": "0903866f9ea15623eff051ccd4385ca91a4c6484",
   "integration_points": [
     {
       "area": "sequencer",
@@ -64,7 +64,7 @@
       "owner": "audio ISR or stopped main loop with IRQ masked",
       "callers": [
         "firmware/src/cue.c:186",
-        "firmware/src/project.c:1820"
+        "firmware/src/project.c:1843"
       ]
     },
     {
@@ -83,8 +83,8 @@
       "symbol": "cue_queue",
       "owner": "main loop; stage before arming under IRQ mask",
       "callers": [
-        "firmware/src/project.c:1929",
-        "firmware/src/project.c:1965"
+        "firmware/src/project.c:1952",
+        "firmware/src/project.c:1988"
       ]
     },
     {
@@ -93,9 +93,10 @@
       "symbol": "cue_poll",
       "owner": "main loop; files outgoing state and rejects invalid pending cues",
       "callers": [
-        "firmware/src/project.c:1588",
-        "firmware/src/project.c:1825",
-        "firmware/src/project.c:1836",
+        "firmware/src/project.c:1595",
+        "firmware/src/project.c:1610",
+        "firmware/src/project.c:1848",
+        "firmware/src/project.c:1859",
         "firmware/src/ui_input.c:1320"
       ]
     },
@@ -276,7 +277,7 @@
       "owner": "stopped main loop; variation and lock before project record",
       "callers": [
         "firmware/src/editor_pattern.c:459",
-        "firmware/src/project.c:1059",
+        "firmware/src/project.c:1062",
         "firmware/src/ui_input.c:1447"
       ]
     },
@@ -305,9 +306,9 @@
       "owner": "main loop or boot; loads and checks a project record",
       "callers": [
         "firmware/src/editor_backup.c:182",
-        "firmware/src/project.c:867",
-        "firmware/src/project.c:1149",
-        "firmware/src/project.c:2429"
+        "firmware/src/project.c:870",
+        "firmware/src/project.c:1152",
+        "firmware/src/project.c:2452"
       ]
     },
     {
@@ -319,14 +320,14 @@
         "firmware/src/editor_backup.c:213",
         "firmware/src/editor_backup.c:215",
         "firmware/src/editor_backup.c:230",
-        "firmware/src/project.c:927",
-        "firmware/src/project.c:955",
-        "firmware/src/project.c:970",
-        "firmware/src/project.c:1023",
-        "firmware/src/project.c:2082",
-        "firmware/src/project.c:2104",
-        "firmware/src/project.c:2492",
-        "firmware/src/project.c:2574"
+        "firmware/src/project.c:930",
+        "firmware/src/project.c:958",
+        "firmware/src/project.c:973",
+        "firmware/src/project.c:1026",
+        "firmware/src/project.c:2105",
+        "firmware/src/project.c:2127",
+        "firmware/src/project.c:2515",
+        "firmware/src/project.c:2597"
       ]
     },
     {
@@ -336,7 +337,7 @@
       "owner": "stopped main loop; writes native variation bank",
       "callers": [
         "firmware/src/editor_backup.c:229",
-        "firmware/src/project.c:1021"
+        "firmware/src/project.c:1024"
       ]
     },
     {
@@ -357,8 +358,8 @@
       "owner": "main loop; capacity-checked packing or cue file-out",
       "callers": [
         "firmware/src/project.c:763",
-        "firmware/src/project.c:1540",
-        "firmware/src/project.c:1572"
+        "firmware/src/project.c:1547",
+        "firmware/src/project.c:1579"
       ]
     },
     {
@@ -367,8 +368,8 @@
       "symbol": "var_get",
       "owner": "main loop; unpacks the incoming variation into staged steps",
       "callers": [
-        "firmware/src/project.c:1360",
-        "firmware/src/project.c:1403"
+        "firmware/src/project.c:1367",
+        "firmware/src/project.c:1410"
       ]
     },
     {
@@ -532,8 +533,8 @@
       "symbol": "gm_context_isr",
       "owner": "audio ISR (via proj_cue_apply at the cue boundary) or main loop with the IRQ off (proj_tracks_in, proj_cue_apply while stopped); pattern replaced, KEEPs and undo dropped",
       "callers": [
-        "firmware/src/project.c:1096",
-        "firmware/src/project.c:1453"
+        "firmware/src/project.c:1099",
+        "firmware/src/project.c:1460"
       ]
     },
     {
@@ -565,7 +566,7 @@
       "symbol": "gm_cue_native_wins_isr",
       "owner": "main loop with the IRQ off (project.c cue_queue, a valid native slot or variation cue about to be queued); one owner of the cue queue: a staged GRIND request (q_gm) is cancelled, visibly (GM_STALE), and its boundary (cue.now) goes with it",
       "callers": [
-        "firmware/src/project.c:1865"
+        "firmware/src/project.c:1888"
       ]
     },
     {
@@ -578,7 +579,8 @@
         "firmware/src/grind/be_runtime.c:747",
         "firmware/src/grind/runtime.c:140",
         "firmware/src/grind/runtime.c:202",
-        "firmware/src/grind/ui.c:338"
+        "firmware/src/grind/ui.c:338",
+        "firmware/src/project.c:1608"
       ]
     },
     {
