@@ -43,6 +43,11 @@
         "tree": "08d0c76211552167fe1655388eb6744c540203c5",
         "change": "EH03: a queued native cue proves the outgoing pattern fits its bank at the boundary itself and refuses there (VARIATIONS FULL) when it does not; a copy switch files the outgoing variation from a snapshot taken at the boundary and stores the copy's first state; a failed write-back no longer marks the slot clean (GRIND_NATIVE builds only)",
         "review": "the manuals describe a cue as refused when the variations do not fit and the previous variation as kept; the change makes the boundary honour that for edits made after the last check, so no document text changes. Not a published preview."
+      },
+      {
+        "tree": "3152ad64363be1f72a51f5c7027ee215d8b221f0",
+        "change": "EH03 review follow-up: a cue's write-back fingerprint is taken only when no edit moved the edit token since the write-back copied the state; a slot switch to a never-used destination variation stores the copy's first state before the live edits (GRIND_NATIVE builds only)",
+        "review": "the manuals describe an unsaved slot as one whose live state differs from what is stored and a new variation as starting as a copy; the change makes both hold under a concurrent edit, so no document text changes. Not a published preview."
       }
     ]
   },

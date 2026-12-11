@@ -1,6 +1,6 @@
 # EH03 – Variation transaction integrity (IER-003, IER-004)
 
-Status: HOST-TESTED on `claude/eh03-variation-transaction-integrity`, base `main` at `70a4293f8dd717378c9b7e33d30431c613ac0863`.
+Status: HOST-TESTED on `claude/eh03-variation-transaction-integrity`, base `main` at `70a4293f8dd717378c9b7e33d30431c613ac0863`; the first round's reviewed head is `6d7e0243`, the follow-up (EH03-R01 to R04) is at the end.
 Not merged, not released, no device used. Target build, target cost and CI are NOT VERIFIED at the time of writing (see Evidence).
 Both findings were re-checked against the source and reproduced with failing tests before any firmware change.
 
@@ -101,7 +101,7 @@ Runner. `tests/run_drum_tests.sh` now requires at least 20 `cue EH03-` checks fr
 | `sh tests/run_grind_tests.sh all` | HOST-TESTED | exit 0 |
 | `tests/grind/test_edit_sites.py`, `python -m unittest discover -s tests/grind` | HOST-TESTED | OK, 185 tests |
 | Native0 assembler of the cue test unit vs `main` | SOURCE-VERIFIED | 0 differing lines |
-| T03 record (`docs/grind/callsite-audit.json`) | SOURCE-VERIFIED | `firmware_tree` is the committed tree `08d0c762...`; all 31 `project.c` caller lines re-mapped from the diff hunks (the text at each mapped line equals the old text); CI's T03 result: NOT VERIFIED yet |
+| T03 record (`docs/grind/callsite-audit.json`) | SOURCE-VERIFIED | `firmware_tree` is the committed tree of the final head (see the follow-up section); every `project.c` and `cue.c` caller line re-mapped from the diff hunks (the text at each mapped line equals the old text); CI's T03 result: NOT VERIFIED yet |
 | `tests/run_drum_tests.sh` | NOT VERIFIED locally | the sandbox lacks the frozen base commit (`guard_test.sh`); the new runner lines were exercised by hand with the same flags |
 | `tools/check_untouched.py`, WASM / browser suites, CI lanes | NOT VERIFIED | no frozen base, no Docker; CI is the reference |
 | RAM, flash, pool | NOT VERIFIED | no new static state in the firmware (only code), so `.data + .bss` should not move, but the CI native lane's `RAM .data+.bss` line is the measurement |
@@ -116,3 +116,24 @@ Runner. `tests/run_drum_tests.sh` now requires at least 20 `cue EH03-` checks fr
 - The boundary's own capacity proof covers growth of the outgoing pattern. It does not reserve bank space against a flash-side change of the *incoming* bank; those are staged data and cannot change after `cue_stage`.
 - `cue_file_out` and the main loop's `var_put` are not IRQ-off sections; a boundary that fires during them was already possible and is not changed here.
 - No target or device timing exists for the extra boundary work. It must be measured before any claim about the audio deadline.
+
+## Independent review follow-up (EH03-R01 to R04)
+
+All four findings were revalidated against the source at `6d7e0243`.
+
+| ID | Verdict | Reproduction | Fix |
+|---|---|---|---|
+| R01 clean fingerprint | confirmed | `EH03-R01` red: a hit recorded by the audio ISR after `proj_writeback` released the IRQ and before `live_sum()` left the slot clean although the stored image lacks the hit | `proj_writeback_g` reads an edit token (the `gm_touch_isr` counter plus the session revision and epoch, all only ever incremented; one `uint32_t`) inside its IRQ-off copy; `cue_poll` sets `live_sum0` only if the token is unchanged after the fingerprint, else the slot stays unsaved (conservative: a no-op edit in the window also leaves it unsaved) |
+| R02 slot copy persistence | confirmed | `EH03-R02` red (a copy of a last-played variation and a copy of the record): the first state of a copy created by a slot switch was stored only by the later write-back, so a write-back that fails lost it | the stage remembers the copy's source (`cue.stg_src`, `out_src`: 2 B of cue state); `cue_file_out` rebuilds that source (the destination's entry, or its record, both unaffected by live edits) and stores the entry before the write-back |
+| R03 performance evidence | confirmed gap | the cost checks ran for `GRIND_NATIVE=0` only | `cue_native_cost`: a copy switch over a dense pattern and the boundary refusal, each within the existing 10 % ceiling of a variation switch; the scenario also runs without the counter; `run_drum_tests.sh` builds and runs the Native1 cost binary. No budget touched, no new gate (the performance lane stays diagnostic) |
+| R04 session token | test gap, not a defect | the refused and the successful switch checked the revision only; the epoch was never asserted | `EH03-CAP` asserts epoch and revision unchanged on every refusal and the epoch advanced on every success. The assertion is not vacuous: a mutant that bumps only the epoch on a refusal is caught only by it |
+
+Mutants of the follow-up (each alone, all caught): fingerprint ignores the edit token (1 red), token read after the IRQ is back (1), no slot
+copy stored (2), preflight placed after the context switch (6), refusal moves the session epoch (6).
+
+Evidence added: `cue_test` Native1 and Native0 all passed (ASan + UBSan); the Native0 assembler of the cue test unit is still identical to
+`main`'s (0 differing lines); `sh tests/run_grind_tests.sh all` exit 0, `test_edit_sites.py` OK, the six upstream runs exit 0, 185 Python tests OK.
+
+**Resource and cost, unresolved.** RAM: +4 B (`wb_tok`) and +2 B (`stg_src`, `out_src`), `GRIND_NATIVE` only; the CI native lane's `RAM .data+.bss`
+line is the measurement and has not been seen. The host instruction counter exists only on the macOS performance lane; locally every cost check is SKIPPED
+(not passed), including the new Native1 ones. Target instruction cost, the worst-case IRQ-off time of the scan and the snapshot, and stack are NOT MEASURED.
