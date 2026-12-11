@@ -53,6 +53,11 @@
         "tree": "6a91e563a65241aa247c8b7b21a23f83090640a5",
         "change": "EH03-R05: the main loop's deferred storage callers (settings, MIDI LEARN, user presets, a slot rename) file a published cue's outgoing pattern before they overwrite the shared staging buffer (GRIND_NATIVE builds only)",
         "review": "no document describes the staging buffer or the order of a deferred save against a cue's filing; behaviour users can see is unchanged except that the outgoing variation is no longer lost. No document text changes. Not a published preview."
+      },
+      {
+        "tree": "4238d87e93de14697ab12816740d012333e61b3a",
+        "change": "EH03: the cue's clean baseline is accepted only when the live state is unchanged across the write-back (a learned CC that moves a non-motion knob's motion base no longer reads as saved); GRIND_NATIVE builds only",
+        "review": "no document text describes how a slot is marked unsaved beyond 'the live state differs from what is stored', which this makes hold under a concurrent learned CC; no document text changes. Not a published preview."
       }
     ]
   },

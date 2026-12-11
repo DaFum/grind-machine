@@ -175,3 +175,15 @@ slot switches (it existed before EH03); a shared fix is an owner decision. A fai
 content changes again (existing behaviour, not changed here).
 
 **Not measured:** target RAM, flash, stack and cost (no JieLi toolchain here; the host instruction counter exists only on the macOS lane). Independent review: not done.
+
+### Review finding on the clean baseline (found during R05 review)
+
+A review named a concrete ISR-side writer that the edit token of R01 does not count: a learned CC for a knob that is not a motion parameter
+(`ml_set`, `P_SLEN`). It writes `mo.base` while the live byte already holds the value, so the session revision does not move (the export reads the
+live byte), but `live_sum()` hashes the base through `motion_rest()`. Confirmed in the source and reproduced first: `cue EH03-R01` with the base
+moved at the write-back's IRQ release was red (the slot looked clean although the stored record has the old base).
+
+Fix (`cue_poll`, `GRIND_NATIVE` only): the live state is fingerprinted before the write-back too, and the clean baseline is accepted only when
+the token is unchanged **and** both sums are equal. Any change between the two, whatever its representation, leaves the slot unsaved (the safe
+direction; a change before the copy is in the stored record but also reads as unsaved). Cost: one extra `live_sum()` in the main loop per filed switch;
+the audio ISR is untouched. State: 0 B. Native0 unchanged (assembler of the cue test unit identical to `main`'s, 0 differing lines).
