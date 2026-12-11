@@ -31,17 +31,19 @@ Tests first (`tests/grind/test_cue.c`, real sequencer, independent step-boundary
 | CUE-EH01-03 END replaced by STEP | pass (documents the reverse) | pass |
 | CUE-EH01-04 native cue keeps its own `cue.now`; GRIND waits, then uses its own boundary | pass (documents ownership) | pass |
 | CUE-EH01-05 STOP, KEEP change, context change: nothing stale commits, no inherited STEP mode | FAIL | pass |
-| CUE-EH01-06 BE compatibility | existing `superseded_step_request_clears_now()` in `test_be_runtime.c`, unchanged, passes | pass |
+| BE compatibility (not numbered EH01-0n) | existing `superseded_step_request_clears_now()` in `test_be_runtime.c`, unchanged, passes | pass |
+| CUE-EH01-06 poll owns the boundary (added in review round 2) | with only the `gm_runtime_poll()` assignment reverted: FAIL (an END request over a stale `cue.now = 1` committed at the next step) | pass |
 
 Fix (`firmware/src/grind/runtime.c`): a local helper `gm_cue_release_isr()` clears `cue.q_gm` and, unless a native slot
 or variation cue owns the queue, `cue.now`; it is used where GRIND gives up the queue. `gm_runtime_poll()` now writes
 `cue.now = (r.at == STEP) ? 1 : 0` after the native-cue arbitration, inside the existing IRQ-off section. No loop, copy,
 allocation or blocking call was added.
 
-Honest limit of the mutation evidence: reverting only the `gm_runtime_poll()` line, or only the `gm_stage_touch_isr()`
-use of the helper, leaves the suite green, because the other release points already clear the boundary. The three tests
-fail only when the whole change is reverted. The poll line is the defence for a stage that is published after a
-replacement the other paths did not see; no test reaches that state independently.
+Mutation evidence. At `41cfb62f` .. `980b2114`: reverting only the `gm_runtime_poll()` line, or only the `gm_stage_touch_isr()`
+use of the helper, left the suite green, because the other release points already clear the boundary; the first three
+tests failed only when the whole change was reverted. Since review round 2, CUE-EH01-06 pins the poll line on its own
+(it fails with only that line reverted). Reverting only the `gm_stage_touch_isr()` use of the helper is still not caught by
+any test.
 
 Other suites on the fix: `cue`, `be_runtime`, `controller`, `adapter`, `persist`, `editor`, `be_move`, `be_revision`,
 `ui` all pass; `sh tests/run_grind_tests.sh all` exits 0; `python3 tests/grind/test_edit_sites.py` OK (the helper
@@ -53,7 +55,9 @@ Native1, exact flags from `AGENTS.md`) all exit 0.
 `docs/grind/callsite-audit.json`: five `runtime.c` caller lines re-anchored after the edit, `gm_cue_release_isr` added as
 a new `cue.now` / `cue.q_gm` writer (call sites checked), `firmware_tree` set to the committed tree
 `fb4bffab1e8c1446dd58615fc4a66361b577968c` (`git rev-parse 41cfb62f:firmware`), `unknowns` still empty. CI's T03
-audit passes on the implementation head.
+audit passed on that tree (run 48668318082, `a6597122`): historical evidence. Review round 2 changed `firmware/`
+again, so the record now carries `2fa5762629fb4676215e5ccd7ab62f4bdf142e57` (see the last section); its CI result is
+the one on the final PR head.
 
 `docs/grind/product-contract.json` keeps the Preview .21 baseline (`92ec554…`): the published manuals document that
 firmware. The new tree is recorded in `reviewed_firmware_trees` with the review result: the manuals already describe STEP
