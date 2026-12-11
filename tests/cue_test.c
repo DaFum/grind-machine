@@ -3244,11 +3244,15 @@ static void r05_isr_publish(void)                     /* the ISR's block that pu
 }
 static int r05_cell(uint32_t kind, uint32_t consumer, uint32_t mode)
 {
-    int rename_failed = 0;
+    int rename_failed = 0, before_ok;
+    static project_t rec_before, rec_after;
     uint32_t ok = 1, i, target = kind == STG_VAR ? 1u : 6u;
     static step_t keep_st[NTRK][NSTEP];
     static int16_t keep_tm[NTRK][4];
     pattern_slot(16, 2);
+    flash_ok = 1;
+    before_ok = st_load(OBJ_PROJECT0 + 3u, &rec_before, sizeof rec_before) == (int)sizeof rec_before;   /* slot 3's flash record, before anything */
+    OK(before_ok);
     play();
     for (i = 0; i < 60u; i++) {
         run_blk();
@@ -3290,8 +3294,11 @@ static int r05_cell(uint32_t kind, uint32_t consumer, uint32_t mode)
     cue_poll();
     OK(sn_record_is(0, keep_st, keep_tm));            /* the outgoing pattern is filed whole */
     if (consumer != R5_NONE && !r05_dirty_rename) {
-        if (mode == R5_FAIL && consumer == R5_REN)
+        if (mode == R5_FAIL && consumer == R5_REN) {
             OK(rename_failed);                        /* "SAVE ERROR", and the injected fault was this save's */
+            OK(st_load(OBJ_PROJECT0 + 3u, &rec_after, sizeof rec_after) == (int)sizeof rec_after &&
+               !memcmp(&rec_before, &rec_after, sizeof rec_after));   /* the prior flash record, read back, byte for byte */
+        }
         if (mode == R5_FAIL)
             OK(!r05_saved(consumer));                 /* a failed save is not reported as written; a rename leaves the prior flash record */
         else
