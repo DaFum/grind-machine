@@ -3077,6 +3077,13 @@ static void hook_rec_once(void)
     input_hit(&trk[7], 127u);
     song.rec &= (uint8_t)~(1u << 7);
 }
+/* The ISR's learned CC for a knob that is not a motion parameter (LEN): ml_set writes mo.base while the live byte already holds the
+ * value, so the session revision does not move (the export reads the live byte) but live_sum hashes the base (motion_rest). */
+static void hook_base_moved_once(void)
+{
+    host_irq_hook = 0;
+    mo.base[7][P_SLEN] = (int16_t)(mo.base[7][P_SLEN] ^ 0x20);
+}
 static int clean_fp_cell(int record_in_window)
 {
     static step_t before[NTRK][NSTEP];
@@ -3097,11 +3104,19 @@ static int clean_fp_cell(int record_in_window)
     OK(sn_switch_unfiled(2u));
     for (k = 0; k < NTRK; k++)
         memcpy(before[k], trk[k].step, sizeof before[k]);
+    if (record_in_window == 2) {                      /* motion plays track 7: its resting values are the base's */
+        for (i = 0; i < P_COUNT; i++)
+            mo.base[7][i] = *motion_slot(&trk[7], i);
+        mo.base_ok |= 1u << 7;
+    }
     if (record_in_window)
-        host_irq_hook = hook_rec_once;                /* the first IRQ release in cue_poll is the write-back's */
+        host_irq_hook = record_in_window == 2 ? hook_base_moved_once : hook_rec_once;   /* the first IRQ release in cue_poll is the write-back's */
     cue_poll();
     host_irq_hook = 0;
-    if (record_in_window) {
+    if (record_in_window == 2) {
+        OK(slot_dirty(0));                            /* the stored record has the old base: not clean */
+        mo.base_ok &= (uint8_t)~(1u << 7);
+    } else if (record_in_window) {
         n = 0;
         for (k = 0; k < NTRK; k++)
             for (i = 0; i < NSTEP; i++)
@@ -3194,6 +3209,7 @@ static int slot_copy_cell(uint32_t w3)
 static void cue_eh03_followup(void)
 {
     check("cue EH03-R01: a hit recorded between the cue's write-back and its fingerprint leaves the slot unsaved", clean_fp_cell(1));
+    check("cue EH03-R01: a learned CC that moves a non-motion knob's motion base between the cue's write-back and its fingerprint leaves the slot unsaved", clean_fp_cell(2));
     check("cue EH03-R01: control, nothing recorded: the slot stays clean after a cue between saved variations", clean_fp_cell(0));
     check("cue EH03-R02: a slot switch to an unused variation of the destination stores the copy of its last-played variation before the live edits", slot_copy_cell(1));
     check("cue EH03-R02: a slot switch to an unused variation of the destination stores the copy of its record before the live edits", slot_copy_cell(0));

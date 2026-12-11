@@ -1754,11 +1754,13 @@ static void cue_poll(void)
         cue.done = 0;
         cue_file_out();
 #if GRIND_NATIVE
+        uint32_t pre = live_sum();                  /* (the live state before the copy: an ISR write that the session token does not count, a base
+                                                     * moved by a learned CC, changes the sum between the two: the slot then stays unsaved) */
         if (proj_writeback() == 0) {                /* (the new variation packs to the same bytes, a copy is stored) */
             uint32_t sum = live_sum();
             int same;
             fm1_irq_off();
-            same = cue_edit_token() == wb_tok;
+            same = cue_edit_token() == wb_tok && sum == pre;
             fm1_irq_on();
             if (same)                               /* (an edit since the write-back took its copy: the slot stays unsaved) */
                 live_sum0 = sum;
