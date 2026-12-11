@@ -38,6 +38,14 @@ static struct {
 static int proj_cue_apply(void);           /* project.c: the staged state in, the outgoing one out (0, or nothing
                                             * staged: CUE_E_SAME) */
 
+/* cue.now is the boundary of whoever owns the queue: a native key that queues nothing (or drops its own cue) must not
+ * touch the boundary of a GRIND request staged for one (cue.q_gm). */
+#if GRIND_NATIVE
+#define CUE_NATIVE_NOW_CLEAR() do { if (!cue.q_gm) cue.now = 0; } while (0)
+#else
+#define CUE_NATIVE_NOW_CLEAR() (cue.now = 0)
+#endif
+
 static void cue_fade_set(uint32_t g, int32_t d, uint32_t at)   /* this block's mix gain (fx.c mix_part) */
 {
     mix_fade = (int32_t)g;

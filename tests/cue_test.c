@@ -2065,6 +2065,73 @@ static void cue_requeue_preserves_outgoing(void)
         }
     check("cue: a new slot or variation request files outgoing steps, timing and locks before staging", ok);
 }
+
+/* IER-002: one owner of the cue queue. A GRIND request staged for a boundary (cue.q_gm) and a native slot / variation cue
+ * asked for afterwards: the native cue is the valid newer request and wins visibly (the GRIND one goes stale, nothing
+ * commits); it is not lost behind the GRIND commit. A native key that queues nothing leaves the GRIND boundary alone. */
+static gm_result grind_submit(uint8_t style, gm_boundary at)
+{
+    gm_config c;
+    gm_factory_config(style, &c);
+    return gm_runtime_submit(&c, at, GM_REQUEST_STYLE);
+}
+static void grind_staged(gm_boundary at)              /* four slots saved, A playing, a GRIND request for the boundary staged */
+{
+    four_slots();
+    play();
+    host_irq_off_hook = 0;
+    grind_submit(2, at);
+    run_blk();
+    gm_runtime_poll();                                /* (the main loop between two blocks admits it) */
+}
+static void cue_grind_vs_native(void)
+{
+    uint32_t mode;
+    int ok = 1;
+    for (mode = 0; mode < 2u; mode++) {               /* 0: a native slot cue, 1: a native variation cue */
+        grind_staged(GM_BOUNDARY_STEP);
+        OK(cue.q_gm == 1 && cue.now == 1 && gm_runtime_commits() == 0u && proj_loaded() == 0);
+        if (mode == 0u)
+            OK(cue_slot(1) == 0 && cue.q_slot == 2u);
+        else
+            OK(cue_var(1) == 0 && cue.q_var == 2u);
+        OK(cue.q_gm == 0);                            /* one owner: the native cue */
+        OK(gm_runtime_status() == GM_STALE);          /* the GRIND request is visibly not applied */
+        OK(gm_runtime_commits() == 0u);
+        OK(cue_switch(0, 0) == 0);                    /* the boundary: the native cue is what switches */
+        OK(gm_runtime_commits() == 0u && !cue.q_slot && !cue.q_var && !cue.q_gm);
+        if (mode == 0u)
+            OK(proj_loaded() == 1);
+        else
+            OK(var_cur == 1u);
+        stop();
+    }
+    check("cue IER-002: a native slot or variation cue asked after a staged GRIND request wins; it is not lost behind the GRIND commit", (int)ok);
+}
+static void cue_native_noop_keeps_grind_boundary(void)
+{
+    int ok = 1;
+    grind_staged(GM_BOUNDARY_STEP);
+    OK(cue.q_gm == 1 && cue.now == 1);
+    OK(cue_slot(0) == 0);                             /* the playing slot's key with no native cue queued: nothing to cancel */
+    OK(cue.q_gm == 1 && cue.now == 1);                /* the GRIND request keeps its own STEP boundary */
+    OK(cue_var(0) == 0);                              /* the playing variation: likewise */
+    OK(cue.q_gm == 1 && cue.now == 1 && gm_runtime_status() != GM_STALE);
+    cue_cancel();                                     /* dropping a native cue (editor operations) is not dropping the GRIND one */
+    OK(cue.q_gm == 1 && cue.now == 1 && gm_runtime_status() != GM_STALE);
+    stop();
+    check("cue IER-002: a native key that queues nothing leaves a staged GRIND request and its STEP boundary alone", (int)ok);
+}
+static void cue_refused_native_keeps_grind(void)
+{
+    int ok = 1;
+    grind_staged(GM_BOUNDARY_STEP);
+    memset(&proj_slot[3], 0, sizeof proj_slot[3]);     /* slot D is empty: the key is refused, nothing is queued */
+    OK(cue_slot(3) != 0);
+    OK(cue.q_gm == 1 && cue.now == 1 && !cue.q_slot && gm_runtime_status() != GM_STALE);
+    stop();
+    check("cue IER-002: a refused native cue leaves the staged GRIND request alone", (int)ok);
+}
 #endif
 
 int main(void)
@@ -2081,6 +2148,9 @@ int main(void)
 #if GRIND_NATIVE
     var_two_torn_saves_keep_triple();
     cue_requeue_preserves_outgoing();
+    cue_grind_vs_native();
+    cue_native_noop_keeps_grind_boundary();
+    cue_refused_native_keeps_grind();
 #endif
     var_old_record_empty();
     var_upload_over_vars();
