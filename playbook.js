@@ -5,17 +5,17 @@
 // controls), print a key legend on the 27 keys, and say what the screen should show. The content is playbook_data.js.
 // The panel code follows app.js (pointer, keyboard, encoders, frames); nothing is saved in this browser but the
 // checklist, the language and the page's own switches: the firmware here boots from the demos each visit.
-import { BTN, ENC, KEYS, B, HeldSet, keyEvent, contextMenuLatches } from './controls.js?v=cf9263d7eb';
-import { LAYOUTS, DECO_CLASS } from './layout.js?v=cf9263d7eb';
-import { needsResume, playbackSession } from './audio.js?v=cf9263d7eb';
-import { esc, rich } from './playbook_text.js?v=cf9263d7eb';
-import { parseReel } from './reel.js?v=cf9263d7eb';
-import { Fm1Sim } from './engine.js?v=cf9263d7eb';
-import { createBootPreview } from './boot-preview.js?v=cf9263d7eb';
+import { BTN, ENC, KEYS, B, HeldSet, keyEvent, contextMenuLatches } from './controls.js?v=84e97b175f';
+import { LAYOUTS, DECO_CLASS } from './layout.js?v=84e97b175f';
+import { needsResume, playbackSession } from './audio.js?v=84e97b175f';
+import { esc, rich } from './playbook_text.js?v=84e97b175f';
+import { parseReel } from './reel.js?v=84e97b175f';
+import { Fm1Sim } from './engine.js?v=84e97b175f';
+import { createBootPreview } from './boot-preview.js?v=84e97b175f';
 import {
   CHAPTERS, WORKFLOW_STEPS, LEGENDS, CONTROL_INFO, GRIND_STYLES, TRACK_ROLES, SOUND_MODELS, SYMPTOMS, GRIND_PARAMS,
   STEP_TOOLS, LOCK_COMPARE, LIVE_CARDS, SLOT_VS_VAR, MEMORY, HW_NOTE, PRACTICE, INTRO, RULES, tr,
-} from './playbook_data.js?v=cf9263d7eb';
+} from './playbook_data.js?v=84e97b175f';
 
 const $ = id => document.getElementById(id);
 const L = (de, en) => ({ de, en });
@@ -521,7 +521,7 @@ function endIntro() {
 let reel = null, reelPos = -1, reelT0 = 0;
 const reelFb = new Uint16Array(240 * 240);
 if (window.DecompressionStream)
-  fetch('reel.bin.gz?v=cf9263d7eb')
+  fetch('reel.bin.gz?v=84e97b175f')
     .then(r => r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : Promise.reject())
     .then(b => { reel = parseReel(b); reelT0 = performance.now(); })
     .catch(() => { /* no reel: the screen stays dark until the power is on */ });
@@ -540,7 +540,7 @@ function reelTick(now) {
 }
 
 // ---- power
-const wasmBytes = fetch('fm1sim.wasm?v=cf9263d7eb').then(r => {
+const wasmBytes = fetch('fm1sim.wasm?v=84e97b175f').then(r => {
   if (!r.ok) throw new Error(`fm1sim.wasm: HTTP ${r.status}`);
   return r.arrayBuffer();
 });
@@ -580,7 +580,7 @@ async function powerOn() {
     playbackSession(navigator);
     ctx = new AudioContext({ sampleRate: 44100, latencyHint: 'interactive' });
     const resumed = ctx.resume();
-    await ctx.audioWorklet.addModule('worklet.js?v=cf9263d7eb');
+    await ctx.audioWorklet.addModule('worklet.js?v=84e97b175f');
     const wasm = await wasmBytes;
     node = new AudioWorkletNode(ctx, 'fm1', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm, sectors: [] } });
     node.port.onmessage = e => {
