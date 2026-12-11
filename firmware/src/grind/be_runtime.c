@@ -474,9 +474,7 @@ static gm_result be_submit_cfg(uint8_t track, uint8_t layers, const gm_config *p
         be_events_known = 0;                              /* (the build has not read the events yet: it will see any new one) */
         be_pend.layers = layers;
         if (gmrt.ctl.stage_state == GM_STAGE_FREE) {
-            cue.q_gm = 0;                                 /* (the older stage is gone: nothing waits for a boundary) */
-            if (!cue.q_slot && !cue.q_var)
-                cue.now = 0;                              /* (nor for the next step a replaced STEP request asked for) */
+            gm_cue_release_isr();                         /* (the older stage is gone: nothing waits for a boundary, nor for its next step) */
         }
     }
     fm1_irq_on();

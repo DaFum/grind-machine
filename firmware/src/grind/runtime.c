@@ -57,6 +57,15 @@ static struct {
     uint8_t kind, track, layers, valid;
 } gm_note;
 
+/* GRIND gives up the cue queue (a request replaced or dropped, STOP, an invalidating edit): the boundary it asked for goes with
+ * it. cue.now is the boundary of whoever owns the queue: a native slot or variation cue keeps its own. IRQ off or in the ISR. */
+static void gm_cue_release_isr(void)
+{
+    cue.q_gm = 0;
+    if (!cue.q_slot && !cue.q_var)
+        cue.now = 0;
+}
+
 static void gm_runtime_reset(void)
 {
     memset(&gm_note, 0, sizeof gm_note);
@@ -79,7 +88,7 @@ static void gm_stage_touch_isr(void)
 {
     gm_ctl_native_edit(&gmrt.ctl);
     if (gmrt.ctl.stage_state != GM_STAGE_READY && gmrt.ctl.stage_state != GM_STAGE_READING)
-        cue.q_gm = 0;
+        gm_cue_release_isr();
 }
 /* A native write of a step happened (or is about to): a candidate made from the old pattern is dropped, and so is the
  * undo, which would put back bytes the edit has replaced (a recorded hit, a manual step stand). One invalidation per
@@ -111,7 +120,7 @@ static void gm_runtime_stop(void)
 {
     gmrt.scratch = 0;                                     /* (STOP / CUT ends a session import too: its next DATA or COMMIT is refused; one byte, ISR or main loop) */
     gm_ctl_cancel(&gmrt.ctl);
-    cue.q_gm = 0;
+    gm_cue_release_isr();
 }
 static void gm_runtime_cancel(void)
 {
@@ -278,7 +287,7 @@ static gm_result gm_runtime_submit(const gm_config *c, gm_boundary at, gm_reques
     fm1_irq_off();
     v = gm_ctl_submit(&gmrt.ctl, &r);
     if (v == GM_OK && gmrt.ctl.stage_state == GM_STAGE_FREE)
-        cue.q_gm = 0;                                     /* (the older stage is gone: nothing waits for a boundary) */
+        gm_cue_release_isr();                             /* (the older stage is gone: nothing waits for a boundary, nor for its next step) */
     fm1_irq_on();
     return v;
 }
@@ -360,8 +369,7 @@ static void gm_runtime_poll(void)
             gmrt.ctl.status = GM_STALE;
         } else if (song.playing) {
             cue.q_gm = 1;
-            if (r.at == GM_BOUNDARY_STEP)
-                cue.now = 1;
+            cue.now = (r.at == GM_BOUNDARY_STEP) ? 1u : 0u;   /* (the boundary of THIS request: a replaced STEP request leaves none behind) */
         } else {
             gm_runtime_commit();                          /* stopped: nothing to wait for, under the guard */
         }

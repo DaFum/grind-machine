@@ -209,8 +209,16 @@ class ContractAgainstSource(unittest.TestCase):
         have = git_tree('HEAD', 'firmware')
         if have is None:
             self.skipTest('SKIPPED, firmware tree not verified: git cannot resolve HEAD:firmware here')
-        self.assertEqual(have, C['preview']['firmware_tree'],
-                         'firmware/ differs from the documented baseline: re-review the manuals, playbooks and contract')
+        reviewed = {C['preview']['firmware_tree']} | {r['tree'] for r in C['preview'].get('reviewed_firmware_trees', [])}
+        self.assertIn(have, reviewed,
+                      'firmware/ differs from the documented baseline and from every reviewed tree: re-review the manuals, '
+                      'playbooks and contract, then record the tree with its review in reviewed_firmware_trees')
+
+    def test_reviewed_trees_carry_a_change_and_a_review_note(self):
+        for r in C['preview'].get('reviewed_firmware_trees', []):
+            self.assertRegex(r['tree'], r'^[0-9a-f]{40}$')
+            self.assertTrue(r['change'].strip() and r['review'].strip(), r)
+            self.assertNotEqual(r['tree'], C['preview']['firmware_tree'])
 
     def test_baseline_commit_has_the_documented_firmware_tree(self):
         have = git_tree(C['preview']['commit_full'], 'firmware')

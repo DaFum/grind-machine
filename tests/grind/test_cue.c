@@ -327,6 +327,193 @@ static void song_refuses(void)
     check("cue: a running song and a bar boundary are refused, nothing queued", ok);
 }
 
+
+/* ---- EH01.1 (IER-001): the boundary of a request is the one of the request that is published ---------------------- */
+/* Which block the pattern first changes in, and how often, from block `from` to `to` (the loop's own blocks). */
+static void watch(uint32_t from, uint32_t to, uint32_t *first, uint32_t *changes)
+{
+    uint32_t i, last = sig();
+    *first = 0xFFFFFFFFu;
+    *changes = 0;
+    for (i = from; i < to; i++) {
+        play_blocks(1);
+        if (sig() != last) {
+            if (*first == 0xFFFFFFFFu)
+                *first = i;
+            (*changes)++;
+            last = sig();
+        }
+    }
+}
+/* the pattern style b gives when it is requested from style a at the pattern's end (the oracle: an undisturbed run) */
+static uint32_t expected_after(uint8_t a, uint8_t b)
+{
+    uint32_t o, n;
+    (void)switch_block(a, b, &o, &n, LOOP_BLOCKS + 40u);
+    return n;
+}
+#define FAR 700u                                                              /* (inside the first loop, far from its end) */
+static void start_far_from_end(uint32_t *old)
+{
+    gm_pattern p;
+    starts();
+    fresh();
+    gm_factory_pattern(1, &p);
+    assert(gm_native_publish(&p) == GM_OK);
+    *old = sig();
+    transport_req = 1;
+    play_blocks(FAR);
+}
+
+/* CUE-EH01-01: a STEP request is staged, an END request replaces it: the END request commits at the pattern end, once */
+static void step_replaced_by_end(void)
+{
+    uint32_t old, want3, want2, first, changes, ok = 1;
+    want3 = expected_after(1, 3);
+    want2 = expected_after(1, 2);
+    start_far_from_end(&old);
+    ok &= submit(2, GM_BOUNDARY_STEP) == GM_OK;
+    play_blocks(1);
+    ok &= cue.q_gm == 1 && cue.now == 1 && sig() == old && gm_runtime_commits() == 0u;   /* STEP is staged, not committed */
+    ok &= submit(3, GM_BOUNDARY_PATTERN) == GM_OK;
+    play_blocks(1);
+    ok &= cue.q_gm == 1;                                                      /* the END request is the staged one */
+    ok &= cue.now == 0;                                                       /* ... and owns the boundary: the pattern end */
+    watch(FAR + 2u, LOOP_BLOCKS + 40u, &first, &changes);
+    ok &= changes == 1u && first >= BOUNDARY / CTL - 1u && first <= BOUNDARY / CTL + 1u;
+    ok &= gm_runtime_commits() == 1u && sig() == want3 && sig() != want2 && sig() != old;
+    check("cue EH01-01: a STEP request replaced by an END request commits once, at the pattern end, as the END request", ok);
+    if (!ok)
+        printf("     now=%u q_gm=%u commits=%u first block %u (boundary block %u) changes %u\n", cue.now, cue.q_gm,
+               gm_runtime_commits(), first, BOUNDARY / CTL, changes);
+}
+
+/* CUE-EH01-02: the STEP candidate is dropped by a manual step edit; an END request made after it keeps a KEEP cell and
+ * starts from the edited pattern, at the pattern end */
+static void step_invalidated_then_end(void)
+{
+    uint32_t old, edited, first, changes, ok = 1, k = 3, s = 5;
+    uint8_t kept;
+    start_far_from_end(&old);
+    ok &= submit(2, GM_BOUNDARY_STEP) == GM_OK;
+    play_blocks(1);
+    ok &= cue.q_gm == 1 && cue.now == 1;
+    gm_touch();                                                               /* a guarded manual edit of one cell */
+    trk[k].step[s].on = (uint8_t)!trk[k].step[s].on;
+    kept = trk[k].step[s].on;
+    edited = sig();
+    gm_keep_set(k, s, 1);                                                     /* ... which the player keeps */
+    ok &= cue.q_gm == 0;                                                      /* the candidate is gone */
+    ok &= submit(3, GM_BOUNDARY_PATTERN) == GM_OK;
+    play_blocks(2);
+    ok &= cue.q_gm == 1 && cue.now == 0;
+    watch(FAR + 3u, LOOP_BLOCKS + 40u, &first, &changes);
+    ok &= changes == 1u && first >= BOUNDARY / CTL - 1u && first <= BOUNDARY / CTL + 1u;
+    ok &= gm_runtime_commits() == 1u && sig() != edited;
+    ok &= trk[k].step[s].on == kept;                                          /* the kept cell survived the generator */
+    check("cue EH01-02: STEP dropped by an edit, then END: commits at the pattern end, the KEEP cell survives", ok);
+    if (!ok)
+        printf("     now=%u q_gm=%u commits=%u first block %u (boundary block %u)\n", cue.now, cue.q_gm, gm_runtime_commits(), first,
+               BOUNDARY / CTL);
+}
+
+/* CUE-EH01-03: the reverse: an END request replaced by a STEP request commits at the next step */
+static void end_replaced_by_step(void)
+{
+    uint32_t old, want2, first, changes, ok = 1;
+    want2 = expected_after(1, 2);
+    start_far_from_end(&old);
+    ok &= submit(3, GM_BOUNDARY_PATTERN) == GM_OK;
+    play_blocks(1);
+    ok &= cue.q_gm == 1 && cue.now == 0;
+    ok &= submit(2, GM_BOUNDARY_STEP) == GM_OK;
+    play_blocks(1);
+    ok &= cue.q_gm == 1 && cue.now == 1;
+    watch(FAR + 2u, FAR + 2u + START[1] / CTL + 4u, &first, &changes);
+    ok &= changes == 1u && first < FAR + 2u + START[1] / CTL + 3u;           /* within about one step */
+    ok &= gm_runtime_commits() == 1u && sig() == want2;
+    check("cue EH01-03: an END request replaced by a STEP request commits at the next step, as the STEP request", ok);
+}
+
+/* CUE-EH01-04: a native cue owns the boundary: GRIND does not overwrite its cue.now, waits, then uses its own boundary */
+static void native_owner_keeps_now(void)
+{
+    uint32_t old, ok = 1, first, changes;
+    start_far_from_end(&old);
+    cue.q_var = 1;                                                            /* a native variation cue, at the next step */
+    cue.now = 1;
+    ok &= submit(3, GM_BOUNDARY_PATTERN) == GM_OK;
+    play_blocks(1);
+    ok &= cue.now == 1 && cue.q_gm == 0 && gm_runtime_commits() == 0u;       /* untouched, and the request waits */
+    cue.q_var = 0;                                                            /* the native cue is gone ... */
+    cue.now = 0;
+    play_blocks(2);
+    ok &= cue.q_gm == 1 && cue.now == 0;                                      /* ... the request is admitted with its own boundary */
+    watch(FAR + 3u, LOOP_BLOCKS + 40u, &first, &changes);
+    ok &= changes == 1u && first >= BOUNDARY / CTL - 1u && first <= BOUNDARY / CTL + 1u && gm_runtime_commits() == 1u;
+    check("cue EH01-04: a native cue keeps its own boundary; the request waits and then uses its own", ok);
+}
+
+/* CUE-EH01-06: poll alone sets the boundary of the request it admits. A stale cue.now (nothing released it: no native owner, no
+ * request staged) must not turn an END request into a next-step one; this is the line no release path covers */
+static void poll_owns_boundary(void)
+{
+    uint32_t old, first, changes, ok = 1;
+    start_far_from_end(&old);
+    ok &= submit(3, GM_BOUNDARY_PATTERN) == GM_OK;
+    cue.now = 1;                                                              /* left behind by something that did not release it */
+    play_blocks(2);
+    ok &= cue.q_gm == 1 && cue.now == 0;                                      /* admitted with ITS boundary: the pattern end */
+    watch(FAR + 2u, LOOP_BLOCKS + 40u, &first, &changes);
+    ok &= changes == 1u && first >= BOUNDARY / CTL - 1u && first <= BOUNDARY / CTL + 1u && gm_runtime_commits() == 1u;
+    check("cue EH01-06: an END request admitted over a stale cue.now commits at the pattern end", ok);
+    if (!ok)
+        printf("     now=%u q_gm=%u commits=%u first %u (boundary block %u) changes %u\n", cue.now, cue.q_gm, gm_runtime_commits(), first, BOUNDARY / CTL, changes);
+}
+
+/* CUE-EH01-05: STOP, CUT (the pattern changes under the request), a KEEP change and a stale stage: nothing stale commits and
+ * a later END request does not inherit the next-step boundary of a STEP request that was cancelled */
+static void cancellation_leaves_no_step_mode(void)
+{
+    uint32_t old, first, changes, ok = 1, round;
+    for (round = 0; round < 3u; round++) {
+        start_far_from_end(&old);
+        ok &= submit(2, GM_BOUNDARY_STEP) == GM_OK;
+        play_blocks(1);
+        ok &= cue.q_gm == 1 && cue.now == 1;
+        if (round == 0) {                                                     /* STOP */
+            transport_req = 2;
+            play_blocks(2);
+            transport_req = 1;
+            play_blocks(FAR);
+        } else if (round == 1) {                                              /* a KEEP change */
+            fm1_irq_off();
+            gm_keep_set(2, 4, !gm_keep_get(2, 4));
+            fm1_irq_on();
+            play_blocks(1);
+        } else {                                                              /* a context change (a cue / load pattern) */
+            fm1_irq_off();
+            gm_context_isr();
+            fm1_irq_on();
+            play_blocks(1);
+        }
+        ok &= cue.q_gm == 0 && gm_runtime_commits() == 0u && sig() == old;   /* nothing stale commits */
+        ok &= submit(3, GM_BOUNDARY_PATTERN) == GM_OK;
+        play_blocks(2);
+        ok &= cue.q_gm == 1 && cue.now == 0;                                  /* no stale STEP mode */
+        watch(FAR + 4u, round == 0u ? LOOP_BLOCKS + FAR + 60u : LOOP_BLOCKS + 40u, &first, &changes);   /* (blocks played: FAR + 4) */
+        ok &= changes == 1u && gm_runtime_commits() == 1u;
+        if (round != 0u)
+            ok &= first >= BOUNDARY / CTL - 1u && first <= BOUNDARY / CTL + 1u;
+        if (!ok) {
+            printf("     round %u: now=%u q_gm=%u commits=%u first %u changes %u\n", round, cue.now, cue.q_gm,
+                   gm_runtime_commits(), first, changes);
+            break;
+        }
+    }
+    check("cue EH01-05: STOP, a KEEP change and a context change leave no stale commit and no inherited STEP boundary", ok);
+}
+
 /* the early hit of the outgoing pattern's step 0 (micro -50, played in its last step) must not cross the replacement */
 static uint32_t hits_between(uint32_t ti, uint32_t from, uint32_t to)
 {
@@ -383,6 +570,12 @@ int main(void)
     stopped_publishes_at_once();
     native_cue_wins();
     song_refuses();
+    step_replaced_by_end();
+    step_invalidated_then_end();
+    end_replaced_by_step();
+    native_owner_keeps_now();
+    cancellation_leaves_no_step_mode();
+    poll_owns_boundary();
     early_micro_blocked();
     printf("test_cue: %s\n", fails ? "FAILED" : "all passed");
     return fails ? 1 : 0;
