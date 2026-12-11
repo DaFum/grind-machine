@@ -21,6 +21,7 @@ static void gm_touch_isr(void);
 static void gm_ui_sync_sel(void);
 static void gm_context_isr(void);
 static void gm_runtime_stop(void);
+static void gm_cue_native_wins_isr(void);
 static int gm_runtime_commit(void);
 static void gm_runtime_cancel(void);
 static void be_events_changed_isr(uint32_t track, uint32_t step);   /* a parameter lock / motion event was added (IRQ off) */

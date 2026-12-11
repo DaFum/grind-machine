@@ -66,6 +66,18 @@ static void gm_cue_release_isr(void)
         cue.now = 0;
 }
 
+/* A native slot or variation cue is being queued (project.c cue_queue, the IRQ off): one owner of the queue. A GRIND request
+ * staged for a boundary is the older one: it is dropped, visibly (NOT APPLIED, as a native cue that comes while a request is
+ * built), with its boundary; the native cue is admitted with its own. */
+static void gm_cue_native_wins_isr(void)
+{
+    if (!cue.q_gm)
+        return;
+    gm_ctl_cancel(&gmrt.ctl);
+    gmrt.ctl.status = GM_STALE;
+    gm_cue_release_isr();                                 /* (the native cue is not queued yet: cue.now goes with the request) */
+}
+
 static void gm_runtime_reset(void)
 {
     memset(&gm_note, 0, sizeof gm_note);

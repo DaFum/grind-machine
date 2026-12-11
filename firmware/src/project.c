@@ -1581,7 +1581,9 @@ static void cue_file_out(void)
 static void cue_cancel(void)
 {
     fm1_irq_off();
-    cue.q_slot = cue.q_var = cue.now = 0;
+    CUE_NATIVE_NOW_CLEAR();   /* (the stores in the order of the chain it replaces: now, variation, slot) */
+    cue.q_var = 0;
+    cue.q_slot = 0;
     fm1_irq_on();
     cue_poll();
     cue.stg = STG_NONE;
@@ -1617,7 +1619,9 @@ static void cue_poll(void)
         int32_t ld = proj_loaded();
         if (ld >= 0 && !cue_out_fits(&var_buf[var_play], cue.stg == STG_COPY ? cue.stg_var : 0u)) {
             fm1_irq_off();
-            cue.q_slot = cue.q_var = cue.now = 0;
+            CUE_NATIVE_NOW_CLEAR();   /* (the stores in the order of the chain it replaces: now, variation, slot) */
+            cue.q_var = 0;
+            cue.q_slot = 0;
             fm1_irq_on();
             cue.stg = STG_NONE;
             e = CUE_E_FULL;
@@ -1845,7 +1849,9 @@ static int cue_queue(uint32_t qs, uint32_t qv)
 #if !GRIND_NATIVE
     fm1_irq_off();
 #endif
-    cue.q_slot = cue.q_var = cue.now = 0;
+    CUE_NATIVE_NOW_CLEAR();   /* (the stores in the order of the chain it replaces: now, variation, slot) */
+    cue.q_var = 0;
+    cue.q_slot = 0;
     fm1_irq_on();
     r = cue_stage(s, v);
     if (r == CUE_E_SAME)
@@ -1855,6 +1861,9 @@ static int cue_queue(uint32_t qs, uint32_t qv)
         return r;
     }
     fm1_irq_off();
+#if GRIND_NATIVE
+    gm_cue_native_wins_isr();                         /* (valid and newer: a staged GRIND request gives way, visibly) */
+#endif
     cue.q_slot = (uint8_t)qs;
     cue.q_var = (uint8_t)qv;
     fm1_irq_on();
@@ -1911,7 +1920,9 @@ static int cue_slot(uint32_t s)
 #if !GRIND_NATIVE
         fm1_irq_off();
 #endif
-        cue.q_slot = cue.q_var = cue.now = 0;         /* the playing slot: nothing queued */
+        CUE_NATIVE_NOW_CLEAR();   /* (the stores in the order of the chain it replaces: now, variation, slot) */
+        cue.q_var = 0;
+        cue.q_slot = 0;                   /* the playing slot: nothing queued */
         fm1_irq_on();
         return 0;
     }
@@ -1947,7 +1958,7 @@ static int cue_var(uint32_t v)
         fm1_irq_off();
 #endif
         cue.q_var = 0;
-        cue.now = 0;
+        CUE_NATIVE_NOW_CLEAR();
         fm1_irq_on();
         return 0;
     }
