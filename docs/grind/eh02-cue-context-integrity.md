@@ -16,8 +16,9 @@ checks printed `ok`. No new gate or workflow: the Host Upstream lane runs this s
 audio ISR could publish it after the outgoing slot was written back and before the LOAD replaced the live project: the pattern
 was in no slot. `EH02-02` injects the ISR (`host_irq_hook`) at each of the first 14 IRQ-on points of a LOAD; on `main` the
 published pattern was lost at the 2nd and 3rd. Fix (`GRIND_NATIVE` builds only): `cue_cancel_context()` drops the native cue and
-calls `gm_runtime_stop()` in one IRQ-off section, before the writeback. An ISR publication before the writeback is filed into
-the slot (still checked by the test); after it, none can happen. A refused LOAD (empty slot) drops the request too, as it
+calls `gm_runtime_stop()` in one IRQ-off section, before the writeback. With the fix the request is gone before the first IRQ-on, so all 14 iterations of `EH02-02` check the cancellation
+(no publication, commit counter unchanged); the filed-pattern comparison is only reached on the baseline, where the request
+still publishes (before the writeback it is filed, after it the pattern is lost, which is what turns the test red). A refused LOAD (empty slot) drops the request too, as it
 already dropped a queued native cue. A mutant that stops the request after the IRQ comes back on is equivalent (the
 publication then precedes the writeback) and is not distinguishable by the filed-or-not invariant; removing the stop is caught.
 
