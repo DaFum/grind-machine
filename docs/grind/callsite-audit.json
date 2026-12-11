@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "0903866f9ea15623eff051ccd4385ca91a4c6484",
+  "firmware_tree": "f7cb56212a2fe7802e0655f5c768850a8debf62e",
   "integration_points": [
     {
       "area": "sequencer",
@@ -83,8 +83,8 @@
       "symbol": "cue_queue",
       "owner": "main loop; stage before arming under IRQ mask",
       "callers": [
-        "firmware/src/project.c:1952",
-        "firmware/src/project.c:1988"
+        "firmware/src/project.c:1974",
+        "firmware/src/project.c:2010"
       ]
     },
     {
@@ -308,7 +308,7 @@
         "firmware/src/editor_backup.c:182",
         "firmware/src/project.c:870",
         "firmware/src/project.c:1152",
-        "firmware/src/project.c:2452"
+        "firmware/src/project.c:2474"
       ]
     },
     {
@@ -324,10 +324,10 @@
         "firmware/src/project.c:958",
         "firmware/src/project.c:973",
         "firmware/src/project.c:1026",
-        "firmware/src/project.c:2105",
         "firmware/src/project.c:2127",
-        "firmware/src/project.c:2515",
-        "firmware/src/project.c:2597"
+        "firmware/src/project.c:2149",
+        "firmware/src/project.c:2537",
+        "firmware/src/project.c:2619"
       ]
     },
     {
@@ -566,7 +566,7 @@
       "symbol": "gm_cue_native_wins_isr",
       "owner": "main loop with the IRQ off (project.c cue_queue, a valid native slot or variation cue about to be queued); one owner of the cue queue: a staged GRIND request (q_gm) is cancelled, visibly (GM_STALE), and its boundary (cue.now) goes with it",
       "callers": [
-        "firmware/src/project.c:1888"
+        "firmware/src/project.c:1910"
       ]
     },
     {

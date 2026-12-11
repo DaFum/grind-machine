@@ -28,6 +28,11 @@
         "tree": "0903866f9ea15623eff051ccd4385ca91a4c6484",
         "change": "EH02: a LOAD ends a staged GRIND request in the same IRQ-off section as the native cue it drops (GRIND_NATIVE builds only)",
         "review": "the manuals describe a LOAD as replacing the live project; they do not describe a staged GRIND request surviving it, so no document text changes. Not a published preview."
+      },
+      {
+        "tree": "f7cb56212a2fe7802e0655f5c768850a8debf62e",
+        "change": "EH02 final: a native slot or variation cue re-checks its capacity when a GRIND request published while it was staged (GRIND_NATIVE builds only); the LOAD cancellation as above",
+        "review": "the manuals describe a cue as refused when the variations do not fit; the change refuses at the key press where the cue used to be refused at the boundary, so no document text changes. Not a published preview."
       }
     ]
   },
