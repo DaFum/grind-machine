@@ -3203,6 +3203,7 @@ static void cue_eh03_followup(void)
  * (storage.c's st_buf on the target), STOP leaves it there for cue_poll, and every storage caller overwrites st_buf: the main
  * loop's deferred saves (settings, MIDI LEARN, user presets) run once stopped. They must file the snapshot first. */
 enum { R5_SET, R5_LEARN, R5_UPR, R5_REN, R5_N, R5_NONE = R5_N };
+static int r05_dirty_rename;                          /* the control: the rename target is the unsaved loaded slot (RAM only) */
 enum { R5_PLAIN, R5_FAIL, R5_IRQ };                   /* the storage fails / the ISR publishes between cue_poll and the save */
 static void r05_arm(uint32_t consumer)                /* a save left for the STOP, its content different from what is stored */
 {
@@ -3227,8 +3228,10 @@ static int r05_saved(uint32_t consumer)               /* the deferred save was w
         return persist_saved.magic == PERSIST_MAGIC;
     if (consumer == R5_LEARN)
         return memcmp(&ml_saved, &none, sizeof none) != 0;
-    if (consumer == R5_REN)
-        return !memcmp(proj_slot[0].name, "RENAMED", 7);
+    if (consumer == R5_REN) {                         /* the flash record of the clean target slot (3) carries the name */
+        static project_t fl;
+        return st_load(OBJ_PROJECT0 + 3u, &fl, sizeof fl) == (int)sizeof fl && !memcmp(fl.name, "RENAMED", 7);
+    }
     return upr_pending == 0;
 }
 static void r05_isr_publish(void)                     /* the ISR's block that publishes the cue, and the STOP behind it */
@@ -3275,20 +3278,22 @@ static int r05_cell(uint32_t kind, uint32_t consumer, uint32_t mode)
         stop();
     if (mode == R5_FAIL)
         host_fail_at = 0;                             /* the storage fails on its first erase / program */
-    if (consumer == R5_REN)
-    {
+    if (consumer == R5_REN) {
         ui.msg[0] = 0;
-        project_rename(0, "RENAMED");               /* (a user's rename: stopped, no cancel of its own) */
-        rename_failed = str_eq(ui.msg, "SAVE ERROR") || str_eq(ui.msg, "RENAMED (SAVE TO KEEP)");   /* (not "RENAMED") */
-    }
-    else
+        project_rename(r05_dirty_rename ? 0u : 3u, "RENAMED");   /* (a user's rename: stopped, no cancel of its own) */
+        rename_failed = str_eq(ui.msg, "SAVE ERROR") && host_fail_at == -1;   /* the injected fault was consumed by this save */
+        if (r05_dirty_rename)
+            OK(str_eq(ui.msg, "RENAMED (SAVE TO KEEP)"));   /* unsaved edits: the name stays in RAM, flash untouched */
+    } else
         settings_poll();                              /* the deferred save: stopped, before the next cue_poll */
     host_fail_at = -1;
     cue_poll();
     OK(sn_record_is(0, keep_st, keep_tm));            /* the outgoing pattern is filed whole */
-    if (consumer != R5_NONE) {
+    if (consumer != R5_NONE && !r05_dirty_rename) {
+        if (mode == R5_FAIL && consumer == R5_REN)
+            OK(rename_failed);                        /* "SAVE ERROR", and the injected fault was this save's */
         if (mode == R5_FAIL)
-            OK(consumer == R5_REN ? rename_failed : !r05_saved(consumer));   /* a failed save is not reported as written */
+            OK(!r05_saved(consumer));                 /* a failed save is not reported as written; a rename leaves the prior flash record */
         else
             OK(r05_saved(consumer));                  /* the save itself happened: it is deferred, not dropped */
     }
@@ -3307,6 +3312,9 @@ static void cue_eh03_r05(void)
                 snprintf(what, sizeof what, "cue EH03-R05: %s switch, %s, then %s: the outgoing pattern is filed whole, %s", KN[kind], MN[m], CN[c], m == R5_FAIL ? "the failed save is not reported as written" : "the save itself is written");
                 check(what, r05_cell(kind, c, m));
             }
+    r05_dirty_rename = 1;                             /* the dirty rename: RAM only, the outgoing pattern still whole */
+    check("cue EH03-R05: control, a copy switch and STOP, then a rename of the unsaved slot (RAM only): the outgoing pattern is filed whole", r05_cell(STG_COPY, R5_REN, R5_PLAIN));
+    r05_dirty_rename = 0;
     for (kind = STG_VAR; kind <= STG_SLOT; kind++) {
         char what[200];
         snprintf(what, sizeof what, "cue EH03-R05: control, %s switch and STOP with no save waiting: the outgoing pattern is filed whole", KN[kind]);

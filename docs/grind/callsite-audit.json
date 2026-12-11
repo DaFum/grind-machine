@@ -97,6 +97,10 @@
         "firmware/src/project.c:1729",
         "firmware/src/project.c:1980",
         "firmware/src/project.c:1991",
+        "firmware/src/project.c:2255",
+        "firmware/src/project.c:2285",
+        "firmware/src/project.c:2643",
+        "firmware/src/project.c:2732",
         "firmware/src/ui_input.c:1320"
       ]
     },
@@ -359,7 +363,9 @@
       "callers": [
         "firmware/src/project.c:763",
         "firmware/src/project.c:1621",
-        "firmware/src/project.c:1685"
+        "firmware/src/project.c:1652",
+        "firmware/src/project.c:1685",
+        "firmware/src/project.c:1693"
       ]
     },
     {
@@ -369,7 +375,8 @@
       "owner": "main loop; unpacks the incoming variation into staged steps",
       "callers": [
         "firmware/src/project.c:1424",
-        "firmware/src/project.c:1470"
+        "firmware/src/project.c:1470",
+        "firmware/src/project.c:1637"
       ]
     },
     {

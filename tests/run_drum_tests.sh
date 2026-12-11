@@ -161,8 +161,10 @@ n=$(grep -c "^ok .*cue IER-002:" "$OUT/cue_test_native.txt" || true)
 [ "$n" -ge 4 ] || { echo "FAIL  cue_test_native ran $n IER-002 checks, 4 are required"; exit 1; }
 n=$(grep -c "^ok .*cue EH02-0" "$OUT/cue_test_native.txt" || true)
 [ "$n" -ge 4 ] || { echo "FAIL  cue_test_native ran $n EH02 checks, 4 are required"; exit 1; }
-n=$(grep -c "^ok .*cue EH03-" "$OUT/cue_test_native.txt" || true)
-[ "$n" -ge 20 ] || { echo "FAIL  cue_test_native ran $n EH03 checks, 20 are required"; exit 1; }
+n=$(grep "^ok .*cue EH03-" "$OUT/cue_test_native.txt" | grep -vc "EH03-R05:" || true)
+[ "$n" -ge 24 ] || { echo "FAIL  cue_test_native ran $n EH03 checks (R05 excluded), 24 are required"; exit 1; }
+n=$(grep -c "^ok .*cue EH03-CAP" "$OUT/cue_test_native.txt" || true)
+[ "$n" -ge 7 ] || { echo "FAIL  cue_test_native ran $n EH03-CAP checks, 7 are required"; exit 1; }
 n=$(grep -c "^ok .*cue EH03-R05:" "$OUT/cue_test_native.txt" || true)
 [ "$n" -ge 39 ] || { echo "FAIL  cue_test_native ran $n EH03-R05 checks, 39 are required"; exit 1; }
 tail -1 "$OUT/cue_test_native.txt"
