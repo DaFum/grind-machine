@@ -48,6 +48,11 @@
         "tree": "3152ad64363be1f72a51f5c7027ee215d8b221f0",
         "change": "EH03 review follow-up: a cue's write-back fingerprint is taken only when no edit moved the edit token since the write-back copied the state; a slot switch to a never-used destination variation stores the copy's first state before the live edits (GRIND_NATIVE builds only)",
         "review": "the manuals describe an unsaved slot as one whose live state differs from what is stored and a new variation as starting as a copy; the change makes both hold under a concurrent edit, so no document text changes. Not a published preview."
+      },
+      {
+        "tree": "6a91e563a65241aa247c8b7b21a23f83090640a5",
+        "change": "EH03-R05: the main loop's deferred storage callers (settings, MIDI LEARN, user presets, a slot rename) file a published cue's outgoing pattern before they overwrite the shared staging buffer (GRIND_NATIVE builds only)",
+        "review": "no document describes the staging buffer or the order of a deferred save against a cue's filing; behaviour users can see is unchanged except that the outgoing variation is no longer lost. No document text changes. Not a published preview."
       }
     ]
   },

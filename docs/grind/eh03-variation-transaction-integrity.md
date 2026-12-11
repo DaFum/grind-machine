@@ -137,3 +137,41 @@ Evidence added: `cue_test` Native1 and Native0 all passed (ASan + UBSan); the Na
 **Resource and cost, unresolved.** RAM: +4 B (`wb_tok`) and +2 B (`stg_src`, `out_src`), `GRIND_NATIVE` only; the CI native lane's `RAM .data+.bss`
 line is the measurement and has not been seen. The host instruction counter exists only on the macOS performance lane; locally every cost check is SKIPPED
 (not passed), including the new Native1 ones. Target instruction cost, the worst-case IRQ-off time of the scan and the snapshot, and stack are NOT MEASURED.
+
+## Snapshot ownership (EH03-R05)
+
+Revalidated against `0084f687`. **Confirmed.** `cue_stage_t` is `st_buf` on the target (`FELUCCA_FLASH`). A switch leaves its outgoing
+state there from the boundary until `cue_poll` files it (`cue_file_out`), and since EH03 a copy's snapshot depends on it too. STOP
+(`cue_stop`) clears the queue but not a published `cue.done` / `cue.out`. Every `st_load` / `st_save` / `st_body` overwrites `st_buf`.
+
+**Consumer audit** (every reader or writer of `st_buf`, direct or through storage.c):
+
+| Consumer | Runs | Retires the cue first? |
+|---|---|---|
+| settings save (`settings_save`, deferred to `settings_poll`) | stopped | no: **fixed** (`CUE_OWN`) |
+| MIDI LEARN map (`learn_save`) | stopped | no: **fixed** |
+| user presets (`upr_write`, `preset_user_tick`) | stopped | no: **fixed** |
+| slot rename (`project_rename`) | stopped | no: **fixed** |
+| SAVE (`project_save_go`), `project_discard`, LOAD, PASTE | stopped | yes: `cue_cancel` / `cue_cancel_context` |
+| editor sample END / RENAME, editor backup restore | stopped | yes: `cue_cancel` |
+| BLUETOOTH settings (`bt_st_*`) | stopped | not needed: reads and programs through `st_read` / `st_prog`, never `st_buf` |
+| editor backup read, console | any | not needed: XIP reads, `st_buf` untouched |
+| boot (`persist_boot`, `preset_user_boot`, USR2 / USR3 clamp) | before any cue | not needed |
+
+**Fix.** Explicit ownership instead of another buffer: `CUE_OWN()` (`project.c`, `GRIND_NATIVE` only) files a pending outgoing state through
+`cue_poll` before the four storage callers above touch storage. It is a no-op when nothing is pending, and inside `cue_poll`'s own filing
+(which has already taken `cue.done` / `cue.out`). Each caller checks `transport_busy()` first: a switch publishes only while the transport plays,
+so nothing can publish after the check. No permanent buffer, `storage.c` untouched, no ISR change. State: 0 B.
+
+**Tests** (`cue EH03-R05`, `tests/cue_test.c`, 39 checks, `FELUCCA_FLASH=1`, the real `settings_poll` / `project_rename` paths):
+STG_VAR, STG_COPY and STG_SLOT x settings, MIDI LEARN, user presets and rename x (STOP after the publication; the same with the storage failing;
+the ISR publishing and STOP landing at an IRQ-enable point between `cue_poll` and the save), plus 3 controls with no save waiting. Each cell requires the
+outgoing pattern to be the boundary state in the record, a save that is written when storage works, and one not reported as written when it fails.
+Failing first: 27 of 27 consumer cells red without the fix, the 3 controls green. Each of the four `CUE_OWN()` calls removed alone: 9 cells red (all caught).
+The IRQ cell models the interleaving at one IRQ-enable point with the host render; it is not a hook inside `settings_poll`.
+
+**Unchanged:** Native0 (the assembler of the cue test unit is identical to `main`'s, 0 differing lines). Native0 keeps this defect for stored-variation and
+slot switches (it existed before EH03); a shared fix is an owner decision. A failed settings or MIDI LEARN save clears its pending flag and is retried only when the
+content changes again (existing behaviour, not changed here).
+
+**Not measured:** target RAM, flash, stack and cost (no JieLi toolchain here; the host instruction counter exists only on the macOS lane). Independent review: not done.
