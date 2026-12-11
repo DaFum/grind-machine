@@ -22,6 +22,8 @@ static struct {
     volatile uint8_t now;                  /* the same key again: switch at the next step */
 #if GRIND_NATIVE
     volatile uint8_t q_gm;                 /* a staged Grind pattern waits for the boundary (grind/runtime.c) */
+    uint8_t stg_src, out_src;              /* a slot switch to a never-used variation: the staged / switched one is a copy of this variation + 1
+                                            * (1 = the destination's record), 0 none; filed as its first state (project.c cue_file_out) */
 #endif
     uint8_t last[4];                       /* each slot's last-played variation (RAM only; power-on 0) */
     uint16_t b24;                          /* 1/24 beats since PLAY at the last restart, mod B24_WRAP */

@@ -2618,7 +2618,7 @@ static int cap_build(uint32_t target, uint32_t copy, int32_t room)
         return 0;
     return cap_after(copy) == VAR_CAP - (uint32_t)room;
 }
-static uint32_t cap_rev;
+static uint32_t cap_rev, cap_epoch;
 static project_t cap_slots[4];
 static lk_bank_t cap_lk[4];
 static step_t cap_grown[NTRK][NSTEP];
@@ -2688,6 +2688,7 @@ static int cap_cell(uint32_t kind, uint32_t at, int32_t delta)
     gm_keep_set(3, 9, 1);                             /* KEEP and UNDO belong to the pattern that plays: a refused switch leaves them */
     gmrt.undo_ok = 1;
     cap_rev = be_sx_rev;
+    cap_epoch = be_sx_epoch;
     memcpy(cap_slots, proj_slot, sizeof cap_slots);
     memcpy(cap_lk, lk_slot, sizeof cap_lk);
     if (at == CAP_END) {                              /* the pattern's last step: the polls that remain are skipped below */
@@ -2711,7 +2712,7 @@ static int cap_cell(uint32_t kind, uint32_t at, int32_t delta)
         OK(cap_live_is_grown());                      /* every edited cell and the timing still live */
         OK(!memcmp(live_bank(), &before, sizeof before));
         OK(str_eq(ui.msg, "VARIATIONS FULL"));
-        OK(gm_keep_get(3, 9) == 1 && gmrt.undo_ok == 1 && be_sx_rev == cap_rev);   /* TX-04: KEEP, UNDO, the session revision */
+        OK(gm_keep_get(3, 9) == 1 && gmrt.undo_ok == 1 && be_sx_rev == cap_rev && be_sx_epoch == cap_epoch);   /* TX-04: KEEP, UNDO, the session token (epoch and revision) */
         OK(!memcmp(cap_slots, proj_slot, sizeof cap_slots) && !memcmp(cap_lk, lk_slot, sizeof cap_lk));   /* TX-09: nothing else touched */
         for (i = 0; i < 400u; i++)                    /* a slot's fade recovers: no stuck fade, no silence */
             run_blk();
@@ -2723,6 +2724,7 @@ static int cap_cell(uint32_t kind, uint32_t at, int32_t delta)
             OK(cap_entry_is_grown(live_bank(), copy));    /* the new variation starts as that copy */
         OK(!str_eq(ui.msg, "VARIATIONS FULL"));
         OK(gm_keep_get(3, 9) == 0 && gmrt.undo_ok == 0);   /* TX-05: the context changed: KEEP and UNDO went with the old pattern */
+        OK(be_sx_epoch != cap_epoch);                      /* ... and a session token from before is stale (the epoch moved) */
     }
     stop();
     return (int)ok;
@@ -3064,6 +3066,219 @@ static void cue_eh03_tx(void)
     check("cue EH03-TX-02: a LOAD while a copy cue waits files the old project's live edit into the old project only and leaves the new one its record", tx_load_cell());
     check("cue EH03-TX-08: A, B (a copy), A, B, A with an edit each: every variation keeps exactly its own edits", tx_repeat_cell());
 }
+
+/* ---- EH03 follow-up (independent review, EH03-R01 .. R04) */
+/* R01: the clean baseline of a cue's write-back is the state the write-back stored. An edit that lands between the write-back and
+ * the fingerprint (a recorded hit: the audio ISR, in the window where cue_poll runs with the IRQ on) must leave the slot unsaved. */
+static void hook_rec_once(void)
+{
+    host_irq_hook = 0;
+    song.rec |= 1u << 7;
+    input_hit(&trk[7], 127u);
+    song.rec &= (uint8_t)~(1u << 7);
+}
+static int clean_fp_cell(int record_in_window)
+{
+    static step_t before[NTRK][NSTEP];
+    uint32_t ok = 1, k, i, n = 0;
+    pattern_slot(16, 2);
+    var_make(41, 200);
+    OK(var_put(live_bank(), 2, VSP, VTM) >= 0);
+    project_save(0);
+    OK(cue_var(1) == 0 && var_cur == 1u);
+    project_save(0);                                  /* the slot is saved and clean, variation 2 playing */
+    OK(!slot_dirty(0));
+    play();
+    for (i = 0; i < 30u; i++) {
+        run_blk();
+        cue_poll();
+    }
+    OK(cue_var(2) == 0);
+    OK(sn_switch_unfiled(2u));
+    for (k = 0; k < NTRK; k++)
+        memcpy(before[k], trk[k].step, sizeof before[k]);
+    if (record_in_window)
+        host_irq_hook = hook_rec_once;                /* the first IRQ release in cue_poll is the write-back's */
+    cue_poll();
+    host_irq_hook = 0;
+    if (record_in_window) {
+        n = 0;
+        for (k = 0; k < NTRK; k++)
+            for (i = 0; i < NSTEP; i++)
+                n += memcmp(&before[k][i], &trk[k].step[i], sizeof(step_t)) != 0;
+        OK(n == 1u);                                  /* the hit landed */
+        OK(slot_dirty(0));                            /* ... and is not in what was stored */
+    } else {
+        OK(!slot_dirty(0));                           /* control: nothing recorded, the slot is as saved */
+    }
+    stop();
+    return (int)ok;
+}
+/* R02: a slot switch to a variation of the destination that was never used starts as a copy; the copy's first state is stored
+ * from what the stage built, before the live edits that follow, so a write-back that fails keeps it. w3: a copy of the
+ * destination's last-played variation 3, else of its record. */
+static int slot_copy_cell(uint32_t w3)
+{
+    static step_t exp_st[NTRK][NSTEP];
+    static int16_t exp_tm[NTRK][4];
+    uint32_t ok = 1, i, k, j, need, f0, S, m, b;
+    const uint32_t target = 5;
+    const int32_t room = 200;
+    pattern_slot(16, 2);
+    proj_load_from(1);
+    OK(proj_loaded() == 1);
+    if (w3) {
+        var_make(61, 250);
+        memset(VS[7], 0, sizeof VS[7]);               /* (track 7 empty: the edit below really adds 256 B) */
+        OK(var_put(live_bank(), 3, VSP, VTM) >= 0);
+        memcpy(exp_st, VS, sizeof exp_st);
+        memcpy(exp_tm, VTM, sizeof exp_tm);
+        cue.last[1] = 3;
+    } else {
+        for (k = 0; k < NTRK; k++) {
+            memcpy(exp_st[k], proj_slot[1].t[k].step, sizeof exp_st[k]);
+            for (j = 0; j < 4u; j++)
+                exp_tm[k][j] = proj_slot[1].t[k].p[CHAIN_TIMING[j]];
+        }
+        cue.last[1] = 0;
+    }
+    var_make(62, 300);
+    OK(var_put(live_bank(), 1, VSP, VTM) >= 0);
+    var_make(63, 400);
+    OK(var_put(live_bank(), 2, VSP, VTM) >= 0);
+    {
+        const step_t *p[NTRK];
+        for (k = 0; k < NTRK; k++)
+            p[k] = proj_slot[1].t[k].step;
+        need = w3 ? var_entry(live_bank(), 3) : var_need(p);
+    }
+    f0 = live_bank()->used - 2u + need;
+    S = 2u + (VAR_CAP - (uint32_t)room - f0);
+    OK(S >= 98u && S <= 2146u);
+    m = S - 98u;
+    for (b = 0; b <= m / 4u && ((m - 4u * b) % 3u || (m - 4u * b) / 3u + b > 512u); b++)
+        ;
+    OK(b <= m / 4u);
+    memset(VS, 0, sizeof VS);
+    memset(VTM, 0, sizeof VTM);
+    for (i = 0; i < (m - 4u * b) / 3u + b && i < 512u; i++) {
+        VS[i / NSTEP][i % NSTEP].on = 1;
+        if (i >= (m - 4u * b) / 3u)
+            VS[i / NSTEP][i % NSTEP].micro = 7;
+    }
+    OK(var_put(live_bank(), 6, VSP, VTM) >= 0);
+    OK(live_bank()->used - 2u + need == VAR_CAP - (uint32_t)room);
+    var_dirty |= 2u;                                  /* B's variations are unsaved edits: leaving B parks them */
+    proj_load_from(0);
+    OK(proj_loaded() == 0);
+    play();
+    for (i = 0; i < 40u; i++) {
+        run_blk();
+        cue_poll();
+    }
+    OK(cue_slot(1) == 0 && cue.q_slot == 2u);
+    OK(cue_var(target) == 0 && cue.q_slot == 2u && cue.q_var == target + 1u);
+    for (i = 0; i < 4000u && (cue.q_slot || cue.q_var); i++)
+        run_blk();
+    OK(!cue.q_slot && !cue.q_var && cue.done && proj_loaded() == 1 && var_cur == target);
+    cap_grow();                                       /* after the boundary: +256 B, the bank has 200 */
+    sn_take(sn_post, sn_post_tm);
+    ui.msg[0] = 0;
+    cue_poll();
+    OK(sn_live_is(sn_post, sn_post_tm));              /* the live edits stay */
+    OK(str_eq(ui.msg, "VARIATIONS FULL") && slot_dirty(1));
+    OK(sn_entry_is(live_bank(), target, exp_st, exp_tm));   /* the copy's first state is stored all the same */
+    stop();
+    return (int)ok;
+}
+static void cue_eh03_followup(void)
+{
+    check("cue EH03-R01: a hit recorded between the cue's write-back and its fingerprint leaves the slot unsaved", clean_fp_cell(1));
+    check("cue EH03-R01: control, nothing recorded: the slot stays clean after a cue between saved variations", clean_fp_cell(0));
+    check("cue EH03-R02: a slot switch to an unused variation of the destination stores the copy of its last-played variation before the live edits", slot_copy_cell(1));
+    check("cue EH03-R02: a slot switch to an unused variation of the destination stores the copy of its record before the live edits", slot_copy_cell(0));
+}
+
+/* ---- EH03-R03: the boundary's added work, measured as the existing cue cost checks measure the switch (host instructions over a normal
+ * block, the same 10 % ceiling of a variation switch). Three worst cases: a copy switch (the capacity scan always runs; the
+ * outgoing steps and timing are copied into the staging area), a variation switch near a full bank, and the boundary refusal (the
+ * scan, then CUE_E_FULL). The scenario is run first without the counter, so it is checked where the counter is unavailable. */
+static uint64_t ncost_run(int measure, uint32_t target, int grow, uint64_t *norm, uint64_t *sw_out, uint32_t *err)
+{
+    uint64_t mx = 0, sw = 0, c = 0;
+    uint32_t n;
+    play();
+    for (n = 0; n < 6000u; n++) {
+        if (measure)
+            c = blk_cost();
+        else
+            run_blk();
+        mx = c > mx ? c : mx;
+        cue_poll();
+    }
+    trk[3].step[5].on ^= 1;
+    (void)cue_var(target);
+    if (grow)
+        cap_grow();                                   /* after the last frame's check: only the boundary can see it */
+    for (n = 0; n < 40000u && !cue.done && !cue.err; n++) {
+        if (measure)
+            c = blk_cost();
+        else
+            run_blk();
+        if (cue.done || cue.err)
+            sw = c;
+    }
+    *err = cue.err;
+    cue_poll();
+    stop();
+    *norm = mx;
+    *sw_out = sw;
+    return sw > mx ? sw - mx : 0u;
+}
+static int ncost_case(int measure, int refuse, uint32_t *flag_ok, uint64_t *x, uint64_t *abs_, uint64_t *norm)
+{
+    uint32_t ok = 1, k, err = 0, target = 5;
+    fresh();
+    if (refuse) {                                     /* the bank holds the live variation and its copy with 1 B too few once the edit is in */
+        pattern_slot(16, 2);
+        OK(cue_var(1) == 0);
+        target = 6;
+        OK(cap_build(target, target, 511));
+    } else {                                          /* dense kit, thin variations: the copy of the dense live pattern fits */
+        dense_slot(1, 100);
+        dense_slot(0, 200);
+        project_load(0);
+        for (k = 1; k <= 2u; k++) {
+            var_make(300u + k, 300);
+            OK(var_put(live_bank(), k, VSP, VTM) >= 0);
+        }
+    }
+    *x = ncost_run(measure, target, refuse, norm, abs_, &err);
+    OK(refuse ? (err == CUE_E_FULL && var_cur == 1u) : (err == 0 && var_cur == target));
+    *flag_ok &= ok;
+    return (int)ok;
+}
+static void cue_native_cost(void)
+{
+    uint64_t x, a, n;
+    uint32_t ok = 1;
+    OK(ncost_case(0, 0, &ok, &x, &a, &n));
+    OK(ncost_case(0, 1, &ok, &x, &a, &n));
+    check("cue cost scenario (no counter needed): a copy switch over a dense pattern switches, the boundary refusal refuses with VARIATIONS FULL", (int)ok);
+    if (!instr_available("cue boundary cost (capacity scan, copy snapshot, refusal)"))
+        return;
+    {
+        uint64_t xc, ac, nc, xr, ar, nr;
+        ok = 1;
+        OK(ncost_case(1, 0, &ok, &xc, &ac, &nc));
+        OK(ncost_case(1, 1, &ok, &xr, &ar, &nr));
+        printf("     boundary block (host instructions): copy switch %llu, refusal %llu; the heaviest normal block %llu / %llu (over it: +%llu, +%llu)\n",
+               (unsigned long long)ac, (unsigned long long)ar, (unsigned long long)nc, (unsigned long long)nr,
+               (unsigned long long)xc, (unsigned long long)xr);
+        OK(xc * 10u <= nc && xr * 10u <= nr);
+        check("cue: the boundary's capacity scan, the copy snapshot and the refusal, worst case: within 10 % of a normal block", (int)ok);
+    }
+}
 #endif
 
 int main(void)
@@ -3071,6 +3286,9 @@ int main(void)
     vptrs();
 #ifdef CUE_COST                                       /* the cost checks: their own -O2 build (ASan skews the counts) */
     cue_switch_cost();
+#if GRIND_NATIVE
+    cue_native_cost();
+#endif
     cue_led_cost();
     printf(fails ? "cue_test (cost): %d FAILED\n" : "cue_test (cost): all passed\n", fails);
     return fails ? 1 : 0;
@@ -3091,6 +3309,7 @@ int main(void)
     cue_eh03_cap();
     cue_eh03_snap();
     cue_eh03_tx();
+    cue_eh03_followup();
 #endif
     var_old_record_empty();
     var_upload_over_vars();
