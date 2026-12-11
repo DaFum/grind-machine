@@ -159,6 +159,8 @@ cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-re
     { status=$?; grep -v "^ok" "$OUT/cue_test_native.txt" | tail -30; exit "$status"; }
 n=$(grep -c "^ok .*cue IER-002:" "$OUT/cue_test_native.txt" || true)
 [ "$n" -ge 4 ] || { echo "FAIL  cue_test_native ran $n IER-002 checks, 4 are required"; exit 1; }
+n=$(grep -c "^ok .*cue EH02-0" "$OUT/cue_test_native.txt" || true)
+[ "$n" -ge 4 ] || { echo "FAIL  cue_test_native ran $n EH02 checks, 4 are required"; exit 1; }
 tail -1 "$OUT/cue_test_native.txt"
 cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function \
     -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/editor_test" tests/editor_test.c -lm   # (the web editor's core: ASan + UBSan)

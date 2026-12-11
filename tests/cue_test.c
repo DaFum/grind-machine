@@ -2209,29 +2209,354 @@ static void cue_load_vs_grind(void)
     }
     check("cue EH02-02: a LOAD never loses a staged GRIND request's publication (filed into the slot it leaves, or not applied)", (int)ok);
 }
-/* EH02 / IER-R01: the native cue asked for while a staged GRIND request's boundary falls in the staging window. The request
- * publishes first (its boundary came first); the native cue is queued after it for its own boundary and the switch files the
- * outgoing live state, so the published pattern is filed into the slot it leaves, not overwritten. */
-static void cue_stage_window_grind_commit(void)
+
+/* ---- EH02: the arbitration contract of a GRIND publication and a native cue, through the real sequencer.
+ * A request has three moments: INITIATION (the key or the submit: nothing of the queue changes), ADMISSION (it owns the queue
+ * and its boundary: a native cue after cue_stage accepted it, in the IRQ-off block of cue_queue; a GRIND request when the
+ * main loop's poll admits it) and PUBLICATION (the switch at the boundary, in the audio ISR). Admission order decides: a native
+ * cue admitted after a staged GRIND request cancels it (visibly); a GRIND request admitted while a native cue is queued waits.
+ * A publication that comes before the other side's admission is a done fact: its result is the live state the native cue's
+ * outgoing filing and its capacity check must see. */
+static step_t pub_st[NTRK][NSTEP];
+static int16_t pub_tm[NTRK][4];
+static uint32_t pub_n, pub_ok, pub_blocks;
+static gm_boundary pub_at;
+static void pub_snap(void)
 {
-    uint32_t ok = 1, t;
-    grind_staged(GM_BOUNDARY_STEP);
-    irq_k = 1;
-    irq_n = 0;
-    irq_c0 = gm_runtime_commits();
-    irq_committed = 0;
-    host_irq_hook = grind_commit_at_kth_irq;          /* the first IRQ-on of cue_queue: the window before cue_stage */
-    OK(cue_slot(1) == 0);
-    host_irq_hook = 0;
-    OK(irq_committed == 1 && gm_runtime_commits() == irq_c0 + 1u && !cue.q_gm);   /* the GRIND request published, once */
-    OK(cue.q_slot == 2u);                             /* the native cue is queued, not lost */
-    OK(cue_switch(0, 0) == 0);
-    cue_poll();
-    OK(proj_loaded() == 1);
-    for (t = 0; t < NTRK; t++)
-        OK(!memcmp(proj_slot[0].t[t].step, irq_snap[t], sizeof irq_snap[t]));   /* the published pattern is filed, not overwritten */
+    uint32_t k, j;
+    for (k = 0; k < NTRK; k++) {
+        memcpy(pub_st[k], trk[k].step, sizeof pub_st[k]);
+        for (j = 0; j < 4u; j++)
+            pub_tm[k][j] = trk[k].p[CHAIN_TIMING[j]];
+    }
+}
+static int pub_same_live(void)
+{
+    uint32_t k, j;
+    for (k = 0; k < NTRK; k++) {
+        if (memcmp(pub_st[k], trk[k].step, sizeof pub_st[k]))
+            return 0;
+        for (j = 0; j < 4u; j++)
+            if (pub_tm[k][j] != trk[k].p[CHAIN_TIMING[j]])
+                return 0;
+    }
+    return 1;
+}
+/* the audio blocks until the staged GRIND request publishes (the real sequencer): at its boundary or the check fails. STEP: the
+ * soonest next step of any track; END (PATTERN): only in the block that holds the longest pattern's last step's end */
+static void grind_publish_now(void)
+{
+    uint32_t i, c0 = gm_runtime_commits();
+    for (i = 0; i < 4000u && cue.q_gm; i++) {
+        track_t *l = &trk[cue_longest()];
+        uint32_t last = l->seq_idx + 1u == (uint32_t)clamp(l->p[P_SLEN], 1, NSTEP);
+        run_blk();
+        if (!cue.q_gm) {
+            if (pub_at == GM_BOUNDARY_PATTERN)
+                pub_ok &= last;
+            else
+                pub_ok &= i * CTL <= div_samples(2) + 2u * CTL;
+            pub_blocks = i;
+        }
+    }
+    if (gm_runtime_commits() == c0 + 1u) {
+        pub_n++;
+        pub_snap();
+    }
+}
+static void hook_pub_before_stage(void) { host_irq_hook = 0; grind_publish_now(); }
+static void hook_pub_arm(void) { host_irq_hook = 0; host_irq_off_hook = grind_publish_now; }   /* the next IRQ-off is the publication block's */
+static void grind_stage_now(gm_boundary at)           /* a request staged on the running transport (no new fixture) */
+{
+    play();
+    host_irq_off_hook = 0;
+    pub_at = at;
+    pub_ok = 1;
+    pub_n = 0;
+    pub_blocks = 0;
+    grind_submit(2, at);
+    run_blk();
+    gm_runtime_poll();
+}
+typedef struct { step_t st[NTRK][NSTEP]; int16_t tm[NTRK][4]; uint32_t has; } vdump_t;
+static vdump_t vd_before[VAR_N], vd_after[VAR_N];
+static void bank_dump(vdump_t *d, uint32_t skip)      /* every used variation of the live bank but skip, decoded */
+{
+    uint32_t v, k;
+    for (v = 0; v < VAR_N; v++) {
+        d[v].has = v != skip && var_get(live_bank(), v, VRP, VTR) == 1;
+        if (d[v].has) {
+            for (k = 0; k < NTRK; k++)
+                memcpy(d[v].st[k], VR[k], sizeof d[v].st[k]);
+            memcpy(d[v].tm, VTR, sizeof d[v].tm);
+        }
+    }
+}
+static int bank_dump_same(void)
+{
+    uint32_t v;
+    for (v = 0; v < VAR_N; v++)
+        if (vd_before[v].has && (!vd_after[v].has || memcmp(&vd_before[v], &vd_after[v], sizeof vd_before[v])))
+            return 0;
+    return 1;
+}
+/* the outgoing state (the published pattern) is somewhere: live, in the slot record (variation 1), or in the variation entry */
+static int pub_filed(uint32_t slot, uint32_t var)
+{
+    uint32_t k, j;
+    if (var) {
+        if (var_get(live_bank(), var, VRP, VTR) != 1)
+            return 0;
+        for (k = 0; k < NTRK; k++)
+            if (memcmp(VR[k], pub_st[k], sizeof VR[k]))
+                return 0;
+        return !memcmp(VTR, pub_tm, sizeof VTR);
+    }
+    for (k = 0; k < NTRK; k++) {
+        if (memcmp(proj_slot[slot].t[k].step, pub_st[k], sizeof pub_st[k]))
+            return 0;
+        for (j = 0; j < 4u; j++)
+            if (proj_slot[slot].t[k].p[CHAIN_TIMING[j]] != pub_tm[k][j])
+                return 0;
+    }
+    return 1;
+}
+/* the real sequencer to the native cue's switch; 1 when it switched in the block that holds the longest pattern's end */
+static int native_switch_at_end(void)
+{
+    uint32_t i;
+    for (i = 0; i < 4000u && (cue.q_slot || cue.q_var); i++) {
+        track_t *l = &trk[cue_longest()];
+        uint32_t last = l->seq_idx + 1u == (uint32_t)clamp(l->p[P_SLEN], 1, NSTEP);
+        run_blk();
+        cue_poll();
+        if (!cue.q_slot && !cue.q_var)
+            return (int)last;
+    }
+    return 0;
+}
+enum { K_SLOT, K_VAR_EXIST, K_VAR_COPY, K_NKIND };
+static int eh02_fire(uint32_t kind)                   /* the native key; the refusal code or 0 */
+{
+    if (kind == K_SLOT)
+        return cue_slot(1);
+    if (kind == K_VAR_EXIST)
+        return cue_var(1);
+    return cue_var(4);
+}
+static int eh02_queued(uint32_t kind) { return kind == K_SLOT ? cue.q_slot == 2u : cue.q_var != 0u; }
+/* near capacity: fillers into variations 3.. (never the live one, never the target) until the live variation's file-out fits as
+ * it is and no longer as the published pattern would make it. cue_out_fits is the firmware's own question. */
+static int fits_with(const step_t (*st)[NSTEP], uint32_t copy)
+{
+    static step_t keep[NTRK][NSTEP];
+    uint32_t k, r;
+    for (k = 0; k < NTRK; k++) {
+        memcpy(keep[k], trk[k].step, sizeof keep[k]);
+        memcpy(trk[k].step, st[k], sizeof keep[k]);
+    }
+    r = (uint32_t)cue_out_fits(live_bank(), copy);
+    for (k = 0; k < NTRK; k++)
+        memcpy(trk[k].step, keep[k], sizeof keep[k]);
+    return (int)r;
+}
+static step_t cap_before[NTRK][NSTEP];
+static int near_capacity(uint32_t copy, uint32_t target)   /* pub_st is the pattern the GRIND request will publish */
+{
+    uint32_t v;
+    int32_t pm;
+    for (v = 2; v < VAR_N; v++) {
+        if (v == var_cur || v == target)
+            continue;
+        for (pm = 1000; pm >= 0; pm -= 10) {
+            var_make(100u + v, (uint32_t)pm);
+            if (var_put(live_bank(), v, VSP, VTM) == 0 && fits_with(cap_before, copy))
+                break;                                /* (the last one that still lets the live variation file out as it is) */
+        }
+        if (!fits_with(pub_st, copy))
+            return fits_with(cap_before, copy);
+    }
+    return 0;
+}
+static int pub_filed_in(const var_bank_t *b, uint32_t slot, uint32_t var)
+{
+    uint32_t k;
+    if (var) {
+        if (var_get(b, var, VRP, VTR) != 1)
+            return 0;
+        for (k = 0; k < NTRK; k++)
+            if (memcmp(VR[k], pub_st[k], sizeof VR[k]))
+                return 0;
+        return !memcmp(VTR, pub_tm, sizeof VTR);
+    }
+    return pub_filed(slot, 0);
+}
+static void eh02_fixture(uint32_t nearcap)
+{
+    pattern_slot(16, 2);
+    if (nearcap)
+        cue_var(2);                                   /* the live variation is a used one: its file-out is what must fit */
+}
+/* One cell of the matrix: a native cue (slot, existing variation, unused variation = copy) fired while a GRIND request for
+ * boundary `at` is staged; the request publishes through the real sequencer either before cue_stage runs (where 0) or between the
+ * capacity check and the publication of the native cue (where 1). */
+static int eh02_cell(uint32_t kind, uint32_t where, gm_boundary at, uint32_t nearcap)
+{
+    uint32_t ok = 1, old_var, target = kind == K_VAR_COPY ? 4u : 1u;
+    int r;
+    eh02_fixture(nearcap);                            /* (the probe: what this request publishes) */
+    grind_stage_now(at);
+    grind_publish_now();
     stop();
-    check("cue EH02-01: a GRIND request that publishes inside a native cue's staging window is filed, and the native cue still switches", (int)ok);
+    OK(pub_n == 1u);
+    eh02_fixture(nearcap);
+    {
+        uint32_t k;
+        for (k = 0; k < NTRK; k++)
+            memcpy(cap_before[k], trk[k].step, sizeof cap_before[k]);
+    }
+    if (nearcap)
+        OK(near_capacity(kind == K_VAR_COPY ? 4u : 0u, target));   /* it fits as it is, and not as the request will leave it */
+    old_var = var_cur;
+    grind_stage_now(at);
+    OK(cue.q_gm == 1);
+    bank_dump(vd_before, old_var);
+    host_irq_hook = where ? hook_pub_arm : hook_pub_before_stage;
+    r = eh02_fire(kind);
+    host_irq_hook = 0;
+    host_irq_off_hook = 0;
+    OK(pub_n == 1u && pub_ok);                        /* published once, at its own boundary */
+    OK(!cue.q_gm);
+    if (r == 0) {
+        OK(eh02_queued(kind));                        /* admitted: queued for its own boundary */
+        OK(native_switch_at_end());                   /* the pattern end, through the real sequencer */
+        OK(var_cur != old_var || kind == K_SLOT);
+        if (kind == K_SLOT)
+            OK(pub_filed_in(&var_buf[var_play ^ 1u], 0, old_var));
+        else
+            OK(pub_filed_in(live_bank(), 0, old_var));
+        OK(!str_eq(ui.msg, "VARIATIONS FULL"));       /* nothing was dropped at the file-out */
+    } else {
+        OK(nearcap && r == CUE_E_FULL);               /* refused: only a full bank may refuse */
+        OK(!cue.q_slot && !cue.q_var && pub_same_live() && var_cur == old_var);   /* the published pattern plays on, filed by nothing yet */
+    }
+    if (r != 0 || kind != K_SLOT) {
+        bank_dump(vd_after, r == 0 ? old_var : old_var);
+        OK(bank_dump_same());                         /* no other variation changed */
+    }
+    stop();
+    if (!ok)
+        printf("      EH02 cell kind=%u where=%u at=%u near=%u r=%d line=%d\n", kind, where, (unsigned)at, nearcap, r, fail_line);
+    return (int)ok;
+}
+static void cue_eh02_window(void)
+{
+    uint32_t ok = 1, kind, where, nearcap, a;
+    for (nearcap = 0; nearcap < 2u; nearcap++)
+        for (kind = 0; kind < K_NKIND; kind++)
+            for (where = 0; where < 2u; where++)
+                for (a = 0; a < 2u; a++) {
+                    fail_line = 0;
+                    ok &= (uint32_t)eh02_cell(kind, where, a ? GM_BOUNDARY_PATTERN : GM_BOUNDARY_STEP, nearcap);
+                }
+    check("cue EH02-01: a GRIND request publishing around a native cue's staging and capacity check (slot, existing variation, unused copy; normal and near-capacity bank; STEP and END): published once at its boundary, the native cue is queued and switches at the pattern end with the published pattern filed, or is refused FULL with nothing lost", (int)ok);
+}
+/* A native cue the cue engine refuses leaves an unrelated staged GRIND request, and its boundary, to the real sequencer. */
+enum { R_EMPTY, R_FULL, R_PARK, R_NKIND };
+static int eh02_reject_cell(uint32_t kind, gm_boundary at)
+{
+    uint32_t ok = 1, k, c0;
+    int r = 0;
+    if (kind == R_PARK) {                             /* as cue_park_refused: C parked unsaved, A's variation 2 edited */
+        pattern_slot(16, 2);
+        cue_slot(2);
+        cue_var(1);
+        trk[4].step[4].on = 1;
+        cue_slot(0);
+        cue_var(1);
+        trk[4].step[6].on = 1;
+    } else if (kind == R_FULL) {                      /* as cue_full_native_keeps_grind */
+        pattern_slot(16, 2);
+        trk[5].step[9].on = 1;
+        trk[5].p[P_SLEN] = 9;
+        cue_var(4);
+        cue_var(1);
+        cue_var(4);
+        for (k = 2; k <= 3u; k++) {
+            var_make(70 + k, 1000);
+            var_put(live_bank(), k, VSP, VTM);
+        }
+        var_make(80, 1000);
+        for (k = 0; k < NTRK; k++)
+            memcpy(trk[k].step, VS[k], sizeof VS[k]);
+    } else {
+        pattern_slot(16, 2);
+        memset(&proj_slot[3], 0, sizeof proj_slot[3]);
+    }
+    grind_stage_now(at);
+    c0 = gm_runtime_commits();
+    OK(cue.q_gm == 1 && cue.now == (at == GM_BOUNDARY_STEP ? 1u : 0u));
+    r = kind == R_EMPTY ? cue_slot(3) : kind == R_FULL ? cue_var(6) : cue_slot(1);
+    OK(r == (kind == R_EMPTY ? r : kind == R_FULL ? CUE_E_FULL : CUE_E_PARK + 2) && r != 0);
+    OK(!cue.q_slot && !cue.q_var && cue.q_gm == 1 && gm_runtime_status() != GM_STALE);
+    OK(cue.now == (at == GM_BOUNDARY_STEP ? 1u : 0u));
+    OK(gm_runtime_commits() == c0);
+    grind_publish_now();                              /* its own boundary, through the real sequencer */
+    OK(pub_n == 1u && pub_ok && gm_runtime_commits() == c0 + 1u && !cue.q_gm);
+    stop();
+    if (!ok)
+        printf("      EH02 reject kind=%u at=%u r=%d line=%d\n", kind, (unsigned)at, r, fail_line);
+    return (int)ok;
+}
+static void cue_eh02_rejected(void)
+{
+    uint32_t ok = 1, kind, a;
+    for (kind = 0; kind < R_NKIND; kind++)
+        for (a = 0; a < 2u; a++) {
+            fail_line = 0;
+            ok &= (uint32_t)eh02_reject_cell(kind, a ? GM_BOUNDARY_PATTERN : GM_BOUNDARY_STEP);
+        }
+    check("cue EH02-03: a native cue refused (empty slot, VARIATIONS FULL, SAVE C FIRST) leaves an unrelated staged GRIND request and its STEP / END boundary alone: it then publishes once at that boundary through the real sequencer", (int)ok);
+}
+/* LOAD refused. What a refused LOAD does to a staged GRIND request is decided by where it is refused: before cue_cancel_context
+ * (STOP TO LOAD, locked UI) nothing happens and the request stands; after it (SAVE x FIRST, VARIATIONS FULL, EMPTY SLOT) the
+ * request is gone, as a queued native cue is, because the cancellation has to come before the writeback and a refusal is only
+ * known after it. */
+static void cue_eh02_load_refused(void)
+{
+    uint32_t ok = 1, c0;
+    pattern_slot(16, 2);                              /* STOP TO LOAD: a song reads the slots */
+    grind_stage_now(GM_BOUNDARY_STEP);
+    c0 = gm_runtime_commits();
+    chain.running = 1;                                /* (no frame runs while it is faked) */
+    proj_load_from(1);
+    chain.running = 0;
+    OK(str_eq(ui.msg, "STOP TO LOAD") && proj_loaded() == 0);
+    OK(cue.q_gm == 1 && cue.now == 1 && gm_runtime_status() != GM_STALE && gm_runtime_commits() == c0);
+    stop();
+    pattern_slot(16, 2);                              /* SAVE C FIRST: the park holds C's unsaved variations */
+    cue_slot(2);
+    cue_var(1);
+    trk[4].step[4].on = 1;
+    cue_slot(0);
+    cue_var(1);
+    trk[4].step[6].on = 1;
+    grind_stage_now(GM_BOUNDARY_STEP);
+    c0 = gm_runtime_commits();
+    proj_load_from(1);
+    OK(str_eq(ui.msg, "SAVE C FIRST") && proj_loaded() == 0);
+    OK(!cue.q_gm && cue.now == 0 && gm_runtime_commits() == c0 && trk[4].step[6].on);   /* refused, the request dropped, the live edits stand */
+    stop();
+    fresh();                                          /* EMPTY SLOT: only slot A was ever saved */
+    project_save(0);
+    project_load(0);
+    grind_stage_now(GM_BOUNDARY_STEP);
+    c0 = gm_runtime_commits();
+    proj_load_from(3);
+    OK(str_eq(ui.msg, "EMPTY SLOT") && proj_loaded() == 0);
+    OK(!cue.q_gm && cue.now == 0 && gm_runtime_commits() == c0);
+    stop();
+    check("cue EH02-04: a refused LOAD keeps a staged GRIND request when it is refused before the cancellation (STOP TO LOAD) and drops it when it is refused after it (SAVE C FIRST, EMPTY SLOT)", (int)ok);
 }
 #endif
 
@@ -2253,7 +2578,9 @@ int main(void)
     cue_native_noop_keeps_grind_boundary();
     cue_refused_native_keeps_grind();
     cue_full_native_keeps_grind();
-    cue_stage_window_grind_commit();
+    cue_eh02_window();
+    cue_eh02_rejected();
+    cue_eh02_load_refused();
     cue_load_vs_grind();
 #endif
     var_old_record_empty();

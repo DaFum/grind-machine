@@ -1869,13 +1869,34 @@ static int cue_queue(uint32_t qs, uint32_t qv)
     int32_t ld = proj_loaded();
     uint32_t s = qs ? qs - 1u : (uint32_t)ld, v = qv ? qv - 1u : qs ? cue.last[(qs - 1u) & 3u] : var_cur;
     int r;
-#if !GRIND_NATIVE
+#if GRIND_NATIVE
+    uint32_t pub;
+#else
     fm1_irq_off();
 #endif
     CUE_NATIVE_NOW_CLEAR();   /* (the stores in the order of the chain it replaces: now, variation, slot) */
     cue.q_var = 0;
     cue.q_slot = 0;
+#if GRIND_NATIVE
+    pub = gm_runtime_commits();
+#endif
     fm1_irq_on();
+#if GRIND_NATIVE
+    for (;;) {
+        r = cue_stage(s, v);
+        if (r == CUE_E_SAME)
+            return 0;
+        if (r) {
+            cue_say(r);
+            return r;
+        }
+        fm1_irq_off();
+        if (gm_runtime_commits() == pub)
+            break;                                    /* (no GRIND publication since the check: the stage still describes the live state) */
+        pub = gm_runtime_commits();                   /* a request published while it was staged: its pattern is the live one now, stage again */
+        fm1_irq_on();
+    }
+#else
     r = cue_stage(s, v);
     if (r == CUE_E_SAME)
         return 0;
@@ -1884,6 +1905,7 @@ static int cue_queue(uint32_t qs, uint32_t qv)
         return r;
     }
     fm1_irq_off();
+#endif
 #if GRIND_NATIVE
     gm_cue_native_wins_isr();                         /* (valid and newer: a staged GRIND request gives way, visibly) */
 #endif
