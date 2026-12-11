@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "f7cb56212a2fe7802e0655f5c768850a8debf62e",
+  "firmware_tree": "243d41b7020416754caf73980e3aa2d205a6feda",
   "integration_points": [
     {
       "area": "sequencer",
@@ -64,7 +64,7 @@
       "owner": "audio ISR or stopped main loop with IRQ masked",
       "callers": [
         "firmware/src/cue.c:186",
-        "firmware/src/project.c:1843"
+        "firmware/src/project.c:1847"
       ]
     },
     {
@@ -83,8 +83,8 @@
       "symbol": "cue_queue",
       "owner": "main loop; stage before arming under IRQ mask",
       "callers": [
-        "firmware/src/project.c:1974",
-        "firmware/src/project.c:2010"
+        "firmware/src/project.c:1982",
+        "firmware/src/project.c:2018"
       ]
     },
     {
@@ -94,9 +94,9 @@
       "owner": "main loop; files outgoing state and rejects invalid pending cues",
       "callers": [
         "firmware/src/project.c:1595",
-        "firmware/src/project.c:1610",
-        "firmware/src/project.c:1848",
-        "firmware/src/project.c:1859",
+        "firmware/src/project.c:1614",
+        "firmware/src/project.c:1852",
+        "firmware/src/project.c:1863",
         "firmware/src/ui_input.c:1320"
       ]
     },
@@ -308,7 +308,7 @@
         "firmware/src/editor_backup.c:182",
         "firmware/src/project.c:870",
         "firmware/src/project.c:1152",
-        "firmware/src/project.c:2474"
+        "firmware/src/project.c:2482"
       ]
     },
     {
@@ -324,10 +324,10 @@
         "firmware/src/project.c:958",
         "firmware/src/project.c:973",
         "firmware/src/project.c:1026",
-        "firmware/src/project.c:2127",
-        "firmware/src/project.c:2149",
-        "firmware/src/project.c:2537",
-        "firmware/src/project.c:2619"
+        "firmware/src/project.c:2135",
+        "firmware/src/project.c:2157",
+        "firmware/src/project.c:2545",
+        "firmware/src/project.c:2627"
       ]
     },
     {
@@ -566,7 +566,7 @@
       "symbol": "gm_cue_native_wins_isr",
       "owner": "main loop with the IRQ off (project.c cue_queue, a valid native slot or variation cue about to be queued); one owner of the cue queue: a staged GRIND request (q_gm) is cancelled, visibly (GM_STALE), and its boundary (cue.now) goes with it",
       "callers": [
-        "firmware/src/project.c:1910"
+        "firmware/src/project.c:1918"
       ]
     },
     {
@@ -580,7 +580,7 @@
         "firmware/src/grind/runtime.c:140",
         "firmware/src/grind/runtime.c:202",
         "firmware/src/grind/ui.c:338",
-        "firmware/src/project.c:1608"
+        "firmware/src/project.c:1610"
       ]
     },
     {

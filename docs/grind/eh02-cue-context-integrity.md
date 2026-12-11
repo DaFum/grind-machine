@@ -71,5 +71,5 @@ publication then precedes the writeback and is filed).
 ## Evidence
 
 Native0: the assembler of `tests/cue_test.c` (with `project.c`) is identical to `main` (0 differing lines). `cue_test` passes in
-Native0 and Native1 under ASan + UBSan. T03 record and `reviewed_firmware_trees` carry the tree `f7cb5621…`; CI's T03, RAM, image
+Native0 and Native1 under ASan + UBSan. T03 record and `reviewed_firmware_trees` carry the tree `243d41b7…`; CI's T03, RAM, image
 and Performance results for it are not known yet. No target measurement, no device.
