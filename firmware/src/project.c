@@ -856,6 +856,9 @@ static void var_leave(uint32_t out, uint32_t in)   /* (var_room said 0) the bank
  * cleared. The live state is not changed (the caller loads) */
 static uint8_t paste_undo;                          /* the last PASTE's target + 1, until its SAVE or a paste elsewhere */
 static void cue_cancel(void);
+#if GRIND_NATIVE
+static void cue_cancel_context(void);
+#endif
 static void project_discard(uint32_t s)
 {
     s &= 3u;
@@ -1210,7 +1213,11 @@ static void proj_load_from(uint32_t slot)
         ui_message("STOP TO LOAD");
         return;
     }
+#if GRIND_NATIVE
+    cue_cancel_context();                               /* (a staged GRIND request too, as a queued cue: it must not publish between the writeback and the LOAD) */
+#else
     cue_cancel();                                       /* a queued cue dropped first (no switch under the LOAD) */
+#endif
     ld = proj_loaded();
     if (ld >= 0 && (uint32_t)ld != slot && proj_ok(&proj_slot[slot])) {
         int r = proj_writeback_g(1);                    /* (its globals too: the LOAD replaces the live ones) */
@@ -1588,6 +1595,22 @@ static void cue_cancel(void)
     cue_poll();
     cue.stg = STG_NONE;
 }
+#if GRIND_NATIVE
+/* main loop, a context change (a LOAD): every queued switch dropped in one IRQ-off section, a staged GRIND request included
+ * (cue_cancel keeps it: it is not a native cue). The old project's state is about to be filed and replaced; a request that
+ * published after that filing would be overwritten by the LOAD, in no project at all. */
+static void cue_cancel_context(void)
+{
+    fm1_irq_off();
+    CUE_NATIVE_NOW_CLEAR();
+    cue.q_var = 0;
+    cue.q_slot = 0;
+    gm_runtime_stop();                                /* (the request cancelled, the boundary and q_gm released, the import over) */
+    fm1_irq_on();
+    cue_poll();
+    cue.stg = STG_NONE;
+}
+#endif
 static void cue_say(int e)                          /* a refusal's message */
 {
     char m[] = "SAVE A FIRST";

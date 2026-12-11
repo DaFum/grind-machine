@@ -2162,6 +2162,77 @@ static void cue_refused_native_keeps_grind(void)
     stop();
     check("cue IER-002: a refused native cue leaves the staged GRIND request alone", (int)ok);
 }
+
+/* EH02 / IER-R02: a LOAD with a GRIND request staged. The audio ISR may publish the request at any moment the LOAD lets the IRQ
+ * back on. Published before the outgoing slot is written back, its pattern is filed into that slot; published after it, the
+ * LOAD would overwrite it unfiled: lost, never saved, never visible. The LOAD must end the request (or let it be filed), at
+ * every one of those moments. */
+static uint32_t irq_k, irq_n;
+static step_t irq_snap[NTRK][NSTEP];
+static int irq_committed;
+static uint32_t irq_c0;                               /* (commits so far: the counter runs on across tests) */
+static void grind_commit_at_kth_irq(void)
+{
+    uint32_t i, k;
+    if (!cue.q_gm || ++irq_n != irq_k)
+        return;
+    for (i = 0; i < 4000u && cue.q_gm; i++)
+        run_blk();
+    if (!cue.q_gm && gm_runtime_commits() == irq_c0 + 1u) {
+        irq_committed = 1;
+        for (k = 0; k < NTRK; k++)
+            memcpy(irq_snap[k], trk[k].step, sizeof irq_snap[k]);
+    }
+}
+static void cue_load_vs_grind(void)
+{
+    uint32_t ok = 1, k, t;
+    for (k = 1; k <= 14u; k++) {
+        grind_staged(GM_BOUNDARY_STEP);
+        OK(cue.q_gm == 1);
+        irq_k = k;
+        irq_n = 0;
+        irq_c0 = gm_runtime_commits();
+        irq_committed = 0;
+        host_irq_hook = grind_commit_at_kth_irq;
+        project_load(2);
+        host_irq_hook = 0;
+        cue_poll();
+        OK(proj_loaded() == 2);
+        if (irq_committed) {                          /* the request was published: its pattern must be in the slot it left */
+            for (t = 0; t < NTRK; t++)
+                OK(!memcmp(proj_slot[0].t[t].step, irq_snap[t], sizeof irq_snap[t]));
+        } else {                                      /* or it never was: visibly not applied, nothing left staged */
+            OK(!cue.q_gm && gm_runtime_commits() == irq_c0);
+        }
+        stop();
+    }
+    check("cue EH02-02: a LOAD never loses a staged GRIND request's publication (filed into the slot it leaves, or not applied)", (int)ok);
+}
+/* EH02 / IER-R01: the native cue asked for while a staged GRIND request's boundary falls in the staging window. The request
+ * publishes first (its boundary came first); the native cue is queued after it for its own boundary and the switch files the
+ * outgoing live state, so the published pattern is filed into the slot it leaves, not overwritten. */
+static void cue_stage_window_grind_commit(void)
+{
+    uint32_t ok = 1, t;
+    grind_staged(GM_BOUNDARY_STEP);
+    irq_k = 1;
+    irq_n = 0;
+    irq_c0 = gm_runtime_commits();
+    irq_committed = 0;
+    host_irq_hook = grind_commit_at_kth_irq;          /* the first IRQ-on of cue_queue: the window before cue_stage */
+    OK(cue_slot(1) == 0);
+    host_irq_hook = 0;
+    OK(irq_committed == 1 && gm_runtime_commits() == irq_c0 + 1u && !cue.q_gm);   /* the GRIND request published, once */
+    OK(cue.q_slot == 2u);                             /* the native cue is queued, not lost */
+    OK(cue_switch(0, 0) == 0);
+    cue_poll();
+    OK(proj_loaded() == 1);
+    for (t = 0; t < NTRK; t++)
+        OK(!memcmp(proj_slot[0].t[t].step, irq_snap[t], sizeof irq_snap[t]));   /* the published pattern is filed, not overwritten */
+    stop();
+    check("cue EH02-01: a GRIND request that publishes inside a native cue's staging window is filed, and the native cue still switches", (int)ok);
+}
 #endif
 
 int main(void)
@@ -2182,6 +2253,8 @@ int main(void)
     cue_native_noop_keeps_grind_boundary();
     cue_refused_native_keeps_grind();
     cue_full_native_keeps_grind();
+    cue_stage_window_grind_commit();
+    cue_load_vs_grind();
 #endif
     var_old_record_empty();
     var_upload_over_vars();
