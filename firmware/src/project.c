@@ -765,6 +765,14 @@ static __attribute__((noinline)) int var_pack_live(uint32_t slot)
         var_dirty |= (uint8_t)(1u << (slot & 3u));
     return r < 0 ? -1 : 0;
 }
+#if GRIND_NATIVE
+/* One number that moves whenever the live pattern, a lock or the session token does (a step write, a recorded hit, a knob, a context
+ * switch: gm_touch_isr, the session revision and epoch only ever count up). A write-back stores the live state as of the IRQ-off
+ * section that copies it; its fingerprint (live_sum, taken after the IRQ is back) is that state's only if this number is still the
+ * one that section read. */
+static uint32_t wb_tok;
+static uint32_t cue_edit_token(void) { return gmrt.undo_id + be_sx_rev + be_sx_epoch; }
+#endif
 /* the loaded slot's live state -> its RAM image (record, lock bank, the playing variation); its marks. 0, -1
  * VARIATIONS FULL (nothing changed). No message, no flash. Main loop: the IRQ off for the copy only (the sums after) */
 static int proj_writeback_g(int globals)        /* globals 1: the live globals too (a LOAD replaces them) */
@@ -777,6 +785,9 @@ static int proj_writeback_g(int globals)        /* globals 1: the live globals t
     r = var_pack_live((uint32_t)ld);
     if (!r)
         proj_image(&proj_slot[ld], (uint32_t)ld, globals);
+#if GRIND_NATIVE
+    wb_tok = cue_edit_token();                      /* (the edits counted up to the copy this write-back took) */
+#endif
     fm1_irq_on();
     if (r)
         return -1;
@@ -858,6 +869,16 @@ static uint8_t paste_undo;                          /* the last PASTE's target +
 static void cue_cancel(void);
 #if GRIND_NATIVE
 static void cue_cancel_context(void);
+static void cue_poll(void);
+/* EH03-R05: a switch's outgoing state (a copy's too) waits in the staging area, which on the target is storage.c's st_buf,
+ * from the boundary until cue_poll files it; every storage call overwrites st_buf. STOP does not file it. So the main loop's
+ * storage callers that run with the transport stopped and no cancel of their own (the deferred settings, MIDI LEARN and user
+ * preset saves, a rename) retire it first: CUE_OWN() is the ownership hand-over, a no-op when nothing is pending (and inside
+ * cue_poll's own filing, which has taken it). Stopped, no switch can publish after the check (the ISR switches only while
+ * the transport plays), so the check holds for the call that follows. */
+#define CUE_OWN() do { if (cue.done || cue.out) cue_poll(); } while (0)
+#else
+#define CUE_OWN() ((void)0)
 #endif
 static void project_discard(uint32_t s)
 {
@@ -1275,6 +1296,11 @@ static cue_stage_t *cue_stg(void) { return &cue_stage_ram; }
 #endif
 enum { STG_NONE, STG_VAR, STG_COPY, STG_SLOT };     /* cue.stg / cue.out: a variation's steps, a copy of the live one,
                                                      * a slot */
+#if GRIND_NATIVE
+#define CUE_OUT_G(o) ((o) == STG_VAR || (o) == STG_COPY)   /* the outgoing steps and timing are in the staging area */
+#else
+#define CUE_OUT_G(o) ((o) == STG_VAR)                      /* (a copy's are read from the live tracks) */
+#endif
 #define CUE_MARGIN 192u                             /* bytes the outgoing variation may grow between two frames' checks */
 
 static int var_unused(const var_bank_t *b, uint32_t v)   /* variation v + 1 never used (or unreadable) */
@@ -1303,6 +1329,34 @@ static int cue_out_fits(const var_bank_t *b, uint32_t copy)
         used = used - var_entry(b, copy) + need;
     return used <= VAR_CAP && used + CUE_MARGIN <= VAR_CAP;
 }
+#if GRIND_NATIVE
+#define CUE_NEED_MAX (2u + NTRK * VAR_TRK + NTRK * NSTEP * 4u)   /* the most an entry of any pattern takes: every cell set, a micro on each */
+/* The boundary's own capacity proof (proj_cue_apply, before anything is published; the ISR or the stopped main loop): the live
+ * pattern, as it is NOW, files into its entry (and, a copy, into the new variation's) in the bank that holds it. cue_out_fits
+ * is an early refusal on a margin; this is the guarantee, because an edit between the last frame's check and the boundary is
+ * judged by nobody else. Read only, no shared scratch (var_sp belongs to the main loop): one pass over the 512 cells, and
+ * only when the largest pattern could not fit. */
+static int cue_commit_fits(void)
+{
+    const var_bank_t *b = &var_buf[var_play];
+    const step_t *p[NTRK];
+    uint32_t k, need, used = b->used, copy = cue.stg == STG_COPY ? cue.stg_var : 0u;
+    if (!var_cur && !copy)
+        return 1;                                     /* variation 1 lives in the record: no bank space */
+    if (used > VAR_CAP)
+        return 0;
+    if (!copy && used - var_entry(b, var_cur) + CUE_NEED_MAX <= VAR_CAP)
+        return 1;                                     /* no pattern could outgrow it */
+    for (k = 0; k < NTRK; k++)
+        p[k] = trk[k].step;
+    need = var_need(p);
+    if (var_cur)
+        used = used - var_entry(b, var_cur) + need;
+    if (copy)
+        used = used - var_entry(b, copy) + need;
+    return used <= VAR_CAP;
+}
+#endif
 /* record p's tracks' knobs, in their ranges, the caps applied (as proj_tracks_in leaves them) -> o; presets -> pre */
 static void cue_stage_knobs(const project_t *p, int16_t o[NTRK][P_COUNT], uint16_t *pre, uint8_t *pre_ed)
 {
@@ -1348,6 +1402,9 @@ static int cue_stage(uint32_t s, uint32_t v)
     cue_stage_t *g = cue_stg();
     uint32_t k, j, pk = var_play ^ 1u;
     cue.stg = STG_NONE;
+#if GRIND_NATIVE
+    cue.stg_src = 0;
+#endif
     if (ld < 0)
         return CUE_E_NOSLOT;
     if (s == (uint32_t)ld) {                          /* a variation switch */
@@ -1398,6 +1455,9 @@ static int cue_stage(uint32_t s, uint32_t v)
         if (v && var_unused(nb, v)) {                 /* never used: a copy of its last-played one (or variation 1) */
             uint32_t need;
             w = cue.last[s] != v && cue.last[s] && !var_unused(nb, cue.last[s]) ? cue.last[s] : 0u;
+#if GRIND_NATIVE
+            cue.stg_src = (uint8_t)(w + 1u);              /* (its first state is stored at the file-out, before any live edit) */
+#endif
             for (k = 0; k < NTRK; k++)
                 var_sp[k] = proj_slot[s].t[k].step;
             need = w ? var_entry(nb, w) : var_need(var_sp);
@@ -1457,9 +1517,16 @@ static __attribute__((noinline)) int proj_cue_apply(void)
     if (!cue.stg || ld < 0 || (cue.q_slot ? cue.q_slot - 1u : (uint32_t)ld) != s ||
         (cue.q_var && cue.q_var - 1u != cue.stg_var))
         return CUE_E_SAME;                            /* (nothing staged for it: dropped) */
+#if GRIND_NATIVE
+    if (!cue_commit_fits())
+        return CUE_E_FULL;                            /* (nothing published: the live state, the queue's owner and the fade are the caller's to restore) */
+#endif
     gm_context_isr();                                    /* GRIND: the live steps are swapped: a staged pattern is stale, KEEP and UNDO belonged to the old one */
     cue.out = cue.stg;
     cue.out_var = var_cur;
+#if GRIND_NATIVE
+    cue.out_src = cue.stg == STG_SLOT ? cue.stg_src : 0u;
+#endif
     if (cue.stg == STG_VAR) {
         for (k = 0; k < NTRK; k++) {
             track_t *t = &trk[k];
@@ -1504,6 +1571,13 @@ static __attribute__((noinline)) int proj_cue_apply(void)
         var_play ^= 1u;                               /* its variations (staged there) play; the old ones: the park */
         cue.done |= CUE_SW_SLOT;
     } else {
+#if GRIND_NATIVE
+        for (k = 0; k < NTRK; k++) {                  /* a copy: the live steps are the new variation's; the outgoing one's boundary state is taken now */
+            memcpy(g->st[k], trk[k].step, sizeof g->st[k]);
+            for (j = 0; j < 4u; j++)
+                g->tm[k][j] = trk[k].p[CHAIN_TIMING[j]];
+        }
+#endif
         cue.done |= CUE_SW_VAR;                       /* a copy: the live steps are the new variation's */
     }
     var_cur = (uint8_t)cue.stg_var;
@@ -1550,6 +1624,38 @@ static void cue_file_out(void)
             else if (r < 0)
                 ui_message("VARIATIONS FULL");
         }
+#if GRIND_NATIVE
+        if (cue.out_src && var_cur && var_unused(&var_buf[var_play], var_cur)) {   /* a never-used variation of the destination: its first state, a copy,
+                                                                                     * stored now from what the stage built (the bank's entry, or the record) and not
+                                                                                     * from the live tracks, which already hold the first edits */
+            var_bank_t *nb = &var_buf[var_play];
+            uint32_t w = cue.out_src - 1u;
+            int r;
+            if (w) {
+                for (k = 0; k < NTRK; k++)
+                    var_lp[k] = g->st[k];
+                (void)var_get(nb, w, var_lp, g->tm);
+            } else {
+                for (k = 0; k < NTRK; k++) {
+                    proj_steps_to(g->st[k], proj_slot[ld].t[k].step);
+                    for (j = 0; j < 4u; j++) {
+                        uint32_t id = CHAIN_TIMING[j];
+                        g->tm[k][j] = (int16_t)clamp(proj_slot[ld].t[k].p[id], TP[id].min, TP[id].max);
+                    }
+                }
+            }
+            for (k = 0; k < NTRK; k++) {
+                var_sp[k] = g->st[k];
+                for (j = 0; j < 4u; j++)
+                    var_tm[k][j] = g->tm[k][j];
+            }
+            r = var_put(nb, var_cur, var_sp, var_tm);
+            if (r == 0)
+                var_dirty |= (uint8_t)(1u << ld);
+            else if (r < 0)
+                ui_message("VARIATIONS FULL");
+        }
+#endif
         lk_slot[a] = lk_slot[ld];                     /* (its bank, swapped out at the switch) */
         p->song = chain.cfg;
         memcpy(p->name, chain.name, NAME_LEN);
@@ -1563,9 +1669,9 @@ static void cue_file_out(void)
     } else if (out == STG_VAR || out == STG_COPY) {
         project_t *p = &proj_slot[ld];
         for (k = 0; k < NTRK; k++) {
-            var_sp[k] = out == STG_VAR ? g->st[k] : trk[k].step;
+            var_sp[k] = CUE_OUT_G(out) ? g->st[k] : trk[k].step;
             for (j = 0; j < 4u; j++)
-                var_tm[k][j] = out == STG_VAR ? g->tm[k][j] : trk[k].p[CHAIN_TIMING[j]];
+                var_tm[k][j] = CUE_OUT_G(out) ? g->tm[k][j] : trk[k].p[CHAIN_TIMING[j]];
         }
         if (!ov) {                                    /* variation 1 lives in the record */
             for (k = 0; k < NTRK; k++) {
@@ -1582,6 +1688,15 @@ static void cue_file_out(void)
             else if (r < 0)
                 ui_message("VARIATIONS FULL");
         }
+#if GRIND_NATIVE
+        if (out == STG_COPY && var_cur) {             /* the copy's own first state, from the same snapshot: what the new variation starts as is stored before its first edit */
+            int r = var_put(&var_buf[var_play], var_cur, var_sp, var_tm);
+            if (r == 0)
+                var_dirty |= (uint8_t)(1u << ld);
+            else if (r < 0)
+                ui_message("VARIATIONS FULL");
+        }
+#endif
     }
 }
 /* main loop: a queued cue dropped (with the IRQ off: the ISR switches no more), a switch it made filed first */
@@ -1638,8 +1753,23 @@ static void cue_poll(void)
     if (d) {
         cue.done = 0;
         cue_file_out();
+#if GRIND_NATIVE
+        uint32_t pre = live_sum();                  /* (the live state before the copy: an ISR write that the session token does not count, a base
+                                                     * moved by a learned CC, changes the sum between the two: the slot then stays unsaved) */
+        if (proj_writeback() == 0) {                /* (the new variation packs to the same bytes, a copy is stored) */
+            uint32_t sum = live_sum();
+            int same;
+            fm1_irq_off();
+            same = cue_edit_token() == wb_tok && sum == pre;
+            fm1_irq_on();
+            if (same)                               /* (an edit since the write-back took its copy: the slot stays unsaved) */
+                live_sum0 = sum;
+        } else
+            ui_message("VARIATIONS FULL");          /* (an edit since the switch does not fit: the live state stays unsaved, the stored one intact) */
+#else
         (void)proj_writeback();                     /* (the new variation packs to the same bytes, a copy is stored) */
         live_sum0 = live_sum();
+#endif
         ui.force = 1;
     }
     if ((cue.q_slot || cue.q_var) && cue.stg) {
@@ -2124,6 +2254,7 @@ static void learn_save(void)
         return;
     }
     ui.ml.save = 0;
+    CUE_OWN();
 #if FELUCCA_FLASH
     {
         static ml_rec_t r;                          /* (static: 136 B off the main path's deepest stack) */
@@ -2153,6 +2284,7 @@ static int upr_write(void)                          /* the bank to flash: now wh
             upr_pending = UPR_WAIT_STOP;
             return UPR_DEFERRED;
         }
+        CUE_OWN();
         upr.magic = UPR_MAGIC;
         if (st_save(OBJ_UPRESET0 + 1u, &upr, sizeof upr)) {
             upr_pending = UPR_UNSAVED;
@@ -2510,6 +2642,7 @@ static void project_rename(uint32_t slot, const char *name)   /* only the name; 
         ui_message("STOP TO SAVE");
         return;
     }
+    CUE_OWN();
     if (!proj_ok(p)) {
         ui_message("EMPTY SLOT");
         return;
@@ -2598,6 +2731,7 @@ static void settings_save(void)                    /* asked for while playing: w
         return;
     }
     ui.persist_pending = 0;
+    CUE_OWN();                                     /* (a switch's outgoing state is in st_buf until filed) */
 #if FELUCCA_FLASH
     persist_t p;
     if (!flash_ok)

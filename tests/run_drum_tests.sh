@@ -161,6 +161,12 @@ n=$(grep -c "^ok .*cue IER-002:" "$OUT/cue_test_native.txt" || true)
 [ "$n" -ge 4 ] || { echo "FAIL  cue_test_native ran $n IER-002 checks, 4 are required"; exit 1; }
 n=$(grep -c "^ok .*cue EH02-0" "$OUT/cue_test_native.txt" || true)
 [ "$n" -ge 4 ] || { echo "FAIL  cue_test_native ran $n EH02 checks, 4 are required"; exit 1; }
+n=$(grep "^ok .*cue EH03-" "$OUT/cue_test_native.txt" | grep -vc "EH03-R05:" || true)
+[ "$n" -ge 24 ] || { echo "FAIL  cue_test_native ran $n EH03 checks (R05 excluded), 24 are required"; exit 1; }
+n=$(grep -c "^ok .*cue EH03-CAP" "$OUT/cue_test_native.txt" || true)
+[ "$n" -ge 7 ] || { echo "FAIL  cue_test_native ran $n EH03-CAP checks, 7 are required"; exit 1; }
+n=$(grep -c "^ok .*cue EH03-R05:" "$OUT/cue_test_native.txt" || true)
+[ "$n" -ge 39 ] || { echo "FAIL  cue_test_native ran $n EH03-R05 checks, 39 are required"; exit 1; }
 tail -1 "$OUT/cue_test_native.txt"
 cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function \
     -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/editor_test" tests/editor_test.c -lm   # (the web editor's core: ASan + UBSan)
@@ -179,6 +185,12 @@ cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-re
     -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/editor_pattern_test" tests/editor_pattern_test.c -lm   # (the editor's presets / patterns: ASan + UBSan)
 "$OUT/editor_pattern_test" > "$OUT/editor_pattern_test.txt" 2>&1 || { grep -v "^ok" "$OUT/editor_pattern_test.txt" | tail -30; exit 1; }
 tail -1 "$OUT/editor_pattern_test.txt"
+# the same with GRIND_NATIVE=1: EH03-CAP-07 (the editor's bulk step write against a queued cue's boundary) only exists there
+cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function \
+    -Wno-int-to-pointer-cast -Wno-macro-redefined -DGRIND_NATIVE=1 -Ibuild/gen -Ifirmware/src -o "$OUT/editor_pattern_test_native" tests/editor_pattern_test.c -lm
+"$OUT/editor_pattern_test_native" > "$OUT/editor_pattern_test_native.txt" 2>&1 || { grep -v "^ok" "$OUT/editor_pattern_test_native.txt" | tail -30; exit 1; }
+grep -q "^ok .*EH03-CAP-07" "$OUT/editor_pattern_test_native.txt" || { echo "FAIL  editor_pattern_test_native did not run EH03-CAP-07"; exit 1; }
+tail -1 "$OUT/editor_pattern_test_native.txt"
 cc -O1 -g -fsanitize=address,undefined -fno-sanitize=shift-base -fno-sanitize-recover=all -Wall -Wno-unused-function \
     -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -o "$OUT/editor_backup_test" \
     tests/editor_backup_test.c -lm   # (the web editor's backup / restore: ASan + UBSan)
@@ -233,6 +245,9 @@ grep "^xbuild_test" "$OUT/xbuild.txt"
 cc -O2 -DCUE_COST -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src \
     -o "$OUT/cue_cost" tests/cue_test.c -lm   # (the switch block's cost, worst case: host instructions)
 "$OUT/cue_cost"
+cc -O2 -DCUE_COST -DGRIND_NATIVE=1 -Wall -Wno-unused-function -Wno-int-to-pointer-cast -Wno-macro-redefined -Ibuild/gen -Ifirmware/src \
+    -Itests -Ifirmware/src/grind -o "$OUT/cue_cost_native" tests/cue_test.c -lm   # (the same with the boundary's capacity scan, copy snapshot and refusal)
+"$OUT/cue_cost_native"
 cc -O1 -g -fsanitize=signed-integer-overflow -fno-sanitize-recover=all -Wall -Wno-unused-function -Wno-int-to-pointer-cast \
     -Wno-macro-redefined -Ibuild/gen -Ifirmware/src -Itests -o "$OUT/comp_overflow" tests/comp_overflow.c -lm
 "$OUT/comp_overflow"

@@ -781,6 +781,125 @@ static void dispatch(void)
           "RESTORING, writes refused", (int)ok);
 }
 
+#if GRIND_NATIVE
+/* EH03 / IER-003, CAP-07: the web editor's bulk step write (ED_STEPS_SET with NUDGE: 64 steps, 4 B each) between the last frame's
+ * capacity check and the boundary of a queued variation cue. The admission check and the frame's check both pass; the boundary's
+ * own proof (project.c cue_commit_fits) is the only one that sees the edit. */
+static uint32_t edcap_after(void)
+{
+    const step_t *p[NTRK];
+    uint32_t k;
+    for (k = 0; k < NTRK; k++)
+        p[k] = trk[k].step;
+    return var_buf[var_play].used - var_entry(&var_buf[var_play], var_cur) + var_need(p);
+}
+static int edcap_put(uint32_t v, uint32_t a, uint32_t b)   /* variation v: a plain cells, b cells with a micro */
+{
+    static step_t st[NTRK][NSTEP];
+    static int16_t tm[NTRK][4];
+    const step_t *p[NTRK];
+    uint32_t c, k;
+    memset(st, 0, sizeof st);
+    memset(tm, 0, sizeof tm);
+    for (c = 0; c < a + b; c++) {
+        st[c / NSTEP][c % NSTEP].on = 1;
+        if (c >= a)
+            st[c / NSTEP][c % NSTEP].micro = 7;
+    }
+    for (k = 0; k < NTRK; k++)
+        p[k] = st[k];
+    return var_put(&var_buf[var_play], v, p, tm);
+}
+/* delta: the bytes the bank has left once the edited pattern is filed: -1 one too few, 0 exactly full, 1 one to spare */
+static int edcap_cell(int32_t delta)
+{
+    static step_t before[NTRK][NSTEP], grown[NTRK][NSTEP], got[NTRK][NSTEP];
+    static var_bank_t bank0;
+    static int16_t tv[NTRK][4];
+    step_t *gp[NTRK];
+    uint32_t ok = 1, i, k, f0, S, m, b, old, cells = 0;
+    int32_t room = 256 + delta;
+    three_slots();
+    OK(cue_var(1) == 0 && var_cur == 1u);
+    OK(edcap_put(2, 400, 0) >= 0);                     /* variation 3: the cue's target, used (so no copy) */
+    OK(edcap_put(3, 500, 0) >= 0);                     /* a filler */
+    f0 = edcap_after();
+    S = 2u + (VAR_CAP - (uint32_t)room - f0);          /* the tuned entry (variation 5) */
+    OK(S >= 98u && S <= 2146u);
+    m = S - 98u;
+    for (b = 0; b < 3u && (m - 4u * b) % 3u; b++)
+        ;
+    OK(edcap_put(4, (m - 4u * b) / 3u, b) >= 0);
+    OK(edcap_after() == VAR_CAP - (uint32_t)room);
+    play();
+    for (i = 0; i < 60u; i++) {
+        run_blk();
+        cue_poll();
+    }
+    OK(cue_var(2) == 0 && cue.q_var == 3u);            /* admitted: it fits, with the margin to spare */
+    old = var_cur;
+    for (k = 0; k < NTRK; k++)
+        memcpy(before[k], trk[k].step, sizeof before[k]);
+    for (i = 0; i < 4000u; i++) {                      /* the pattern's last step */
+        track_t *l = &trk[cue_longest()];
+        if (l->seq_idx + 1u == (uint32_t)clamp(l->p[P_SLEN], 1, NSTEP))
+            break;
+        run_blk();
+        cue_poll();
+    }
+    OK(cue.q_var == 3u);
+    bank0 = var_buf[var_play];
+    memset(sreq, 0, sizeof sreq);                      /* the editor's write: the playing variation, track 7, steps 0..63, NUDGE */
+    sreq[0] = ED_NONE;
+    sreq[1] = (uint8_t)var_cur;
+    sreq[2] = 7;
+    sreq[4] = 64;
+    for (i = 0; i < 64u; i++) {
+        sreq[5u + 3u * i] = ED_STEP_ON;
+        sreq[5u + 3u * i + 2u] = (uint8_t)ED_NT_OFFSET;
+        sreq[5u + 3u * 64u + i] = (uint8_t)(ED_MICRO_OFFSET + 10);
+    }
+    OK(rq(ED_STEPS_SET, sreq, ED_LEN_STEPS_SET_MIN + 4u * 64u) == ED_OK);
+    for (k = 0; k < NTRK; k++) {
+        memcpy(grown[k], trk[k].step, sizeof grown[k]);
+        for (i = 0; i < NSTEP; i++)
+            cells += memcmp(&before[k][i], &grown[k][i], sizeof(step_t)) != 0;
+    }
+    OK(cells == 64u && trk[7].step[63].micro == 10);
+    for (i = 0; i < 4000u && cue.q_var; i++)
+        run_blk();                                     /* (no frame in between: no cue_poll) */
+    OK(!cue.q_var);
+    ui.msg[0] = 0;
+    cue_poll();
+    if (delta < 0) {                                   /* refused at the boundary: nothing lost */
+        OK(var_cur == old);
+        for (k = 0; k < NTRK; k++)
+            OK(!memcmp(trk[k].step, grown[k], sizeof grown[k]));   /* every edited step is still live */
+        OK(!memcmp(&var_buf[var_play], &bank0, sizeof bank0));
+        OK(str_eq(ui.msg, "VARIATIONS FULL"));
+    } else {                                           /* switched: the outgoing pattern filed whole */
+        OK(var_cur == 2u);
+        for (k = 0; k < NTRK; k++)
+            gp[k] = got[k];
+        OK(var_get(&var_buf[var_play], old, gp, tv) == 1);
+        for (k = 0; k < NTRK; k++)
+            OK(!memcmp(got[k], grown[k], sizeof got[k]));
+        OK(!str_eq(ui.msg, "VARIATIONS FULL"));
+    }
+    stop();
+    return (int)ok;
+}
+static void steps_set_after_admission(void)
+{
+    uint32_t ok = 1;
+    OK(edcap_cell(-1));
+    OK(edcap_cell(0));
+    OK(edcap_cell(1));
+    check("EH03-CAP-07: the editor's 64-step NUDGE write after the last frame's check: a bank that cannot hold it refuses the "
+          "queued variation cue at its boundary with every written step live; exactly full and one spare switch and file it whole", (int)ok);
+}
+#endif
+
 int main(void)
 {
     names();
@@ -789,6 +908,9 @@ int main(void)
     steps_set_live();
     steps_set_switch_stopped();
     steps_set_switch_playing();
+#if GRIND_NATIVE
+    steps_set_after_admission();
+#endif
     cue_equals_keys();
     locks();
     save_cmd();
