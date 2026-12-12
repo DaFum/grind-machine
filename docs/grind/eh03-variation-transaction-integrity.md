@@ -187,3 +187,15 @@ Fix (`cue_poll`, `GRIND_NATIVE` only): the live state is fingerprinted before th
 the token is unchanged **and** both sums are equal. Any change between the two, whatever its representation, leaves the slot unsaved (the safe
 direction; a change before the copy is in the stored record but also reads as unsaved). Cost: one extra `live_sum()` in the main loop per filed switch;
 the audio ISR is untouched. State: 0 B. Native0 unchanged (assembler of the cue test unit identical to `main`'s, 0 differing lines).
+
+## CI values (recorded after merge, firmware tree `4238d87e`)
+
+Source: CI on the follow-up head `f8116093` (docs and test changes only, the firmware tree is unchanged from PR #78's merged head `204f3fa2`; the same figures were logged there).
+
+| Value | Result |
+|---|---|
+| Native lane | `image 474272 B; RAM .data+.bss 86712 B of 98304; pool 322648 B of 344064` (CI measurement; no earlier figure was compared) |
+| Lanes | Foundation gate, Host Core, Host Upstream, WASM and web, Native firmware and packages, Native0 image identity, Asset and license evidence: success |
+| Performance lane | completed, but every host cost check printed `SKIPPED ... (host instruction counter unavailable)`, including `cue switch cost` and `cue boundary cost (capacity scan, copy snapshot, refusal)`. **The EH03 boundary cost and the extra `live_sum()` in `cue_poll` are still NOT MEASURED.** |
+| Target stack, flash timing, audio-ISR cost | NOT MEASURED (no target run) |
+| Independent review, hardware qualification | none |
