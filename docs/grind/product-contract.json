@@ -17,47 +17,47 @@
       {
         "tree": "2fa5762629fb4676215e5ccd7ab62f4bdf142e57",
         "change": "EH01 review round 2: be_submit_cfg calls the same cue release helper instead of a hand-written copy (no behaviour change)",
-        "review": "same behaviour as the tree above (the inline copy was identical to the helper); no document text changes. Not a published preview."
+        "review": "same behaviour as the tree above (the inline copy was identical to the helper); no document text changes. Superseded by 4238d87e, which grind-v0.1.0-preview.23 contains."
       },
       {
         "tree": "efd72571ecb56e03ebd5bb7a22e58c64b12668ab",
         "change": "IER-002: one owner of the cue queue. A native slot or variation cue asked after a staged GRIND request now wins visibly; native keys that queue nothing no longer clear the GRIND request's boundary",
-        "review": "the manuals describe a cue as a change at the next step or the pattern end and do not describe a GRIND request being silently kept over a native cue; the fix removes that case, so no document text changes. Not a published preview."
+        "review": "the manuals describe a cue as a change at the next step or the pattern end and do not describe a GRIND request being silently kept over a native cue; the fix removes that case, so no document text changes. Superseded by 4238d87e, which grind-v0.1.0-preview.23 contains."
       },
       {
         "tree": "0903866f9ea15623eff051ccd4385ca91a4c6484",
         "change": "EH02: a LOAD ends a staged GRIND request in the same IRQ-off section as the native cue it drops (GRIND_NATIVE builds only)",
-        "review": "the manuals describe a LOAD as replacing the live project; they do not describe a staged GRIND request surviving it, so no document text changes. Not a published preview."
+        "review": "the manuals describe a LOAD as replacing the live project; they do not describe a staged GRIND request surviving it, so no document text changes. Superseded by 4238d87e, which grind-v0.1.0-preview.23 contains."
       },
       {
         "tree": "f7cb56212a2fe7802e0655f5c768850a8debf62e",
         "change": "EH02 final: a native slot or variation cue re-checks its capacity when a GRIND request published while it was staged (GRIND_NATIVE builds only); the LOAD cancellation as above",
-        "review": "the manuals describe a cue as refused when the variations do not fit; the change refuses at the key press where the cue used to be refused at the boundary, so no document text changes. Not a published preview."
+        "review": "the manuals describe a cue as refused when the variations do not fit; the change refuses at the key press where the cue used to be refused at the boundary, so no document text changes. Superseded by 4238d87e, which grind-v0.1.0-preview.23 contains."
       },
       {
         "tree": "243d41b7020416754caf73980e3aa2d205a6feda",
         "change": "EH02 review round: a GRIND request dropped by a LOAD shows NOT APPLIED; a refused native cue is judged again when a GRIND request published while it was staged (GRIND_NATIVE builds only)",
-        "review": "the manuals describe a request that did not apply as NOT APPLIED and a cue as refused when the variations do not fit; no document text changes. Not a published preview."
+        "review": "the manuals describe a request that did not apply as NOT APPLIED and a cue as refused when the variations do not fit; no document text changes. Superseded by 4238d87e, which grind-v0.1.0-preview.23 contains."
       },
       {
         "tree": "08d0c76211552167fe1655388eb6744c540203c5",
         "change": "EH03: a queued native cue proves the outgoing pattern fits its bank at the boundary itself and refuses there (VARIATIONS FULL) when it does not; a copy switch files the outgoing variation from a snapshot taken at the boundary and stores the copy's first state; a failed write-back no longer marks the slot clean (GRIND_NATIVE builds only)",
-        "review": "the manuals describe a cue as refused when the variations do not fit and the previous variation as kept; the change makes the boundary honour that for edits made after the last check, so no document text changes. Not a published preview."
+        "review": "the manuals describe a cue as refused when the variations do not fit and the previous variation as kept; the change makes the boundary honour that for edits made after the last check, so no document text changes. Superseded by 4238d87e, which grind-v0.1.0-preview.23 contains."
       },
       {
         "tree": "3152ad64363be1f72a51f5c7027ee215d8b221f0",
         "change": "EH03 review follow-up: a cue's write-back fingerprint is taken only when no edit moved the edit token since the write-back copied the state; a slot switch to a never-used destination variation stores the copy's first state before the live edits (GRIND_NATIVE builds only)",
-        "review": "the manuals describe an unsaved slot as one whose live state differs from what is stored and a new variation as starting as a copy; the change makes both hold under a concurrent edit, so no document text changes. Not a published preview."
+        "review": "the manuals describe an unsaved slot as one whose live state differs from what is stored and a new variation as starting as a copy; the change makes both hold under a concurrent edit, so no document text changes. Superseded by 4238d87e, which grind-v0.1.0-preview.23 contains."
       },
       {
         "tree": "6a91e563a65241aa247c8b7b21a23f83090640a5",
         "change": "EH03-R05: the main loop's deferred storage callers (settings, MIDI LEARN, user presets, a slot rename) file a published cue's outgoing pattern before they overwrite the shared staging buffer (GRIND_NATIVE builds only)",
-        "review": "no document describes the staging buffer or the order of a deferred save against a cue's filing; behaviour users can see is unchanged except that the outgoing variation is no longer lost. No document text changes. Not a published preview."
+        "review": "no document describes the staging buffer or the order of a deferred save against a cue's filing; behaviour users can see is unchanged except that the outgoing variation is no longer lost. No document text changes. Superseded by 4238d87e, which grind-v0.1.0-preview.23 contains."
       },
       {
         "tree": "4238d87e93de14697ab12816740d012333e61b3a",
         "change": "EH03: the cue's clean baseline is accepted only when the live state is unchanged across the write-back (a learned CC that moves a non-motion knob's motion base no longer reads as saved); GRIND_NATIVE builds only",
-        "review": "no document text describes how a slot is marked unsaved beyond 'the live state differs from what is stored', which this makes hold under a concurrent learned CC; no document text changes. Not a published preview."
+        "review": "no document text describes how a slot is marked unsaved beyond 'the live state differs from what is stored', which this makes hold under a concurrent learned CC; no document text changes. Published in grind-v0.1.0-preview.23."
       }
     ]
   },

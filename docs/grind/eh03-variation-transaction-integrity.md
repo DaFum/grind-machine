@@ -163,9 +163,9 @@ state there from the boundary until `cue_poll` files it (`cue_file_out`), and si
 (which has already taken `cue.done` / `cue.out`). Each caller checks `transport_busy()` first: a switch publishes only while the transport plays,
 so nothing can publish after the check. No permanent buffer, `storage.c` untouched, no ISR change. State: 0 B.
 
-**Tests** (`cue EH03-R05`, `tests/cue_test.c`, 39 checks, `FELUCCA_FLASH=1`, the real `settings_poll` / `project_rename` paths):
+**Tests** (`cue EH03-R05`, `tests/cue_test.c`, 40 checks, `FELUCCA_FLASH=1`, the real `settings_poll` / `project_rename` paths):
 STG_VAR, STG_COPY and STG_SLOT x settings, MIDI LEARN, user presets and rename x (STOP after the publication; the same with the storage failing;
-the ISR publishing and STOP landing at an IRQ-enable point between `cue_poll` and the save), plus 3 controls with no save waiting. Each cell requires the
+the ISR publishing and STOP landing at an IRQ-enable point between `cue_poll` and the save), plus 3 controls with no save waiting and a dirty-rename control (the unsaved slot 0, RAM only). Each cell requires the
 outgoing pattern to be the boundary state in the record, a save that is written when storage works, and one not reported as written when it fails.
 Failing first: 27 of 27 consumer cells red without the fix, the 3 controls green. Each of the four `CUE_OWN()` calls removed alone: 9 cells red (all caught).
 The IRQ cell models the interleaving at one IRQ-enable point with the host render; it is not a hook inside `settings_poll`.

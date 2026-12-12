@@ -3328,6 +3328,11 @@ static void cue_eh03_r05(void)
     static const char *const CN[] = {"the settings save", "MIDI LEARN's map", "the user presets", "a slot rename"};
     static const char *const MN[] = {"STOP after the publication", "STOP after the publication, the storage failing", "an IRQ between cue_poll and the save publishing it, STOP"};
     uint32_t kind, c, m;
+    const int keep_flash_ok = flash_ok;               /* the cells arm storage state; later tests get theirs back */
+    const __typeof__(settings) keep_settings = settings;
+    const persist_t keep_persist_saved = persist_saved;
+    const ml_rec_t keep_ml_saved = ml_saved;
+    const uint8_t keep_pending = ui.persist_pending, keep_mlsave = ui.ml.save, keep_upr = upr_pending;
     for (m = R5_PLAIN; m <= R5_IRQ; m++)
         for (kind = STG_VAR; kind <= STG_SLOT; kind++)
             for (c = 0; c < R5_N; c++) {
@@ -3343,6 +3348,13 @@ static void cue_eh03_r05(void)
         snprintf(what, sizeof what, "cue EH03-R05: control, %s switch and STOP with no save waiting: the outgoing pattern is filed whole", KN[kind]);
         check(what, r05_cell(kind, R5_NONE, R5_PLAIN));
     }
+    flash_ok = keep_flash_ok;
+    settings = keep_settings;
+    persist_saved = keep_persist_saved;
+    ml_saved = keep_ml_saved;
+    ui.persist_pending = keep_pending;
+    ui.ml.save = keep_mlsave;
+    upr_pending = keep_upr;
 }
 
 /* ---- EH03-R03: the boundary's added work, measured as the existing cue cost checks measure the switch (host instructions over a normal
