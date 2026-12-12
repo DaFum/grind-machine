@@ -163,9 +163,9 @@ state there from the boundary until `cue_poll` files it (`cue_file_out`), and si
 (which has already taken `cue.done` / `cue.out`). Each caller checks `transport_busy()` first: a switch publishes only while the transport plays,
 so nothing can publish after the check. No permanent buffer, `storage.c` untouched, no ISR change. State: 0 B.
 
-**Tests** (`cue EH03-R05`, `tests/cue_test.c`, 39 checks, `FELUCCA_FLASH=1`, the real `settings_poll` / `project_rename` paths):
+**Tests** (`cue EH03-R05`, `tests/cue_test.c`, 40 checks, `FELUCCA_FLASH=1`, the real `settings_poll` / `project_rename` paths):
 STG_VAR, STG_COPY and STG_SLOT x settings, MIDI LEARN, user presets and rename x (STOP after the publication; the same with the storage failing;
-the ISR publishing and STOP landing at an IRQ-enable point between `cue_poll` and the save), plus 3 controls with no save waiting. Each cell requires the
+the ISR publishing and STOP landing at an IRQ-enable point between `cue_poll` and the save), plus 3 controls with no save waiting and a dirty-rename control (the unsaved slot 0, RAM only). Each cell requires the
 outgoing pattern to be the boundary state in the record, a save that is written when storage works, and one not reported as written when it fails.
 Failing first: 27 of 27 consumer cells red without the fix, the 3 controls green. Each of the four `CUE_OWN()` calls removed alone: 9 cells red (all caught).
 The IRQ cell models the interleaving at one IRQ-enable point with the host render; it is not a hook inside `settings_poll`.
@@ -187,3 +187,15 @@ Fix (`cue_poll`, `GRIND_NATIVE` only): the live state is fingerprinted before th
 the token is unchanged **and** both sums are equal. Any change between the two, whatever its representation, leaves the slot unsaved (the safe
 direction; a change before the copy is in the stored record but also reads as unsaved). Cost: one extra `live_sum()` in the main loop per filed switch;
 the audio ISR is untouched. State: 0 B. Native0 unchanged (assembler of the cue test unit identical to `main`'s, 0 differing lines).
+
+## CI values (recorded after merge, firmware tree `4238d87e`)
+
+Source: CI on the follow-up head `f8116093` (docs and test changes only, the firmware tree is unchanged from PR #78's merged head `204f3fa2`; the same figures were logged there).
+
+| Value | Result |
+|---|---|
+| Native lane | `image 474272 B; RAM .data+.bss 86712 B of 98304; pool 322648 B of 344064` (CI measurement; no earlier figure was compared) |
+| Lanes | Foundation gate, Host Core, Host Upstream, WASM and web, Native firmware and packages, Native0 image identity, Asset and license evidence: success |
+| Performance lane | completed, but every host cost check printed `SKIPPED ... (host instruction counter unavailable)`, including `cue switch cost` and `cue boundary cost (capacity scan, copy snapshot, refusal)`. **The EH03 boundary cost and the extra `live_sum()` in `cue_poll` are still NOT MEASURED.** |
+| Target stack, flash timing, audio-ISR cost | NOT MEASURED (no target run) |
+| Independent review, hardware qualification | none |
