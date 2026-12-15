@@ -326,7 +326,7 @@ The [historical full README](https://github.com/DaFum/grind-machine/blob/5d5975c
 - Font: [Terminus](https://terminus-font.sourceforge.net/) by Dimitar Toshkov Zhekov,
   [SIL OFL 1.1](assets/fonts/Terminus-LICENSE.txt).
 - Samples: [Versilian Studios](https://versilian-studios.com/) VSCO-2 Community Edition and VCSL, CC0 1.0
-  ([attribution](assets/samples-cc0/ATTRIBUTION.txt)); the Hügelton Sample Pack (© Hügelton Instruments, not CC0).
+  ([attribution](assets/samples-cc0/ATTRIBUTION.txt)); the [Hügelton Sample Pack](LICENSING.md#third-party-material) by Hügelton Instruments, CC0 1.0.
 - Web editor icons: Fukiai by Hügelton Instruments, [MIT](web/FUKIAI-LICENSE.txt).
 - Package format and boot files: [JieLi AC79 SDK](https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK) (Apache-2.0, not
   included).
