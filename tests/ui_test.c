@@ -5826,6 +5826,34 @@ static void test_motion_page(void)
     release_all();
     ui_frame();
     check("the dialog: OCT+ clears the track's motion", !ui.confirm && motion_count(0) == 0u);
+#if GRIND_NATIVE                                   /* (Native0 keeps the old dispatch: it stays bit-identical) */
+    /* UI02/R01: the question on screen keeps its action. REC crossing 0.7 s with OCT+ on that very poll (or one poll later) was a
+     * CLEAR TRACK request replacing the MOTION one, and the YES then cleared the steps and kept the motion */
+    {
+        uint32_t late;
+        for (late = 0; late < 2u; late++) {
+            uint32_t k;
+            trk[0].step[0].on = 1;
+            motion_add(0, 0, P_E1, 20);
+            turn(EN_K4, 1);
+            ui_frame();
+            check("R01: the MOTION question is up", ui.confirm == 2u && motion_count(0) == 1u);
+            press(B_REC);
+            for (k = 0; k < 701u + late; k++)              /* (REC's hold crosses 0.7 s on the 702nd poll) */
+                ui_input();
+            press(B_OCTUP);                                /* OCT+ on the crossing poll, or the one after */
+            ui_input();
+            ui_input();
+            check(late ? "R01: REC hold over the MOTION question, OCT+ a poll later: only the motion goes"
+                       : "R01: REC hold over the MOTION question, OCT+ on the crossing poll: only the motion goes",
+                  !ui.confirm && motion_count(0) == 0u && trk[0].step[0].on);
+            release_all();
+            ui_frame();
+            check("R01: the consumed hold arms no recording on release", song.rec == 0u && !ui.srec);
+            trk[0].step[0].on = 0;
+        }
+    }
+#endif
     transport_req = 2;
     ui_frame();
 }

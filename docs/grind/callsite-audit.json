@@ -1,5 +1,5 @@
 {
-  "firmware_tree": "4238d87e93de14697ab12816740d012333e61b3a",
+  "firmware_tree": "3494008952fd7f916854ecac0a08a2bd5abf5b90",
   "integration_points": [
     {
       "area": "sequencer",
@@ -140,7 +140,7 @@
       "owner": "main loop; changes recording arm state",
       "callers": [
         "firmware/src/smc.c:208",
-        "firmware/src/ui_input.c:1427"
+        "firmware/src/ui_input.c:1431"
       ]
     },
     {
@@ -149,7 +149,7 @@
       "symbol": "step_edit",
       "owner": "main loop; panel step encoder path",
       "callers": [
-        "firmware/src/ui_input.c:1698"
+        "firmware/src/ui_input.c:1702"
       ]
     },
     {
@@ -167,7 +167,7 @@
       "symbol": "srec_rest",
       "owner": "main loop; step-record rest entry",
       "callers": [
-        "firmware/src/ui_input.c:1509"
+        "firmware/src/ui_input.c:1513"
       ]
     },
     {
@@ -189,7 +189,7 @@
       "callers": [
         "firmware/src/ui.c:682",
         "firmware/src/ui_input.c:715",
-        "firmware/src/ui_input.c:1464"
+        "firmware/src/ui_input.c:1468"
       ]
     },
     {
@@ -235,7 +235,7 @@
       "symbol": "ed_dispatch",
       "owner": "main loop; input frame dispatch through ed_service",
       "callers": [
-        "firmware/src/editor.c:847"
+        "firmware/src/editor.c:851"
       ]
     },
     {
@@ -282,7 +282,7 @@
       "callers": [
         "firmware/src/editor_pattern.c:459",
         "firmware/src/project.c:1083",
-        "firmware/src/ui_input.c:1447"
+        "firmware/src/ui_input.c:1451"
       ]
     },
     {
@@ -421,7 +421,7 @@
       "symbol": "step_tap",
       "owner": "main loop; manual step on/off, gm_touch inside the IRQ guard",
       "callers": [
-        "firmware/src/ui_input.c:1611"
+        "firmware/src/ui_input.c:1615"
       ]
     },
     {
@@ -430,7 +430,7 @@
       "symbol": "step_accent",
       "owner": "main loop; manual accent toggle, gm_touch inside the IRQ guard",
       "callers": [
-        "firmware/src/ui_input.c:1601"
+        "firmware/src/ui_input.c:1605"
       ]
     },
     {
@@ -441,7 +441,7 @@
       "callers": [
         "firmware/src/ui_input.c:379",
         "firmware/src/ui_input.c:1187",
-        "firmware/src/ui_input.c:1631"
+        "firmware/src/ui_input.c:1635"
       ]
     },
     {
@@ -450,7 +450,7 @@
       "symbol": "srec_knob",
       "owner": "main loop; EDIT step knob write, gm_touch inside the IRQ guard",
       "callers": [
-        "firmware/src/ui_input.c:1693"
+        "firmware/src/ui_input.c:1697"
       ]
     },
     {
@@ -479,7 +479,7 @@
       "symbol": "gm_runtime_submit",
       "owner": "main loop; one GRIND request. Ordinary playback is supported; refused (GM_UNSUPPORTED) during a song chain or for a boundary other than step or pattern; clears a session scratch import",
       "callers": [
-        "firmware/src/grind/ui.c:512"
+        "firmware/src/grind/ui.c:515"
       ]
     },
     {
@@ -497,7 +497,7 @@
       "symbol": "be_submit_cfg",
       "owner": "main loop; BRUTAL EVOLUTION submit, clears a session scratch import",
       "callers": [
-        "firmware/src/grind/ui.c:416"
+        "firmware/src/grind/ui.c:419"
       ]
     },
     {
@@ -586,7 +586,7 @@
         "firmware/src/grind/be_runtime.c:747",
         "firmware/src/grind/runtime.c:140",
         "firmware/src/grind/runtime.c:202",
-        "firmware/src/grind/ui.c:338",
+        "firmware/src/grind/ui.c:341",
         "firmware/src/project.c:1725"
       ]
     },
@@ -637,7 +637,7 @@
       "owner": "main loop; track motion events cleared under the guard",
       "callers": [
         "firmware/src/ui.c:670",
-        "firmware/src/ui_input.c:1461"
+        "firmware/src/ui_input.c:1465"
       ]
     },
     {
@@ -669,7 +669,7 @@
       "symbol": "be_move_set",
       "owner": "main loop only; writes the one-byte session-wide MOVE under the IRQ guard (the audio side reads it once per block in lfo_track), bumps the session revision only on a real change; MOVE is not a step or timing byte and is not stored",
       "callers": [
-        "firmware/src/grind/ui.c:357"
+        "firmware/src/grind/ui.c:360"
       ]
     },
     {

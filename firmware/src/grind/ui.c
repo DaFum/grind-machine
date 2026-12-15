@@ -238,6 +238,11 @@ static void gm_pv_store(void)
         }
 }
 
+static int gm_pv_blocked(void)                         /* a request is staged or waiting, or a session import owns gmrt.out: no picture can be made now, and none may share its bytes */
+{
+    return gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending || gm_scratch_live();
+}
+
 static void gm_pv_update(void)                         /* the browser: the browsed style on its own factory controls */
 {
     gm_config c;
@@ -247,7 +252,7 @@ static void gm_pv_update(void)                         /* the browser: the brows
         return;
     gm_pv.idx = (uint8_t)idx;
     gm_pv.live = 0;
-    if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending || gm_scratch_live()) {   /* a request is staged, or a session import owns gmrt.out: wait (not cached), never share its bytes */
+    if (gm_pv_blocked()) {                                     /* wait (not cached) */
         gm_pv.state = PV_BUSY;
         return;
     }
@@ -282,9 +287,7 @@ static void gm_pv_live(void)
     sig = (sig ^ (uint32_t)clamp(song.g[G_BPM], 40, 350)) * 16777619u;
     if ((gm_pv.state == PV_READY || gm_pv.state == PV_FAIL) && gm_pv.live && gm_pv.sig == sig && gm_pv.rev == rev)
         return;
-    if (gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending)
-        return;
-    if (gm_scratch_live()) {                                   /* an import owns gmrt.out: a browser grid still cached must not pass for the live preview */
+    if (gm_pv_blocked()) {                                     /* a browser grid still cached must not pass for the live preview; a live picture stays */
         if (!gm_pv.live)
             gm_pv.state = PV_BUSY;
         return;

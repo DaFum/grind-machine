@@ -18,34 +18,97 @@ const script = html => html.match(/<script type="module">([\s\S]*?)<\/script>/)[
 const TEXT_RE = /const TEXT = (\{[\s\S]*?\n\});\n/;
 const masked = s => s.replace(TEXT_RE, 'const TEXT = /*TEXT*/;\n');
 const table = html => Function(`return ${script(html).match(TEXT_RE)[1]}`)();
+const LOADER_OLD = [
+    '(async () => {',
+    '  if (!navigator.requestMIDIAccess) { sayK("nomidi"); return; }',
+    '  try {',
+    '    const r = await fetch(meta.pkg);',
+    '    if (!r.ok) throw new Error(`${meta.pkg}: HTTP ${r.status}`);',
+    '    const pkg = new Uint8Array(await r.arrayBuffer());',
+    '    if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }',
+    '    image = logicalImage(pkg);',
+    '    say(`Felucca ${meta.version}`);',
+    '    $("go").disabled = false;',
+    '  } catch (e) { sayK("loadfail", e.message); }',
+    '})();',
+    ''
+  ].join('\n') + '\n';
+const LOADER_NEW = [
+    '// One verified selection owns the version, product and decoded image that install, resume and the count use.',
+    'let selection = null, loadSeq = 0;                       // null while it loads, after a failure, and until the first success',
+    'let installing = false;                                  // one install operation, from the click through the permission prompt to its end',
+    'const radios = () => document.querySelectorAll(\'input[name="variant"]\');',
+    'const lockControls = (locked) => {                       // locked: the variant choice and Install are both off',
+    '  radios().forEach((x) => { x.disabled = locked; });',
+    '  $("go").disabled = locked || !selection;',
+    '};',
+    'const restoreShown = () => radios().forEach((x) => { x.checked = !!selection && (meta.variants || []).some((v) => v.id === x.value && v.pkg === selection.pkg); });',
+    'const load = async (want) => {                           // want: { pkg, version }',
+    '  const seq = ++loadSeq;',
+    '  selection = null;                                      // the old selection is void before anything is fetched',
+    '  lockControls(true);',
+    '  try {',
+    '    if (!navigator.requestMIDIAccess) { sayK("nomidi"); return; }',
+    '    const r = await fetch(want.pkg);',
+    '    if (!r.ok) throw new Error(`${want.pkg}: HTTP ${r.status}`);',
+    '    const pkg = new Uint8Array(await r.arrayBuffer());',
+    '    if (seq !== loadSeq) return;                         // a newer choice owns the page now',
+    '    if (productOf(pkg) !== meta.product) { sayK("badpkg"); return; }',
+    '    selection = { pkg: want.pkg, version: want.version, product: meta.product, image: logicalImage(pkg) };',
+    '    say(`GRIND MACHINE ${want.version}`);',
+    '  } catch (e) { if (seq === loadSeq) sayK("loadfail", e.message); }',
+    '  finally { if (seq === loadSeq) lockControls(false); }',
+    '};',
+    'loadPageCounter();',
+    'if (counterOn()) $("counted").hidden = false;',
+    'if ((meta.variants || []).length > 1) $("variants").hidden = false;',
+    'const first = (meta.variants || []).find((v) => v.id === document.querySelector(\'input[name="variant"]:checked\')?.value) || meta;',
+    'load({ pkg: first.pkg, version: first.version });        // (the choice the page shows, e.g. restored by the browser)',
+    'radios().forEach((r) => r.addEventListener("change", () => {',
+    '  const v = meta.variants.find((x) => x.id === r.value);',
+    '  if (!v) return;',
+    '  if (installing) { restoreShown(); return; }            // not while an install is pending (permission prompt or writing)',
+    '  load(v);',
+    '}));',
+    ''
+  ].join('\n') + '\n';
+const CLICK_OLD = [
+    '$("go").addEventListener("click", async () => {',
+    '  $("go").disabled = true;',
+    '  let midi;',
+    '  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }',
+    '  catch (e) { sayK("denied"); $("go").disabled = false; return; }',
+    '  writing = true;'
+  ].join('\n');
+const CLICK_NEW = [
+    '$("go").addEventListener("click", async () => {',
+    '  const sel = selection;                                 // captured: what is installed is what was verified and shown',
+    '  if (!sel || installing || $("go").disabled) return;',
+    '  installing = true;',
+    '  lockControls(true);                                    // before the permission prompt: the choice cannot change under it',
+    '  let midi;',
+    '  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }',
+    '  catch (e) { sayK("denied"); installing = false; lockControls(false); return; }',
+    '  writing = true;'
+  ].join('\n');
 // the only script changes allowed (spec): English only, and the status label's name
 const CHANGES = [
   ['let lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";', 'const lang = "en";'],
   ['  $("lang").textContent = t("other");\n', ''],
   ['$("lang").addEventListener("click", () => { lang = lang === "ja" ? "en" : "ja"; applyLang(); });\n', ''],
-  ['say(`Felucca ${meta.version}`);', 'say(`GRIND MACHINE ${meta.version}`);'],
-  // the install count (2026-10-22): one GoatCounter event after Done, never awaited (web/sim/counter.js)
+  // the install count (2026-10-22): one GoatCounter event after Done, never awaited (web/sim/counter.js); it counts the version the
+  // install used (the verified selection, WEB01), not whatever the page shows by then
   ['if (k === "done") { $("bar").value = 100; sayK("done"); }',
-    'if (k === "done") { $("bar").value = 100; sayK("done"); countInstall(meta.version); }'],
-  // two versions in one release (2026-10-09): the package loader runs again for the chosen version
-  ['(async () => {', 'const load = async () => {'],
-  ['})();\n', `};
-load();
-loadPageCounter();
-if (counterOn()) $("counted").hidden = false;
-if ((meta.variants || []).length > 1) $("variants").hidden = false;
-document.querySelectorAll('input[name="variant"]').forEach((r) => r.addEventListener("change", () => {
-  const v = meta.variants.find((x) => x.id === r.value);
-  if (!v || writing) return;
-  meta.pkg = v.pkg;
-  meta.version = v.version;
-  image = null;
-  $("go").disabled = true;
-  const radios = document.querySelectorAll('input[name="variant"]');   // one download at a time: no stale image
-  radios.forEach((x) => { x.disabled = true; });
-  load().finally(() => radios.forEach((x) => { x.disabled = false; }));
-}));
-`],
+    'if (k === "done") { $("bar").value = 100; sayK("done"); countInstall(sel.version); }'],
+  // two versions in one release (2026-10-09), and one verified selection owning the version, product and image of an install (WEB01, 2026-12-15):
+  // the package loader runs again for the chosen version, the choice is locked while it loads or while the permission prompt is open,
+  // a late response of an older choice is dropped, and install / resume / the count use the selection captured at the click
+  ['let image = null;\nconst meta', 'const meta'],
+  [LOADER_OLD, LOADER_NEW],
+  [CLICK_OLD, CLICK_NEW],
+  ['up.resume(image, step, meta.product)', 'up.resume(sel.image, step, sel.product)'],
+  ['up.install(image, meta.product, step)', 'up.install(sel.image, sel.product, step)'],
+  ['  writing = false;\n  $("go").disabled = false;\n});', '  writing = false;\n  installing = false;\n  lockControls(false);\n});'],
 ];
 
 test('installer: the script is main\'s, changed only in its text table, the language lines and the label', { skip: !ORIG && 'no git history' }, () => {

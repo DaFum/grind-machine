@@ -685,6 +685,40 @@ static void browser_busy_while_a_request_waits(void)
     check("ui: the preview waits (BUSY) while a request is staged, then appears", ok);
 }
 
+/* G07/R06: a ready browser grid is never the live picture while the live preview cannot be made (a request staged / waiting) */
+static void live_page_does_not_show_a_browser_grid_while_blocked(void)
+{
+    uint32_t ok = 1, i, rev_stage;
+    static uint8_t staged[sizeof gmrt.out];
+    fresh();
+    open_grind(3);
+    turn(EN_K1, 1);
+    frames(3);
+    ok &= gm_pv.state == PV_READY && !gm_pv.live;     /* the browser's grid is ready and cached */
+    transport_req = 1;
+    frames(40);
+    turn(EN_K1, 2);                                   /* the browser's picture for another style, cached while the stage is still free */
+    frames(3);
+    ok &= gm_pv.state == PV_READY && !gm_pv.live;
+    turn(EN_K3, 1);                                   /* APPLY while playing: its request waits for the end, the stage is in use */
+    frames(2);
+    ok &= gmrt.ctl.stage_state != GM_STAGE_FREE || gmrt.ctl.has_pending;
+    open_grind(0);
+    frames(3);
+    ok &= cur_page()->graph == GR_GLIVE;
+    ok &= !(gm_pv.state == PV_READY && !gm_pv.live);  /* the live page must not be showing the browser's picture */
+    ok &= gm_pv.state == PV_BUSY;
+    memcpy(staged, &gmrt.out, sizeof staged < sizeof gmrt.out ? sizeof staged : sizeof gmrt.out);
+    rev_stage = gmrt.ctl.native_revision;
+    frames(5);
+    ok &= gm_pv.state == PV_BUSY && gmrt.ctl.native_revision == rev_stage && !memcmp(staged, &gmrt.out, sizeof staged);   /* the staged bytes are untouched */
+    transport_req = 2;                                /* released: the song stops, the request is applied */
+    for (i = 0; i < 1600u && !(gm_pv.state == PV_READY && gm_pv.live); i++)
+        ui_frame();                                   /* (the picture is made through normal frames) */
+    ok &= gm_pv.state == PV_READY && gm_pv.live;
+    check("ui: a ready browser grid is not shown as the live picture while the stage is in use; the live one appears on release", ok);
+}
+
 static void vary_knob(void)
 {
     uint32_t ok = 1, before;
@@ -1056,6 +1090,7 @@ int main(void)
     browser_confirm_playing();
     browser_follows_live_edits_and_keep();
     browser_busy_while_a_request_waits();
+    live_page_does_not_show_a_browser_grid_while_blocked();
     vary_knob();
     live_page();
     init_clears_macros();

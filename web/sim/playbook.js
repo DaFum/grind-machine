@@ -5,7 +5,7 @@
 // controls), print a key legend on the 27 keys, and say what the screen should show. The content is playbook_data.js.
 // The panel code follows app.js (pointer, keyboard, encoders, frames); nothing is saved in this browser but the
 // checklist, the language and the page's own switches: the firmware here boots from the demos each visit.
-import { BTN, ENC, KEYS, B, HeldSet, keyEvent, contextMenuLatches } from './controls.js';
+import { BTN, ENC, KEYS, B, HeldSet, keyEvent, bindPointerGestures } from './controls.js';
 import { LAYOUTS, DECO_CLASS } from './layout.js';
 import { needsResume, playbackSession } from './audio.js';
 import { esc, rich } from './playbook_text.js';
@@ -344,6 +344,7 @@ function release(ctl, src) {
   if (src === 'latch') els.ctl[ctl]?.classList.remove('latched');
 }
 function releaseAll() {
+  gestures?.cancelAll();                                   // no pending latch timer outlives a reset or a blur
   for (const ctl of held.releaseAll()) {
     send(ctlMsg(ctl, false), false);
     els.ctl[ctl]?.classList.remove('down', 'latched');
@@ -398,34 +399,15 @@ function bindEncoder(id, el) {
   }, { passive: false });
 }
 const typing = el => !!el?.closest?.('input, textarea, select, [contenteditable]');
+let gestures;
 function bindControls() {
-  let lastPointerType;
-  device.addEventListener('contextmenu', e => {
-    const el = e.target.closest('[data-ctl]');
-    e.preventDefault();
-    if (el && el.classList.contains('btn') && contextMenuLatches(lastPointerType)) toggleLatch(el.dataset.ctl);
+  gestures = bindPointerGestures(device, {
+    press, release, toggleLatch,
+    unlatch: ctl => release(ctl, 'latch'),
+    isLatched: ctl => held.holds(ctl, 'latch'),
+    isHeld: (ctl, src) => held.holds(ctl, src),
+    autoLatch: ctl => ctl !== `btn:${B.HOME}`,           // HOME must release when the gesture ends: the firmware menu waits for that release
   });
-  device.addEventListener('pointerdown', e => {
-    const el = e.target.closest('[data-ctl]');
-    lastPointerType = e.pointerType;
-    if (!el || e.button !== 0) return;
-    const ctl = el.dataset.ctl, src = `p${e.pointerId}`;
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    if (held.holds(ctl, 'latch')) { release(ctl, 'latch'); return; }
-    press(ctl, src);
-    if (el.classList.contains('btn') && e.pointerType !== 'mouse') {
-      const timer = setTimeout(() => { if (held.holds(ctl, src)) toggleLatch(ctl); }, 600);
-      el.addEventListener('pointerup', () => clearTimeout(timer), { once: true });
-    }
-  });
-  const up = e => {
-    const el = e.target.closest?.('[data-ctl]');
-    if (el) release(el.dataset.ctl, `p${e.pointerId}`);
-  };
-  device.addEventListener('pointerup', up);
-  device.addEventListener('pointercancel', up);
-  device.addEventListener('lostpointercapture', up);
   for (const [id, el] of Object.entries(els.enc)) bindEncoder(id, el);
   const activeKeys = new Map();                          // key code -> the panel button its key down pressed
   window.addEventListener('keydown', e => {

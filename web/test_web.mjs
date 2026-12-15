@@ -349,7 +349,7 @@ async function counter() {
   // the installer: the ping is the "done" step's last act, never awaited; the note shows only when it is on
   const inst = readFileSync(join(HERE, "index_pkg.html"), "utf8");
   const uses = inst.match(/.*countInstall\(.*$/gm) || [];
-  ok(uses.length === 1 && /if \(k === "done"\) \{[^}]*sayK\("done"\); countInstall\(meta\.version\); \}/.test(uses[0]) && !/await\s+countInstall/.test(inst),
+  ok(uses.length === 1 && /if \(k === "done"\) \{[^}]*sayK\("done"\); countInstall\((?:meta|sel)\.version\); \}/.test(uses[0]) && !/await\s+countInstall/.test(inst),
     "installer: one ping, after Done, not awaited");
   ok(/<p id="counted" data-t="counted" hidden><\/p>/.test(inst) && /if \(counterOn\(\)\) \$\("counted"\)\.hidden = false;/.test(inst)
     && inst.includes('counted: "Counts visits and installs anonymously with GoatCounter: no cookies, no personal data."'),

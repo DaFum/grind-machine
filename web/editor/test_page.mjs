@@ -23,16 +23,19 @@ import * as sessionMod from "./session.mjs";
 import * as tabSound from "./tab_sound.mjs";
 import * as headerMod from "./header.mjs";
 import * as instanceMod from "./instance.mjs";
+import * as attemptMod from "./attempt.mjs";
 
 /** a LockManager in memory (navigator.locks: exclusive locks, ifAvailable, steal, signal), shared by the "tabs" */
-export function fakeLocks() {
-  const held = new Map(), queue = new Map(); // name -> { rej } ; name -> [{ grant, rej }]
+export function fakeLocks({ defer = false } = {}) {
+  const held = new Map(), queue = new Map(), reserved = new Set(), parked = []; let requests = 0; // name -> { rej } ; name -> [{ grant, rej }]
   const abortError = () => Object.assign(new Error("aborted"), { name: "AbortError" });
   const next = (name) => { const q = queue.get(name) || []; const w = q.shift(); if (w) w.grant(); };
   return {
     request(name, opt, cb) {
+      requests++;
       return new Promise((res, rej) => {
         const grant = () => {
+          reserved.delete(name);
           const me = { rej };
           held.set(name, me);
           Promise.resolve(cb({ name, mode: "exclusive" })).then((v) => {
@@ -42,7 +45,8 @@ export function fakeLocks() {
             next(name);
           });
         };
-        const cur = held.get(name);
+        const cur = held.get(name) || (reserved.has(name) ? { rej } : null);   // (a grant parked by `defer` is already the next holder)
+        if (!cur && defer) { reserved.add(name); parked.push(grant); return; }
         if (!cur) { grant(); return; }
         if (opt.steal) { held.delete(name); cur.rej(abortError()); grant(); return; }
         if (opt.ifAvailable) { Promise.resolve(cb(null)).then(res); return; }
@@ -53,6 +57,8 @@ export function fakeLocks() {
       });
     },
     held: (name) => held.has(name),
+    requests: () => requests,
+    flush: () => { while (parked.length) parked.shift()(); },   // the parked grants happen now
   };
 }
 
@@ -67,8 +73,8 @@ const FAST = { timeout: 25, longTimeout: 60, tries: 3, silence: 60, backoff: 25,
 /** mods: the modules to test by file name (the inlined page's: web/test_web.mjs); default: these sources */
 export async function runPageTests(log = console.log, mods = {}) {
   const M = { "proto.mjs": proto, "mock_device.mjs": mockDevice, "link.mjs": linkMod, "session.mjs": sessionMod,
-    "tab_sound.mjs": tabSound, "header.mjs": headerMod, "instance.mjs": instanceMod, ...mods };
-  const { SingleTab } = M["instance.mjs"];
+    "tab_sound.mjs": tabSound, "header.mjs": headerMod, "instance.mjs": instanceMod, "attempt.mjs": attemptMod, ...mods };
+  const { SingleTab } = M["instance.mjs"], { Attempts, attemptConnect, hidePage } = M["attempt.mjs"];
   const P = M["proto.mjs"], { createMockDevice, loadDeviceData } = M["mock_device.mjs"];
   const { DeviceError, INFO_ONLY, Link, TimeoutError } = M["link.mjs"], { BUSY_MSG, Session, connect, listPorts } = M["session.mjs"];
   const { ID, SoundModel } = M["tab_sound.mjs"], { headerModel } = M["header.mjs"];
@@ -579,6 +585,169 @@ export async function runPageTests(log = console.log, mods = {}) {
     await until(() => !armed, 3000);
     await sleep(60);
     ok(!s.connected && !s.busy && !ev.includes("resync"), `closed while WATCH is out after the probe: no resync (${ev.join(",")})`);
+  }
+  /* ED01/R03: a provisional connection belongs to one revocable attempt ------------------------------------------------ */
+  {
+    /** a tab as app.mjs wires it: a SingleTab whose loss revokes the attempt (and closes an established session) */
+    const mkTab = (locks, name, id, m, hold = {}) => {
+      const t = { id, attempts: new Attempts(), log: [], session: null, sent: [], releases: [] };
+      t.single = new SingleTab({ locks, name, id, onLost: () => { t.attempts.revoke(); t.session?.close("taken"); t.session = null; t.log.push("lost"); } });
+      const a = access(m), out = a.outputs.values().next().value, send = out.send.bind(out);
+      out.send = (f) => {
+        const cmd = P.decodeRequest(f).cmd;
+        t.sent.push(cmd);
+        if (hold.cmd === cmd && !hold.open) { hold.seen = (hold.seen || 0) + 1; return undefined; }   // the request goes nowhere: no answer (paused)
+        return send(f);
+      };
+      t.hide = () => hidePage({ attempts: t.attempts, single: t.single, getSession: () => t.session });
+      t.access = a;
+      t.permission = null;
+      t.getAccess = () => new Promise((res) => { t.permission = () => res(a); if (hold.noPrompt) res(a); });
+      t.go = (opts = {}) => attemptConnect({ attempts: t.attempts, single: t.single, getAccess: t.getAccess,
+        connect: (acc, o) => connect(acc, { ...o, timing: { ...FAST, timeout: 600, longTimeout: 600 } }), opts, ui: {
+          taken: () => t.log.push("taken"), busy: (on) => t.log.push(`busy ${on}`), start: () => t.log.push("start"),
+          say: (r) => t.log.push(`say ${r ? r.message || "msg" : "null"}`), started: (s) => { t.session = s; t.log.push("started"); } } });
+      return t;
+    };
+    const quiet = (t, n0) => t.sent.length === n0;
+    const published = (t) => t.log.some((x) => x === "started" || x.startsWith("say") || x === "busy false");
+
+    { // permission prompt open when another tab takes the editor: its answer arrives late and is discarded
+      const locks = fakeLocks(), m = dev(), name = "r03-perm";
+      const A = mkTab(locks, name, "A", m), B = mkTab(locks, name, "B", dev());
+      ok(await A.single.claim(), "R03: tab A holds the editor");
+      const run = A.go();
+      await sleep(5);
+      await B.single.takeOver(200);
+      ok(B.single.held && A.log.includes("lost"), "R03: tab B took the editor; A's loss revoked its attempt");
+      const n0 = A.sent.length;
+      A.permission();                                    // the prompt resolves after the revocation
+      await run;
+      await sleep(40);
+      ok(quiet(A, n0) && !A.session && !published(A), `R03: a late permission answer starts no MIDI request and publishes nothing (${A.log.join("|")})`);
+    }
+    for (const cmdName of ["INFO", "WATCH"]) { // INFO / WATCH paused when the editor is taken: the provisional port is closed, nothing goes out afterwards
+      const locks = fakeLocks(), name = `r03-${cmdName}`, m = dev(), hold = { cmd: CMD[cmdName] };
+      const A = mkTab(locks, name, "A", m, { ...hold, noPrompt: true }), B = mkTab(locks, name, "B", dev());
+      const input = A.access.inputs.values().next().value;
+      ok(await A.single.claim(), `R03 ${cmdName}: A holds the editor`);
+      const run = A.go();
+      await until(() => A.sent.includes(CMD[cmdName]), 2000);
+      ok(A.sent.includes(CMD[cmdName]), `R03 ${cmdName}: the attempt is waiting on ${cmdName}`);
+      await B.single.takeOver(200);
+      const n0 = A.sent.length;
+      await run;
+      await sleep(4 * FAST.timeout);                     // (long after the abort: a live retry would have gone out by now)
+      ok(quiet(A, n0) && !A.session && !published(A), `R03 ${cmdName}: revoked while ${cmdName} is out: no retry, no session, no message (${A.log.join("|")})`);
+      ok(input.onmidimessage === null || input.onmidimessage === undefined, `R03 ${cmdName}: the provisional session's MIDI handler is detached`);
+    }
+    { // loss followed by immediate reacquisition by the original tab: the old attempt stays dead, a new one connects
+      const locks = fakeLocks(), name = "r03-reacquire", m = dev(), hold = { cmd: CMD.INFO, noPrompt: true };
+      const A = mkTab(locks, name, "A", m, hold), B = mkTab(locks, name, "B", dev());
+      await A.single.claim();
+      const old = A.go();
+      await until(() => A.sent.includes(CMD.INFO), 2000);
+      await B.single.takeOver(200);                      // A loses it ...
+      B.single.release();
+      ok(await A.single.takeOver(200) && A.single.held, "R03: A took the editor back at once");
+      await old;
+      await sleep(4 * FAST.timeout);
+      ok(!A.session && !published(A), `R03: the old attempt does not publish although A holds the editor again (${A.log.join("|")})`);
+      hold.open = true;
+      const A2 = A.log.length;
+      await A.go();
+      ok(A.session?.connected && A.log.slice(A2).includes("started"), "R03: a new attempt connects normally");
+      A.session?.close();
+    }
+    { // a stale attempt's cleanup never closes a newer session
+      const locks = fakeLocks(), name = "r03-newer", m = dev(), hold = { cmd: CMD.INFO, noPrompt: true };
+      const A = mkTab(locks, name, "A", m, hold);
+      await A.single.claim();
+      const stale = A.go();
+      await until(() => A.sent.includes(CMD.INFO), 2000);
+      A.attempts.revoke();
+      hold.open = true;
+      await A.go();
+      const mine = A.session;
+      await stale;
+      await sleep(4 * FAST.timeout);
+      ok(mine && mine.connected && A.session === mine, "R03: the revoked attempt's cleanup left the newer session connected");
+      mine?.close();
+    }
+    { // pagehide with an established session: the session is closed before the editor is let go, so a restored page sends nothing
+      const locks = fakeLocks(), name = "r03-pagehide", m = dev();
+      const A = mkTab(locks, name, "A", m, { noPrompt: true }), B = mkTab(locks, name, "B", dev());
+      ok(await A.single.claim(), "R03 pagehide: A holds the editor");
+      await A.go();
+      const s = A.session;
+      ok(s?.connected, "R03 pagehide: A has an established session");
+      A.hide();
+      ok(!s.connected && !A.single.held, "R03 pagehide: the session is closed and the editor let go together");
+      await sleep(5);                                    // (a Web Lock is free a tick after release)
+      ok(await B.single.claim() && B.single.held, "R03 pagehide: another tab takes the editor");
+      const n0 = A.sent.length;
+      await sleep(60);
+      await s.request(CMD.SELECT, { track: 1 }).catch(() => {});
+      ok(quiet(A, n0), "R03 pagehide: the restored page's old session sends no further request");
+    }
+    for (const mode of ["locks", "channel"]) { // pagehide while the claim is still pending: the attempt is revoked and a late claim is not kept
+      const locks = mode === "locks" ? fakeLocks() : null, name = `r03-claim-${mode}`, m = dev();
+      const A = mkTab(locks, name, "A", m, { noPrompt: true });
+      const run = A.go();                                // (the claim is pending: no await yet)
+      A.hide();
+      await run;
+      await sleep(250);                                  // (past the channel fallback's 150 ms ask window)
+      ok(!A.session && !published(A) && !A.single.held && (!locks || !locks.held(name)),
+        `R03 claim ${mode}: hiding the page during the claim: no attempt starts, no session, the editor is not kept (${A.log.join("|")})`);
+      ok(A.sent.length === 0, `R03 claim ${mode}: nothing was sent`);
+    }
+    { // TALON-80-06: Connect while the startup claim of the same page is still pending: one acquisition, no false "taken", a usable connection
+      const locks = fakeLocks({ defer: true }), name = "r03-coalesce", m = dev();
+      const A = mkTab(locks, name, "A", m, { noPrompt: true });
+      const startup = A.single.claim();                  // the page's own claim, grant still pending
+      const run = A.go();                                // Connect clicked meanwhile
+      await sleep(5);
+      locks.flush();
+      await startup; await run;
+      ok(locks.requests() === 1, `R03 coalesce: one lock acquisition for the page (${locks.requests()})`);
+      ok(!A.log.includes("taken") && A.session?.connected, `R03 coalesce: no false Taken notice and a usable connection (${A.log.join("|")})`);
+      A.session?.close();
+    }
+    for (const kind of ["claim", "takeover"]) { // TALON-80-05: page-level ownership work is cancelled on pagehide
+      if (kind === "claim") { // a delayed grant arrives after the page was hidden: not kept, not a lock held by a hidden page
+        const locks = fakeLocks({ defer: true }), name = "r03-late-grant";
+        const A = mkTab(locks, name, "A", dev(), { noPrompt: true }), B = mkTab(locks, name, "B", dev());
+        const ep = A.single.epoch, p = A.single.claim();
+        A.hide();
+        locks.flush();
+        ok(!(await p) && !A.single.held && A.single.epoch !== ep, "R03 late grant: the claim fails after pagehide, the epoch moved on (no stale UI update)");
+        await sleep(5);
+        const pb = B.single.claim();
+        locks.flush();                                   // (the fake parks free grants: B's comes now)
+        ok(await pb && B.single.held && !A.single.held, "R03 late grant: no lock retained by the hidden page; a newer owner takes it and is not released by it");
+      } else { // a pending Use here on a frozen holder: cancelled, it falls through neither to a steal nor to a hold
+        const locks = fakeLocks(), name = "r03-takeover-hide", lost = [];
+        const holder = new SingleTab({ locks, name, id: "h", Channel: null, onLost: () => lost.push("h") });
+        const B = mkTab(locks, name, "B", dev());
+        ok(await holder.claim(), "R03 takeover: a frozen holder has the editor");
+        const to = B.single.takeOver(150);
+        await sleep(20);
+        B.hide();                                        // the page goes away while "Use here" waits
+        const got = await to;
+        await sleep(200);                                // (past the timeout that would have stolen the lock)
+        ok(got === false && !B.single.held && holder.held && lost.length === 0 && locks.held(name),
+          `R03 takeover: cancelled Use here neither steals nor holds (got ${got}, lost ${lost.join()})`);
+      }
+    }
+    { // connect() itself: an aborted signal before start, between ports, and a signal that fires after success hands the session over
+      const ctl = new AbortController();
+      ctl.abort();
+      const m = dev(), a = access(m), out = a.outputs.values().next().value, send = out.send.bind(out);
+      let n = 0;
+      out.send = (f) => { n++; return send(f); };
+      const r = await connect(a, { timing: FAST, signal: ctl.signal });
+      ok(!r.ok && r.cancelled && n === 0, "R03: connect() with a revoked signal sends nothing and reports cancelled");
+    }
   }
   return { passed, failed };
 }

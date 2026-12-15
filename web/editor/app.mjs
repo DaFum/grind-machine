@@ -8,6 +8,7 @@
 // One editor per browser (instance.mjs): a second tab says "The editor is open in another tab" and offers "Use here".
 import { connect, refusal } from "./session.mjs";
 import { SingleTab } from "./instance.mjs";
+import { Attempts, attemptConnect, hidePage } from "./attempt.mjs";
 import { mountHeader } from "./header.mjs";
 import { esc, h } from "./ui.mjs";
 import { tab as sound } from "./tab_sound.mjs";
@@ -24,9 +25,11 @@ const params = new URLSearchParams(location.search);
 const MOCK = params.has("mock");
 let session = null, views = [], header = null, mock = null;
 const TAKEN = "The editor is open in another tab. Use it there, or use it here (the other tab disconnects).";
+const attempts = new Attempts();
 const single = new SingleTab({ name: MOCK ? "hortator-editor-mock" : undefined, onLost: () => {
+  attempts.revoke();   // a connection still starting is over: no request, no session, no message from it
   if (session) session.close("taken"); // its views torn down by "closed"; then the lock goes to the other tab
-  else taken(TAKEN);
+  else { say(null); taken(TAKEN); }   // no session: also drop the "Looking for…" message of the attempt just revoked
 } });
 function taken(msg) { // another tab has the editor: Connect waits for "Use here"
   $("#taken").hidden = !msg;
@@ -34,9 +37,9 @@ function taken(msg) { // another tab has the editor: Connect waits for "Use here
   $("#connect").disabled = !!msg;
 }
 async function useHere() {
-  const b = $("#usehere");
+  const b = $("#usehere"), ep = single.epoch;
   b.disabled = true;
-  try { await single.takeOver(); taken(null); say(null); } finally { b.disabled = false; }
+  try { await single.takeOver(); if (single.epoch === ep) { taken(null); say(null); } } finally { b.disabled = false; }   // (a page hidden meanwhile: no update)
 }
 
 function say(r) { // a message under Connect, with its links
@@ -89,20 +92,14 @@ async function access() {
 }
 
 /** opts.all: the user asked to search every MIDI port (INFO only, until one answers as a Hortator) */
-async function onConnect(opts = {}) {
+function onConnect(opts = {}) {
   const btn = $("#connect");
-  if (!single.held && !(await single.claim())) { taken(TAKEN); return; }
-  btn.disabled = true;
-  say({ message: opts.all ? "Asking every MIDI port for a Hortator FM-1…" : "Looking for a Hortator FM-1…" });
-  try {
-    const r = await connect(await access(), { all: !!opts.all });
-    if (!r.ok) { say(r); return; }
-    if (!single.held) { r.session.close(); say(null); return; } // another tab took the editor meanwhile
-    say(null);
-    started(r.session);
-  } catch (e) {
-    say(e.why ? e : { message: e.message, links: [] });
-  } finally { btn.disabled = !single.held; }
+  return attemptConnect({ attempts, single, getAccess: access, connect, opts, ui: {
+    taken: () => taken(TAKEN),
+    busy: (on) => { btn.disabled = on || !single.held; },
+    start: (o) => say({ message: o.all ? "Asking every MIDI port for a Hortator FM-1…" : "Looking for a Hortator FM-1…" }),
+    say, started,
+  } });
 }
 
 function started(s) {
@@ -140,7 +137,7 @@ function started(s) {
   s.on("refused", (r) => stopped(r));
   s.on("closed", (why) => {
     if (why === "taken") { stopped(null); taken("The editor was opened in another tab: this one disconnected. Use here takes it back."); return; }
-    if (why !== "refused") stopped({ message: why === "unplugged" ? "The FM-1 was unplugged." : "Disconnected.", links: [] });
+    if (why !== "refused") stopped({ message: why === "unplugged" ? "The FM-1 was unplugged." : why === "hidden" ? "Disconnected: the page was hidden. Press Connect." : "Disconnected.", links: [] });
   });
 }
 
@@ -199,8 +196,23 @@ $("#connect").addEventListener("click", () => onConnect());
 $("#usehere").addEventListener("click", useHere);
 if (!MOCK && !navigator.requestMIDIAccess) say(refusal("nomidi"));
 if (MOCK) $("#mode").textContent = "Mock device: no FM-1 needed.";
+const startEp = single.epoch;
 single.claim().then((mine) => { // the editor is this tab's from the start, unless another tab has it
+  if (single.epoch !== startEp) return;                 // the page was hidden before the claim settled
   if (!mine) taken(TAKEN);
   else if (params.get("mock") === "auto") onConnect();
 });
-addEventListener("pagehide", () => single.release());
+addEventListener("pagehide", () => {
+  const had = !!session;
+  hidePage({ attempts, single, getSession: () => session });
+  if (!had) say(null);   // a cancelled attempt leaves no "Looking for…" behind
+});
+addEventListener("pageshow", (e) => { // back from the back-forward cache: the editor was let go on pagehide, take it again if it is free
+  const ep = single.epoch;
+  if (e.persisted) single.claim().then((mine) => {
+    if (single.epoch !== ep) return;                    // hidden again before the claim settled
+    if (!mine) { taken(TAKEN); return; }
+    $("#taken").hidden = true;                          // this page owns the editor again: no notice, and Connect unless an attempt is busy
+    $("#connect").disabled = !attempts.idle;
+  });
+});

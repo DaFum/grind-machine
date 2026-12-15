@@ -7,7 +7,10 @@
 // go: it disconnects (its session closed, its views torn down) and releases the lock, then the new tab has it. A
 // holder that does not answer in time (frozen, throttled) has its lock stolen (Web Locks `steal`): it learns it from
 // its lock request failing and disconnects too. Without Web Locks, the BroadcastChannel alone: "who?" answered by the
-// holder; without either, every tab may connect (as before). No DOM here: web/editor/test_page.mjs drives it.
+// holder; without either, every tab may connect (as before).
+// The BroadcastChannel fallback is best effort: two tabs that start inside the same ASK_MS window both hear no answer and both claim
+// (TALON-80-07, open). Web Locks, the normal path, has no such window. A page's own claims are one acquisition (claim() is shared),
+// and cancel() (pagehide) makes work still pending fail instead of landing on a hidden page. No DOM here: web/editor/test_page.mjs drives it.
 export const LOCK_NAME = "hortator-editor";
 const ASK_MS = 150; // BroadcastChannel only: how long "who?" waits for the holder's answer
 
@@ -23,6 +26,9 @@ export class SingleTab {
     this.held = false;
     this.letGo = null; // resolves the held lock's callback: the lock is released
     this.waiters = new Set();
+    this.epoch = 0;      // the page's activation: cancel() (pagehide) moves it on, so ownership work started before it fails instead of landing late
+    this.claiming = null; // the claim in flight: ordinary claims of this page share it
+    this.stopTake = null; // aborts a pending takeOver wait
     this.ch = Ch ? new Ch(`${this.name}-tabs`) : null;
     if (this.ch) this.ch.onmessage = (e) => this.message(e.data || {});
   }
@@ -31,27 +37,41 @@ export class SingleTab {
   /** take the editor for this tab if no other tab holds it: true (held now) or false (another tab has it) */
   async claim() {
     if (this.held) return true;
+    return (this.claiming ??= this.#claimOnce().finally(() => { this.claiming = null; })); // startup, restore and Connect share one acquisition
+  }
+  async #claimOnce() {
+    const ep = this.epoch;
     if (this.locks) return this.lock({ ifAvailable: true });
     if (this.ch) {
       const here = await this.ask({ t: "who" }, (m) => m.t === "here", ASK_MS);
-      if (here) return false;
+      if (here || ep !== this.epoch) return false;
     }
     this.held = true;
     return true;
+  }
+  /** the page is going away (pagehide): pending claims and a pending "Use here" end without owning anything; release() follows */
+  cancel() {
+    this.epoch++;
+    this.stopTake?.();
   }
   /** "Use here": the other tab disconnects and lets go (or, after ms without its answer, the lock is taken from it) */
   async takeOver(ms = 3000) {
     if (this.held) return true;
     if (!this.ch && !this.locks) { this.held = true; return true; }
+    const ep = this.epoch;
     if (this.locks) {
       this.post({ t: "release" });
       const ctl = typeof AbortController === "function" ? new AbortController() : null;
       const t = ctl && setTimeout(() => ctl.abort(), ms);
+      this.stopTake = () => ctl?.abort();
       const got = await this.lock(ctl ? { signal: ctl.signal } : {});
       clearTimeout(t);
+      this.stopTake = null;
+      if (ep !== this.epoch) return false;     // cancelled by pagehide: neither a timeout nor a reason to steal
       return got || this.lock({ steal: true });
     }
     await this.ask({ t: "release" }, (m) => m.t === "released", ms);
+    if (ep !== this.epoch) return false;
     this.held = true;
     return true;
   }
@@ -67,11 +87,12 @@ export class SingleTab {
   close() { this.release(); this.ch?.close(); this.ch = null; }
 
   /* ------------------------------------------------------------------------------------------------------------- */
-  lock(opt) { // the Web Lock, held until release(): resolves true when held, false when not (ifAvailable, aborted)
+  lock(opt) { // the Web Lock, held until release(): resolves true when held, false when not (ifAvailable, aborted, cancelled)
+    const ep = this.epoch;
     return new Promise((res) => {
       let granted = false;
       this.locks.request(this.name, { mode: "exclusive", ...opt }, (lock) => {
-        if (!lock) { res(false); return undefined; }
+        if (!lock || ep !== this.epoch) { res(false); return undefined; } // (a grant that arrives after cancel() is handed straight back)
         granted = true;
         this.held = true;
         res(true);

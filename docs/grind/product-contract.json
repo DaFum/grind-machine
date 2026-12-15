@@ -58,6 +58,11 @@
         "tree": "4238d87e93de14697ab12816740d012333e61b3a",
         "change": "EH03: the cue's clean baseline is accepted only when the live state is unchanged across the write-back (a learned CC that moves a non-motion knob's motion base no longer reads as saved); GRIND_NATIVE builds only",
         "review": "no document text describes how a slot is marked unsaved beyond 'the live state differs from what is stored', which this makes hold under a concurrent learned CC; no document text changes. Published in grind-v0.1.0-preview.23."
+      },
+      {
+        "tree": "3494008952fd7f916854ecac0a08a2bd5abf5b90",
+        "change": "preview.24 hardening, GRIND_NATIVE builds only (Native0 unchanged): a REC hold over a visible confirmation question is consumed and cannot replace it (UI02/R01); the editor's duplicate-reply cache is judged against the retry's own time (EF01/R04); a ready browser grid is not shown as the live GRIND picture while generation is blocked (G07/R06)",
+        "review": "no manual or playbook describes the order of a REC hold against an open question, the reply cache window beyond 'a retry within 3 s is answered again' (the window is now honoured exactly), or the order of the GRIND live picture against a waiting request; the changes make the existing descriptions hold, so no document text changes. Not a published preview."
       }
     ]
   },

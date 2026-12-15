@@ -45,6 +45,7 @@ if [ -n "$REF" ]; then
     mkdir -p "$ROOT"
     git archive "$REF" | tar -x -C "$ROOT"
     cp tests/sim_* "$ROOT/tests/"
+cp tests/installer_page.mjs "$ROOT/tests/"      # the installer page test (not a sim_* file); it runs against the web/index_pkg.html copied below
     cp web/index_pkg.html web/make_site.py "$ROOT/web/"  # use this simulator's site assembly with the ref's editor
     mkdir -p "$ROOT/web/sim" "$ROOT/tools" "$ROOT/docs"
     cp web/sim/* "$ROOT/web/sim/"
@@ -165,7 +166,7 @@ for n in names:
 print(f"build_sim: page stamped ?v={stamp}")
 PY
 OUT_ABS=$PWD/$OUT
-(cd "$ROOT" && node --test-reporter=dot tests/sim_glue.mjs "$OUT_ABS" && node --test-reporter=dot tests/sim_site.mjs && node --test-reporter=dot tests/sim_playbook.mjs)
+(cd "$ROOT" && node --test-reporter=dot tests/sim_glue.mjs "$OUT_ABS" && node --test-reporter=dot tests/sim_site.mjs && node --test-reporter=dot tests/sim_playbook.mjs && node --test-reporter=dot tests/sim_pointer.mjs && node --test-reporter=dot tests/installer_page.mjs)
 
 # 5. The stand-alone simulator links to an installer without a package. A packaged preview gets its own installer.
 mkdir -p "$OUT/webapp/installer"

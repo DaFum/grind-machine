@@ -647,6 +647,37 @@ static void t_dup(void)
     nrq--;
     ask();
     check("the memory is forgotten after 3 s without requests", trk[1].p[P_LEVEL] == 50);
+    {   /* EF01/R04: the retry arrives with no service pass between the clock passing the window and the frame: the reply cache must
+         * be judged against the time of this request, not wait for an empty pass to forget it */
+        uint32_t d, runs;
+        for (d = 0; d < 3u; d++) {
+            static const uint32_t gap[3] = {ED_DUP_MS - 1u, ED_DUP_MS, ED_DUP_MS + 1u};
+            ed_reset();
+            trk[1].p[P_LEVEL] = 10;
+            rq_begin(ED_SET, 60u + d);
+            rq_b(0);
+            rq_b(1);
+            rq_u14(P_LEVEL);
+            rq_v14(50);
+            ask();
+            trk[1].p[P_LEVEL] = 70;                        /* observes an execution: 50 again */
+            fm1_ms += gap[d];                              /* (no pass() here) */
+            nrq--;
+            ask();
+            runs = trk[1].p[P_LEVEL] == 50u;
+            {
+                char what[160];
+                snprintf(what, sizeof what, "R04: the same write %u ms after the first, no pass in between: %s", (unsigned)gap[d],
+                         d < 2u ? "replayed, not done twice" : "done again (expired)");
+#if GRIND_NATIVE
+                check(what, d < 2u ? !runs : runs);
+#else
+                if (d < 2u)
+                    check(what, !runs);                    /* (Native0 keeps the old order for the expired case) */
+#endif
+            }
+        }
+    }
     /* a read retried with its seq: answered anew */
     rq_begin(ED_GET, 30);
     rq_b(1);
