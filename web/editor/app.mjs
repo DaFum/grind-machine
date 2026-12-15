@@ -202,5 +202,9 @@ single.claim().then((mine) => { // the editor is this tab's from the start, unle
 });
 addEventListener("pagehide", () => hidePage({ attempts, single, getSession: () => session }));
 addEventListener("pageshow", (e) => { // back from the back-forward cache: the editor was let go on pagehide, take it again if it is free
-  if (e.persisted) single.claim().then((mine) => { if (!mine) taken(TAKEN); });
+  if (e.persisted) single.claim().then((mine) => {
+    if (!mine) { taken(TAKEN); return; }
+    $("#taken").hidden = true;                          // this page owns the editor again: no notice, and Connect unless an attempt is busy
+    $("#connect").disabled = !attempts.idle;
+  });
 });
