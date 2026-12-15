@@ -26,14 +26,16 @@ import * as instanceMod from "./instance.mjs";
 import * as attemptMod from "./attempt.mjs";
 
 /** a LockManager in memory (navigator.locks: exclusive locks, ifAvailable, steal, signal), shared by the "tabs" */
-export function fakeLocks() {
-  const held = new Map(), queue = new Map(); // name -> { rej } ; name -> [{ grant, rej }]
+export function fakeLocks({ defer = false } = {}) {
+  const held = new Map(), queue = new Map(), reserved = new Set(), parked = []; let requests = 0; // name -> { rej } ; name -> [{ grant, rej }]
   const abortError = () => Object.assign(new Error("aborted"), { name: "AbortError" });
   const next = (name) => { const q = queue.get(name) || []; const w = q.shift(); if (w) w.grant(); };
   return {
     request(name, opt, cb) {
+      requests++;
       return new Promise((res, rej) => {
         const grant = () => {
+          reserved.delete(name);
           const me = { rej };
           held.set(name, me);
           Promise.resolve(cb({ name, mode: "exclusive" })).then((v) => {
@@ -43,7 +45,8 @@ export function fakeLocks() {
             next(name);
           });
         };
-        const cur = held.get(name);
+        const cur = held.get(name) || (reserved.has(name) ? { rej } : null);   // (a grant parked by `defer` is already the next holder)
+        if (!cur && defer) { reserved.add(name); parked.push(grant); return; }
         if (!cur) { grant(); return; }
         if (opt.steal) { held.delete(name); cur.rej(abortError()); grant(); return; }
         if (opt.ifAvailable) { Promise.resolve(cb(null)).then(res); return; }
@@ -54,6 +57,8 @@ export function fakeLocks() {
       });
     },
     held: (name) => held.has(name),
+    requests: () => requests,
+    flush: () => { while (parked.length) parked.shift()(); },   // the parked grants happen now
   };
 }
 
@@ -695,6 +700,44 @@ export async function runPageTests(log = console.log, mods = {}) {
       ok(!A.session && !published(A) && !A.single.held && (!locks || !locks.held(name)),
         `R03 claim ${mode}: hiding the page during the claim: no attempt starts, no session, the editor is not kept (${A.log.join("|")})`);
       ok(A.sent.length === 0, `R03 claim ${mode}: nothing was sent`);
+    }
+    { // TALON-80-06: Connect while the startup claim of the same page is still pending: one acquisition, no false "taken", a usable connection
+      const locks = fakeLocks({ defer: true }), name = "r03-coalesce", m = dev();
+      const A = mkTab(locks, name, "A", m, { noPrompt: true });
+      const startup = A.single.claim();                  // the page's own claim, grant still pending
+      const run = A.go();                                // Connect clicked meanwhile
+      await sleep(5);
+      locks.flush();
+      await startup; await run;
+      ok(locks.requests() === 1, `R03 coalesce: one lock acquisition for the page (${locks.requests()})`);
+      ok(!A.log.includes("taken") && A.session?.connected, `R03 coalesce: no false Taken notice and a usable connection (${A.log.join("|")})`);
+      A.session?.close();
+    }
+    for (const kind of ["claim", "takeover"]) { // TALON-80-05: page-level ownership work is cancelled on pagehide
+      if (kind === "claim") { // a delayed grant arrives after the page was hidden: not kept, not a lock held by a hidden page
+        const locks = fakeLocks({ defer: true }), name = "r03-late-grant";
+        const A = mkTab(locks, name, "A", dev(), { noPrompt: true }), B = mkTab(locks, name, "B", dev());
+        const ep = A.single.epoch, p = A.single.claim();
+        A.hide();
+        locks.flush();
+        ok(!(await p) && !A.single.held && A.single.epoch !== ep, "R03 late grant: the claim fails after pagehide, the epoch moved on (no stale UI update)");
+        await sleep(5);
+        const pb = B.single.claim();
+        locks.flush();                                   // (the fake parks free grants: B's comes now)
+        ok(await pb && B.single.held && !A.single.held, "R03 late grant: no lock retained by the hidden page; a newer owner takes it and is not released by it");
+      } else { // a pending Use here on a frozen holder: cancelled, it falls through neither to a steal nor to a hold
+        const locks = fakeLocks(), name = "r03-takeover-hide", lost = [];
+        const holder = new SingleTab({ locks, name, id: "h", Channel: null, onLost: () => lost.push("h") });
+        const B = mkTab(locks, name, "B", dev());
+        ok(await holder.claim(), "R03 takeover: a frozen holder has the editor");
+        const to = B.single.takeOver(150);
+        await sleep(20);
+        B.hide();                                        // the page goes away while "Use here" waits
+        const got = await to;
+        await sleep(200);                                // (past the timeout that would have stolen the lock)
+        ok(got === false && !B.single.held && holder.held && lost.length === 0 && locks.held(name),
+          `R03 takeover: cancelled Use here neither steals nor holds (got ${got}, lost ${lost.join()})`);
+      }
     }
     { // connect() itself: an aborted signal before start, between ports, and a signal that fires after success hands the session over
       const ctl = new AbortController();

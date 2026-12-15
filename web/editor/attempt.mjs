@@ -34,6 +34,7 @@ export class Attempts {
 export function hidePage({ attempts, single, getSession }) {
   attempts.revoke();
   getSession()?.close("hidden");
+  single.cancel();                                       // a claim or "Use here" still pending must not land on a hidden page
   single.release();
 }
 

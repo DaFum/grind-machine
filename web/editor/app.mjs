@@ -37,9 +37,9 @@ function taken(msg) { // another tab has the editor: Connect waits for "Use here
   $("#connect").disabled = !!msg;
 }
 async function useHere() {
-  const b = $("#usehere");
+  const b = $("#usehere"), ep = single.epoch;
   b.disabled = true;
-  try { await single.takeOver(); taken(null); say(null); } finally { b.disabled = false; }
+  try { await single.takeOver(); if (single.epoch === ep) { taken(null); say(null); } } finally { b.disabled = false; }   // (a page hidden meanwhile: no update)
 }
 
 function say(r) { // a message under Connect, with its links
@@ -196,13 +196,21 @@ $("#connect").addEventListener("click", () => onConnect());
 $("#usehere").addEventListener("click", useHere);
 if (!MOCK && !navigator.requestMIDIAccess) say(refusal("nomidi"));
 if (MOCK) $("#mode").textContent = "Mock device: no FM-1 needed.";
+const startEp = single.epoch;
 single.claim().then((mine) => { // the editor is this tab's from the start, unless another tab has it
+  if (single.epoch !== startEp) return;                 // the page was hidden before the claim settled
   if (!mine) taken(TAKEN);
   else if (params.get("mock") === "auto") onConnect();
 });
-addEventListener("pagehide", () => hidePage({ attempts, single, getSession: () => session }));
+addEventListener("pagehide", () => {
+  const had = !!session;
+  hidePage({ attempts, single, getSession: () => session });
+  if (!had) say(null);   // a cancelled attempt leaves no "Looking for…" behind
+});
 addEventListener("pageshow", (e) => { // back from the back-forward cache: the editor was let go on pagehide, take it again if it is free
+  const ep = single.epoch;
   if (e.persisted) single.claim().then((mine) => {
+    if (single.epoch !== ep) return;                    // hidden again before the claim settled
     if (!mine) { taken(TAKEN); return; }
     $("#taken").hidden = true;                          // this page owns the editor again: no notice, and Connect unless an attempt is busy
     $("#connect").disabled = !attempts.idle;
