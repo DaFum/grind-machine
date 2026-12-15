@@ -23,6 +23,7 @@ import * as sessionMod from "./session.mjs";
 import * as tabSound from "./tab_sound.mjs";
 import * as headerMod from "./header.mjs";
 import * as instanceMod from "./instance.mjs";
+import * as attemptMod from "./attempt.mjs";
 
 /** a LockManager in memory (navigator.locks: exclusive locks, ifAvailable, steal, signal), shared by the "tabs" */
 export function fakeLocks() {
@@ -67,8 +68,8 @@ const FAST = { timeout: 25, longTimeout: 60, tries: 3, silence: 60, backoff: 25,
 /** mods: the modules to test by file name (the inlined page's: web/test_web.mjs); default: these sources */
 export async function runPageTests(log = console.log, mods = {}) {
   const M = { "proto.mjs": proto, "mock_device.mjs": mockDevice, "link.mjs": linkMod, "session.mjs": sessionMod,
-    "tab_sound.mjs": tabSound, "header.mjs": headerMod, "instance.mjs": instanceMod, ...mods };
-  const { SingleTab } = M["instance.mjs"];
+    "tab_sound.mjs": tabSound, "header.mjs": headerMod, "instance.mjs": instanceMod, "attempt.mjs": attemptMod, ...mods };
+  const { SingleTab } = M["instance.mjs"], { Attempts, attemptConnect } = M["attempt.mjs"];
   const P = M["proto.mjs"], { createMockDevice, loadDeviceData } = M["mock_device.mjs"];
   const { DeviceError, INFO_ONLY, Link, TimeoutError } = M["link.mjs"], { BUSY_MSG, Session, connect, listPorts } = M["session.mjs"];
   const { ID, SoundModel } = M["tab_sound.mjs"], { headerModel } = M["header.mjs"];
@@ -579,6 +580,103 @@ export async function runPageTests(log = console.log, mods = {}) {
     await until(() => !armed, 3000);
     await sleep(60);
     ok(!s.connected && !s.busy && !ev.includes("resync"), `closed while WATCH is out after the probe: no resync (${ev.join(",")})`);
+  }
+  /* ED01/R03: a provisional connection belongs to one revocable attempt ------------------------------------------------ */
+  {
+    /** a tab as app.mjs wires it: a SingleTab whose loss revokes the attempt (and closes an established session) */
+    const mkTab = (locks, name, id, m, hold = {}) => {
+      const t = { id, attempts: new Attempts(), log: [], session: null, sent: [], releases: [] };
+      t.single = new SingleTab({ locks, name, id, onLost: () => { t.attempts.revoke(); t.session?.close("taken"); t.session = null; t.log.push("lost"); } });
+      const a = access(m), out = a.outputs.values().next().value, send = out.send.bind(out);
+      out.send = (f) => {
+        const cmd = P.decodeRequest(f).cmd;
+        t.sent.push(cmd);
+        if (hold.cmd === cmd && !hold.open) { hold.seen = (hold.seen || 0) + 1; return undefined; }   // the request goes nowhere: no answer (paused)
+        return send(f);
+      };
+      t.access = a;
+      t.permission = null;
+      t.getAccess = () => new Promise((res) => { t.permission = () => res(a); if (hold.noPrompt) res(a); });
+      t.go = (opts = {}) => attemptConnect({ attempts: t.attempts, single: t.single, getAccess: t.getAccess,
+        connect: (acc, o) => connect(acc, { ...o, timing: { ...FAST, timeout: 600, longTimeout: 600 } }), opts, ui: {
+          taken: () => t.log.push("taken"), busy: (on) => t.log.push(`busy ${on}`), start: () => t.log.push("start"),
+          say: (r) => t.log.push(`say ${r ? r.message || "msg" : "null"}`), started: (s) => { t.session = s; t.log.push("started"); } } });
+      return t;
+    };
+    const quiet = (t, n0) => t.sent.length === n0;
+    const published = (t) => t.log.some((x) => x === "started" || x.startsWith("say") || x === "busy false");
+
+    { // permission prompt open when another tab takes the editor: its answer arrives late and is discarded
+      const locks = fakeLocks(), m = dev(), name = "r03-perm";
+      const A = mkTab(locks, name, "A", m), B = mkTab(locks, name, "B", dev());
+      ok(await A.single.claim(), "R03: tab A holds the editor");
+      const run = A.go();
+      await sleep(5);
+      await B.single.takeOver(200);
+      ok(B.single.held && A.log.includes("lost"), "R03: tab B took the editor; A's loss revoked its attempt");
+      const n0 = A.sent.length;
+      A.permission();                                    // the prompt resolves after the revocation
+      await run;
+      await sleep(40);
+      ok(quiet(A, n0) && !A.session && !published(A), `R03: a late permission answer starts no MIDI request and publishes nothing (${A.log.join("|")})`);
+    }
+    for (const cmdName of ["INFO", "WATCH"]) { // INFO / WATCH paused when the editor is taken: the provisional port is closed, nothing goes out afterwards
+      const locks = fakeLocks(), name = `r03-${cmdName}`, m = dev(), hold = { cmd: CMD[cmdName] };
+      const A = mkTab(locks, name, "A", m, { ...hold, noPrompt: true }), B = mkTab(locks, name, "B", dev());
+      const input = A.access.inputs.values().next().value;
+      ok(await A.single.claim(), `R03 ${cmdName}: A holds the editor`);
+      const run = A.go();
+      await until(() => A.sent.includes(CMD[cmdName]), 2000);
+      ok(A.sent.includes(CMD[cmdName]), `R03 ${cmdName}: the attempt is waiting on ${cmdName}`);
+      await B.single.takeOver(200);
+      const n0 = A.sent.length;
+      await run;
+      await sleep(4 * FAST.timeout);                     // (long after the abort: a live retry would have gone out by now)
+      ok(quiet(A, n0) && !A.session && !published(A), `R03 ${cmdName}: revoked while ${cmdName} is out: no retry, no session, no message (${A.log.join("|")})`);
+      ok(input.onmidimessage === null || input.onmidimessage === undefined, `R03 ${cmdName}: the provisional session's MIDI handler is detached`);
+    }
+    { // loss followed by immediate reacquisition by the original tab: the old attempt stays dead, a new one connects
+      const locks = fakeLocks(), name = "r03-reacquire", m = dev(), hold = { cmd: CMD.INFO, noPrompt: true };
+      const A = mkTab(locks, name, "A", m, hold), B = mkTab(locks, name, "B", dev());
+      await A.single.claim();
+      const old = A.go();
+      await until(() => A.sent.includes(CMD.INFO), 2000);
+      await B.single.takeOver(200);                      // A loses it ...
+      B.single.release();
+      ok(await A.single.takeOver(200) && A.single.held, "R03: A took the editor back at once");
+      await old;
+      await sleep(4 * FAST.timeout);
+      ok(!A.session && !published(A), `R03: the old attempt does not publish although A holds the editor again (${A.log.join("|")})`);
+      hold.open = true;
+      const A2 = A.log.length;
+      await A.go();
+      ok(A.session?.connected && A.log.slice(A2).includes("started"), "R03: a new attempt connects normally");
+      A.session?.close();
+    }
+    { // a stale attempt's cleanup never closes a newer session
+      const locks = fakeLocks(), name = "r03-newer", m = dev(), hold = { cmd: CMD.INFO, noPrompt: true };
+      const A = mkTab(locks, name, "A", m, hold);
+      await A.single.claim();
+      const stale = A.go();
+      await until(() => A.sent.includes(CMD.INFO), 2000);
+      A.attempts.revoke();
+      hold.open = true;
+      await A.go();
+      const mine = A.session;
+      await stale;
+      await sleep(4 * FAST.timeout);
+      ok(mine && mine.connected && A.session === mine, "R03: the revoked attempt's cleanup left the newer session connected");
+      mine?.close();
+    }
+    { // connect() itself: an aborted signal before start, between ports, and a signal that fires after success hands the session over
+      const ctl = new AbortController();
+      ctl.abort();
+      const m = dev(), a = access(m), out = a.outputs.values().next().value, send = out.send.bind(out);
+      let n = 0;
+      out.send = (f) => { n++; return send(f); };
+      const r = await connect(a, { timing: FAST, signal: ctl.signal });
+      ok(!r.ok && r.cancelled && n === 0, "R03: connect() with a revoked signal sends nothing and reports cancelled");
+    }
   }
   return { passed, failed };
 }

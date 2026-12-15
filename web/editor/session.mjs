@@ -77,22 +77,34 @@ export function listPorts(access) {
 export async function connect(access, opts = {}) {
   const ports = listPorts(access), ask = opts.all ? [...ports.fm1, ...ports.other] : ports.fm1;
   const search = !opts.all && ports.other.length > 0; // the page offers "Search other MIDI ports"
+  const { signal } = opts;                            // optional: the caller revoked the attempt (another tab took the editor, the page is hidden)
+  const cancelled = () => ({ ok: false, why: "cancelled", message: "Connection cancelled.", links: [], cancelled: true });
+  if (signal?.aborted) return cancelled();
   if (!ask.length) return { ...refusal(ports.update.length ? "update" : "none"), search };
   let last;
   for (const p of ask) {
+    if (signal?.aborted) return cancelled();          // (between ports: nothing more goes out)
     const s = new Session(access, p, opts);
+    const stop = () => s.close();                     // only this provisional session: a newer connection is never touched
+    signal?.addEventListener("abort", stop, { once: true });
     let keep = false;
     try {
       const r = await s.identify();
+      if (signal?.aborted) return cancelled();        // (between identification and startup)
       if (r.ok) {
         await s.start();
+        if (signal?.aborted) return cancelled();
         if (s.connected) {
           keep = true;
           return { ok: true, session: s, port: p.name };
         }
       }
       last = { ...(r.ok ? refusal("unplugged") : refusal(r.why, r.message)), port: p.name, search };
+    } catch (e) {
+      if (signal?.aborted) return cancelled();        // the abort closed the link under a pending request
+      throw e;
     } finally {
+      signal?.removeEventListener("abort", stop);
       if (!keep) s.close();
     }
   }
