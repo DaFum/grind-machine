@@ -263,6 +263,28 @@ try {
     && document.getElementById('pb-note').textContent.startsWith('Läuft'));
   if (native) await book.waitForFunction(() => document.documentElement.dataset.lcdOwner === 'live');   // BLAST IGNITION ran, then the firmware
   await book.close();
+  {   // SIM01/R05: the playbook's panel shares the pointer lifecycle: a touch on HOME is held while it lasts and gone when it ends, never latched
+    const pbTouch = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    pbTouch.setDefaultTimeout(15_000);
+    pbTouch.on('pageerror', error => errors.push(error.message));
+    await pbTouch.goto(`${base}/playbook.html?lang=en`);
+    const pbHome = pbTouch.locator('.device [aria-label="HOME"]');
+    await pbHome.scrollIntoViewIfNeeded();
+    const pbCdp = await pbTouch.context().newCDPSession(pbTouch);
+    const pbDispatch = (type, touchPoints = []) => pbCdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    const box = await pbHome.boundingBox();
+    const pt = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    for (const end of ['touchEnd', 'touchCancel']) {
+      await pbDispatch('touchStart', [pt]);
+      await pbTouch.waitForTimeout(900);                  // past the 600 ms latch threshold
+      assert.match(await pbHome.getAttribute('class'), /\bdown\b/, `playbook HOME is held while the touch lasts (${end})`);
+      assert.doesNotMatch(await pbHome.getAttribute('class'), /\blatched\b/, `playbook HOME is never latched (${end})`);
+      await pbDispatch(end);
+      await pbTouch.waitForTimeout(100);
+      assert.doesNotMatch(await pbHome.getAttribute('class'), /\b(?:down|latched)\b/, `playbook HOME is released by ${end}`);
+    }
+    await pbTouch.close();
+  }
   await page.goto(`${editorUrl}?mock=auto`);
   const projects = page.getByRole('tab', { name: 'Projects' });
   await projects.click();

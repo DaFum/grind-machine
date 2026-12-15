@@ -3,7 +3,7 @@
 // The FM-1 simulator page: draws the panel (two layouts: the device's landscape, a stacked portrait for phones),
 // turns pointer and keyboard input into messages for the worklet (worklet.js runs the firmware), paints the
 // frames it sends back, and keeps the flash it writes in IndexedDB (store.js).
-import { B, BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, contextMenuLatches } from './controls.js';
+import { B, BTN, ENC, KEYS, HeldSet, keyEvent, keyHint, bindPointerGestures } from './controls.js';
 import { FlashStore, openFlashDb } from './store.js';
 import { needsResume, playbackSession } from './audio.js';
 import { parseReel } from './reel.js';
@@ -165,6 +165,7 @@ function release(ctl, src) {
   if (src === 'latch') els.ctl[ctl]?.classList.remove('latched');
 }
 function releaseAll() {
+  gestures?.cancelAll();                                   // no pending latch timer outlives a reset or a blur
   for (const ctl of held.releaseAll()) {
     send(ctlMsg(ctl, false));
     els.ctl[ctl]?.classList.remove('down', 'latched');
@@ -176,40 +177,15 @@ function toggleLatch(ctl) {
   else { press(ctl, 'latch'); els.ctl[ctl].classList.add('latched'); }
 }
 
+let gestures;
 function bindControls() {
-  let lastPointerType;
-  const latchTimers = new Map();
-  device.addEventListener('contextmenu', e => {          // right-click a button: hold it (combinations)
-    const el = e.target.closest('[data-ctl]');
-    e.preventDefault();
-    if (el && el.classList.contains('btn') && contextMenuLatches(lastPointerType)) toggleLatch(el.dataset.ctl);
+  gestures = bindPointerGestures(device, {
+    press, release, toggleLatch,
+    unlatch: ctl => release(ctl, 'latch'),
+    isLatched: ctl => held.holds(ctl, 'latch'),
+    isHeld: (ctl, src) => held.holds(ctl, src),
+    autoLatch: ctl => ctl !== `btn:${B.HOME}`,           // HOME must release when the gesture ends: the firmware menu waits for that release
   });
-  device.addEventListener('pointerdown', e => {
-    const el = e.target.closest('[data-ctl]');
-    lastPointerType = e.pointerType;
-    if (!el || e.button !== 0) return;
-    const ctl = el.dataset.ctl, src = `p${e.pointerId}`;
-    e.preventDefault();
-    el.setPointerCapture(e.pointerId);
-    if (held.holds(ctl, 'latch')) { release(ctl, 'latch'); return; }   // a tap lets a held button go
-    press(ctl, src);
-    // HOME must release when the gesture ends: the firmware menu waits for that release.
-    if (el.classList.contains('btn') && e.pointerType !== 'mouse' && ctl !== `btn:${B.HOME}`) {
-      latchTimers.set(e.pointerId, setTimeout(() => {
-        latchTimers.delete(e.pointerId);
-        if (held.holds(ctl, src)) toggleLatch(ctl);
-      }, 600));
-    }
-  });
-  const up = e => {
-    clearTimeout(latchTimers.get(e.pointerId));
-    latchTimers.delete(e.pointerId);
-    const el = e.target.closest?.('[data-ctl]');
-    if (el) release(el.dataset.ctl, `p${e.pointerId}`);
-  };
-  device.addEventListener('pointerup', up);
-  device.addEventListener('pointercancel', up);
-  device.addEventListener('lostpointercapture', up);
 
   for (const [id, el] of Object.entries(els.enc)) bindEncoder(id, el);
 
