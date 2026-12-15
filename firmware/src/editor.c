@@ -833,6 +833,10 @@ static void ed_handle(const uint8_t *f, uint32_t n, uint32_t now)
     uint32_t cmd = f[3], seq = f[4];
     if (seq == ED_SEQ_PUSH)
         return;                            /* (a push's seq: answered by nothing) */
+#if GRIND_NATIVE
+    if (ed.last && now - ed.rx_ms > ED_DUP_MS)
+        ed.last = 0;                       /* a retry after the window: judged by this request's own time, not by an earlier empty pass */
+#endif
     ed.rx_ms = now;                        /* any request keeps WATCH on */
     ed.seq = (uint8_t)seq;
     if (ed_is_write(cmd) && ed.last && ed.last_cmd == cmd && ed.last_seq == seq && ed.dup_n) {
