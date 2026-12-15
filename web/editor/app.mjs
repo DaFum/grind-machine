@@ -29,7 +29,7 @@ const attempts = new Attempts();
 const single = new SingleTab({ name: MOCK ? "hortator-editor-mock" : undefined, onLost: () => {
   attempts.revoke();   // a connection still starting is over: no request, no session, no message from it
   if (session) session.close("taken"); // its views torn down by "closed"; then the lock goes to the other tab
-  else taken(TAKEN);
+  else { say(null); taken(TAKEN); }   // no session: also drop the "Looking for…" message of the attempt just revoked
 } });
 function taken(msg) { // another tab has the editor: Connect waits for "Use here"
   $("#taken").hidden = !msg;

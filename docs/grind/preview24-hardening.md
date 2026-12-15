@@ -30,8 +30,10 @@ The plan's own first step is to stop if the scan table's lifetime cannot be prov
 - Inferred from source only (not measured): the active two-pass ADD rebuild with 12 entries calls `ble_scan_sorted` 25 times (once for the
   count and once per `ble_ui_dev` access, over two passes).
 
-No BLE source or test was changed. Re-open it with: the callback's execution context from the SDK or a target trace, then a stack baseline from
-CI's native lane or a device, then the first slice (caller-local ordered indices in `bt_page_add_list`).
+No BLE source or test was changed. Re-open it with: the callback's execution context from the SDK or a target trace, then a stack baseline
+of a BLE-enabled image, then the first slice (caller-local ordered indices in `bt_page_add_list`). CI's native lane builds with
+`FELUCCA_BLE=0` (`docs/grind/baseline.md`), so its RAM and stack figures say nothing about headroom on the BLE scan path: the baseline needs a
+`FELUCCA_BLE=1` build (the Docker toolchain with the SDK mounted, `tools/build.py`) or a device trace. Until one exists, R07 stays blocked.
 
 ## Not measured
 
