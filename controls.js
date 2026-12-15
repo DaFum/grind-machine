@@ -79,3 +79,57 @@ export class HeldSet {
     return all;
   }
 }
+
+// The pointer half of the panel, shared by both pages (the simulator and the playbook): a press on a [data-ctl] element
+// holds its control from that pointer; the end of the gesture (up, cancel, a lost capture) lets it go. A touch or pen
+// press on a button held 600 ms latches it for combinations (not HOME: the firmware menu waits for HOME's release). One
+// record and one timer per pointer id, so an ended or reused id can never latch a later gesture; cancelAll() (page
+// reset, blur) drops every pending timer. The page supplies what is its own: press / release / latch / isLatched.
+export const LATCH_MS = 600;
+export function bindPointerGestures(device, o) {
+  const timers = o.timers ?? { set: (f, ms) => setTimeout(f, ms), clear: t => clearTimeout(t) };
+  const isButton = o.isButton ?? (el => el.classList.contains('btn'));
+  const autoLatch = o.autoLatch ?? (() => true);
+  const active = new Map();                        // pointerId -> { ctl, src, timer }
+  let lastType;
+  const stop = a => { if (a.timer != null) { timers.clear(a.timer); a.timer = null; } };
+  const end = id => {
+    const a = active.get(id);
+    if (!a) return;
+    active.delete(id);
+    stop(a);
+    o.release(a.ctl, a.src);
+  };
+  device.addEventListener('contextmenu', e => {    // right-click a button: hold it (combinations)
+    const el = e.target.closest('[data-ctl]');
+    e.preventDefault();
+    if (el && isButton(el) && contextMenuLatches(lastType)) o.toggleLatch(el.dataset.ctl);
+  });
+  device.addEventListener('pointerdown', e => {
+    const el = e.target.closest('[data-ctl]');
+    lastType = e.pointerType;
+    if (!el || e.button !== 0) return;
+    const ctl = el.dataset.ctl, src = `p${e.pointerId}`;
+    e.preventDefault();
+    end(e.pointerId);                              // (an id reused without an end: the old gesture is over)
+    el.setPointerCapture(e.pointerId);
+    if (o.isLatched(ctl)) { o.unlatch(ctl); return; }   // a tap lets a held button go
+    const a = { ctl, src, timer: null };
+    active.set(e.pointerId, a);
+    o.press(ctl, src);
+    if (isButton(el) && e.pointerType !== 'mouse' && autoLatch(ctl)) {
+      a.timer = timers.set(() => {
+        a.timer = null;
+        if (active.get(e.pointerId) === a && o.isHeld(ctl, src)) o.toggleLatch(ctl);
+      }, LATCH_MS);
+    }
+  });
+  const up = e => end(e.pointerId);
+  device.addEventListener('pointerup', up);
+  device.addEventListener('pointercancel', up);
+  device.addEventListener('lostpointercapture', up);
+  return {
+    cancelAll() { for (const a of active.values()) stop(a); active.clear(); },
+    lastPointerType: () => lastType,
+  };
+}
