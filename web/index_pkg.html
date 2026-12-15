@@ -185,11 +185,13 @@ window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault
 
 // One verified selection owns the version, product and decoded image that install, resume and the count use.
 let selection = null, loadSeq = 0;                       // null while it loads, after a failure, and until the first success
+let installing = false;                                  // one install operation, from the click through the permission prompt to its end
 const radios = () => document.querySelectorAll('input[name="variant"]');
 const lockControls = (locked) => {                       // locked: the variant choice and Install are both off
   radios().forEach((x) => { x.disabled = locked; });
   $("go").disabled = locked || !selection;
 };
+const restoreShown = () => radios().forEach((x) => { x.checked = !!selection && (meta.variants || []).some((v) => v.id === x.value && v.pkg === selection.pkg); });
 const load = async (want) => {                           // want: { pkg, version }
   const seq = ++loadSeq;
   selection = null;                                      // the old selection is void before anything is fetched
@@ -213,17 +215,19 @@ const first = (meta.variants || []).find((v) => v.id === document.querySelector(
 load({ pkg: first.pkg, version: first.version });        // (the choice the page shows, e.g. restored by the browser)
 radios().forEach((r) => r.addEventListener("change", () => {
   const v = meta.variants.find((x) => x.id === r.value);
-  if (!v || writing) return;
+  if (!v) return;
+  if (installing) { restoreShown(); return; }            // not while an install is pending (permission prompt or writing)
   load(v);
 }));
 
 $("go").addEventListener("click", async () => {
   const sel = selection;                                 // captured: what is installed is what was verified and shown
-  if (!sel || writing || $("go").disabled) return;
+  if (!sel || installing || $("go").disabled) return;
+  installing = true;
   lockControls(true);                                    // before the permission prompt: the choice cannot change under it
   let midi;
   try { midi = await navigator.requestMIDIAccess({ sysex: true }); }
-  catch (e) { sayK("denied"); lockControls(false); return; }
+  catch (e) { sayK("denied"); installing = false; lockControls(false); return; }
   writing = true;
   try {
     const up = new Updater(midi, log);
@@ -250,6 +254,7 @@ $("go").addEventListener("click", async () => {
     log(String(e && e.stack || e));
   }
   writing = false;
+  installing = false;
   lockControls(false);
 });
 </script>

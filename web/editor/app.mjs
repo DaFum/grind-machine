@@ -8,7 +8,7 @@
 // One editor per browser (instance.mjs): a second tab says "The editor is open in another tab" and offers "Use here".
 import { connect, refusal } from "./session.mjs";
 import { SingleTab } from "./instance.mjs";
-import { Attempts, attemptConnect } from "./attempt.mjs";
+import { Attempts, attemptConnect, hidePage } from "./attempt.mjs";
 import { mountHeader } from "./header.mjs";
 import { esc, h } from "./ui.mjs";
 import { tab as sound } from "./tab_sound.mjs";
@@ -137,7 +137,7 @@ function started(s) {
   s.on("refused", (r) => stopped(r));
   s.on("closed", (why) => {
     if (why === "taken") { stopped(null); taken("The editor was opened in another tab: this one disconnected. Use here takes it back."); return; }
-    if (why !== "refused") stopped({ message: why === "unplugged" ? "The FM-1 was unplugged." : "Disconnected.", links: [] });
+    if (why !== "refused") stopped({ message: why === "unplugged" ? "The FM-1 was unplugged." : why === "hidden" ? "Disconnected: the page was hidden. Press Connect." : "Disconnected.", links: [] });
   });
 }
 
@@ -200,4 +200,7 @@ single.claim().then((mine) => { // the editor is this tab's from the start, unle
   if (!mine) taken(TAKEN);
   else if (params.get("mock") === "auto") onConnect();
 });
-addEventListener("pagehide", () => { attempts.revoke(); single.release(); });
+addEventListener("pagehide", () => hidePage({ attempts, single, getSession: () => session }));
+addEventListener("pageshow", (e) => { // back from the back-forward cache: the editor was let go on pagehide, take it again if it is free
+  if (e.persisted) single.claim().then((mine) => { if (!mine) taken(TAKEN); });
+});

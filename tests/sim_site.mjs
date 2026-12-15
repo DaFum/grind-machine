@@ -36,11 +36,13 @@ const LOADER_OLD = [
 const LOADER_NEW = [
     '// One verified selection owns the version, product and decoded image that install, resume and the count use.',
     'let selection = null, loadSeq = 0;                       // null while it loads, after a failure, and until the first success',
+    'let installing = false;                                  // one install operation, from the click through the permission prompt to its end',
     'const radios = () => document.querySelectorAll(\'input[name="variant"]\');',
     'const lockControls = (locked) => {                       // locked: the variant choice and Install are both off',
     '  radios().forEach((x) => { x.disabled = locked; });',
     '  $("go").disabled = locked || !selection;',
     '};',
+    'const restoreShown = () => radios().forEach((x) => { x.checked = !!selection && (meta.variants || []).some((v) => v.id === x.value && v.pkg === selection.pkg); });',
     'const load = async (want) => {                           // want: { pkg, version }',
     '  const seq = ++loadSeq;',
     '  selection = null;                                      // the old selection is void before anything is fetched',
@@ -64,7 +66,8 @@ const LOADER_NEW = [
     'load({ pkg: first.pkg, version: first.version });        // (the choice the page shows, e.g. restored by the browser)',
     'radios().forEach((r) => r.addEventListener("change", () => {',
     '  const v = meta.variants.find((x) => x.id === r.value);',
-    '  if (!v || writing) return;',
+    '  if (!v) return;',
+    '  if (installing) { restoreShown(); return; }            // not while an install is pending (permission prompt or writing)',
     '  load(v);',
     '}));',
     ''
@@ -80,11 +83,12 @@ const CLICK_OLD = [
 const CLICK_NEW = [
     '$("go").addEventListener("click", async () => {',
     '  const sel = selection;                                 // captured: what is installed is what was verified and shown',
-    '  if (!sel || writing || $("go").disabled) return;',
+    '  if (!sel || installing || $("go").disabled) return;',
+    '  installing = true;',
     '  lockControls(true);                                    // before the permission prompt: the choice cannot change under it',
     '  let midi;',
     '  try { midi = await navigator.requestMIDIAccess({ sysex: true }); }',
-    '  catch (e) { sayK("denied"); lockControls(false); return; }',
+    '  catch (e) { sayK("denied"); installing = false; lockControls(false); return; }',
     '  writing = true;'
   ].join('\n');
 // the only script changes allowed (spec): English only, and the status label's name
@@ -104,7 +108,7 @@ const CHANGES = [
   [CLICK_OLD, CLICK_NEW],
   ['up.resume(image, step, meta.product)', 'up.resume(sel.image, step, sel.product)'],
   ['up.install(image, meta.product, step)', 'up.install(sel.image, sel.product, step)'],
-  ['  writing = false;\n  $("go").disabled = false;\n});', '  writing = false;\n  lockControls(false);\n});'],
+  ['  writing = false;\n  $("go").disabled = false;\n});', '  writing = false;\n  installing = false;\n  lockControls(false);\n});'],
 ];
 
 test('installer: the script is main\'s, changed only in its text table, the language lines and the label', { skip: !ORIG && 'no git history' }, () => {

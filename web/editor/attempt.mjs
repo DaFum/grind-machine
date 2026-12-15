@@ -24,13 +24,31 @@ export class Attempts {
   }
   /** the attempt finished by itself */
   end(a) { if (this.#cur === a) this.#cur = null; }
+  /** no attempt is current (finished, or revoked and not replaced) */
+  get idle() { return this.#cur === null; }
+}
+
+/** The page is hidden or going into the back-forward cache: everything it started ends and the editor is let go. A pending attempt
+ * is revoked, an established session is closed (so a restored page cannot go on talking to the FM-1 after another tab took the
+ * editor), and only then is the ownership released. getSession(): the page's established session or null. */
+export function hidePage({ attempts, single, getSession }) {
+  attempts.revoke();
+  getSession()?.close("hidden");
+  single.release();
 }
 
 /** One Connect click: claim the editor, find the FM-1, hand the session to ui.started. ui: { taken(), start(opts), busy(on),
  * say(r | null), started(session) }. Only the current attempt may touch ui after its first await. */
 export async function attemptConnect({ attempts, single, getAccess, connect, opts = {}, ui }) {
-  if (!single.held && !(await single.claim())) { ui.taken(); return; }
-  const a = attempts.begin();
+  const a = attempts.begin();                            // the attempt exists before the first await: hiding the page during the claim revokes it
+  if (!single.held) {
+    const got = await single.claim();
+    if (!attempts.active(a)) {                           // revoked while the claim was pending
+      if (got && attempts.idle) single.release();        // a claim this attempt made late is not kept (a newer attempt keeps its own)
+      return;
+    }
+    if (!got) { attempts.end(a); ui.taken(); return; }
+  }
   ui.busy(true);
   ui.start(opts);
   try {

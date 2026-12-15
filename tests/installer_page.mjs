@@ -127,3 +127,20 @@ test('a failed download leaves no ready selection (Install off) and the old imag
   assert.ok(r.els.go.disabled && r.radios.every((x) => !x.disabled));
   assert.match(r.els.status.textContent, /Could not load the firmware: offline/);
 });
+
+test('TALON-80-03: a competing download completing while the permission prompt is open cannot unlock Install or start a second install', async () => {
+  const r = rig();
+  await r.finish(0, 5);
+  await r.click();                                       // the permission prompt is open
+  r.choose('ble');                                       // a change slips through the disabled radios and starts a download ...
+  assert.equal(r.downloads.length, 1, 'no second download starts while the install operation is pending');
+  await r.flush();
+  assert.ok(r.els.go.disabled && r.radios.every((x) => x.disabled), 'controls stay locked');
+  await r.click();                                       // ... and Install cannot be clicked again
+  assert.equal(r.midiAsks.length, 1, 'no second permission request');
+  assert.ok(r.radios.find((x) => x.value === 'std').checked, 'the displayed choice is still the installing one');
+  await r.allow();
+  assert.deepEqual(r.installs.map((i) => i.image.image[0]), [5], 'exactly one updater ran, with the verified image');
+  assert.deepEqual(r.counts, ['1.0']);
+  assert.ok(!r.els.go.disabled && r.radios.every((x) => !x.disabled), 'unlocked only when the operation is over');
+});

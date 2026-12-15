@@ -69,7 +69,7 @@ const FAST = { timeout: 25, longTimeout: 60, tries: 3, silence: 60, backoff: 25,
 export async function runPageTests(log = console.log, mods = {}) {
   const M = { "proto.mjs": proto, "mock_device.mjs": mockDevice, "link.mjs": linkMod, "session.mjs": sessionMod,
     "tab_sound.mjs": tabSound, "header.mjs": headerMod, "instance.mjs": instanceMod, "attempt.mjs": attemptMod, ...mods };
-  const { SingleTab } = M["instance.mjs"], { Attempts, attemptConnect } = M["attempt.mjs"];
+  const { SingleTab } = M["instance.mjs"], { Attempts, attemptConnect, hidePage } = M["attempt.mjs"];
   const P = M["proto.mjs"], { createMockDevice, loadDeviceData } = M["mock_device.mjs"];
   const { DeviceError, INFO_ONLY, Link, TimeoutError } = M["link.mjs"], { BUSY_MSG, Session, connect, listPorts } = M["session.mjs"];
   const { ID, SoundModel } = M["tab_sound.mjs"], { headerModel } = M["header.mjs"];
@@ -594,6 +594,7 @@ export async function runPageTests(log = console.log, mods = {}) {
         if (hold.cmd === cmd && !hold.open) { hold.seen = (hold.seen || 0) + 1; return undefined; }   // the request goes nowhere: no answer (paused)
         return send(f);
       };
+      t.hide = () => hidePage({ attempts: t.attempts, single: t.single, getSession: () => t.session });
       t.access = a;
       t.permission = null;
       t.getAccess = () => new Promise((res) => { t.permission = () => res(a); if (hold.noPrompt) res(a); });
@@ -667,6 +668,33 @@ export async function runPageTests(log = console.log, mods = {}) {
       await sleep(4 * FAST.timeout);
       ok(mine && mine.connected && A.session === mine, "R03: the revoked attempt's cleanup left the newer session connected");
       mine?.close();
+    }
+    { // pagehide with an established session: the session is closed before the editor is let go, so a restored page sends nothing
+      const locks = fakeLocks(), name = "r03-pagehide", m = dev();
+      const A = mkTab(locks, name, "A", m, { noPrompt: true }), B = mkTab(locks, name, "B", dev());
+      ok(await A.single.claim(), "R03 pagehide: A holds the editor");
+      await A.go();
+      const s = A.session;
+      ok(s?.connected, "R03 pagehide: A has an established session");
+      A.hide();
+      ok(!s.connected && !A.single.held, "R03 pagehide: the session is closed and the editor let go together");
+      await sleep(5);                                    // (a Web Lock is free a tick after release)
+      ok(await B.single.claim() && B.single.held, "R03 pagehide: another tab takes the editor");
+      const n0 = A.sent.length;
+      await sleep(60);
+      await s.request(CMD.SELECT, { track: 1 }).catch(() => {});
+      ok(quiet(A, n0), "R03 pagehide: the restored page's old session sends no further request");
+    }
+    for (const mode of ["locks", "channel"]) { // pagehide while the claim is still pending: the attempt is revoked and a late claim is not kept
+      const locks = mode === "locks" ? fakeLocks() : null, name = `r03-claim-${mode}`, m = dev();
+      const A = mkTab(locks, name, "A", m, { noPrompt: true });
+      const run = A.go();                                // (the claim is pending: no await yet)
+      A.hide();
+      await run;
+      await sleep(250);                                  // (past the channel fallback's 150 ms ask window)
+      ok(!A.session && !published(A) && !A.single.held && (!locks || !locks.held(name)),
+        `R03 claim ${mode}: hiding the page during the claim: no attempt starts, no session, the editor is not kept (${A.log.join("|")})`);
+      ok(A.sent.length === 0, `R03 claim ${mode}: nothing was sent`);
     }
     { // connect() itself: an aborted signal before start, between ports, and a signal that fires after success hands the session over
       const ctl = new AbortController();
