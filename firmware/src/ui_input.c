@@ -1410,6 +1410,10 @@ static void ui_input(void)
             menu_input(pressed);
         return;
     }
+#if GRIND_NATIVE
+    if (rec == BT_HOLD && ui.confirm)                   /* a question is up: the hold is consumed, the question keeps its action and target */
+        rec = BT_NONE;
+#endif
     if (rec == BT_HOLD) {                               /* REC held on SEQ: "clear track n?"; SONG: its row */
         if (!ui.home && cur_page()->graph == GR_SONG) {
             song_rec_hold();
