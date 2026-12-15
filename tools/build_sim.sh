@@ -165,7 +165,7 @@ for n in names:
 print(f"build_sim: page stamped ?v={stamp}")
 PY
 OUT_ABS=$PWD/$OUT
-(cd "$ROOT" && node --test-reporter=dot tests/sim_glue.mjs "$OUT_ABS" && node --test-reporter=dot tests/sim_site.mjs && node --test-reporter=dot tests/sim_playbook.mjs && node --test-reporter=dot tests/sim_pointer.mjs)
+(cd "$ROOT" && node --test-reporter=dot tests/sim_glue.mjs "$OUT_ABS" && node --test-reporter=dot tests/sim_site.mjs && node --test-reporter=dot tests/sim_playbook.mjs && node --test-reporter=dot tests/sim_pointer.mjs && node --test-reporter=dot tests/installer_page.mjs)
 
 # 5. The stand-alone simulator links to an installer without a package. A packaged preview gets its own installer.
 mkdir -p "$OUT/webapp/installer"
