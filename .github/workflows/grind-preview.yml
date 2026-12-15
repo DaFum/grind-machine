@@ -199,7 +199,7 @@ jobs:
           cat > publish/notes.md <<EOF
           **Preview build, not tested on a real FM-1.** It was built by a GitHub Actions run from commit \`$SHA\` with the Grind engine linked (\`GRIND_NATIVE=1\`); it is not a hardware-qualified release. The GRIND pages (ARP, then ARP again after GRIDS) generate 22 rhythm styles; see CHANGELOG.md.
 
-          Install: https://${owner,,}.github.io/$name/webapp/installer/ (Chrome or Edge, over USB). The package holds JieLi SDK files under Apache-2.0 and the Hügelton Sample Pack (all rights reserved): see LICENSING.md and LICENSES.zip. SHA-256 sums are in SHA256SUMS.txt.
+          Install: https://${owner,,}.github.io/$name/webapp/installer/ (Chrome or Edge, over USB). The package holds JieLi SDK files under Apache-2.0 and the Hügelton Sample Pack (CC0 1.0): see LICENSING.md and LICENSES.zip. SHA-256 sums are in SHA256SUMS.txt.
           EOF
           # Build identity (commit, package digest, firmware tree) and, if the repository has docs/releases/$PREVIEW_TAG.md,
           # that release's title and text (tools/grind/release_notes.py). The file never names its own commit.

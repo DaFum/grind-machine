@@ -33,7 +33,7 @@
   "release_approved": false,
   "scope": "Foundation inventory of tracked media, identified upstream ports, native BLE=0 SDK package inputs and site build outputs.",
   "open_reviews": [
-    "Replace or obtain distribution permission for the generated Hügelton Sample Pack. Review every compiled or recorded derivative.",
+    "Verify the generated sample header and its compiled or recorded derivatives in the actual release candidate.",
     "Clear or replace restricted media and review the exact corresponding-source archive contents.",
     "Record verified hashes and notices for actual release-candidate build outputs. Confirm that the candidate includes the required SDK notices.",
     "Review the complete native package and simulator site against the inventory before release. BLE uses additional SDK components and is outside this inventory."
@@ -69,10 +69,11 @@
       "path": "build/gen/felucca_samples.h",
       "kind": "generated",
       "origin": "tools/gen_samples.py combines source WAVs under assets/samples-cc0/ and synthesized WAVs from tools/gen_waves.py",
-      "license": "CC0-1.0 AND LicenseRef-All-Rights-Reserved",
+      "license": "CC0-1.0",
       "sha256": null,
-      "status": "restricted",
+      "status": "review_pending",
       "notices": [
+        "LICENSES/CC0-1.0.txt",
         "LICENSING.md",
         "assets/samples-cc0/ATTRIBUTION.txt"
       ]
@@ -930,12 +931,12 @@
     {
       "path": "tools/gen_waves.py",
       "kind": "tracked",
-      "origin": "https://github.com/DeadActive/hortator/blob/44c9ad4aa57bebf63f412bd552e57143c30b4065/tools/gen_waves.py",
-      "license": "GPL-3.0-only",
-      "sha256": "d574048795c3e3824bdf367e952b855fdad568efc28c55d42029ece9dd46d0fe",
+      "origin": "https://github.com/hugelton/Felucca/blob/5738617968a22b5d4c0d3470cfcc95559052f446/tools/gen_waves.py",
+      "license": "CC0-1.0",
+      "sha256": "d7af8c153eaff0e735b6db7495b83081d6a1634990e94401dbbdd9b43befdd00",
       "status": "cleared",
       "notices": [
-        "LICENSE",
+        "LICENSES/CC0-1.0.txt",
         "LICENSING.md"
       ]
     },
